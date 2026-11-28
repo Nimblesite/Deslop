@@ -53,7 +53,7 @@ fn live_session_releases_reports_older_than_the_delta_history_window() -> Result
     let bodies = [UNIQUE_BODY, original.as_str()];
     let edits = DELTA_HISTORY_GENERATIONS + EXTRA_EDITS;
     let mut generations = Vec::with_capacity(edits);
-    let mut announced = RESTATEMENT_GENERATION;
+    let mut announced = FIRST_GENERATION;
     for (version, body) in (OPENED_VERSION + 1..).zip(bodies.iter().cycle().take(edits)) {
         write_frame(
             &mut stdin,
@@ -99,7 +99,8 @@ fn live_session_releases_reports_older_than_the_delta_history_window() -> Result
 }
 
 /// Waits for the first `reportChanged` announcing a generation newer than
-/// `announced`; buffer acknowledgements re-announce the current one.
+/// `announced`; buffer acknowledgements (the `didOpen` included) re-announce
+/// the current one.
 fn generation_after(frames: &Receiver<FrameResult>, announced: u64) -> Result<u64> {
     loop {
         let changed = recv_method(frames, CHANGED_METHOD, CHANGE_TIMEOUT)?;
