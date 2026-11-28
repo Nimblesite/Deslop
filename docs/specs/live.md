@@ -320,6 +320,10 @@ Cluster ids are stable across runs ([REPORTING-CONTEXT §"How to read the report
 
 `ReportCluster` therefore derives `PartialEq` in the generated wire module and the delta compares whole values. A field added to `docs/models/live-ipc.td` is covered the day it lands. `is_empty` — which gates the `report/changed` notification ([LIVE-NOTIFICATIONS]) — reads the same verdict. Pinned by `crates/deslop-core/tests/live_delta_field_coverage.rs`, which walks the rendered cluster's own JSON and mutates one scalar leaf at a time rather than naming the fields, so the test cannot drift either.
 
+### [LIVE-DELTA-HISTORY] The server keeps a short delta history
+
+`report/delta` can diff only against a generation whose report the server still holds. It holds the outgoing report of the last `DELTA_HISTORY_GENERATIONS` (8) generations and releases anything older; a delta from a released generation is a restatement (above). Clients ask from their last-seen generation, which is almost always the previous one, so the window covers them, and a long-running session holds eight reports rather than one per edit. Released v0.45.0 kept every one: on a 3,000-file workspace with ~11k clusters the LSP passed 7 GB in a day. Pinned by `deslop-core/tests/memory_live/main.rs` (heap flat across served edit rounds) and `deslop-lsp/tests/live/delta_history.rs` (generation 1 restates after 12 edits; the previous generation still diffs).
+
 ### [LIVE-QUERY-API] Query API (LSP-internal)
 
 The `live` module exposes the `LiveApi` trait. The LSP holds a `LiveApi` impl and routes both LSP-transport requests and IPC dispatches to it. The MCP does **not** hold `LiveApi`; every MCP read becomes one IPC round-trip to the LSP-held `LiveService` ([LIVE-IPC-SOCKET]). Single source of truth — no second copy of analysis state exists in the MCP process.

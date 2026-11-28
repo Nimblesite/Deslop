@@ -169,8 +169,7 @@ impl LiveService {
     /// Records the latest snapshot so `report/delta` can answer
     /// queries from past generations.
     pub async fn remember_snapshot(&self, generation: u64, report: Arc<Report>) {
-        let mut guard = self.previous_reports.lock().await;
-        let _previous = guard.insert(generation, report);
+        remember(&self.previous_reports, generation, report).await;
     }
 
     /// Queues an already-constructed provider for low-priority
@@ -344,6 +343,20 @@ async fn disable_embeddings(
     Ok(None)
 }
 
+/// Files `report` under `generation` and releases every generation older
+/// than the newest [`DELTA_HISTORY_GENERATIONS`] ([LIVE-DELTA-HISTORY]).
+async fn remember(
+    previous_reports: &Mutex<BTreeMap<u64, Arc<Report>>>,
+    generation: u64,
+    report: Arc<Report>,
+) {
+    let mut history = previous_reports.lock().await;
+    let _previous = history.insert(generation, report);
+    while history.len() > DELTA_HISTORY_GENERATIONS {
+        let _released = history.pop_first();
+    }
+}
+
 /// Runs one refresh job on a blocking worker and commits its report if
 /// the job is still current.
 async fn run_background_refresh(
@@ -391,9 +404,12 @@ async fn commit_background_refresh(
         guard.commit_embedding_refresh(&job, report)
     };
     if let Some(committed) = committed {
-        let mut history = previous_reports.lock().await;
-        let _previous = history.insert(committed.previous_generation, committed.previous_report);
-        drop(history);
+        remember(
+            previous_reports,
+            committed.previous_generation,
+            committed.previous_report,
+        )
+        .await;
         job.report_complete();
         tracing::info!(
             provider = %job.spec.provider_id,
