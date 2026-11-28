@@ -424,23 +424,6 @@ fn unrelated_csharp() -> &'static str {
     "public class Beta {\n    public string Name() {\n        return \"unique\";\n    }\n}\n"
 }
 
-/// Reads a required integer field from a JSON frame.
-fn json_u64(frame: &serde_json::Value, pointer: &str) -> Result<u64> {
-    frame
-        .pointer(pointer)
-        .and_then(serde_json::Value::as_u64)
-        .ok_or_else(|| anyhow!("missing numeric field {pointer}: {frame}"))
-}
-
-/// Reads a required array length from a JSON frame.
-fn json_array_len(frame: &serde_json::Value, pointer: &str) -> Result<usize> {
-    frame
-        .pointer(pointer)
-        .and_then(serde_json::Value::as_array)
-        .map(Vec::len)
-        .ok_or_else(|| anyhow!("missing array field {pointer}: {frame}"))
-}
-
 /// Stops the child process and returns stderr. Takes `stdin` so the server
 /// ends on EOF rather than a signal — a signalled child writes no coverage
 /// profile, so killing it here would discard everything it executed.

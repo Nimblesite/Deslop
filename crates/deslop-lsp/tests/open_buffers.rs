@@ -40,7 +40,7 @@ const FIXTURE_FILE_COUNT: u64 = 2;
 const EDITED_FILE: &str = "Alpha.cs";
 const PEER_FILE: &str = "Beta.cs";
 const LANGUAGE_ID: &str = "csharp";
-const DID_OPEN: &str = "textDocument/didOpen";
+const OPENED_VERSION: i64 = 1;
 const DID_CHANGE: &str = "textDocument/didChange";
 const DID_CLOSE: &str = "textDocument/didClose";
 const REPORT_FOR_RANGE: &str = "deslop/reportForRange";
@@ -169,19 +169,9 @@ fn assert_restored_report(
     Ok(())
 }
 
-/// The `textDocument/didOpen` VS Code sends for `uri` holding `text`.
+/// The `textDocument/didOpen` VS Code sends for the fixture's C# `uri`.
 fn did_open(uri: &Uri, text: &str) -> Result<String> {
-    notification(
-        DID_OPEN,
-        &json!({
-            "textDocument": {
-                "uri": uri.as_str(),
-                "languageId": LANGUAGE_ID,
-                "version": 1,
-                "text": text
-            }
-        }),
-    )
+    crate::common::did_open(uri.as_str(), LANGUAGE_ID, OPENED_VERSION, text)
 }
 
 /// An incremental `textDocument/didChange` replacing the byte span
