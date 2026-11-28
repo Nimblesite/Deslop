@@ -2,19 +2,31 @@
 //!
 //! Each round edits a file and puts it back, deletes a file and recreates it, and saves it the way editors do (write a temporary copy, rename it over the original). After every round the workspace is byte-for-byte what it was, so any heap a round leaves behind is a leak: a registry entry for a forgotten path, a report generation nobody reads, a cache keyed on content that is gone.
 //!
+//! The second test runs the same rounds through the [`LiveService`] the LSP serves from, filing each outgoing generation's report for `report/delta` exactly as an editor edit does ([LIVE-DELTA-HISTORY]).
+//!
 //! The counting global allocator (`peak_alloc`) measures live heap bytes exactly, with no RSS sampling and no sleeps. It is its own test target because a global allocator counts the whole process.
 
 #![cfg(feature = "live")]
 
-use std::{fs, path::Path, sync::Arc};
+use std::{
+    fs,
+    path::Path,
+    sync::{Arc, Mutex, PoisonError},
+};
 
 use anyhow::{anyhow, Context, Result};
-use deslop_core::{embedding::test_support::StubProvider, live::AnalysisSession};
+use deslop_core::{
+    embedding::test_support::StubProvider,
+    live::{AnalysisSession, LiveService},
+};
 use peak_alloc::PeakAlloc;
 
 /// Counts every live heap byte.
 #[global_allocator]
 static ALLOCATOR: PeakAlloc = PeakAlloc;
+
+/// The allocator counts the whole process, so its tests take turns.
+static MEASURING: Mutex<()> = Mutex::new(());
 
 /// Files that stay in the workspace; they duplicate one another, so the report holds a cluster.
 const RESIDENT_FILES: [&str; 3] = ["Ledger.cs", "Journal.cs", "Statement.cs"];
@@ -59,24 +71,61 @@ fn apply(session: &mut AnalysisSession, root: &Path, names: &[&str]) -> Result<(
         .context("apply changes")
 }
 
-/// One round that leaves the workspace exactly as it found it.
-fn round(session: &mut AnalysisSession, root: &Path) -> Result<()> {
-    write(root, EDITED_FILE, EDITED)?;
-    apply(session, root, &[EDITED_FILE])?;
-    write(root, EDITED_FILE, SETTLED)?;
-    apply(session, root, &[EDITED_FILE])?;
-    fs::remove_file(root.join(CHURNED_FILE)).context("delete")?;
-    apply(session, root, &[CHURNED_FILE])?;
-    write(root, CHURNED_FILE, SETTLED)?;
-    apply(session, root, &[CHURNED_FILE])?;
-    fs::write(root.join(TEMPORARY_COPY), class_source("Register", SETTLED)).context("temp copy")?;
-    fs::rename(root.join(TEMPORARY_COPY), root.join(CHURNED_FILE)).context("rename over")?;
-    apply(session, root, &[TEMPORARY_COPY, CHURNED_FILE])
+/// Feeds `names` through one pass the way an editor edit reaches the LSP:
+/// the outgoing generation's report is filed for `report/delta`.
+async fn apply_served(service: &LiveService, root: &Path, names: &[&str]) -> Result<()> {
+    let session = service.session();
+    let mut guard = session.lock().await;
+    let (generation, report) = (guard.generation(), guard.report());
+    apply(&mut guard, root, names)?;
+    drop(guard);
+    service.remember_snapshot(generation, report).await;
+    Ok(())
 }
 
-/// Runs `count` rounds.
+/// One round that leaves the workspace exactly as it found it; `apply` runs
+/// one pass over the named files.
+fn round(root: &Path, apply: &mut impl FnMut(&[&str]) -> Result<()>) -> Result<()> {
+    write(root, EDITED_FILE, EDITED)?;
+    apply(&[EDITED_FILE])?;
+    write(root, EDITED_FILE, SETTLED)?;
+    apply(&[EDITED_FILE])?;
+    fs::remove_file(root.join(CHURNED_FILE)).context("delete")?;
+    apply(&[CHURNED_FILE])?;
+    write(root, CHURNED_FILE, SETTLED)?;
+    apply(&[CHURNED_FILE])?;
+    fs::write(root.join(TEMPORARY_COPY), class_source("Register", SETTLED)).context("temp copy")?;
+    fs::rename(root.join(TEMPORARY_COPY), root.join(CHURNED_FILE)).context("rename over")?;
+    apply(&[TEMPORARY_COPY, CHURNED_FILE])
+}
+
+/// Runs `count` rounds straight against the session.
 fn rounds(session: &mut AnalysisSession, root: &Path, count: u32) -> Result<()> {
-    (0..count).try_for_each(|_| round(session, root))
+    (0..count).try_for_each(|_| round(root, &mut |names| apply(session, root, names)))
+}
+
+/// Runs `count` rounds through the service, on `runtime`.
+fn served_rounds(
+    runtime: &tokio::runtime::Runtime,
+    service: &LiveService,
+    root: &Path,
+    count: u32,
+) -> Result<()> {
+    (0..count).try_for_each(|_| {
+        round(root, &mut |names| {
+            runtime.block_on(apply_served(service, root, names))
+        })
+    })
+}
+
+/// A workspace of identical classes and a session over it.
+fn seeded_session(root: &Path) -> Result<AnalysisSession> {
+    RESIDENT_FILES
+        .iter()
+        .chain([&CHURNED_FILE])
+        .try_for_each(|name| write(root, name, SETTLED))?;
+    let provider = Arc::new(StubProvider::new());
+    AnalysisSession::new(root.to_path_buf(), MIN_NODES, false, None, provider).context("session")
 }
 
 /// Files analysed, file handles held and clusters reported.
@@ -94,15 +143,10 @@ fn shape(session: &AnalysisSession) -> Result<(usize, usize, usize)> {
 
 #[test]
 fn edit_delete_and_rename_save_rounds_return_the_heap_to_where_it_was() -> Result<()> {
+    let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
     let workspace = tempfile::tempdir().context("tempdir")?;
     let root = workspace.path();
-    RESIDENT_FILES
-        .iter()
-        .chain([&CHURNED_FILE])
-        .try_for_each(|name| write(root, name, SETTLED))?;
-    let provider = Arc::new(StubProvider::new());
-    let mut session = AnalysisSession::new(root.to_path_buf(), MIN_NODES, false, None, provider)
-        .context("session")?;
+    let mut session = seeded_session(root)?;
     let all_files = RESIDENT_FILES.len() + 1;
     let cold = shape(&session)?;
     assert_eq!(cold.0, all_files, "cold: every file is analysed");
@@ -130,6 +174,30 @@ fn edit_delete_and_rename_save_rounds_return_the_heap_to_where_it_was() -> Resul
     assert!(
         grown <= MAX_GROWTH_BYTES,
         "{MEASURED_ROUNDS} rounds that each restore the workspace left {grown} more heap bytes held (from {warm_heap}): past the {MAX_GROWTH_BYTES}-byte bound, so a round leaks"
+    );
+    Ok(())
+}
+
+/// [LIVE-DELTA-HISTORY] The released v0.45.0 LSP filed every outgoing
+/// generation's report for `report/delta` and never released one, so a
+/// long-running session grew by one whole report per edit.
+#[test]
+fn served_edit_rounds_release_past_reports_and_return_the_heap_to_where_it_was() -> Result<()> {
+    let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
+    let workspace = tempfile::tempdir().context("tempdir")?;
+    let root = workspace.path();
+    let service = LiveService::new(Arc::new(tokio::sync::Mutex::new(seeded_session(root)?)));
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .context("runtime")?;
+
+    served_rounds(&runtime, &service, root, WARM_ROUNDS)?;
+    let warm_heap = ALLOCATOR.current_usage();
+    served_rounds(&runtime, &service, root, MEASURED_ROUNDS)?;
+    let grown = ALLOCATOR.current_usage().saturating_sub(warm_heap);
+    assert!(
+        grown <= MAX_GROWTH_BYTES,
+        "{MEASURED_ROUNDS} served rounds that each restore the workspace left {grown} more heap bytes held (from {warm_heap}): past the {MAX_GROWTH_BYTES}-byte bound, so the LSP keeps every past report"
     );
     Ok(())
 }
