@@ -62,11 +62,11 @@ fn live_session_releases_reports_older_than_the_delta_history_window() -> Result
         announced = generation_after(&frames, announced)?;
         generations.push(announced);
     }
-    ensure!(
-        generations.windows(2).all(|pair| pair[1] > pair[0]),
-        "every edit must publish a strictly newer generation: {generations:?}"
-    );
     let latest = *generations.last().ok_or_else(|| anyhow!("no edits ran"))?;
+    ensure!(
+        latest == FIRST_GENERATION + u64::try_from(edits)?,
+        "each of the {edits} edits must publish exactly one generation: {generations:?}"
+    );
 
     let oldest = delta_from(&mut stdin, &frames, FIRST_GENERATION)?;
     ensure!(
