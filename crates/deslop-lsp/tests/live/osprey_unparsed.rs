@@ -19,7 +19,7 @@ use serde_json::{json, Map, Value};
 
 use crate::{
     common::{
-        at, copy_fixture, notification, read_frame,
+        at, copy_fixture, did_open, json_u64, notification, read_frame,
         reports::{
             assert_initialize_contract, assert_report_shell, assert_report_shell_without_clusters,
             cluster_paths, report_clusters, REPORT_TIMEOUT,
@@ -53,7 +53,6 @@ const INITIALIZE: &str = "initialize";
 const REPORT_GET: &str = "deslop/reportGet";
 const REPORT_DELTA: &str = "deslop/reportDelta";
 const REPORT_CHANGED: &str = "deslop/reportChanged";
-const DID_OPEN: &str = "textDocument/didOpen";
 const DID_CLOSE: &str = "textDocument/didClose";
 const RESULT: &str = "result";
 const FILES_ANALYSED: &str = "files_analysed";
@@ -117,18 +116,10 @@ fn generation(stdin: &mut ChildStdin, frames: &Frames) -> Result<u64> {
         SINCE_GENERATION.to_owned(),
         ZERO_GENERATION.into(),
     )]));
-    number(
+    json_u64(
         &request_response(stdin, frames, REPORT_DELTA, &params)?,
         DELTA_GENERATION,
     )
-}
-
-/// Reads a required number from a JSON pointer.
-fn number(value: &Value, pointer: &str) -> Result<u64> {
-    value
-        .pointer(pointer)
-        .and_then(Value::as_u64)
-        .ok_or_else(|| anyhow!("missing number {pointer}: {value}"))
 }
 
 /// Awaits a strictly newer `deslop/reportChanged` notification.
@@ -139,7 +130,7 @@ fn changed_after(frames: &Frames, previous: u64) -> Result<u64> {
     loop {
         let remaining = deadline.saturating_duration_since(Instant::now());
         let frame = recv_method(frames, REPORT_CHANGED, remaining)?;
-        let next = number(&frame, NOTIFIED_GENERATION)?;
+        let next = json_u64(&frame, NOTIFIED_GENERATION)?;
         if next > previous {
             return Ok(next);
         }
@@ -246,21 +237,6 @@ fn buffer_and_settle(
     Ok((report, next))
 }
 
-/// The `textDocument/didOpen` VS Code sends for `uri` holding `text`.
-fn did_open(uri: &str, text: &str) -> Result<String> {
-    notification(
-        DID_OPEN,
-        &json!({
-            "textDocument": {
-                "uri": uri,
-                "languageId": ML_LANGUAGE,
-                "version": FIRST_VERSION,
-                "text": text
-            }
-        }),
-    )
-}
-
 /// The `textDocument/didClose` for `uri`.
 fn did_close(uri: &str) -> Result<String> {
     notification(DID_CLOSE, &json!({ "textDocument": { "uri": uri } }))
@@ -319,8 +295,12 @@ fn broken_osprey_ml_file_is_skipped_without_killing_the_live_server() -> Result<
         "re-saving identical broken bytes must leave the report unchanged"
     );
 
-    let (opened, next) =
-        buffer_and_settle(&mut stdin, &frames, previous, &did_open(&uri, &valid)?)?;
+    let (opened, next) = buffer_and_settle(
+        &mut stdin,
+        &frames,
+        previous,
+        &did_open(&uri, ML_LANGUAGE, FIRST_VERSION, &valid)?,
+    )?;
     assert_state(&opened, THREE_FILES, &[], &all_three)?;
     previous = next;
 

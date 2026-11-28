@@ -162,6 +162,34 @@ pub fn whole_buffer_change(uri: &str, version: i64, text: &str) -> Result<String
     )
 }
 
+/// The `textDocument/didOpen` VS Code sends for `uri` holding `text`.
+pub fn did_open(uri: &str, language: &str, version: i64, text: &str) -> Result<String> {
+    const DID_OPEN: &str = "textDocument/didOpen";
+    notification(
+        DID_OPEN,
+        &serde_json::json!({
+            "textDocument": { "uri": uri, "languageId": language, "version": version, "text": text }
+        }),
+    )
+}
+
+/// Reads a required integer field from a JSON frame.
+pub fn json_u64(frame: &Value, pointer: &str) -> Result<u64> {
+    frame
+        .pointer(pointer)
+        .and_then(Value::as_u64)
+        .ok_or_else(|| anyhow::anyhow!("missing numeric field {pointer}: {frame}"))
+}
+
+/// Reads a required array length from a JSON frame.
+pub fn json_array_len(frame: &Value, pointer: &str) -> Result<usize> {
+    frame
+        .pointer(pointer)
+        .and_then(Value::as_array)
+        .map(Vec::len)
+        .ok_or_else(|| anyhow::anyhow!("missing array field {pointer}: {frame}"))
+}
+
 /// Builds a JSON-RPC notification, omitting a `Null` `params` for the same
 /// reason [`request`] does.
 pub fn notification(method: &str, params: &serde_json::Value) -> Result<String> {

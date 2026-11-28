@@ -14,7 +14,7 @@ use serde_json::{Map, Value};
 
 use crate::{
     common::{
-        at, copy_fixture,
+        at, copy_fixture, json_u64,
         reports::{assert_report_shell, cluster_paths, report_clusters, REPORT_TIMEOUT},
     },
     notifications::{recv_method, request_response, spawn_lsp_with_initial_report, FrameResult},
@@ -84,14 +84,6 @@ fn array<'a>(value: &'a Value, pointer: &str) -> Result<&'a Vec<Value>> {
         .ok_or_else(|| anyhow!("missing array {pointer}: {value}"))
 }
 
-/// Reads a required generation number.
-fn number(value: &Value, pointer: &str) -> Result<u64> {
-    value
-        .pointer(pointer)
-        .and_then(Value::as_u64)
-        .ok_or_else(|| anyhow!("missing generation {pointer}: {value}"))
-}
-
 /// Checks both occurrence and file classifications.
 fn assert_language(report: &Value, language: &str) -> Result<()> {
     assert_file_languages(report, language)?;
@@ -155,7 +147,7 @@ fn generation(stdin: &mut ChildStdin, frames: &Receiver<FrameResult>) -> Result<
         SINCE_GENERATION.to_owned(),
         ZERO_GENERATION.into(),
     )]));
-    number(
+    json_u64(
         &request_response(stdin, frames, REPORT_DELTA, &params)?,
         DELTA_GENERATION,
     )
@@ -169,7 +161,7 @@ fn changed_after(frames: &Receiver<FrameResult>, previous: u64) -> Result<u64> {
     loop {
         let remaining = deadline.saturating_duration_since(Instant::now());
         let frame = recv_method(frames, REPORT_CHANGED, remaining)?;
-        let next = number(&frame, NOTIFIED_GENERATION)?;
+        let next = json_u64(&frame, NOTIFIED_GENERATION)?;
         if next > previous {
             return Ok(next);
         }
