@@ -49,6 +49,8 @@ mod history_determinism;
 mod lifecycle;
 #[path = "live/bursts.rs"]
 mod live_bursts;
+#[path = "live/delta_history.rs"]
+mod live_delta_history;
 #[path = "live/osprey.rs"]
 mod live_osprey;
 #[path = "live/osprey_unparsed.rs"]

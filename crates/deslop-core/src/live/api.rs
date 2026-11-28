@@ -26,6 +26,12 @@ use crate::{
 /// Pseudo-provider accepted by `deslop/embeddingSetModel` to disable embeddings.
 const OFF_PROVIDER_ID: &str = "off";
 
+/// [LIVE-DELTA-HISTORY] Past generations whose report `report/delta`
+/// can still diff against. Older generations are released and answered
+/// with a restatement, so a long-running session holds a fixed number of
+/// reports rather than one per edit.
+pub const DELTA_HISTORY_GENERATIONS: usize = 8;
+
 /// Stable async surface every transport (LSP, MCP) forwards to.
 #[async_trait]
 pub trait LiveApi: Send + Sync + std::fmt::Debug {
