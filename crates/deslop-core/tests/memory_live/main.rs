@@ -201,3 +201,52 @@ fn served_edit_rounds_release_past_reports_and_return_the_heap_to_where_it_was()
     );
     Ok(())
 }
+
+/// Prefix of the duplicate each round adds under a name no earlier round
+/// used. Long, so a ledger entry kept per forgotten name is unmistakable.
+const TRANSIENT_PREFIX: &str =
+    "TransientCopyWhoseNameIsLongEnoughThatEveryForgottenEntryOutweighsAllocatorNoise";
+
+/// Adds a duplicate under a never-before-seen name, then deletes it: the
+/// workspace ends each round as it began; only the departed name is new.
+fn transient_round(session: &mut AnalysisSession, root: &Path, round: u32) -> Result<()> {
+    let name = format!("{TRANSIENT_PREFIX}{round}.cs");
+    write(root, &name, SETTLED)?;
+    apply(session, root, &[name.as_str()])?;
+    fs::remove_file(root.join(&name)).context("delete transient copy")?;
+    apply(session, root, &[name.as_str()])
+}
+
+/// [LIVE-SCHEDULER-HEAP-STEADY] A path that joins a cluster and then leaves
+/// the workspace leaves nothing behind. The read-path freshness ledger kept
+/// the mtime of every path any report ever named, so a session grew by one
+/// entry per file that ever came and went (branch switches, generated
+/// files, renames).
+#[test]
+fn files_that_come_and_go_return_the_heap_to_where_it_was() -> Result<()> {
+    let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
+    let workspace = tempfile::tempdir().context("tempdir")?;
+    let root = workspace.path();
+    let mut session = seeded_session(root)?;
+    let cold = shape(&session)?;
+    (0..WARM_ROUNDS).try_for_each(|round| transient_round(&mut session, root, round))?;
+    assert_eq!(
+        shape(&session)?,
+        cold,
+        "warm: the same files give the same report"
+    );
+    let warm_heap = ALLOCATOR.current_usage();
+    (WARM_ROUNDS..WARM_ROUNDS + MEASURED_ROUNDS)
+        .try_for_each(|round| transient_round(&mut session, root, round))?;
+    assert_eq!(
+        shape(&session)?,
+        cold,
+        "measured: the same files give the same report"
+    );
+    let grown = ALLOCATOR.current_usage().saturating_sub(warm_heap);
+    assert!(
+        grown <= MAX_GROWTH_BYTES,
+        "{MEASURED_ROUNDS} rounds that each add and delete one uniquely named duplicate left {grown} more heap bytes held (from {warm_heap}): past the {MAX_GROWTH_BYTES}-byte bound, so a departed file stays remembered"
+    );
+    Ok(())
+}

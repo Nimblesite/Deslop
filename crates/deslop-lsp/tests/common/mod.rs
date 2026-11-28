@@ -2,8 +2,13 @@
 //! by `suite.rs` ([TEST-ONE-BINARY]). Drives the real binary over stdio with
 //! LSP framing — no mocked transport, no fake service.
 
+pub mod documents;
+pub mod json;
 pub mod reports;
 pub mod session;
+
+pub use documents::{did_open, whole_buffer_change};
+pub use json::{json_array_len, json_u64};
 
 use std::{
     fs,
@@ -147,47 +152,6 @@ pub fn request(method: &str, params: &serde_json::Value) -> Result<(i64, String)
     });
     insert_params(&mut payload, params);
     Ok((id, serde_json::to_string(&payload)?))
-}
-
-/// A whole-buffer `textDocument/didChange`: the buffer at `uri` becomes
-/// `text` at editor `version`.
-pub fn whole_buffer_change(uri: &str, version: i64, text: &str) -> Result<String> {
-    const DID_CHANGE: &str = "textDocument/didChange";
-    notification(
-        DID_CHANGE,
-        &serde_json::json!({
-            "textDocument": { "uri": uri, "version": version },
-            "contentChanges": [{ "text": text }]
-        }),
-    )
-}
-
-/// The `textDocument/didOpen` VS Code sends for `uri` holding `text`.
-pub fn did_open(uri: &str, language: &str, version: i64, text: &str) -> Result<String> {
-    const DID_OPEN: &str = "textDocument/didOpen";
-    notification(
-        DID_OPEN,
-        &serde_json::json!({
-            "textDocument": { "uri": uri, "languageId": language, "version": version, "text": text }
-        }),
-    )
-}
-
-/// Reads a required integer field from a JSON frame.
-pub fn json_u64(frame: &Value, pointer: &str) -> Result<u64> {
-    frame
-        .pointer(pointer)
-        .and_then(Value::as_u64)
-        .ok_or_else(|| anyhow::anyhow!("missing numeric field {pointer}: {frame}"))
-}
-
-/// Reads a required array length from a JSON frame.
-pub fn json_array_len(frame: &Value, pointer: &str) -> Result<usize> {
-    frame
-        .pointer(pointer)
-        .and_then(Value::as_array)
-        .map(Vec::len)
-        .ok_or_else(|| anyhow::anyhow!("missing array field {pointer}: {frame}"))
 }
 
 /// Builds a JSON-RPC notification, omitting a `Null` `params` for the same
