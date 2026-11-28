@@ -124,8 +124,8 @@ pub trait LiveApi: Send + Sync + std::fmt::Debug {
 pub struct LiveService {
     /// Shared session lock.
     inner: Arc<Mutex<AnalysisSession>>,
-    /// History of past report snapshots keyed by generation, used to
-    /// answer `report/delta` queries from clients that fell behind.
+    /// The last [`DELTA_HISTORY_GENERATIONS`] filed report snapshots, keyed
+    /// by generation, that `report/delta` diffs against ([LIVE-DELTA-HISTORY]).
     previous_reports: Arc<Mutex<BTreeMap<u64, Arc<Report>>>>,
     /// Endpoint passed to `embedding/listModels` lookups. Defaults to
     /// the Ollama default.
@@ -166,8 +166,8 @@ impl LiveService {
         (guard.report(), guard.analysed_versions())
     }
 
-    /// Records the latest snapshot so `report/delta` can answer
-    /// queries from past generations.
+    /// Files `report` as generation `generation` for `report/delta` and
+    /// releases any snapshot older than the window ([LIVE-DELTA-HISTORY]).
     pub async fn remember_snapshot(&self, generation: u64, report: Arc<Report>) {
         remember(&self.previous_reports, generation, report).await;
     }
