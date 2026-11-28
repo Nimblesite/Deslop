@@ -216,11 +216,16 @@ impl CorpusStore {
     /// Drops `count` signatures at flat `offset` — a contiguous run
     /// inside one segment, because a file's records never straddle
     /// segments.
+    /// A segment left empty is dropped with its allocation: a file that
+    /// sorted past every other one owned a whole segment, and keeping the
+    /// empty shell leaked its capacity once per such file that ever left
+    /// ([LIVE-SCHEDULER-HEAP-STEADY]).
     fn drain_signatures(&mut self, offset: usize, count: usize) {
         if let Some((segment, within)) = self.segment_mut_holding(offset) {
             let stop = within.saturating_add(count).min(segment.len());
             drop(segment.drain(within..stop));
         }
+        self.signatures.retain(|segment| !segment.is_empty());
     }
 
     /// The segment containing flat `offset`, and the offset within it.

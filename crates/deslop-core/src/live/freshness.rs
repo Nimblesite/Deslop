@@ -56,7 +56,8 @@ impl FreshnessTracker {
         }
     }
 
-    /// Records the current mtime of every file referenced by `report`.
+    /// Records the current mtime of every file referenced by `report` and
+    /// forgets every path it no longer names ([LIVE-SCHEDULER-HEAP-STEADY]).
     /// Called after every analysis pass commits a new snapshot.
     pub fn record_from_report(&mut self, root: &Path, report: &Report) {
         let mut seen: HashSet<PathBuf> = HashSet::new();
@@ -67,6 +68,8 @@ impl FreshnessTracker {
                 }
             }
         }
+        let named: HashSet<PathBuf> = seen.iter().map(|path| absolutise(root, path)).collect();
+        self.analyzed_mtimes.retain(|path, _| named.contains(path));
     }
 
     /// Returns the set of `report` occurrence paths whose on-disk
