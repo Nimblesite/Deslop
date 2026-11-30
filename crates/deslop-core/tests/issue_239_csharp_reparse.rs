@@ -163,6 +163,7 @@ fn cluster_over(id: &str, members: &[(deslop_core::state::FileId, ByteRange)]) -
             .saturating_mul(u64::try_from(members.len().saturating_sub(1)).unwrap_or(u64::MAX)),
         kind: deslop_core::report_fixtures::FIXTURE_KIND,
         shape_family: None,
+        fold_family: None,
     }
 }
 

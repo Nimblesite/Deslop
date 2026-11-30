@@ -25,6 +25,8 @@ pub(super) struct Unnamed {
     pub(super) mass: u64,
     /// The shape family the cluster was admitted out of.
     pub(super) shape_family: Option<usize>,
+    /// The fold group the cluster is a stronger subset of ([CLONE-KIND-FOLD]).
+    pub(super) fold_family: Option<std::sync::Arc<[Fingerprint]>>,
 }
 
 /// What every cluster of one shape over one file set shares: the smallest
@@ -73,6 +75,7 @@ pub(super) fn name_clusters(
             mass: draft.mass,
             kind: draft.kind,
             shape_family: draft.shape_family,
+            fold_family: draft.fold_family,
         })
         .collect()
 }

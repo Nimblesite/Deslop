@@ -20,7 +20,8 @@ use super::{ReportCluster, ReportInputs};
 use crate::{
     cluster::{file_set, holds_shape_only, Cluster},
     cluster_filters::{
-        escapes_as_copy, is_noise_pattern, is_single_file_declaration_family, ParseCache,
+        escapes_as_copy, is_noise_pattern, is_single_file_declaration_family, NoiseFilter,
+        ParseCache,
     },
     report_hide::ReportHide,
     report_render::{cluster_to_report, ReportSources},
@@ -55,14 +56,7 @@ pub(crate) fn cluster_is_hidden<S: BuildHasher>(
     if occurrences_all_hidden {
         return true;
     }
-    is_noise_pattern(
-        &cluster.members,
-        inputs.sources,
-        inputs.file_languages,
-        parse_cache,
-    )
-    .is_some()
-        || shape_family_convicts(cluster, inputs, parse_cache)
+    noise_conviction(cluster, inputs, parse_cache).is_some()
         || is_single_file_declaration_family(
             cluster,
             inputs.sources,
@@ -71,28 +65,41 @@ pub(crate) fn cluster_is_hidden<S: BuildHasher>(
         )
 }
 
-/// [CLONE-NOISE-VERBATIM-SUBGROUP-FAMILY] Whether the shape family the
-/// cluster was admitted out of is a convicted idiom the cluster is a
-/// fragment of.
+/// The noise filter that convicts `cluster`: its own members' pattern, or
+/// the shape family it is a fragment of ([CLONE-NOISE-*]).
+pub(super) fn noise_conviction<S: BuildHasher>(
+    cluster: &crate::cluster::Cluster,
+    inputs: &ReportInputs<'_, S>,
+    parse_cache: &ParseCache,
+) -> Option<NoiseFilter> {
+    is_noise_pattern(
+        &cluster.members,
+        inputs.sources,
+        inputs.file_languages,
+        parse_cache,
+    )
+    .or_else(|| shape_family_conviction(cluster, inputs, parse_cache))
+}
+
+/// [CLONE-NOISE-VERBATIM-SUBGROUP-FAMILY] The filter convicting the shape
+/// family the cluster was admitted out of, when the cluster is a fragment
+/// of that idiom.
 ///
 /// A byte-identical copy the escape hatch protects is never hidden this
 /// way: a cluster whose occurrences share exact bytes, spanning two
 /// files where the convicting filter demands it, is the copy the family
 /// was split to protect.
-fn shape_family_convicts<S: BuildHasher>(
+fn shape_family_conviction<S: BuildHasher>(
     cluster: &crate::cluster::Cluster,
     inputs: &ReportInputs<'_, S>,
     parse_cache: &ParseCache,
-) -> bool {
-    let Some(family) = cluster
+) -> Option<NoiseFilter> {
+    let family = cluster
         .shape_family
-        .and_then(|index| inputs.shape_families.get(index))
-    else {
-        return false;
-    };
+        .and_then(|index| inputs.shape_families.get(index))?;
     let same_shape = same_shape_members(family, &cluster.members);
     if same_shape.len() <= cluster.members.len() {
-        return false;
+        return None;
     }
     is_noise_pattern(
         &same_shape,
@@ -100,11 +107,11 @@ fn shape_family_convicts<S: BuildHasher>(
         inputs.file_languages,
         parse_cache,
     )
-    .is_some_and(|filter| {
+    .filter(|filter| {
         !escapes_as_copy(
             &cluster.members,
             inputs.sources,
-            filter,
+            *filter,
             inputs.file_languages,
             parse_cache,
         )

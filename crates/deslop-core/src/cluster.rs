@@ -1,6 +1,12 @@
 //! Materialises admitted and informational groups ([PIPELINE-CLUSTER-EXACT]).
 
-use std::{collections::HashMap, hash::BuildHasher, num::NonZeroUsize, path::PathBuf};
+use std::{
+    collections::{BTreeSet, HashMap},
+    hash::BuildHasher,
+    num::NonZeroUsize,
+    path::PathBuf,
+    sync::Arc,
+};
 
 use crate::{
     ast::NormalizedNode, buckets::ClusterKind, fingerprint::Fingerprint, pair::FusedCluster,
@@ -51,6 +57,10 @@ pub struct Cluster {
     /// report's family-level noise verdict
     /// ([CLONE-NOISE-VERBATIM-SUBGROUP-FAMILY]).
     pub shape_family: Option<usize>,
+    /// The widest clone group of the same fold this cluster is a stronger
+    /// subset of, when it is one: a noise verdict on that group reaches
+    /// the subset cut from it ([CLONE-KIND-FOLD]).
+    pub fold_family: Option<Arc<[Fingerprint]>>,
 }
 
 /// Names the clone kind of one reportable cluster from its members'
@@ -255,16 +265,39 @@ fn fold<L: BuildHasher + Sync>(
 
 /// Rehydrates one fused cluster's folded groups into unnamed clusters.
 fn drafts_of(fingerprints: &[Fingerprint], fused: &FusedCluster, groups: &Folded) -> Vec<Unnamed> {
+    let rehydrate = |indices: &[usize]| -> Vec<Fingerprint> {
+        indices
+            .iter()
+            .filter_map(|index| fingerprints.get(*index).cloned())
+            .collect()
+    };
     groups
         .iter()
         .map(|(indices, kind)| {
-            let members = indices
-                .iter()
-                .filter_map(|index| fingerprints.get(*index).cloned())
-                .collect();
-            materialize_cluster(members, *kind, fused.shape_family)
+            let mut draft = materialize_cluster(rehydrate(indices), *kind, fused.shape_family);
+            draft.fold_family =
+                widest_clone_superset(indices, groups).map(|family| rehydrate(family).into());
+            draft
         })
         .collect()
+}
+
+/// [CLONE-KIND-FOLD] The widest clone group of one fold strictly containing
+/// `indices`: the family a stronger subset was cut from.
+fn widest_clone_superset<'fold>(
+    indices: &[usize],
+    groups: &'fold Folded,
+) -> Option<&'fold [usize]> {
+    let subset: BTreeSet<usize> = indices.iter().copied().collect();
+    groups
+        .iter()
+        .filter(|(members, kind)| {
+            kind.is_clone()
+                && members.len() > subset.len()
+                && subset.iter().all(|index| members.contains(index))
+        })
+        .map(|(members, _)| members.as_slice())
+        .max_by_key(|members| members.len())
 }
 
 /// Builds the reportable cluster from already-filtered members, still
@@ -283,6 +316,7 @@ fn materialize_cluster(
         kind,
         mass,
         shape_family,
+        fold_family: None,
     }
 }
 

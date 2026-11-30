@@ -452,6 +452,7 @@ impl ReportFixture {
                 .saturating_mul(u64::try_from(spans.len().saturating_sub(1)).unwrap_or(u64::MAX)),
             kind: deslop_core::report_fixtures::FIXTURE_KIND,
             shape_family: None,
+            fold_family: None,
         }
     }
 

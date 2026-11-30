@@ -356,5 +356,6 @@ fn joined_view(
         kind,
         mass: duplicate_mass(kind, nodes, original.members.len()),
         shape_family: original.shape_family,
+        fold_family: original.fold_family.clone(),
     }
 }

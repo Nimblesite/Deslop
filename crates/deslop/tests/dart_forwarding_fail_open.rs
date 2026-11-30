@@ -85,6 +85,9 @@ const DUPLICATE_ROUTE_FAMILY: u64 = 5;
 /// five wrappers DELETE this one route.
 const DUPLICATE_ROUTE: &str = "/indexes/dup/settings";
 const DUPLICATE_ROUTE_WRAPPERS: usize = 2;
+/// The views that show them: the declaration family and the identical
+/// bodies inside it.
+const DUPLICATE_ROUTE_VIEWS: usize = 2;
 
 // What each piece of reported evidence proves, so a missing needle fails
 // with the reason it mattered rather than with the string.
@@ -105,11 +108,12 @@ struct Scenario {
     duplication_percent: f64,
     /// Small windows the lower floor admits and the noise bank convicts.
     hidden_at_lower_floor: u64,
-    /// Occurrence counts per visible cluster at [`LOWER_FLOOR`], when a
-    /// finer floor sees a duplication the shared one cannot fingerprint.
-    /// Empty where both floors report the same clusters.
+    /// Occurrence counts per visible cluster at [`SUBTREE_FLOOR`] and
+    /// [`LOWER_FLOOR`], when a floor fine enough to fingerprint a body
+    /// sees a duplication [`HIGHER_FLOOR`] cannot. Empty where every
+    /// floor reports the same clusters.
     finer_sizes: &'static [u64],
-    /// Every occurrence line at [`LOWER_FLOOR`], in report order, paired
+    /// Every occurrence line at those floors, in report order, paired
     /// with `finer_sizes`.
     finer_lines: &'static [(u64, u64)],
     members: &'static [&'static str],
@@ -219,15 +223,14 @@ const DUPLICATE_ROUTE_WRAPPER_FAMILY: Scenario = Scenario {
     analysed_loc: 45,
     duplication_percent: 33.333_333_333_333_33,
     hidden_at_lower_floor: 0,
-    // [FUSED-CANDIDATE-BUCKET-STAR] At eight nodes the wrappers' bodies
-    // are fingerprinted in their own right, and `resetDelta`'s and
+    // [CLONE-KIND-FOLD] Below twenty nodes the wrappers' bodies are
+    // fingerprinted in their own right, and `resetDelta`'s and
     // `resetEpsilon`'s are byte-identical — the dead route this fixture
     // exists to catch, which its header says is "visible only in the
-    // proven bodies" because the declarations differ by name. The family
-    // view cannot show it; this one names it. Both publish: the narrow
-    // view covers a strict sub-region of the wide one, and
-    // [PIPELINE-CLUSTER-SUBSUME] treats one-sided containment as two
-    // findings rather than a re-description.
+    // proven bodies" because the declarations differ by name. The body
+    // family is five near-copies holding one identical pair; the fold
+    // keeps that stronger subset, and it publishes beside the
+    // declaration family as the whole `async { … }` body.
     finer_sizes: &[DUPLICATE_ROUTE_FAMILY, PAIR],
     finer_lines: &[
         (22, 24),
@@ -235,8 +238,8 @@ const DUPLICATE_ROUTE_WRAPPER_FAMILY: Scenario = Scenario {
         (30, 32),
         (34, 36),
         (38, 40),
-        (35, 35),
-        (39, 39),
+        (34, 36),
+        (38, 40),
     ],
     members: &[
         "resetAlpha",
@@ -309,13 +312,13 @@ fn assert_family(scenario: &Scenario, report: &Value, hidden: u64) {
     );
 }
 
-/// The lower floor's family, which may be finer than the shared one.
+/// The family at a floor fine enough to fingerprint a wrapper's body.
 ///
-/// A floor fine enough to fingerprint a wrapper's body can prove a
-/// duplication the declaration view cannot express, so a scenario may
-/// name what that floor adds. The metrics do not move with it: the finer
-/// occurrences lie inside lines the wider view already counted.
-fn assert_lower_floor(scenario: &Scenario, report: &Value, hidden: u64) {
+/// Such a floor can prove a duplication the declaration view cannot
+/// express, so a scenario may name what it adds. The metrics do not move
+/// with it: the finer occurrences lie inside lines the wider view
+/// already counted.
+fn assert_body_floor(scenario: &Scenario, report: &Value, hidden: u64) {
     if scenario.finer_sizes.is_empty() {
         assert_family(scenario, report, hidden);
         return;
@@ -390,7 +393,12 @@ fn assert_evidence(scenario: &Scenario, report: &Value) -> Result<Vec<String>> {
 /// every occurrence as `file:start:end`.
 fn assert_text_report(scenario: &Scenario, text: &str) {
     let why = scenario.why;
-    let headline = format!("{} cluster(s), {NOTHING_HIDDEN} hidden", scenario.families);
+    let published = if scenario.finer_sizes.is_empty() {
+        scenario.families
+    } else {
+        scenario.finer_sizes.len()
+    };
+    let headline = format!("{published} cluster(s), {NOTHING_HIDDEN} hidden");
     let figures = format!(
         "({} / {} LOC",
         scenario.duplicated_loc, scenario.analysed_loc
@@ -438,7 +446,7 @@ fn assert_breached_fail_over(scenario: &Scenario) -> Result<()> {
         Some(THRESHOLD_PERCENT_ZERO),
         "{report:#}"
     );
-    assert_family(scenario, &report, NOTHING_HIDDEN);
+    assert_body_floor(scenario, &report, NOTHING_HIDDEN);
     assert_metrics(scenario, &report)?;
     assert_text_report(scenario, &text);
     Ok(())
@@ -448,7 +456,7 @@ fn assert_breached_fail_over(scenario: &Scenario) -> Result<()> {
 /// occurrence text of the shared-floor scan.
 fn run_control(scenario: &Scenario) -> Result<Vec<String>> {
     let (report, text) = scan(scenario, SUBTREE_FLOOR, &[], 0)?;
-    assert_family(scenario, &report, NOTHING_HIDDEN);
+    assert_body_floor(scenario, &report, NOTHING_HIDDEN);
     assert_metrics(scenario, &report)?;
     assert_text_report(scenario, &text);
     let texts = assert_evidence(scenario, &report)?;
@@ -458,7 +466,7 @@ fn run_control(scenario: &Scenario) -> Result<Vec<String>> {
     assert_metrics(scenario, &higher)?;
 
     let (lower, _) = scan(scenario, LOWER_FLOOR, &[], 0)?;
-    assert_lower_floor(scenario, &lower, scenario.hidden_at_lower_floor);
+    assert_body_floor(scenario, &lower, scenario.hidden_at_lower_floor);
     assert_metrics(scenario, &lower)?;
 
     assert_breached_fail_over(scenario)?;
@@ -499,9 +507,10 @@ fn wrappers_sharing_a_body_keep_the_family_visible() -> Result<()> {
         .filter(|text| text.contains(DUPLICATE_ROUTE))
         .count();
     assert_eq!(
-        duplicate_route, DUPLICATE_ROUTE_WRAPPERS,
-        "both same-route wrappers must be among the reported occurrences — \
-         they are the reason this family is not noise: {texts:#?}"
+        duplicate_route,
+        DUPLICATE_ROUTE_WRAPPERS * DUPLICATE_ROUTE_VIEWS,
+        "both same-route wrappers must be reported in the family and again as \
+         its identical pair — they are the reason this family is not noise: {texts:#?}"
     );
     Ok(())
 }
