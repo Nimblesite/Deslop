@@ -43,6 +43,19 @@ Every noise filter's generic raw-byte-divergence shortcut risks convicting a gen
 - [ ] **8.** Register `[FUSED-SIGNALS-TOKEN-MULTISET]` and `[CLONE-NOISE-COPY-PROOF]` in `docs/specs/`.
 - [ ] **9.** `make ci` green, coverage ratchet held, self-scan gate passes.
 
+## Overfit noise rules — #665, #666, #667, #668
+
+Four noise rules hid real copies because they keyed on one project's names or convicted a whole member for one line it contained. Each fix is a replacement or a deletion; none adds a rule that names a project's trait, type, method or test.
+
+- [x] **#665** [CLONE-NOISE-PY-MODULE-PREAMBLE] convicts only when no definition body appears in two members; `partly_edited_copied_module_still_surfaces` green with the three older preamble tests.
+- [x] **#668** [CLONE-NOISE-RUST-ITER-COLLECT] convicts only when the chain is all the logic a member holds; `copies_are_reported_whatever_names_their_project_uses` (rust-iter) and `rust_iter_map_collect_idiom_does_not_cluster_across_unrelated_types` green.
+- [x] **#666** `LanguageParser` filter deleted ([CLONE-NOISE-RUST-TRAIT-ADAPTERS]); Deslop's own adapters deduplicated behind `LanguageSpec` ([PIPELINE-LANG-TRAIT]) so `rust_language_parser_trait_impl_boilerplate_does_not_surface` passes unedited with no filter.
+- [x] **#667** HS256 filter deleted ([CLONE-NOISE-PY-INDEPENDENT-VERIFIER], out of scope like the workspace mirror); `hs256_signer_repeated_in_test_modules_is_reported` asserts the copies the old test required hidden.
+- [ ] Whole workspace suite and `make ci` green on the four changes together.
+- [ ] `make score-gate`: no judged corpus pair lost; `corpus/register/outcomes.json` committed.
+- [ ] Verify each issue on the next release's own binary, document the steps on the ticket, then close.
+- [ ] Triage the 18 unverified overfitting leads from the pi hunt (`~/Documents/Code/PiNotes/2026-12-01-deslop-overfit-review.md`): a failing fixture and an issue for each that reproduces.
+
 ## Embedding pairs — #489, #491
 
 Embeddings propose and support exact pairs. They never create cluster evidence, classification, severity, weight or a repository metric. `E(p)` is the canonical cosine for one pair (`f64`, clamped to `[0,1]`, zero for absent or zero-norm vectors); ANN distance only proposes neighbours. Admission uses `max(S,J,E)` under [FUSED-ALGEBRA](../specs/fused.md#fused-algebra). Cluster mass stays [RANK-MASS-SUM] whether or not embeddings ran.

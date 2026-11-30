@@ -19,12 +19,6 @@
 //! - `monkeypatch.setenv("KEY", "VAL")` test scaffolding
 //!   clusters because every two-setenv test looks the same after
 //!   normalisation. Scaffolding is not logic.
-//! - every first-party Rust language plug-in implements the
-//!   same `LanguageParser` trait surface. The adapter shape is required
-//!   by the trait contract, not extractable business logic.
-//! - tests can independently re-implement HS256/JWT signing
-//!   to verify a production minter as a black box. Sharing the helper
-//!   would make the test check its own implementation.
 //! - generator template literals that contain generated-file
 //!   headers can cluster with the generated output. That relationship is
 //!   provenance, not duplicate implementation logic.
@@ -398,7 +392,6 @@ fn python_noise(snippets: &[Snippet<'_>]) -> Option<NoiseFilter> {
 /// The Python idiom filters that run before the sibling-cell check.
 fn python_noise_before_cells(snippets: &[Snippet<'_>]) -> bool {
     python_idioms::is_generated_template_output_cluster(snippets)
-        || python_idioms::is_jwt_hmac_independent_verifier_cluster(snippets)
         || python_idioms::is_monkeypatch_scaffolding_literal_cluster(snippets)
         || python_idioms::is_python_all_exports_cluster(snippets)
         || python::is_python_assertion_only_cluster(snippets)
@@ -419,8 +412,7 @@ fn python_noise_after_cells(snippets: &[Snippet<'_>]) -> bool {
 
 /// All Rust idiom noise filters.
 fn rust_noise(snippets: &[Snippet<'_>]) -> bool {
-    rust::is_rust_language_parser_adapter_cluster(snippets)
-        || rust::is_rust_top_level_decl_cluster(snippets)
+    rust::is_rust_top_level_decl_cluster(snippets)
         || rust::is_rust_iter_collect_idiom_cluster(snippets)
         || rust::is_rust_match_dispatch_cluster(snippets)
         || rust::is_rust_struct_field_declaration_cluster(snippets)
