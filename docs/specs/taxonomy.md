@@ -52,13 +52,15 @@ Classify and separate informational findings before applying [RANK-MASS-SUM](pip
 
 #### [CLONE-KIND-FOLD-EXHAUSTIVE] The fold is checked against every component of four
 
-The fold is a small function over a relation matrix, so its contract is checked exhaustively rather than by example. Every symmetric matrix over four members — each of the six pairs unmeasured or one of the five kinds, 46,656 in all — is folded, and three properties must hold for every one of them:
+The fold is a small function over a relation matrix, so its contract is checked exhaustively rather than by example. Every symmetric matrix over four members — each of the six pairs unmeasured or one of the five kinds, 46,656 in all — is folded, and four properties must hold for every one of them:
 
 - **Soundness.** A group states only relations measured between its reference and each member, and its kind is exactly the weakest of them.
 - **Completeness.** Every measured clone relation sits inside some clone group. A pair the fold never publishes is a false negative.
 - **Strength.** Every measured clone relation sits inside a clone group at least as strong. An identical pair shown only inside a Similar group is reported as a weaker finding than it is.
 
-The check found that a member one reference claimed never became a reference itself, so the path `0–3–2–1` published `{0,3}` and `{1,2}` and dropped the measured pair `{2,3}` (1,536 matrices), and a stronger pair could survive only inside a weaker group (1,890). That code is quarantined. Implemented in `buckets/grouping/exhaustive.rs`.
+- **Minimality.** No group's relations are all restated, at least as strongly, by another group of the same clone-ness.
+
+The check found that the earlier fold never made a claimed member a reference, so the path `0–3–2–1` published `{0,3}` and `{1,2}` and dropped the measured pair `{2,3}` (1,536 matrices), and a stronger pair could survive only inside a weaker group (1,890). The fold is now a star cover per clone level, strongest first: while a relation of exactly that kind sits in no group, the smallest member holding one becomes a reference, and its group is every member related to it at that kind or stronger; a group another restates is dropped. Implemented in `buckets/grouping/exhaustive.rs`.
 
 ### [CLONE-KIND-LABELS] Use the same names everywhere
 

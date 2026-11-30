@@ -156,6 +156,24 @@ fn every_measured_clone_pair_is_published_at_its_own_strength() {
     );
 }
 
+/// Minimality: no group's relations are all restated, at least as
+/// strongly, by another group of the same clone-ness — a redundant group
+/// is the same finding listed twice.
+#[test]
+fn no_group_is_restated_by_another() {
+    let (count, first) = violations(|_, groups| {
+        groups.iter().enumerate().all(|(position, group)| {
+            !groups.iter().enumerate().any(|(other, container)| {
+                other != position
+                    && container.1.is_clone() == group.1.is_clone()
+                    && container.1.strength() >= group.1.strength()
+                    && super::covers_relations(container, group)
+            })
+        })
+    });
+    assert_eq!(count, 0, "first redundant group: {first:?}");
+}
+
 /// Every relation for each of the six pairs of four members: 6^6.
 const EXPECTED_MATRICES: usize = 46_656;
 

@@ -7,95 +7,135 @@ use super::ClusterKind;
 /// Reference occurrence first, followed only by established matching members.
 pub(crate) type KindGroup = (Vec<usize>, ClusterKind);
 
-/// Comparison between two members; `None` when no relation is established.
-type Compare<'a> = dyn FnMut(usize, usize) -> Option<ClusterKind> + 'a;
+/// Every clone kind, strongest first: the levels the fold covers in turn.
+const CLONE_LEVELS: [ClusterKind; 4] = [
+    ClusterKind::Identical,
+    ClusterKind::NearlyIdentical,
+    ClusterKind::SameBehavior,
+    ClusterKind::LooselySimilar,
+];
 
-/// Forms clone groups and informational groups without treating missing edges as copies.
+/// Each measured relation, keyed by `(smaller, larger)` member.
+type Relations = BTreeMap<(usize, usize), ClusterKind>;
+
+/// Forms clone groups and informational groups without treating missing
+/// edges as copies ([CLONE-KIND-FOLD-EXHAUSTIVE]).
+///
+/// Each clone level is a star cover: while a relation of exactly that kind
+/// sits in no group, the smallest member holding one becomes a reference,
+/// and its group is every member related to it at that kind or stronger.
+/// Every group states only relations measured against its reference, every
+/// measured clone relation lands in a group, and each lands in a group as
+/// strong as itself.
 pub(crate) fn group_members(
     members: &[usize],
     mut compare: impl FnMut(usize, usize) -> Option<ClusterKind>,
 ) -> Vec<KindGroup> {
+    let relations = measure(members, &mut compare);
     let mut groups = BTreeMap::new();
-    fold(members, &mut compare, None, &mut groups);
+    for level in CLONE_LEVELS {
+        cover_level(members, &relations, level, &mut groups);
+    }
+    for &reference in members {
+        let information = star(reference, members, &relations, |kind| !kind.is_clone());
+        if information.0.len() > 1 {
+            insert_group(&mut groups, information);
+        }
+    }
     groups.into_values().collect()
 }
 
-/// Groups `members` by relations stronger than `floor` (every relation when
-/// `None`), then descends into each clone group for its stronger subsets: a
-/// weak member joining a family never hides the near-copies inside it.
-fn fold(
+/// Every pair's relation, measured once.
+fn measure(
     members: &[usize],
-    compare: &mut Compare<'_>,
-    floor: Option<ClusterKind>,
+    compare: &mut impl FnMut(usize, usize) -> Option<ClusterKind>,
+) -> Relations {
+    members
+        .iter()
+        .enumerate()
+        .flat_map(|(position, left)| {
+            members
+                .iter()
+                .skip(position.saturating_add(1))
+                .map(move |right| (*left, *right))
+        })
+        .filter_map(|(left, right)| {
+            compare(left, right).map(|kind| ((left.min(right), left.max(right)), kind))
+        })
+        .collect()
+}
+
+/// The relation between two members, in either order.
+fn relation(relations: &Relations, left: usize, right: usize) -> Option<ClusterKind> {
+    relations.get(&(left.min(right), left.max(right))).copied()
+}
+
+/// Publishes stars until every relation of exactly `level` sits in one.
+fn cover_level(
+    members: &[usize],
+    relations: &Relations,
+    level: ClusterKind,
     groups: &mut BTreeMap<Vec<usize>, KindGroup>,
 ) {
-    let mut uncovered: BTreeSet<usize> = members.iter().copied().collect();
-    while let Some(reference) = uncovered.pop_first() {
-        let (clones, information) = reference_groups(reference, members, compare, floor);
-        // ACCURACY QUARANTINE [CLONE-KIND-FOLD-EXHAUSTIVE]: the code here removed
-        // every member a reference claimed from `uncovered`, so a claimed member
-        // never became a reference and its own clone relations to other claimed
-        // members were never published (path 0-3-2-1 published {0,3},{1,2} and
-        // dropped the measured pair {2,3}). Pinned by
-        // `every_measured_clone_pair_is_published` and
-        // `every_measured_clone_pair_is_published_at_its_own_strength`.
-        assert!(
-            clones.0.len() <= 1,
-            "[CLONE-KIND-FOLD] quarantined: the fold dropped measured clone pairs \
-             between members another reference claimed"
-        );
-        if information.0.len() > 1 {
-            insert_group(groups, information);
+    let mut open: BTreeSet<(usize, usize)> = relations
+        .iter()
+        .filter(|(_, kind)| **kind == level)
+        .map(|(pair, _)| *pair)
+        .collect();
+    while let Some(&(reference, _)) = open.first() {
+        let clones = star(reference, members, relations, |kind| {
+            kind.strength() >= level.strength()
+        });
+        for member in &clones.0 {
+            let _closed = open.remove(&(reference.min(*member), reference.max(*member)));
         }
+        insert_group(groups, clones);
     }
 }
 
-/// Separates a reference's confirmed copies from its informational matches,
-/// ignoring every relation no stronger than `floor`.
-fn reference_groups(
+/// `reference` followed by every member whose relation to it `admits`,
+/// described by the weakest of those relations.
+fn star(
     reference: usize,
     members: &[usize],
-    compare: &mut Compare<'_>,
-    floor: Option<ClusterKind>,
-) -> (KindGroup, KindGroup) {
-    let mut clones = (vec![reference], ClusterKind::Identical);
-    let mut information = (vec![reference], ClusterKind::StructuralOnly);
-    for &member in members.iter().filter(|member| **member != reference) {
-        let relation = compare(reference, member)
-            .filter(|kind| floor.is_none_or(|floor| kind.strength() > floor.strength()));
-        if let Some(kind) = relation {
-            let group = if kind.is_clone() {
-                &mut clones
-            } else {
-                &mut information
-            };
-            group.0.push(member);
-            group.1 = group.1.weaker(kind);
-        }
-    }
-    (clones, information)
+    relations: &Relations,
+    admits: impl Fn(ClusterKind) -> bool,
+) -> KindGroup {
+    members
+        .iter()
+        .filter(|member| **member != reference)
+        .filter_map(|member| {
+            relation(relations, reference, *member)
+                .filter(|kind| admits(*kind))
+                .map(|kind| (*member, kind))
+        })
+        .fold(
+            (vec![reference], ClusterKind::Identical),
+            |(mut group, weakest), (member, kind)| {
+                group.push(member);
+                (group, weakest.weaker(kind))
+            },
+        )
 }
 
 /// Identical membership is one finding, regardless of its selected reference.
 fn insert_group(groups: &mut BTreeMap<Vec<usize>, KindGroup>, group: KindGroup) {
-    let mut key = group.0.clone();
-    key.sort_unstable();
-    if !group.1.is_clone() && !retain_new_information(groups, &group) {
+    if groups.values().any(|existing| restates(existing, &group)) {
         return;
     }
+    groups.retain(|_, existing| !restates(&group, existing));
+    let mut key = group.0.clone();
+    key.sort_unstable();
     let _entry = groups.entry(key).or_insert(group);
 }
 
-/// An informational subset adds no relation absent from its containing informational group.
-fn retain_new_information(groups: &mut BTreeMap<Vec<usize>, KindGroup>, group: &KindGroup) -> bool {
-    if groups
-        .values()
-        .any(|existing| !existing.1.is_clone() && covers_relations(existing, group))
-    {
-        return false;
-    }
-    groups.retain(|_, existing| existing.1.is_clone() || !covers_relations(group, existing));
-    true
+/// Whether `container` already states every relation of `group` at least
+/// as strongly: the same clone-ness, a kind no weaker, and each of the
+/// group's reference-to-member relations among its own.
+fn restates(container: &KindGroup, group: &KindGroup) -> bool {
+    container.1.is_clone() == group.1.is_clone()
+        && container.1.strength() >= group.1.strength()
+        && covers_relations(container, group)
 }
 
 /// Every removed reference-to-member relation must already be represented.
