@@ -55,6 +55,9 @@ Four noise rules hid real copies because they keyed on one project's names or co
 - [ ] `make score-gate`: no judged corpus pair lost; `corpus/register/outcomes.json` committed.
 - [ ] Verify each issue on the next release's own binary, document the steps on the ticket, then close.
 - [ ] **#669** [CLONE-NOISE-PY-PARAMETRIC-INVARIANT-TESTS]: one enum token hid a copied test body. Quarantined (37c4feb), `python-enum` case red; fresh implementation waits for acknowledgement.
+- [ ] **#670** [CLONE-NOISE-CONSTANT-TABLE]: one edited value hid a copied table. Quarantined (e7b1d52), `edited_copies_are_reported` rust-table case red, plus `a_table_copied_between_files_is_still_a_clone` and `verbatim_copied_constants_still_surface`.
+- [ ] **#671** [CLONE-NOISE-PY-KWARGS-CTOR]: one added keyword hid a copied constructor call. Quarantined (e7b1d52), python-kwargs case.
+- [ ] **#672** ECMAScript data-shape filter (no spec section): one renamed field hid a copied interface. Quarantined (e7b1d52), ts-interface case; needs a spec section with the fresh implementation.
 - [ ] Triage the 18 unverified overfitting leads from the pi hunt (`~/Documents/Code/PiNotes/2026-12-01-deslop-overfit-review.md`): a failing fixture and an issue for each that reproduces.
 
 ## Embedding pairs — #489, #491
