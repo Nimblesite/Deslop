@@ -430,7 +430,7 @@ mod rotation;
 // credited — building entries only for endpoints past
 // [`ALIGNMENT_MAX_NODES`] leaves the small side empty, the credit at
 // zero, and a real rescue silently dropped (review:
-// docs/release-audit.md, "mixed-size overlap fallback").
+// docs/reports/release-audit.md, "mixed-size overlap fallback").
 #[test]
 fn a_small_endpoint_still_gets_credit_against_a_large_one() -> Result<(), String> {
     // Calibrated against the Rust grammar's node yield (~7 nodes per

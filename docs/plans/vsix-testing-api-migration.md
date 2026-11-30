@@ -63,7 +63,7 @@ Any further split-dependent tests surface the same way: flip `main`, run, read t
 - [ ] Delete `scripts/instrument-out.mjs`, `scripts/extension-coverage.mjs`, and `src/test/coverage-dump.ts` **only once the Testing API gate is green in CI** — not before.
 - [ ] Drop `istanbul-lib-instrument` from `devDependencies` if nothing else uses it.
 - [ ] Update [`vsix.md` §VSIX-TESTING-COVERAGE](../specs/vsix.md#vsix-testing-coverage) to describe the shipped-artifact measurement.
-- [ ] Update [`release-audit.md`](../release-audit.md) with the new number.
+- [ ] Update [`release-audit.md`](../reports/release-audit.md) with the new number.
 - [ ] Report the outcome on #440 — including that the `NODE_V8_COVERAGE` premise was confirmed and the "unmeasurable" conclusion was not. **Do not close it; that is the maintainer's call.**
 
 ## Guardrails
