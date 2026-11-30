@@ -86,7 +86,10 @@ fn cover_level(
         .filter(|(pair, kind)| **kind == level && !held_together(groups, **pair))
         .map(|(pair, _)| *pair)
         .collect();
-    while let Some(clones) = widest_star(&open, members, relations, level) {
+    while let Some(&(reference, _)) = open.first() {
+        let clones = star(reference, members, relations, |kind| {
+            kind.strength() >= level.strength()
+        });
         open.retain(|pair| !holds_pair(&clones, *pair));
         insert_group(groups, clones);
     }
@@ -102,33 +105,6 @@ fn held_together(groups: &BTreeMap<Vec<usize>, KindGroup>, pair: (usize, usize))
 /// Whether `group` lists both members of `pair`.
 fn holds_pair(group: &KindGroup, (left, right): (usize, usize)) -> bool {
     group.0.contains(&left) && group.0.contains(&right)
-}
-
-/// The star at `level` closing the most open relations, the smallest
-/// reference on a tie. The widest star first leaves no narrower star of
-/// the same level nested inside it.
-fn widest_star(
-    open: &BTreeSet<(usize, usize)>,
-    members: &[usize],
-    relations: &Relations,
-    level: ClusterKind,
-) -> Option<KindGroup> {
-    let references: BTreeSet<usize> = open.iter().flat_map(|(l, r)| [*l, *r]).collect();
-    let admits = |kind: ClusterKind| kind.strength() >= level.strength();
-    references
-        .into_iter()
-        .map(|reference| star(reference, members, relations, admits))
-        .map(|group| (closes(open, &group), group))
-        .fold(None, |best, (closed, group)| match best {
-            Some((most, _)) if most >= closed => best,
-            _ => Some((closed, group)),
-        })
-        .map(|(_, group)| group)
-}
-
-/// How many of the open relations `group` closes.
-fn closes(open: &BTreeSet<(usize, usize)>, group: &KindGroup) -> usize {
-    open.iter().filter(|pair| holds_pair(group, **pair)).count()
 }
 
 /// `reference` followed by every member whose relation to it `admits`,
@@ -158,10 +134,13 @@ fn admit((mut group, weakest): KindGroup, (member, kind): (usize, ClusterKind)) 
 
 /// Identical membership is one finding, regardless of its selected reference.
 fn insert_group(groups: &mut BTreeMap<Vec<usize>, KindGroup>, group: KindGroup) {
-    if groups.values().any(|existing| restates(existing, &group)) {
+    if groups
+        .values()
+        .any(|existing| restates(existing, &group) || nests(&group, existing))
+    {
         return;
     }
-    groups.retain(|_, existing| !restates(&group, existing));
+    groups.retain(|_, existing| !restates(&group, existing) && !nests(existing, &group));
     let mut key = group.0.clone();
     key.sort_unstable();
     let _entry = groups.entry(key).or_insert(group);
@@ -174,6 +153,15 @@ fn restates(container: &KindGroup, group: &KindGroup) -> bool {
     container.1.is_clone() == group.1.is_clone()
         && container.1.strength() >= group.1.strength()
         && covers_relations(container, group)
+}
+
+/// Whether clone group `inner` lists only members of clone group `outer`,
+/// at no stronger kind: the same copies shown twice, counted twice.
+fn nests(inner: &KindGroup, outer: &KindGroup) -> bool {
+    inner.1.is_clone()
+        && outer.1.is_clone()
+        && outer.1.strength() >= inner.1.strength()
+        && inner.0.iter().all(|member| outer.0.contains(member))
 }
 
 /// Every removed reference-to-member relation must already be represented.

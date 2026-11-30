@@ -45,13 +45,13 @@ pub(super) fn covers_same_region(first: &Cluster, second: &Cluster) -> bool {
 /// [CLONE-KIND-FOLD] A stronger subset the fold cut from a family is a
 /// piece of that family, so a view whose copies pair one to one with any
 /// of its families re-describes the subset too: an exact fragment nested inside
-/// an edited enclosing clone is the same duplication read narrower.
+/// an edited enclosing clone is the same duplication read narrower. The
+/// view must enclose the family, not be it: the family itself is the
+/// weaker reading the subset was cut out of to stay visible.
 fn holds_fold_subset(outer: &Cluster, inner: &Cluster) -> bool {
-    inner
-        .fold_families
-        .iter()
-        .any(|family| pair_one_to_one(&outer.members, family))
-        && strictly_encloses(&outer.members, &inner.members)
+    inner.fold_families.iter().any(|family| {
+        pair_one_to_one(&outer.members, family) && strictly_encloses(&outer.members, family)
+    }) && strictly_encloses(&outer.members, &inner.members)
 }
 
 /// A shape-only view reports no duplication, so a wider view that holds
