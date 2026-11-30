@@ -7,38 +7,60 @@ use super::ClusterKind;
 /// Reference occurrence first, followed only by established matching members.
 pub(crate) type KindGroup = (Vec<usize>, ClusterKind);
 
+/// Comparison between two members; `None` when no relation is established.
+type Compare<'a> = dyn FnMut(usize, usize) -> Option<ClusterKind> + 'a;
+
 /// Forms clone groups and informational groups without treating missing edges as copies.
 pub(crate) fn group_members(
     members: &[usize],
     mut compare: impl FnMut(usize, usize) -> Option<ClusterKind>,
 ) -> Vec<KindGroup> {
-    let mut uncovered: BTreeSet<usize> = members.iter().copied().collect();
     let mut groups = BTreeMap::new();
+    fold(members, &mut compare, None, &mut groups);
+    groups.into_values().collect()
+}
+
+/// Groups `members` by relations stronger than `floor` (every relation when
+/// `None`), then descends into each clone group for its stronger subsets: a
+/// weak member joining a family never hides the near-copies inside it.
+fn fold(
+    members: &[usize],
+    compare: &mut Compare<'_>,
+    floor: Option<ClusterKind>,
+    groups: &mut BTreeMap<Vec<usize>, KindGroup>,
+) {
+    let mut uncovered: BTreeSet<usize> = members.iter().copied().collect();
     while let Some(reference) = uncovered.pop_first() {
-        let (clones, information) = reference_groups(reference, members, &mut compare);
+        let (clones, information) = reference_groups(reference, members, compare, floor);
         if clones.0.len() > 1 {
             for member in &clones.0 {
                 let _removed = uncovered.remove(member);
             }
-            insert_group(&mut groups, clones);
+            if clones.1 != ClusterKind::Identical {
+                fold(&clones.0, compare, Some(clones.1), groups);
+            }
+            insert_group(groups, clones);
         }
         if information.0.len() > 1 {
-            insert_group(&mut groups, information);
+            insert_group(groups, information);
         }
     }
-    groups.into_values().collect()
 }
 
-/// Separates a reference's confirmed copies from its informational matches.
+/// Separates a reference's confirmed copies from its informational matches,
+/// ignoring every relation no stronger than `floor`.
 fn reference_groups(
     reference: usize,
     members: &[usize],
-    compare: &mut impl FnMut(usize, usize) -> Option<ClusterKind>,
+    compare: &mut Compare<'_>,
+    floor: Option<ClusterKind>,
 ) -> (KindGroup, KindGroup) {
     let mut clones = (vec![reference], ClusterKind::Identical);
     let mut information = (vec![reference], ClusterKind::StructuralOnly);
     for &member in members.iter().filter(|member| **member != reference) {
-        if let Some(kind) = compare(reference, member) {
+        let relation = compare(reference, member)
+            .filter(|kind| floor.is_none_or(|floor| kind.strength() > floor.strength()));
+        if let Some(kind) = relation {
             let group = if kind.is_clone() {
                 &mut clones
             } else {
@@ -117,5 +139,23 @@ mod tests {
                 .then_some(ClusterKind::NearlyIdentical)
         });
         assert_eq!(groups, vec![(vec![0, 1], ClusterKind::NearlyIdentical)]);
+    }
+
+    #[test]
+    fn a_weak_member_does_not_hide_the_near_copies_it_joins() {
+        let groups = group_members(&[0, 1, 2, 3], |left, right| {
+            Some(if left == 0 || right == 0 {
+                ClusterKind::LooselySimilar
+            } else {
+                ClusterKind::NearlyIdentical
+            })
+        });
+        assert_eq!(
+            groups,
+            vec![
+                (vec![0, 1, 2, 3], ClusterKind::LooselySimilar),
+                (vec![1, 2, 3], ClusterKind::NearlyIdentical),
+            ]
+        );
     }
 }
