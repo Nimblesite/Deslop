@@ -73,7 +73,8 @@ fn relation(relations: &Relations, left: usize, right: usize) -> Option<ClusterK
     relations.get(&(left.min(right), left.max(right))).copied()
 }
 
-/// Publishes stars until every relation of exactly `level` sits in one.
+/// Publishes stars until every relation of exactly `level` that no
+/// stronger group already holds sits in one.
 fn cover_level(
     members: &[usize],
     relations: &Relations,
@@ -82,17 +83,52 @@ fn cover_level(
 ) {
     let mut open: BTreeSet<(usize, usize)> = relations
         .iter()
-        .filter(|(_, kind)| **kind == level)
+        .filter(|(pair, kind)| **kind == level && !held_together(groups, **pair))
         .map(|(pair, _)| *pair)
         .collect();
-    while let Some(&(reference, _)) = open.first() {
-        let clones = star(reference, members, relations, |kind| {
-            kind.strength() >= level.strength()
-        });
-        let held: BTreeSet<usize> = clones.0.iter().copied().collect();
-        open.retain(|(left, right)| !(held.contains(left) && held.contains(right)));
+    while let Some(clones) = widest_star(&open, members, relations, level) {
+        open.retain(|pair| !holds_pair(&clones, *pair));
         insert_group(groups, clones);
     }
+}
+
+/// Whether a published clone group already holds both members of `pair`.
+fn held_together(groups: &BTreeMap<Vec<usize>, KindGroup>, pair: (usize, usize)) -> bool {
+    groups
+        .values()
+        .any(|group| group.1.is_clone() && holds_pair(group, pair))
+}
+
+/// Whether `group` lists both members of `pair`.
+fn holds_pair(group: &KindGroup, (left, right): (usize, usize)) -> bool {
+    group.0.contains(&left) && group.0.contains(&right)
+}
+
+/// The star at `level` closing the most open relations, the smallest
+/// reference on a tie. The widest star first leaves no narrower star of
+/// the same level nested inside it.
+fn widest_star(
+    open: &BTreeSet<(usize, usize)>,
+    members: &[usize],
+    relations: &Relations,
+    level: ClusterKind,
+) -> Option<KindGroup> {
+    let references: BTreeSet<usize> = open.iter().flat_map(|(l, r)| [*l, *r]).collect();
+    let admits = |kind: ClusterKind| kind.strength() >= level.strength();
+    references
+        .into_iter()
+        .map(|reference| star(reference, members, relations, admits))
+        .map(|group| (closes(open, &group), group))
+        .fold(None, |best, (closed, group)| match best {
+            Some((most, _)) if most >= closed => best,
+            _ => Some((closed, group)),
+        })
+        .map(|(_, group)| group)
+}
+
+/// How many of the open relations `group` closes.
+fn closes(open: &BTreeSet<(usize, usize)>, group: &KindGroup) -> usize {
+    open.iter().filter(|pair| holds_pair(group, **pair)).count()
 }
 
 /// `reference` followed by every member whose relation to it `admits`,

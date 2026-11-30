@@ -178,6 +178,27 @@ fn no_group_is_restated_by_another() {
     assert_eq!(count, 0, "first redundant group: {first:?}");
 }
 
+/// Nesting: no clone group's members all sit inside another clone group
+/// at least as strong. Judged on member sets alone, independent of the
+/// fold's own `covers_relations`: two findings where one lists a subset
+/// of the other's copies at no stronger kind show one duplication twice
+/// and count its mass twice ([RANK-MASS-SUM]).
+#[test]
+fn no_clone_group_nests_inside_another_at_least_as_strong() {
+    let (count, first) = violations(|_, groups| {
+        groups.iter().enumerate().all(|(position, group)| {
+            !groups.iter().enumerate().any(|(other, container)| {
+                other != position
+                    && group.1.is_clone()
+                    && container.1.is_clone()
+                    && container.1.strength() >= group.1.strength()
+                    && group.0.iter().all(|member| container.0.contains(member))
+            })
+        })
+    });
+    assert_eq!(count, 0, "first nested clone group: {first:?}");
+}
+
 /// Every relation for each of the six pairs of four members: 6^6.
 const EXPECTED_MATRICES: usize = 46_656;
 
