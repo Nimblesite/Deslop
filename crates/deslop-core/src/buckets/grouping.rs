@@ -73,8 +73,7 @@ fn relation(relations: &Relations, left: usize, right: usize) -> Option<ClusterK
     relations.get(&(left.min(right), left.max(right))).copied()
 }
 
-/// Publishes stars until every relation of exactly `level` that no
-/// stronger group already holds sits in one.
+/// Publishes stars until every relation of exactly `level` sits in one.
 fn cover_level(
     members: &[usize],
     relations: &Relations,
@@ -83,7 +82,7 @@ fn cover_level(
 ) {
     let mut open: BTreeSet<(usize, usize)> = relations
         .iter()
-        .filter(|(pair, kind)| **kind == level && !held_together(groups, **pair))
+        .filter(|(_, kind)| **kind == level)
         .map(|(pair, _)| *pair)
         .collect();
     while let Some(&(reference, _)) = open.first() {
@@ -93,13 +92,6 @@ fn cover_level(
         open.retain(|pair| !holds_pair(&clones, *pair));
         insert_group(groups, clones);
     }
-}
-
-/// Whether a published clone group already holds both members of `pair`.
-fn held_together(groups: &BTreeMap<Vec<usize>, KindGroup>, pair: (usize, usize)) -> bool {
-    groups
-        .values()
-        .any(|group| group.1.is_clone() && holds_pair(group, pair))
 }
 
 /// Whether `group` lists both members of `pair`.
