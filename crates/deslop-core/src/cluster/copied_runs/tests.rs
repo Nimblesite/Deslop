@@ -159,7 +159,7 @@ fn kind_draft(
         kind,
         mass: duplicate_mass(kind, nodes, COPIES),
         shape_family: None,
-        fold_family: None,
+        fold_families: Vec::new(),
     }
 }
 

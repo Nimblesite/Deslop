@@ -199,6 +199,36 @@ fn no_clone_group_nests_inside_another_at_least_as_strong() {
     assert_eq!(count, 0, "first nested clone group: {first:?}");
 }
 
+/// Information: every measured shape-only relation sits in an
+/// informational group, and no informational group claims a clone
+/// relation to its reference — shape-only stays its own finding.
+#[test]
+fn every_shape_only_pair_is_published_as_information() {
+    let (count, first) = violations(|matrix, groups| {
+        let shape_only = Some(ClusterKind::StructuralOnly);
+        let published =
+            matrix
+                .iter()
+                .filter(|(_, kind)| **kind == shape_only)
+                .all(|((left, right), _)| {
+                    groups.iter().any(|(members, kind)| {
+                        !kind.is_clone() && members.contains(left) && members.contains(right)
+                    })
+                });
+        let pure = groups
+            .iter()
+            .filter(|(_, kind)| !kind.is_clone())
+            .all(|(members, _)| {
+                members.split_first().is_some_and(|(reference, rest)| {
+                    rest.iter()
+                        .all(|member| relation(matrix, *reference, *member) == shape_only)
+                })
+            });
+        published && pure
+    });
+    assert_eq!(count, 0, "first lost or impure shape-only group: {first:?}");
+}
+
 /// Every relation for each of the six pairs of four members: 6^6.
 const EXPECTED_MATRICES: usize = 46_656;
 

@@ -52,13 +52,14 @@ Classify and separate informational findings before applying [RANK-MASS-SUM](pip
 
 #### [CLONE-KIND-FOLD-EXHAUSTIVE] The fold is checked against every component of four
 
-The fold is a small function over a relation matrix, so its contract is checked exhaustively rather than by example. Every symmetric matrix over four members — each of the six pairs unmeasured or one of the five kinds, 46,656 in all — is folded, and five properties must hold for every one of them:
+The fold is a small function over a relation matrix, so its contract is checked exhaustively rather than by example. Every symmetric matrix over four members — each of the six pairs unmeasured or one of the five kinds, 46,656 in all — is folded, and six properties must hold for every one of them:
 
 - **Soundness.** A group states only relations measured between its reference and each member, and its kind is exactly the weakest of them.
 - **Completeness.** Every measured clone relation sits inside some clone group. A pair the fold never publishes is a false negative.
 - **Strength.** Every measured clone relation sits inside a clone group at least as strong. An identical pair shown only inside a Similar group is reported as a weaker finding than it is.
 - **Minimality.** No group's relations are all restated, at least as strongly, by another group of the same clone-ness.
 - **No nesting.** No clone group's members all sit inside another clone group at least as strong. Judged on member sets alone, so it does not lean on the fold's own restatement test: a nested group shows one duplication twice and counts its mass twice.
+- **Information.** Every measured shape-only relation sits in an informational group, and an informational group claims only shape-only relations to its reference.
 
 The check found that the earlier fold never made a claimed member a reference, so the path `0–3–2–1` published `{0,3}` and `{1,2}` and dropped the measured pair `{2,3}` (1,536 matrices), and a stronger pair could survive only inside a weaker group (1,890). The first star cover still nested groups (4,317 matrices): it reopened weaker pairs a stronger group already held, and took the smallest reference rather than the widest star. The fold is now a star cover per clone level, strongest first: a relation of exactly that kind is open while no clone group holds both its members; the star that closes the most open relations is published next (the smallest reference on a tie), and its group is every member related to its reference at that kind or stronger; a group another restates is dropped. Implemented in `buckets/grouping/exhaustive.rs`.
 

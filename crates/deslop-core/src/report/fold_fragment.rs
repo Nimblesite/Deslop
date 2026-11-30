@@ -22,22 +22,21 @@ use crate::{
     state::FileId,
 };
 
-/// Hides every visible stronger subset whose fold family is a convicted
-/// idiom or a fragment of one.
+/// Hides every visible stronger subset one of whose fold families is a
+/// convicted idiom or a fragment of one.
 pub(crate) fn hide_fragments_of_convicted_families<S: BuildHasher>(
     inputs: &ReportInputs<'_, S>,
     materialised: &mut [(ReportCluster, bool)],
 ) {
     let hidden_by_file = hidden_clones_by_file(inputs.clusters, materialised);
     for (cluster, (report, hidden)) in inputs.clusters.iter().zip(materialised.iter_mut()) {
-        let Some(family) = cluster.fold_family.as_deref() else {
-            continue;
-        };
         if *hidden || !cluster.kind.is_clone() {
             continue;
         }
-        let convicted = family_conviction(family, &hidden_by_file, inputs)
-            .is_some_and(|filter| !escapes(cluster, filter, inputs));
+        let convicted = cluster.fold_families.iter().any(|family| {
+            family_conviction(family, &hidden_by_file, inputs)
+                .is_some_and(|filter| !escapes(cluster, filter, inputs))
+        });
         if convicted {
             *hidden = true;
             log_hidden_cluster(report, "stronger subset of a convicted family");

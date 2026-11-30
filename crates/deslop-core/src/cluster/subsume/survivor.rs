@@ -43,14 +43,14 @@ pub(super) fn covers_same_region(first: &Cluster, second: &Cluster) -> bool {
 }
 
 /// [CLONE-KIND-FOLD] A stronger subset the fold cut from a family is a
-/// piece of that family, so a view whose copies pair one to one with the
-/// family's re-describes the subset too: an exact fragment nested inside
+/// piece of that family, so a view whose copies pair one to one with any
+/// of its families re-describes the subset too: an exact fragment nested inside
 /// an edited enclosing clone is the same duplication read narrower.
 fn holds_fold_subset(outer: &Cluster, inner: &Cluster) -> bool {
     inner
-        .fold_family
-        .as_deref()
-        .is_some_and(|family| pair_one_to_one(&outer.members, family))
+        .fold_families
+        .iter()
+        .any(|family| pair_one_to_one(&outer.members, family))
         && strictly_encloses(&outer.members, &inner.members)
 }
 
