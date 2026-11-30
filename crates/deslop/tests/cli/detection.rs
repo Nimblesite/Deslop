@@ -12,6 +12,9 @@ use contract::*;
 #[path = "detection/c.rs"]
 mod c;
 
+#[path = "detection/comment_identity.rs"]
+mod comment_identity;
+
 #[path = "detection/data_rows.rs"]
 mod data_rows;
 

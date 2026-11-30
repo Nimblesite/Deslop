@@ -4,7 +4,7 @@
 
 | Category  |  What to expect  |  Research taxonomy  |  Counts as duplication? |
 | --- | --- | --- | --- |
-| **Identical code**  |  The same source text, apart from whitespace.  |  **Type-1** exact copies. Research also allows comment differences; Deslop's text-identity rule is stricter.  |  Yes |
+| **Identical code**  |  The same source text, apart from whitespace and comments.  |  **Type-1** exact copies.  |  Yes |
 | **Nearly identical code**  |  The same work in almost the same code. Names, inputs, constants or messages may differ; small edits may be present.  |  **Type-2** renamed/parameterized copies and close **Type-3** copies with small edits.  |  Yes |
 | **Similar code**  |  Substantial copied work remains, but statements or control flow have changed enough that it is no longer a near-copy.  |  More extensively edited **Type-3** clones. This is not Type-4.  |  Yes, for established clone occurrences |
 | **Same shape, different content**  |  A similar layout, but none or almost none of the actual content is shared. Only the shape matches. **Not a clone; listed for interest.**  |  No research clone type. This is Deslop's informational category.  |  **No** |
@@ -45,6 +45,8 @@ Deslop splits Type-3 between Nearly identical and Similar for readability. That 
 ### [CLONE-KIND-FOLD] Compare the actual members
 
 Compare each member with the group's reference occurrence. Use the weakest **established** relation to describe the group, while preserving stronger clone subsets. A chain of matches does not prove that its first and last members match. Separate groups where necessary; a rejected or unmeasured comparison must not turn near-copies into Similar code.
+
+A stronger subset is its own finding beside the weaker group it sits in: three renamed copies stay Nearly identical when an edited fourth makes the family Similar, and both are published. The subset is still a piece of that group to the noise filters. When a filter convicts the group, or a convicted finding holds every member of it, the subset is hidden with it unless it is the copy that filter's escape hatch protects ([CLONE-NOISE-VERBATIM-SUBGROUP-CROSS-FILE](noise.md#clone-noise-verbatim-subgroup-cross-file-a-verbatim-family-must-be-a-copy-and-usually-a-copy-spans-files)). Implemented in `buckets/grouping.rs` and `report/fold_fragment.rs`; pinned by `renamed_osprey_functions_stay_nearly_identical_beside_an_edited_relative`, `wrappers_sharing_a_body_keep_the_family_visible` and `produce_then_assert_scenarios_are_suppressed_while_a_real_clone_survives`.
 
 Classify and separate informational findings before applying [RANK-MASS-SUM](pipeline.md#rank-mass-sum-rank-by-duplicated-mass-only) and [METRICS-REPO].
 
@@ -113,7 +115,7 @@ All values must be finite and within `[0, 1]`; require `shape_only_max_content <
 
 ### [CLONE-BUCKETS-IDENTICAL] Identity needs source text
 
-`Identical` requires equal source content after ASCII-whitespace folding. Whitespace inside a literal is content and must still match. Equal normalized trees or token signatures cannot prove identity because names and literals have been removed. Missing source cannot prove identity. Every member must satisfy this rule against its reference. An unchanged method does not make its containing class Identical if the class name differs.
+`Identical` requires equal source content after ASCII-whitespace folding, with comments set aside: a comment is not code, so copies that differ only inside comment nodes are Identical. A comment is whatever the grammar parses as one; text inside a string literal that merely looks like a comment is content. Whitespace inside a literal is content and must still match. Byte-for-byte equality stays a separate, stricter fact that only a rewrite reads ([AUTOFIX-EXTRACT-PRECONDITIONS](autofix-extract.md)). Equal normalized trees or token signatures cannot prove identity because names and literals have been removed. Missing source cannot prove identity. Every member must satisfy this rule against its reference. An unchanged method does not make its containing class Identical if the class name differs.
 
 ### [CLONE-CATEGORY-REGISTRY] Other finding kinds
 
