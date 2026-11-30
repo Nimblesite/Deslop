@@ -27,6 +27,14 @@ pub struct Fingerprint {
     pub node_count: usize,
 }
 
+impl Fingerprint {
+    /// Whether `inner` lies wholly inside this occurrence, in the same file.
+    #[must_use]
+    pub fn covers(&self, inner: &Self) -> bool {
+        self.file_id == inner.file_id && self.byte_range.covers(inner.byte_range)
+    }
+}
+
 /// Returns fingerprints for every subtree in `root` whose size is
 /// `>= min_nodes`. The root itself is included when it meets the threshold
 /// and is not denied a view by [`is_viewless_root`]; with no language, only

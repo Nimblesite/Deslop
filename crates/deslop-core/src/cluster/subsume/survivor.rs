@@ -3,8 +3,8 @@
 use std::cmp::Ordering;
 
 use super::{
-    super::Cluster, covers_every_file, occurrence_contains, occurrences_describe_one_location,
-    strictly_encloses, Nesting,
+    super::Cluster, covers_every_file, occurrences_describe_one_location, strictly_encloses,
+    Nesting,
 };
 use crate::fingerprint::Fingerprint;
 
@@ -46,12 +46,10 @@ pub(super) fn covers_same_region(first: &Cluster, second: &Cluster) -> bool {
 pub(crate) fn holds_shape_only(outer: &Cluster, inner: &Cluster) -> bool {
     !inner.kind.is_clone()
         && strictly_encloses(&outer.members, &inner.members)
-        && outer.members.iter().all(|copy| {
-            inner
-                .members
-                .iter()
-                .any(|member| occurrence_contains(copy, member))
-        })
+        && outer
+            .members
+            .iter()
+            .all(|copy| inner.members.iter().any(|member| copy.covers(member)))
 }
 
 /// One distinct copy pairs with one distinct copy by containment.
@@ -96,18 +94,12 @@ fn copies_in_distinct_files(copies: &[Fingerprint]) -> bool {
 
 /// How many of `members` lie inside `copy`.
 fn held_by(copy: &Fingerprint, members: &[Fingerprint]) -> usize {
-    members
-        .iter()
-        .filter(|member| occurrence_contains(copy, member))
-        .count()
+    members.iter().filter(|member| copy.covers(member)).count()
 }
 
 /// How many of `copies` hold `member`.
 fn holders_of(member: &Fingerprint, copies: &[Fingerprint]) -> usize {
-    copies
-        .iter()
-        .filter(|copy| occurrence_contains(copy, member))
-        .count()
+    copies.iter().filter(|copy| copy.covers(member)).count()
 }
 
 /// Which of two views survives when they describe the same duplication,

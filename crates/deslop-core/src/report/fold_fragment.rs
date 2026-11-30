@@ -62,17 +62,12 @@ fn family_conviction<S: BuildHasher>(
         hidden_by_file
             .get(&first.file_id)?
             .iter()
-            .filter(|outer| family.iter().all(|member| holds(outer, member)))
+            .filter(|outer| {
+                family
+                    .iter()
+                    .all(|member| outer.members.iter().any(|held| held.covers(member)))
+            })
             .find_map(|outer| noise_conviction(outer, inputs, inputs.parse_cache))
-    })
-}
-
-/// Whether one of `outer`'s members covers `member`.
-fn holds(outer: &Cluster, member: &Fingerprint) -> bool {
-    outer.members.iter().any(|held| {
-        held.file_id == member.file_id
-            && held.byte_range.start <= member.byte_range.start
-            && held.byte_range.end >= member.byte_range.end
     })
 }
 

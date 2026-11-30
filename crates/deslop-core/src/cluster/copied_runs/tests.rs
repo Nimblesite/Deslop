@@ -485,3 +485,6 @@ fn similar_windows_are_never_joined() {
         [ClusterKind::LooselySimilar; COPIES],
     );
 }
+
+#[path = "fold_families.rs"]
+mod fold_families;

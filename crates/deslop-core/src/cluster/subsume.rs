@@ -221,15 +221,7 @@ pub(super) enum Nesting {
 /// still admits the crossed case, where each occurrence contains or is
 /// contained by its counterpart even though neither *set* nests.
 fn occurrences_describe_one_location(left: &Fingerprint, right: &Fingerprint) -> bool {
-    occurrence_contains(left, right) || occurrence_contains(right, left)
-}
-
-/// Returns `true` when one occurrence wholly contains another in the
-/// same file.
-fn occurrence_contains(outer: &Fingerprint, inner: &Fingerprint) -> bool {
-    outer.file_id == inner.file_id
-        && outer.byte_range.start <= inner.byte_range.start
-        && inner.byte_range.end <= outer.byte_range.end
+    left.covers(right) || right.covers(left)
 }
 
 /// Returns `true` when every occurrence in `nested` lies wholly inside
@@ -241,14 +233,12 @@ fn occurrence_contains(outer: &Fingerprint, inner: &Fingerprint) -> bool {
 fn strictly_encloses(enclosing: &[Fingerprint], nested: &[Fingerprint]) -> bool {
     !enclosing.is_empty()
         && !nested.is_empty()
-        && nested.iter().all(|inner| {
-            enclosing
-                .iter()
-                .any(|outer| occurrence_contains(outer, inner))
-        })
+        && nested
+            .iter()
+            .all(|inner| enclosing.iter().any(|outer| outer.covers(inner)))
         && enclosing
             .iter()
-            .any(|outer| !nested.iter().any(|inner| occurrence_contains(inner, outer)))
+            .any(|outer| !nested.iter().any(|inner| inner.covers(outer)))
 }
 
 /// Returns `true` when every file mentioned in `required` is also
