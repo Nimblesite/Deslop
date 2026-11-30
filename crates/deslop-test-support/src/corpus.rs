@@ -63,7 +63,9 @@ pub fn describes_a_repository(path: &Path) -> Result<bool> {
     let settings = list
         .get(NOT_A_REPOSITORY_KEY)
         .and_then(Value::as_array)
-        .ok_or_else(|| anyhow!("tests/corpus/not-a-repository.json has no `{NOT_A_REPOSITORY_KEY}`"))?;
+        .ok_or_else(|| {
+            anyhow!("tests/corpus/not-a-repository.json has no `{NOT_A_REPOSITORY_KEY}`")
+        })?;
     let name = path
         .file_name()
         .and_then(|name| name.to_str())
@@ -125,7 +127,12 @@ pub fn repo_root() -> PathBuf {
 ///
 /// Returns an error when the manifest is missing or is not valid JSON.
 pub fn manifest(name: &str) -> Result<Value> {
-    crate::read_json(&repo_root().join("tests").join("corpus").join(format!("{name}.json")))
+    crate::read_json(
+        &repo_root()
+            .join("tests")
+            .join("corpus")
+            .join(format!("{name}.json")),
+    )
 }
 
 /// [CORPUS-PIN] Resolves the clone directory for a manifest, erroring when
