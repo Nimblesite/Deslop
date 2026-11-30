@@ -13,8 +13,8 @@ Reference material for agents. Read it when you need to locate something — it 
 | `clients/vscode` | VSIX; bundles the LSP + MCP binaries. |
 | `crates/deslop-test-support` | Shared test harness: process reap, fixtures, and the pinned-corpus accuracy gates. |
 | `site/` | Eleventy static site. Zero duplicate CSS, hard budget 2.5k LOC. |
-| `examples/` | Hand-written fixtures, one folder per clone bucket. Deliberately duplicated — never deduplicate them. |
-| `corpus/` | Pinned real-world repos (sha + runtime ceilings) the accuracy gate scans. |
+| `tests/examples/` | Hand-written fixtures, one folder per clone bucket. Deliberately duplicated — never deduplicate them. |
+| `tests/corpus/` | Pinned real-world repos (sha + runtime ceilings) the accuracy gate scans. |
 | `scripts/` | Measurement, release, issue-atlas, and typediagram generation. |
 | `docs/reports/` | Measurement reports, each emitted by the script that took the measurement. |
 | `docs/book/` | *The Deslop Book* manuscript. |

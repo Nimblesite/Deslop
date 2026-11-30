@@ -56,7 +56,7 @@ const FIXED_LINE: &str = "- ✅ **FIXED** flutter — `src/one.rs:10-20` + `src/
                           fixed; on record as failing since 2026-10-02T00:00:00Z";
 /// How a tracked pair names the record that tracks it in the caution block.
 const TRACKED_PAIR_LINE: &str = "> - ⚠️ **flutter** — `false negative` (tracked in \
-                                 `corpus/register/outcomes.json`): `src/one.rs:10-20` + \
+                                 `tests/corpus/register/outcomes.json`): `src/one.rs:10-20` + \
                                  `src/two.rs:30-40`: on record as failing since \
                                  2026-10-02T00:00:00Z";
 

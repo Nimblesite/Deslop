@@ -34,7 +34,7 @@ done < <(
   find site/src/docs -maxdepth 1 -type f -name '*.md'
   find site/src/blog -maxdepth 1 -type f -name '*.md'
   [[ -f site/src/index.njk ]] && printf '%s\n' site/src/index.njk
-  [[ -f examples/README.md ]] && printf '%s\n' examples/README.md
+  [[ -f tests/examples/README.md ]] && printf '%s\n' tests/examples/README.md
   find examples -type f \( -name '*.cs' -o -name '*.rs' -o -name '*.py' \)
 )
 

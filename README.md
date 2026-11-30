@@ -52,7 +52,7 @@ repos:
 
 Deslop parses code with tree-sitter and compares syntax trees, not token streams. That lets it report copies with renamed identifiers, changed literals or inserted statements as well as exact ones. Optional local embeddings through Ollama add copies that behave the same but read differently.
 
-Accuracy is checked against [judged clone registers](corpus/register/): pairs from pinned open-source repositories that a reviewer has marked as real copies or not copies. [Accuracy Transparency](https://deslop.live/docs/accuracy-transparency/) explains the scoring. No head-to-head benchmark against jscpd or other detectors has been published, so we make no claim that Deslop is more accurate than they are.
+Accuracy is checked against [judged clone registers](tests/corpus/register/): pairs from pinned open-source repositories that a reviewer has marked as real copies or not copies. [Accuracy Transparency](https://deslop.live/docs/accuracy-transparency/) explains the scoring. No head-to-head benchmark against jscpd or other detectors has been published, so we make no claim that Deslop is more accurate than they are.
 
 ## Developing Deslop
 

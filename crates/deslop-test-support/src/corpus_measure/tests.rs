@@ -194,7 +194,7 @@ fn the_binary_fingerprint_is_lowercase_hex_sha256() -> Result<()> {
 
 /// [CORPUS-CEILINGS] Every platform the corpus gate runs on must be able to
 /// read a *true* peak. A platform with no measurement leaves every memory
-/// ceiling in `corpus/*.json` unasserted while the suite still reports green.
+/// ceiling in `tests/corpus/*.json` unasserted while the suite still reports green.
 #[test]
 fn the_harness_measures_peak_rss_on_this_platform() {
     match measurement() {

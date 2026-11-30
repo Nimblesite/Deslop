@@ -70,7 +70,7 @@ Deslop 先判断一对代码是否算克隆（[准入机制](/zh/docs/how-it-wor
 
 </div>
 
-每个参数取值 `0` 到 `1`，且必须满足 `shape_only_max_content < similar_min_content <= nearly_identical_min_content`，否则配置会被拒绝。任何参数都不能把被拒绝的代码对变成克隆。JSON 报告在 `routing` 下记录实际生效的值。默认值仍是暂定的，对其他取值打分的语料库扫描记录在 [corpus/tuning-sweep.md](https://github.com/Nimblesite/Deslop/blob/main/corpus/tuning-sweep.md)。
+每个参数取值 `0` 到 `1`，且必须满足 `shape_only_max_content < similar_min_content <= nearly_identical_min_content`，否则配置会被拒绝。任何参数都不能把被拒绝的代码对变成克隆。JSON 报告在 `routing` 下记录实际生效的值。默认值仍是暂定的，对其他取值打分的语料库扫描记录在 [tests/corpus/tuning-sweep.md](https://github.com/Nimblesite/Deslop/blob/main/tests/corpus/tuning-sweep.md)。
 
 ```toml
 [tuning.routing]

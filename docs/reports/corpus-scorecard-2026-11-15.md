@@ -3,56 +3,56 @@
 > [!NOTE]
 > ⚠️ **40 accepted defects** — explicitly accepted on record. None fails the run. Each is still a bug.
 >
-> - ⚠️ **benchmarkdotnet** — `false negative` (tracked in `corpus/register/outcomes.json`): `src/BenchmarkDotNet/Toolchains/InProcess/Emit/Implementation/Emitters/AsyncCoreEmitter.cs:147-156` + `src/BenchmarkDotNet/Toolchains/InProcess/Emit/Implementation/Emitters/AsyncEnumerableCoreEmitter.cs:554-561`: on record as failing since 2026-11-08T06:47:26.057Z
-> - ⚠️ **benchmarkdotnet** — `false negative` (tracked in `corpus/register/outcomes.json`): `tests/BenchmarkDotNet.Analyzers.Tests/AnalyzerTests/Attributes/ParamsAttributeAnalyzerTests.cs:1027-1037` + `tests/BenchmarkDotNet.Analyzers.Tests/AnalyzerTests/Attributes/ParamsAttributeAnalyzerTests.cs:1329-1339`: on record as failing since 2026-11-08T06:47:26.057Z
-> - ⚠️ **composer** — `false positive` (tracked in `corpus/register/outcomes.json`): `src/Composer/Repository/Vcs/GitHubDriver.php:267-281` + `src/Composer/Repository/Vcs/GitHubDriver.php:282-296`: on record as failing since 2026-11-02T01:31:12.995Z
-> - ⚠️ **composer** — `false positive` (tracked in `corpus/register/outcomes.json`): `src/Composer/Command/RequireCommand.php:92-94` + `src/Composer/Command/UpdateCommand.php:65-67`: on record as failing since 2026-11-02T01:31:12.995Z
-> - ⚠️ **composer** — `false positive` (tracked in `corpus/register/outcomes.json`): `tests/Composer/Test/Downloader/HgDownloaderTest.php:67-69` + `tests/Composer/Test/Installer/SuggestedPackagesReporterTest.php:226-228`: on record as failing since 2026-11-02T01:31:12.995Z
-> - ⚠️ **composer** — `false positive` (tracked in `corpus/register/outcomes.json`): `tests/Composer/Test/DependencyResolver/SolverTest.php:741-742` + `tests/Composer/Test/DependencyResolver/SolverTest.php:833-838`: on record as failing since 2026-11-02T01:31:12.995Z
-> - ⚠️ **console** — `false negative` (tracked in `corpus/register/outcomes.json`): `Tests/Completion/Output/FishCompletionOutputTest.php:1-33` + `Tests/Completion/Output/ZshCompletionOutputTest.php:1-33`: on record as failing since 2026-11-08T06:47:26.057Z
-> - ⚠️ **console** — `false negative` (tracked in `corpus/register/outcomes.json`): `Tests/DependencyInjection/RemoveEmptyCommandArgumentLocatorsPassTest.php:116-125` + `Tests/DependencyInjection/RemoveEmptyCommandArgumentLocatorsPassTest.php:59-68`: on record as failing since 2026-11-08T06:47:26.057Z
-> - ⚠️ **date-fns** — `false negative` (tracked in `corpus/register/outcomes.json`): `pkgs/core/src/locale/kk/_lib/formatRelative/index.ts:52-64` + `pkgs/core/src/locale/mk/_lib/formatRelative/index.ts:82-94`: on record as failing since 2026-11-08T06:47:26.057Z
-> - ⚠️ **django** — `false positive` (tracked in `corpus/register/outcomes.json`): `tests/invalid_models_tests/test_relative_fields.py:313-318` + `tests/migrations/migrations_test_apps/lookuperror_a/models.py:8-18`: on record as failing since 2026-11-02T01:31:12.995Z
-> - ⚠️ **express** — `false negative` (tracked in `corpus/register/outcomes.json`): `test/app.router.js:119-129` + `test/app.router.js:95-105`: on record as failing since 2026-11-08T06:47:26.057Z
-> - ⚠️ **express** — `false negative` (tracked in `corpus/register/outcomes.json`): `test/app.use.js:144-149` + `test/app.use.js:193-198`: on record as failing since 2026-11-08T06:47:26.057Z
-> - ⚠️ **express** — `false negative` (tracked in `corpus/register/outcomes.json`): `test/app.param.js:275-282` + `test/app.param.js:99-106`: on record as failing since 2026-11-08T06:47:26.057Z
-> - ⚠️ **express** — `false negative` (tracked in `corpus/register/outcomes.json`): `test/express.json.js:515-540` + `test/express.text.js:372-397`: on record as failing since 2026-11-08T06:47:26.057Z
-> - ⚠️ **express** — `false negative` (tracked in `corpus/register/outcomes.json`): `test/res.jsonp.js:164-171` + `test/res.jsonp.js:335-342`: on record as failing since 2026-11-08T06:47:26.057Z
-> - ⚠️ **fscheck** — `false negative` (tracked in `corpus/register/outcomes.json`): `examples/FsCheck.Examples.CSharp/Program.cs:13-26` + `examples/FsCheck.Examples.MsTest/ClassesToTest/EnumerableExtensions.cs:10-23`: on record as failing since 2026-11-08T06:47:26.057Z
-> - ⚠️ **fsharpplus** — `false negative` (tracked in `corpus/register/outcomes.json`): `src/FSharpPlus/Data/NonEmptyList.fs:57-76` + `src/FSharpPlus/Data/NonEmptySet.fs:66-83`: on record as failing since 2026-11-08T06:47:26.057Z
-> - ⚠️ **fsharpplus** — `false negative` (tracked in `corpus/register/outcomes.json`): `tests/FSharpPlus.Tests/General.fs:51-63` + `tests/FSharpPlusFable.Tests/FSharpTests/General/Util.fs:46-58`: on record as failing since 2026-11-08T06:47:26.057Z
-> - ⚠️ **gin** — `false negative` (tracked in `corpus/register/outcomes.json`): `tree.go:861-871` + `tree.go:877-887`: on record as failing since 2026-11-08T06:47:26.057Z
-> - ⚠️ **gin** — `false negative` (tracked in `corpus/register/outcomes.json`): `tree.go:764-799` + `tree.go:848-871`: on record as failing since 2026-11-08T06:47:26.057Z
-> - ⚠️ **http** — `false negative` (tracked in `corpus/register/outcomes.json`): `pkgs/http_client_conformance_tests/lib/src/abort_tests.dart:167-174` + `pkgs/http_client_conformance_tests/lib/src/abort_tests.dart:225-233`: on record as failing since 2026-11-08T06:47:26.057Z
-> - ⚠️ **hugo** — `false positive` (tracked in `corpus/register/outcomes.json`): `hugolib/page__meta_test.go:24-47` + `hugolib/site_output_test.go:657-689`: on record as failing since 2026-11-02T01:31:12.995Z
-> - ⚠️ **hugo** — `false positive` (tracked in `corpus/register/outcomes.json`): `tpl/internal/go_templates/htmltemplate/exec_test.go:507-514` + `tpl/internal/go_templates/texttemplate/exec_test.go:615-622`: on record as failing since 2026-11-02T01:31:12.995Z
-> - ⚠️ **hugo** — `false positive` (tracked in `corpus/register/outcomes.json`): `commands/server.go:545-546` + `commands/server.go:550-551`: on record as failing since 2026-11-02T01:31:12.995Z
-> - ⚠️ **hugo** — `false positive` (tracked in `corpus/register/outcomes.json`): `tpl/tplimpl/templatestore_integration_test.go:1076-1114` + `tpl/tplimpl/templatestore_integration_test.go:908-925`: on record as failing since 2026-11-02T01:31:12.995Z
-> - ⚠️ **hugo** — `false positive` (tracked in `corpus/register/outcomes.json`): `hugolib/disableKinds_test.go:175-176` + `resources/image_test.go:304-306`: on record as failing since 2026-11-02T01:31:12.995Z
-> - ⚠️ **newtonsoft.json** — `false negative` (tracked in `corpus/register/outcomes.json`): `Src/Newtonsoft.Json.Tests/Serialization/ShouldSerializeTests.cs:588-599` + `Src/Newtonsoft.Json.Tests/Serialization/ShouldSerializeTests.cs:609-620`: on record as failing since 2026-11-08T06:47:26.057Z
-> - ⚠️ **rayon** — `false negative` (tracked in `corpus/register/outcomes.json`): `rayon-core/src/broadcast/test.rs:163-168` + `rayon-core/src/broadcast/test.rs:201-206`: on record as failing since 2026-11-08T06:47:26.057Z
-> - ⚠️ **viper** — `false negative` (tracked in `corpus/register/outcomes.json`): `viper.go:539-553` + `viper.go:572-587`: on record as failing since 2026-11-08T06:47:26.057Z
-> - ⚠️ **viper** — `false negative` (tracked in `corpus/register/outcomes.json`): `internal/encoding/dotenv/codec_test.go:24-55` + `internal/encoding/toml/codec_test.go:66-97`: on record as failing since 2026-11-08T06:47:26.057Z
-> - ⚠️ **vite** — `false negative` (tracked in `corpus/register/outcomes.json`): `playground/assets/__tests__/encoded-base/assets-encoded-base.spec.ts:178-205` + `playground/assets/__tests__/relative-base/assets-relative-base.spec.ts:191-218`: on record as failing since 2026-11-08T06:47:26.057Z
-> - ⚠️ **vite** — `false negative` (tracked in `corpus/register/outcomes.json`): `playground/multiple-entrypoints/entrypoints/a10.js:20-31` + `playground/multiple-entrypoints/entrypoints/a11.js:19-30`: on record as failing since 2026-11-08T06:47:26.057Z
-> - ⚠️ **vite** — `false negative` (tracked in `corpus/register/outcomes.json`): `playground/multiple-entrypoints/entrypoints/a12.js:18-28` + `playground/multiple-entrypoints/entrypoints/a8.js:22-32`: on record as failing since 2026-11-08T06:47:26.057Z
-> - ⚠️ **vite** — `false positive` (tracked in `corpus/register/outcomes.json`): `packages/vite/src/types/chokidar.d.ts:77-92` + `packages/vite/src/types/ws.d.ts:262-271`: on record as failing since 2026-11-08T06:47:26.057Z
-> - ⚠️ **zlib** — `false negative` (tracked in `corpus/register/outcomes.json`): `contrib/infback9/infback9.c:334-342` + `infback.c:294-302`: on record as failing since 2026-11-08T06:47:26.057Z
-> - ⚠️ **zlib** — `false negative` (tracked in `corpus/register/outcomes.json`): `examples/zpipe.c:40-48` + `examples/zpipe.c:96-104`: on record as failing since 2026-11-08T06:47:26.057Z
-> - ⚠️ **zlib** — `false negative` (tracked in `corpus/register/outcomes.json`): `gzread.c:426-433` + `gzread.c:552-559`: on record as failing since 2026-11-08T06:47:26.057Z
-> - ⚠️ **zlib** — `false negative` (tracked in `corpus/register/outcomes.json`): `contrib/infback9/inftree9.c:228-236` + `contrib/infback9/inftree9.c:302-310`: on record as failing since 2026-11-08T06:47:26.057Z
-> - ⚠️ **zlib** — `false negative` (tracked in `corpus/register/outcomes.json`): `gzread.c:426-442` + `gzread.c:517-533`: on record as failing since 2026-11-08T06:47:26.057Z
-> - ⚠️ **zlib** — `false negative` (tracked in `corpus/register/outcomes.json`): `gzwrite.c:271-281` + `gzwrite.c:298-308`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **benchmarkdotnet** — `false negative` (tracked in `tests/corpus/register/outcomes.json`): `src/BenchmarkDotNet/Toolchains/InProcess/Emit/Implementation/Emitters/AsyncCoreEmitter.cs:147-156` + `src/BenchmarkDotNet/Toolchains/InProcess/Emit/Implementation/Emitters/AsyncEnumerableCoreEmitter.cs:554-561`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **benchmarkdotnet** — `false negative` (tracked in `tests/corpus/register/outcomes.json`): `tests/BenchmarkDotNet.Analyzers.Tests/AnalyzerTests/Attributes/ParamsAttributeAnalyzerTests.cs:1027-1037` + `tests/BenchmarkDotNet.Analyzers.Tests/AnalyzerTests/Attributes/ParamsAttributeAnalyzerTests.cs:1329-1339`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **composer** — `false positive` (tracked in `tests/corpus/register/outcomes.json`): `src/Composer/Repository/Vcs/GitHubDriver.php:267-281` + `src/Composer/Repository/Vcs/GitHubDriver.php:282-296`: on record as failing since 2026-11-02T01:31:12.995Z
+> - ⚠️ **composer** — `false positive` (tracked in `tests/corpus/register/outcomes.json`): `src/Composer/Command/RequireCommand.php:92-94` + `src/Composer/Command/UpdateCommand.php:65-67`: on record as failing since 2026-11-02T01:31:12.995Z
+> - ⚠️ **composer** — `false positive` (tracked in `tests/corpus/register/outcomes.json`): `tests/Composer/Test/Downloader/HgDownloaderTest.php:67-69` + `tests/Composer/Test/Installer/SuggestedPackagesReporterTest.php:226-228`: on record as failing since 2026-11-02T01:31:12.995Z
+> - ⚠️ **composer** — `false positive` (tracked in `tests/corpus/register/outcomes.json`): `tests/Composer/Test/DependencyResolver/SolverTest.php:741-742` + `tests/Composer/Test/DependencyResolver/SolverTest.php:833-838`: on record as failing since 2026-11-02T01:31:12.995Z
+> - ⚠️ **console** — `false negative` (tracked in `tests/corpus/register/outcomes.json`): `Tests/Completion/Output/FishCompletionOutputTest.php:1-33` + `Tests/Completion/Output/ZshCompletionOutputTest.php:1-33`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **console** — `false negative` (tracked in `tests/corpus/register/outcomes.json`): `Tests/DependencyInjection/RemoveEmptyCommandArgumentLocatorsPassTest.php:116-125` + `Tests/DependencyInjection/RemoveEmptyCommandArgumentLocatorsPassTest.php:59-68`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **date-fns** — `false negative` (tracked in `tests/corpus/register/outcomes.json`): `pkgs/core/src/locale/kk/_lib/formatRelative/index.ts:52-64` + `pkgs/core/src/locale/mk/_lib/formatRelative/index.ts:82-94`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **django** — `false positive` (tracked in `tests/corpus/register/outcomes.json`): `tests/invalid_models_tests/test_relative_fields.py:313-318` + `tests/migrations/migrations_test_apps/lookuperror_a/models.py:8-18`: on record as failing since 2026-11-02T01:31:12.995Z
+> - ⚠️ **express** — `false negative` (tracked in `tests/corpus/register/outcomes.json`): `test/app.router.js:119-129` + `test/app.router.js:95-105`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **express** — `false negative` (tracked in `tests/corpus/register/outcomes.json`): `test/app.use.js:144-149` + `test/app.use.js:193-198`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **express** — `false negative` (tracked in `tests/corpus/register/outcomes.json`): `test/app.param.js:275-282` + `test/app.param.js:99-106`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **express** — `false negative` (tracked in `tests/corpus/register/outcomes.json`): `test/express.json.js:515-540` + `test/express.text.js:372-397`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **express** — `false negative` (tracked in `tests/corpus/register/outcomes.json`): `test/res.jsonp.js:164-171` + `test/res.jsonp.js:335-342`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **fscheck** — `false negative` (tracked in `tests/corpus/register/outcomes.json`): `examples/FsCheck.Examples.CSharp/Program.cs:13-26` + `examples/FsCheck.Examples.MsTest/ClassesToTest/EnumerableExtensions.cs:10-23`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **fsharpplus** — `false negative` (tracked in `tests/corpus/register/outcomes.json`): `src/FSharpPlus/Data/NonEmptyList.fs:57-76` + `src/FSharpPlus/Data/NonEmptySet.fs:66-83`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **fsharpplus** — `false negative` (tracked in `tests/corpus/register/outcomes.json`): `tests/FSharpPlus.Tests/General.fs:51-63` + `tests/FSharpPlusFable.Tests/FSharpTests/General/Util.fs:46-58`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **gin** — `false negative` (tracked in `tests/corpus/register/outcomes.json`): `tree.go:861-871` + `tree.go:877-887`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **gin** — `false negative` (tracked in `tests/corpus/register/outcomes.json`): `tree.go:764-799` + `tree.go:848-871`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **http** — `false negative` (tracked in `tests/corpus/register/outcomes.json`): `pkgs/http_client_conformance_tests/lib/src/abort_tests.dart:167-174` + `pkgs/http_client_conformance_tests/lib/src/abort_tests.dart:225-233`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **hugo** — `false positive` (tracked in `tests/corpus/register/outcomes.json`): `hugolib/page__meta_test.go:24-47` + `hugolib/site_output_test.go:657-689`: on record as failing since 2026-11-02T01:31:12.995Z
+> - ⚠️ **hugo** — `false positive` (tracked in `tests/corpus/register/outcomes.json`): `tpl/internal/go_templates/htmltemplate/exec_test.go:507-514` + `tpl/internal/go_templates/texttemplate/exec_test.go:615-622`: on record as failing since 2026-11-02T01:31:12.995Z
+> - ⚠️ **hugo** — `false positive` (tracked in `tests/corpus/register/outcomes.json`): `commands/server.go:545-546` + `commands/server.go:550-551`: on record as failing since 2026-11-02T01:31:12.995Z
+> - ⚠️ **hugo** — `false positive` (tracked in `tests/corpus/register/outcomes.json`): `tpl/tplimpl/templatestore_integration_test.go:1076-1114` + `tpl/tplimpl/templatestore_integration_test.go:908-925`: on record as failing since 2026-11-02T01:31:12.995Z
+> - ⚠️ **hugo** — `false positive` (tracked in `tests/corpus/register/outcomes.json`): `hugolib/disableKinds_test.go:175-176` + `resources/image_test.go:304-306`: on record as failing since 2026-11-02T01:31:12.995Z
+> - ⚠️ **newtonsoft.json** — `false negative` (tracked in `tests/corpus/register/outcomes.json`): `Src/Newtonsoft.Json.Tests/Serialization/ShouldSerializeTests.cs:588-599` + `Src/Newtonsoft.Json.Tests/Serialization/ShouldSerializeTests.cs:609-620`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **rayon** — `false negative` (tracked in `tests/corpus/register/outcomes.json`): `rayon-core/src/broadcast/test.rs:163-168` + `rayon-core/src/broadcast/test.rs:201-206`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **viper** — `false negative` (tracked in `tests/corpus/register/outcomes.json`): `viper.go:539-553` + `viper.go:572-587`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **viper** — `false negative` (tracked in `tests/corpus/register/outcomes.json`): `internal/encoding/dotenv/codec_test.go:24-55` + `internal/encoding/toml/codec_test.go:66-97`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **vite** — `false negative` (tracked in `tests/corpus/register/outcomes.json`): `playground/assets/__tests__/encoded-base/assets-encoded-base.spec.ts:178-205` + `playground/assets/__tests__/relative-base/assets-relative-base.spec.ts:191-218`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **vite** — `false negative` (tracked in `tests/corpus/register/outcomes.json`): `playground/multiple-entrypoints/entrypoints/a10.js:20-31` + `playground/multiple-entrypoints/entrypoints/a11.js:19-30`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **vite** — `false negative` (tracked in `tests/corpus/register/outcomes.json`): `playground/multiple-entrypoints/entrypoints/a12.js:18-28` + `playground/multiple-entrypoints/entrypoints/a8.js:22-32`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **vite** — `false positive` (tracked in `tests/corpus/register/outcomes.json`): `packages/vite/src/types/chokidar.d.ts:77-92` + `packages/vite/src/types/ws.d.ts:262-271`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **zlib** — `false negative` (tracked in `tests/corpus/register/outcomes.json`): `contrib/infback9/infback9.c:334-342` + `infback.c:294-302`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **zlib** — `false negative` (tracked in `tests/corpus/register/outcomes.json`): `examples/zpipe.c:40-48` + `examples/zpipe.c:96-104`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **zlib** — `false negative` (tracked in `tests/corpus/register/outcomes.json`): `gzread.c:426-433` + `gzread.c:552-559`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **zlib** — `false negative` (tracked in `tests/corpus/register/outcomes.json`): `contrib/infback9/inftree9.c:228-236` + `contrib/infback9/inftree9.c:302-310`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **zlib** — `false negative` (tracked in `tests/corpus/register/outcomes.json`): `gzread.c:426-442` + `gzread.c:517-533`: on record as failing since 2026-11-08T06:47:26.057Z
+> - ⚠️ **zlib** — `false negative` (tracked in `tests/corpus/register/outcomes.json`): `gzwrite.c:271-281` + `gzwrite.c:298-308`: on record as failing since 2026-11-08T06:47:26.057Z
 
 Generated 2026-11-15T06:47:29.276Z.
 
 Scope: **47 repositories** across **11 languages** — c, csharp, dart, fsharp, go, javascript, osprey, php, python, rust, typescript.
 
-Scored against the clone registers in `corpus/register/` — independent ground truth judged in isolation from this codebase (`docs/specs/corpus.md` [CORPUS-REGISTER]). A CLEARLY IN nobody reports is a **false negative**; a CLEARLY OUT that gets reported is a **false positive**. Both are bugs. A repository no register judges is still listed, with its curated checks and its cost.
+Scored against the clone registers in `tests/corpus/register/` — independent ground truth judged in isolation from this codebase (`docs/specs/corpus.md` [CORPUS-REGISTER]). A CLEARLY IN nobody reports is a **false negative**; a CLEARLY OUT that gets reported is a **false positive**. Both are bugs. A repository no register judges is still listed, with its curated checks and its cost.
 
 ## Corpus standing
 
-Score is `correct / judged` over every judged pair in the corpus. Curated checks are the `corpus/<name>.json` assertions a corpus test evaluated. Each engine has its own column, so every measure reads across one row. Matched IN coverage is covered / judged lines among reported CLEARLY IN pairs; missed and CLEARLY OUT pairs are excluded. Coverage, clusters, wall time, CPU and memory are description — reported beside the score and never folded into it or its gate. Cost totals cover every repository scanned: wall and CPU time are summed, and each peak is the largest single scan's.
+Score is `correct / judged` over every judged pair in the corpus. Curated checks are the `tests/corpus/<name>.json` assertions a corpus test evaluated. Each engine has its own column, so every measure reads across one row. Matched IN coverage is covered / judged lines among reported CLEARLY IN pairs; missed and CLEARLY OUT pairs are excluded. Coverage, clusters, wall time, CPU and memory are description — reported beside the score and never folded into it or its gate. Cost totals cover every repository scanned: wall and CPU time are summed, and each peak is the largest single scan's.
 
 | measure | `deslop@89751512d3a4` | `deslop@fb68ce65f2d5` | change |
 |---|---|---|---|
@@ -125,7 +125,7 @@ One row per repository, one column per engine, so the two runs sit beside each o
 
 ## Per repository — curated checks
 
-The hand-curated assertions in `corpus/<name>.json` that `make test-corpus` holds each repository to: duplicates that must be found, ranking rules, the scan's scope and its resource ceilings. `known` failures are tracked in `corpus/known-failures.json`; a `NEW` one is a regression. `ceilings only` means the manifest curates no accuracy claim, so a pass there says nothing about whether detection is correct. `—` means the run evaluated none.
+The hand-curated assertions in `tests/corpus/<name>.json` that `make test-corpus` holds each repository to: duplicates that must be found, ranking rules, the scan's scope and its resource ceilings. `known` failures are tracked in `tests/corpus/known-failures.json`; a `NEW` one is a regression. `ceilings only` means the manifest curates no accuracy claim, so a pass there says nothing about whether detection is correct. `—` means the run evaluated none.
 
 | repository | checks `89751512d3a4` | checks `fb68ce65f2d5` | failing |
 |---|---|---|---|
@@ -1860,7 +1860,7 @@ Description, never scored. Reported beside the accuracy tables so a change in co
 
 ## Judged pair record
 
-`corpus/register/outcomes.json` holds every judged pair's last recorded outcome. An unrecorded failure or a regression fails the run. Only explicitly accepted failures are tolerated.
+`tests/corpus/register/outcomes.json` holds every judged pair's last recorded outcome. An unrecorded failure or a regression fails the run. Only explicitly accepted failures are tolerated.
 
 **PASS** — every failed judged pair is explicitly accepted on record.
 

@@ -37,7 +37,7 @@ pub(in crate::corpus_score) const MISSED_DEFECT: &str = "false negative";
 pub(in crate::corpus_score) const UNRECORDED_DETAIL: &str =
     "`src/one.rs:10-20` + `src/two.rs:30-40`: failing, and not on record as failing";
 /// The records a tracked failure names.
-pub(in crate::corpus_score) const KNOWN_FAILURES: &str = "corpus/known-failures.json";
+pub(in crate::corpus_score) const KNOWN_FAILURES: &str = "tests/corpus/known-failures.json";
 /// What opens the block that lists a failed run's failures, and the quoted
 /// blank line between its summary and the list.
 pub(in crate::corpus_score) const CAUTION: &str = "> [!CAUTION]";
@@ -54,7 +54,7 @@ const NOTE: &str = "> [!NOTE]";
 const ONE_KNOWN_DEFECT: &str = "> ⚠️ **1 accepted defect** — explicitly accepted on record. None \
                                 fails the run. Each is still a bug.";
 const ACCEPTED_LINE: &str = "> - ⚠️ **fixture** — `false negative` (tracked in \
-                            `corpus/register/outcomes.json`): `src/one.rs:10-20` + \
+                            `tests/corpus/register/outcomes.json`): `src/one.rs:10-20` + \
                             `src/two.rs:30-40`: on record as failing since 2026-10-01T00:00:00Z";
 /// When the fixture pair went on record as passing, and how the verdict says
 /// it regressed from that pass.
@@ -72,7 +72,7 @@ const PASS_MARK: &str = "✅";
 /// What follows the verdict: the document proper.
 const AFTER_VERDICT: &str = "Generated ";
 /// The curated checks the fixture test evaluated: one passed, one failed and
-/// is tracked in `corpus/known-failures.json`, one failed and is new.
+/// is tracked in `tests/corpus/known-failures.json`, one failed and is new.
 const PASSING_CHECK: &str = "recall";
 const TRACKED_CHECK: &str = "memory";
 const NEW_CHECK: &str = "wall";
@@ -81,7 +81,7 @@ const TRACKED_DETAIL: &str = "peak RSS 9100MB exceeds the 9000MB ceiling";
 const NEW_DETAIL: &str = "scan took 400s\nthe ceiling is 300s";
 /// One line per failure, as the caution block lists them.
 const TRACKED_LINE: &str = "> - 🔴 **fixture** — `memory` (tracked in \
-                            `corpus/known-failures.json`): peak RSS 9100MB exceeds the 9000MB \
+                            `tests/corpus/known-failures.json`): peak RSS 9100MB exceeds the 9000MB \
                             ceiling";
 const NEW_LINE: &str = "> - 🔴 **fixture** — `wall`: scan took 400s the ceiling is 300s";
 pub(in crate::corpus_score) const UNRECORDED_LINE: &str =

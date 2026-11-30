@@ -1,4 +1,4 @@
-//! [CORPUS-REGISTER] Contract over the clone registers in `corpus/register/`.
+//! [CORPUS-REGISTER] Contract over the clone registers in `tests/corpus/register/`.
 //!
 //! A register is independent ground truth: pairs of code regions a judge
 //! classified CLEARLY IN or CLEARLY OUT while isolated from this codebase, so
@@ -22,10 +22,10 @@ use deslop_test_support::{corpus::repo_root, corpus_score::clone_type::CloneType
 use serde_json::Value;
 
 /// Where the judged registers live, one per target repository.
-const REGISTER_DIR: &str = "corpus/register";
+const REGISTER_DIR: &str = "tests/corpus/register";
 /// [CORPUS-REGISTER-QUEUE] Repositories waiting on a judging pass. A register
 /// with no CLEARLY IN yet must still be listed here.
-const JUDGING_QUEUE: &str = "corpus/judging-queue.json";
+const JUDGING_QUEUE: &str = "tests/corpus/judging-queue.json";
 const QUEUED_REPOSITORIES: &str = "repositories";
 const NAME: &str = "name";
 /// [CORPUS-SCORE-OUTCOMES] The judged pair record shares that directory but is
@@ -63,7 +63,7 @@ const JUDGING_SKILL_FIELD: &str = "judging_skill";
 /// allowance can creep in beside them — and the two outcomes it may hold.
 /// [CORPUS-HISTORY-SOURCE] Every entry names the commit, and the release
 /// version, of the engine that recorded it.
-const OUTCOMES: &str = "corpus/register/outcomes.json";
+const OUTCOMES: &str = "tests/corpus/register/outcomes.json";
 const RECORD_FIELDS: [&str; 2] = ["pairs", "spec"];
 const PAIRS: &str = "pairs";
 const PAIR_FIELDS: [&str; 8] = [
@@ -91,7 +91,7 @@ const PROJECT_NAME: &str = "deslop";
 fn registers() -> Result<Vec<(String, Value)>> {
     let directory = repo_root().join(REGISTER_DIR);
     let mut found = Vec::new();
-    for entry in fs::read_dir(&directory).context("corpus/register must be readable")? {
+    for entry in fs::read_dir(&directory).context("tests/corpus/register must be readable")? {
         let path = entry?.path();
         let name = stem(&path);
         if path.extension().is_some_and(|ext| ext == "json") && name != OUTCOMES_STEM {

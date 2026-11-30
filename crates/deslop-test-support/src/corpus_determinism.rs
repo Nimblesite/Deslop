@@ -21,7 +21,7 @@ use serde_json::Value;
 use crate::{corpus::Failure, report_field::ReportField};
 
 /// The check id a disagreement is recorded under, matching the key in
-/// `corpus/known-failures.json`.
+/// `tests/corpus/known-failures.json`.
 const DETERMINISM_CHECK: &str = "determinism";
 
 /// Report fields two scans of one corpus state are allowed to disagree

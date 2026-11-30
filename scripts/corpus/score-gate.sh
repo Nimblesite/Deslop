@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 ## score-gate: scan the register-backed target repositories with the CURRENT
 ## working tree's deslop and hold every judged pair to its recorded outcome in
-## `corpus/register/outcomes.json`, writing the record back
+## `tests/corpus/register/outcomes.json`, writing the record back
 ## ([CORPUS-SCORE-OUTCOMES]).
 ##
 ## This is the accuracy gate. It answers one question — does this build report
@@ -20,11 +20,11 @@
 ##
 ## `--all-judged` scans every register that judges at least one pair — the
 ## whole judged corpus, and no repository without judgments — and holds it to
-## the run history in `corpus/history/runs/` as well as the record: one judged
+## the run history in `tests/corpus/history/runs/` as well as the record: one judged
 ## pair that passed in any earlier run of the same commit and fails now fails
 ## the run. The run is then recorded in the history with every judged pair's
 ## outcome, each repository's cost, the machine, the commit and the release
-## version, and `corpus/history/HISTORY.md` is rendered again from every record
+## version, and `tests/corpus/history/HISTORY.md` is rendered again from every record
 ## ([CORPUS-HISTORY]). Its scorecard is `score-corpus-<UTC timestamp>.md`.
 ##
 ## [CORPUS-HISTORY-SOURCE] Every run is tied to the commit it was built from,
@@ -129,7 +129,7 @@ write_run() {
       const [name, language, sha, dir] = rest.slice(at, at + FIELDS_PER_TARGET);
       targets.push({
         name, language, sha,
-        register: `corpus/register/${name.toLowerCase()}.json`,
+        register: `tests/corpus/register/${name.toLowerCase()}.json`,
         runs: { [engineId]: { report: `${dir}/report.json`, timing: `${dir}/timing.json` } },
       });
     }

@@ -11,15 +11,14 @@
 use tree_sitter::Node;
 
 use crate::{
-    ast::{named_children, NormalizedNode},
-    error::CoreError,
+    ast::named_children,
     lang::{
         merge_emit::{
             emit_merge_helper, plain_call, BraceStyle, HelperDialect, HelperPlacement,
             InsertionPoint,
         },
-        shared::{build_normalised_root, normalise_kind_with, parse_source},
-        LanguageParser,
+        shared::normalise_kind_with,
+        LanguageParser, LanguageSpec,
     },
     refactor::{
         emit::{
@@ -32,7 +31,6 @@ use crate::{
             WriteKind,
         },
     },
-    state::FileId,
     wire_generated::MergeParameter,
 };
 
@@ -51,30 +49,18 @@ impl RustParser {
     }
 }
 
+/// What the `RustParser` grammar is made of ([PIPELINE-LANG-TRAIT]).
+static SPEC: LanguageSpec = LanguageSpec {
+    id: LANGUAGE_ID,
+    file_extensions: &["rs"],
+    grammar: || tree_sitter_rust::LANGUAGE.into(),
+    is_comment_kind,
+    normalise_kind,
+};
+
 impl LanguageParser for RustParser {
-    fn id(&self) -> &'static str {
-        LANGUAGE_ID
-    }
-
-    fn file_extensions(&self) -> &'static [&'static str] {
-        &["rs"]
-    }
-
-    fn grammar(&self) -> tree_sitter::Language {
-        tree_sitter_rust::LANGUAGE.into()
-    }
-
-    fn is_comment_kind(&self, kind: &str) -> bool {
-        is_comment_kind(kind)
-    }
-
-    fn parse_and_normalize(
-        &self,
-        source: &[u8],
-        file_id: FileId,
-    ) -> Result<NormalizedNode, CoreError> {
-        let tree = parse_source(LANGUAGE_ID, &self.grammar(), source)?;
-        build_normalised_root(&tree, file_id, normalise_kind, LANGUAGE_ID)
+    fn spec(&self) -> &'static LanguageSpec {
+        &SPEC
     }
 
     fn binding_node_kinds(&self) -> &'static [BindingKind] {

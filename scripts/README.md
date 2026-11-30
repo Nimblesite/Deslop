@@ -6,7 +6,7 @@ Scripts are grouped by the surface they support. Keep executable logic out of th
 |---|---|
 | `actions/` | Composite GitHub Action runtime helpers and their contract tests |
 | `benchmarks/` | Manually invoked real-repository benchmarks |
-| `corpus/` | Corpus acquisition and verification |
+| `tests/corpus/` | Corpus acquisition and verification |
 | `deployment/` | Package, binary, manifest, installer, and documentation verification |
 | `issues/` | Typed GitHub issue-report generation and tests |
 | `lib/` | Helpers shared across surfaces, such as the contract-test harness |

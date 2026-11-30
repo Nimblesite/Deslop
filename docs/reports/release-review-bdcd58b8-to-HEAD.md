@@ -127,8 +127,8 @@ a93476b6 Judge clone types (Type I–IV), shorten judging passes, and register s
 - **Where:** `crates/deslop-test-support/src/corpus_score/verdict.rs`,
   `outcomes.rs`, `history.rs`, `gate.rs`, `scripts/corpus/score-gate.sh`.
 - **What:** the register-threshold "breach" gate was replaced by per-pair recorded
-  outcomes (`corpus/register/outcomes.json`) plus append-only run history backslide
-  detection (`corpus/history/runs/`). A new false positive/negative (`Unrecorded`)
+  outcomes (`tests/corpus/register/outcomes.json`) plus append-only run history backslide
+  detection (`tests/corpus/history/runs/`). A new false positive/negative (`Unrecorded`)
   or a previously-passing pair now failing (`Regressed` / `Backslide`) fails the
   run; only a pair explicitly on record as failing is tolerated.
 - **Assessment:** this is a strictness *increase* and is heavily unit-tested
@@ -176,4 +176,4 @@ Each finding was checked against the code and against `bdcd58b8`. **No finding i
 
 Corpus comparison `bdcd58b8` → `c53641f4`: identical accuracy (313/324, 0 false negatives, 11 standing false positives, 43215 clusters). Scorecard: `.corpus/version-compare/reports/compare-2026-10-31T00-40-17Z.md`.
 
-The 11 standing false positives (hugo 5, composer 3, dio 1, Giraffe 1, react 1) shipped in `bdcd58b8` and were never on record, so this branch's stricter gate failed on them. They are now recorded as failing in `corpus/register/outcomes.json` via `make accept-corpus-failures` ([CORPUS-SCORE-OUTCOMES]): they remain bugs, are listed on every scorecard, and must keep failing no worse — any of them passing goes on record for good. CI's `score-gate.sh` slice (click, cobra, axios, deslop, polly, fsharp.data) never scans these repositories, which is why CI stayed green.
+The 11 standing false positives (hugo 5, composer 3, dio 1, Giraffe 1, react 1) shipped in `bdcd58b8` and were never on record, so this branch's stricter gate failed on them. They are now recorded as failing in `tests/corpus/register/outcomes.json` via `make accept-corpus-failures` ([CORPUS-SCORE-OUTCOMES]): they remain bugs, are listed on every scorecard, and must keep failing no worse — any of them passing goes on record for good. CI's `score-gate.sh` slice (click, cobra, axios, deslop, polly, fsharp.data) never scans these repositories, which is why CI stayed green.

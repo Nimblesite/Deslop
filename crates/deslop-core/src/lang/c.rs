@@ -24,15 +24,7 @@
 //!
 //! Shared walking / interning plumbing lives in [`super::shared`].
 
-use crate::{
-    ast::NormalizedNode,
-    error::CoreError,
-    lang::{
-        shared::{build_normalised_root, normalise_kind_with, parse_source},
-        LanguageParser,
-    },
-    state::FileId,
-};
+use crate::lang::{shared::normalise_kind_with, LanguageParser, LanguageSpec};
 
 /// Stable language identifier reported by [`CParser::id`].
 pub const LANGUAGE_ID: &str = "c";
@@ -49,30 +41,18 @@ impl CParser {
     }
 }
 
+/// What the `CParser` grammar is made of ([PIPELINE-LANG-TRAIT]).
+static SPEC: LanguageSpec = LanguageSpec {
+    id: LANGUAGE_ID,
+    file_extensions: &["c", "h"],
+    grammar: || tree_sitter_c::LANGUAGE.into(),
+    is_comment_kind,
+    normalise_kind,
+};
+
 impl LanguageParser for CParser {
-    fn id(&self) -> &'static str {
-        LANGUAGE_ID
-    }
-
-    fn file_extensions(&self) -> &'static [&'static str] {
-        &["c", "h"]
-    }
-
-    fn grammar(&self) -> tree_sitter::Language {
-        tree_sitter_c::LANGUAGE.into()
-    }
-
-    fn is_comment_kind(&self, kind: &str) -> bool {
-        is_comment_kind(kind)
-    }
-
-    fn parse_and_normalize(
-        &self,
-        source: &[u8],
-        file_id: FileId,
-    ) -> Result<NormalizedNode, CoreError> {
-        let tree = parse_source(LANGUAGE_ID, &self.grammar(), source)?;
-        build_normalised_root(&tree, file_id, normalise_kind, LANGUAGE_ID)
+    fn spec(&self) -> &'static LanguageSpec {
+        &SPEC
     }
 }
 

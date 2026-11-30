@@ -18,8 +18,8 @@ import { spawnSync } from "node:child_process";
 import { repoRoot } from "../lib/repo-root.mjs";
 
 const SCRIPT = "scripts/corpus/score-gate.sh";
-const REGISTER_DIR = "corpus/register";
-const NOT_A_REPOSITORY = "corpus/not-a-repository.json";
+const REGISTER_DIR = "tests/corpus/register";
+const NOT_A_REPOSITORY = "tests/corpus/not-a-repository.json";
 const COMMIT_ID_LENGTH = 40;
 /// The flag that scans every judged register.
 const ALL_JUDGED = "--all-judged";

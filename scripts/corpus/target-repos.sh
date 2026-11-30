@@ -21,13 +21,13 @@ export SHORT_SHA_LENGTH
 # ambiguous across repositories, and a tag or branch name is not a pin at all.
 COMMIT_ID_LENGTH=40
 # Where the register-backed default target list is read from.
-REGISTER_DIR="corpus/register"
+REGISTER_DIR="tests/corpus/register"
 # [CORPUS-PIN] The one list of files beside the registers that hold settings,
 # such as the judged pair record, rather than a register.
-NOT_A_REPOSITORY="corpus/not-a-repository.json"
+NOT_A_REPOSITORY="tests/corpus/not-a-repository.json"
 # Repositories queued for a first judging pass: scanned like a register, but
 # with no verdicts yet, because a judge cannot rule on pairs nothing produced.
-JUDGING_QUEUE="corpus/judging-queue.json"
+JUDGING_QUEUE="tests/corpus/judging-queue.json"
 
 # [CORPUS-HISTORY-SOURCE] The tags a release is cut under; any other tag names
 # no version.
@@ -96,7 +96,7 @@ $COMMIT_ID_LENGTH-character commit id — pin the commit, never a tag or a versi
 
 # ---------------------------------------------------------------------------
 # registered-names: the file stem of every register under $1, sorted. A file
-# corpus/not-a-repository.json names holds settings and is skipped, so the
+# tests/corpus/not-a-repository.json names holds settings and is skipped, so the
 # judged pair record is never read as a repository to scan.
 registered_names() {
   node -e '

@@ -19,7 +19,7 @@ lang: zh
 
 ## 准确率如何衡量
 
-Deslop 以[克隆登记册](https://github.com/Nimblesite/Deslop/tree/main/corpus/register)为基准评分：登记册记录了固定提交的开源仓库中的代码范围对，由评审者阅读源码后判定。
+Deslop 以[克隆登记册](https://github.com/Nimblesite/Deslop/tree/main/tests/corpus/register)为基准评分：登记册记录了固定提交的开源仓库中的代码范围对，由评审者阅读源码后判定。
 
 - **CLEARLY IN** 是真实的重复。没有报告它即为**漏报**。
 - **CLEARLY OUT** 不是重复。报告它即为**误报**。

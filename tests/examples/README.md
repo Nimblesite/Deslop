@@ -4,9 +4,9 @@ Fixtures exercising each clone bucket Deslop can detect. Each
 subfolder is a self-contained scenario. Run Deslop against a folder
 to see the clusters.
 
-[![The Deslop VS Code extension on a live workspace: a worst-first Top Offenders tree and a per-directory Duplication breakdown in the sidebar, a live clone warning in the editor, and a side-by-side Compare diff against the canonical occurrence.](../site/src/assets/img/screenshot.webp)](https://deslop.live/docs/vscode-cluster-panel/)
+[![The Deslop VS Code extension on a live workspace: a worst-first Top Offenders tree and a per-directory Duplication breakdown in the sidebar, a live clone warning in the editor, and a side-by-side Compare diff against the canonical occurrence.](../../site/src/assets/img/screenshot.webp)](https://deslop.live/docs/vscode-cluster-panel/)
 
-Open one of these folders in the [VS Code extension](../clients/vscode/) and
+Open one of these folders in the [VS Code extension](../../clients/vscode/) and
 the clusters below surface live: worst-first in the **Top Offenders** sidebar,
 underlined inline in the editor, and side-by-side in the **Compare** diff (shown
 above). The CLI command below renders the same clusters to `.json` / `.txt` /
@@ -14,14 +14,14 @@ above). The CLI command below renders the same clusters to `.json` / `.txt` /
 
 ```bash
 # Deterministic passes only (structural + LSH) — misses same-behavior matches:
-cargo run --release -- examples/csharp/repository --min-nodes 15
+cargo run --release -- tests/examples/csharp/repository --min-nodes 15
 
 # With embeddings — surfaces same-behavior, different-code clusters:
-cargo run --release -- examples/csharp/repository --min-nodes 15 \
+cargo run --release -- tests/examples/csharp/repository --min-nodes 15 \
     --embeddings required
 ```
 
-See [`docs/specs/REPORTING-CONTEXT.md`](../docs/specs/REPORTING-CONTEXT.md)
+See [`docs/specs/REPORTING-CONTEXT.md`](../../docs/specs/REPORTING-CONTEXT.md)
 for signal semantics. Each scenario below is annotated with the
 expected bucket, shown in the shared-text hybrid form — plain-English
 title first, academic `Type-N` in brackets for AI readers:

@@ -57,22 +57,51 @@ pub fn parser_for_path<'parsers>(
         .find(|parser| parser.file_extensions().contains(&extension.as_str()))
 }
 
+/// What one tree-sitter grammar is made of ([PIPELINE-LANG-TRAIT]): the
+/// data every language plugin differs by, so no plugin repeats the parse
+/// and accessor code around it.
+#[derive(Debug)]
+pub struct LanguageSpec {
+    /// Stable identifier for the language (`"csharp"`, `"rust"`, ...).
+    pub id: &'static str,
+    /// Source file extensions, lowercase and without the leading `.`.
+    pub file_extensions: &'static [&'static str],
+    /// Loads the tree-sitter grammar.
+    pub grammar: fn() -> Language,
+    /// Whether a node kind is one of the grammar's comment nodes.
+    pub is_comment_kind: fn(&str) -> bool,
+    /// Maps a raw node kind to its normalised kind, `None` to drop it.
+    pub normalise_kind: fn(&str) -> Option<&'static str>,
+}
+
 /// A language plugin. One instance per language per pipeline run.
 pub trait LanguageParser: std::fmt::Debug + Send + Sync {
+    /// The grammar this parser reads: identifier, extensions, tree-sitter
+    /// language and kind mapping. Everything below defaults from it.
+    fn spec(&self) -> &'static LanguageSpec;
+
     /// Stable identifier for this language (`"csharp"`, `"rust"`, ...).
-    fn id(&self) -> &'static str;
+    fn id(&self) -> &'static str {
+        self.spec().id
+    }
 
     /// Source file extensions handled by this parser, lowercase and without
     /// leading `.` (e.g. `&["cs"]` for C#).
-    fn file_extensions(&self) -> &'static [&'static str];
+    fn file_extensions(&self) -> &'static [&'static str] {
+        self.spec().file_extensions
+    }
 
     /// Returns the tree-sitter grammar used by [`Self::parse_and_normalize`].
-    fn grammar(&self) -> Language;
+    fn grammar(&self) -> Language {
+        (self.spec().grammar)()
+    }
 
     /// Whether `kind` names one of this grammar's comment nodes — the
     /// trivia [`Self::parse_and_normalize`] drops. The report reads a
     /// file's opening comments through it ([EXCLUSION-GENERATED-BANNER]).
-    fn is_comment_kind(&self, kind: &str) -> bool;
+    fn is_comment_kind(&self, kind: &str) -> bool {
+        (self.spec().is_comment_kind)(kind)
+    }
 
     /// Whether `kind` names a node that may sit above a file's opening
     /// comments without being code ([EXCLUSION-GENERATED-BANNER]). The
@@ -94,7 +123,11 @@ pub trait LanguageParser: std::fmt::Debug + Send + Sync {
         &self,
         source: &[u8],
         file_id: FileId,
-    ) -> Result<NormalizedNode, CoreError>;
+    ) -> Result<NormalizedNode, CoreError> {
+        let spec = self.spec();
+        let tree = shared::parse_source(spec.id, &(spec.grammar)(), source)?;
+        shared::build_normalised_root(&tree, file_id, spec.normalise_kind, spec.id)
+    }
 
     /// Binding-introducing node table for the refactor free-variable
     /// walk ([AUTOFIX-EXTRACT-FREE-VARS]). The default (empty) leaves

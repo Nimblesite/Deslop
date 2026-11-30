@@ -18,7 +18,7 @@
 ## built from the WORKING TREE, never from either compared commit: two engines
 ## must be scored by one identical scorer ([CORPUS-SCORE]). The run ends with
 ## its own scorecard, `compare-<UTC timestamp>.md` and `.json` under the reports
-## directory, writes the judged pair record `corpus/register/outcomes.json`
+## directory, writes the judged pair record `tests/corpus/register/outcomes.json`
 ## back for the second engine, and exits non-zero on an unaccepted incorrect
 ## judgment, a regression, or any failed curated check
 ## ([CORPUS-SCORE-OUTCOMES]) — the documents are written first, so a failing
@@ -218,7 +218,7 @@ write_meta() {
         name: target.slug,
         language: target.language,
         sha: target.sha,
-        register: `corpus/register/${target.slug.toLowerCase()}.json`,
+        register: `tests/corpus/register/${target.slug.toLowerCase()}.json`,
         runs: {
           [engineId(shaA)]: { report: target.reports.a, timing: target.timings.a },
           [engineId(shaB)]: { report: target.reports.b, timing: target.timings.b },

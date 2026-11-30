@@ -3,7 +3,7 @@
   "language": "mixed",
   "url": "crates/deslop/tests/fixtures/judged-string-pairs",
   "sha": "fixture",
-  "protocol": "Excerpts of CLEARLY IN pairs from corpus/register, re-based to the excerpt lines",
+  "protocol": "Excerpts of CLEARLY IN pairs from tests/corpus/register, re-based to the excerpt lines",
   "clearly_in": [
     {
       "why": "The code beginning with `[Fact]` is repeated unchanged apart from comments or formatting. The surrounding edits do not remove that copied core.",

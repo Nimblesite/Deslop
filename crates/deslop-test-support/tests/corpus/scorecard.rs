@@ -27,7 +27,7 @@ const FAILED: &str = "# 🔴 FAILED — Corpus accuracy scorecard";
 const PASSED: &str = "# ✅ PASSED — Corpus accuracy scorecard";
 const STEM: &str = "cli-gate";
 const MINIMUM_ARTIFACTS: usize = 7;
-const OUTCOMES_PATH: &str = "corpus/register/outcomes.json";
+const OUTCOMES_PATH: &str = "tests/corpus/register/outcomes.json";
 
 fn write(root: &Path, name: &str, value: &Value) -> Result<()> {
     fs::write(root.join(name), serde_json::to_vec(value)?)?;

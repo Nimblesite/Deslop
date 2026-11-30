@@ -105,9 +105,9 @@ pub(super) fn checks_section(card: &Scorecard) -> Vec<String> {
 
 /// What the curated-checks table means, stated above it.
 const CHECKS_INTRO: &str =
-    "The hand-curated assertions in `corpus/<name>.json` that `make test-corpus` holds \
+    "The hand-curated assertions in `tests/corpus/<name>.json` that `make test-corpus` holds \
          each repository to: duplicates that must be found, ranking rules, the scan's scope \
          and its resource ceilings. `known` failures are tracked in \
-         `corpus/known-failures.json`; a `NEW` one is a regression. `ceilings only` means \
+         `tests/corpus/known-failures.json`; a `NEW` one is a regression. `ceilings only` means \
          the manifest curates no accuracy claim, so a pass there says nothing about whether \
          detection is correct. `—` means the run evaluated none.";

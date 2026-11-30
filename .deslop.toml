@@ -27,13 +27,13 @@ exclude = [
   # static-site build config).
   "**/scripts/**",
   "**/eleventy.config.js",
-  # Demonstration corpus. examples/README.md calls these "fixtures
+  # Demonstration corpus. tests/examples/README.md calls these "fixtures
   # exercising each clone bucket Deslop can detect", and the files carry
   # comments like "Identical code [Type-1/2] clone of UserRepository".
   # They exist to be duplicated, so scoring them measures the demo rather
   # than the product and makes the repo-wide figure meaningless — the same
   # reason **/tests/fixtures/** is excluded above.
-  "examples/**",
+  "tests/examples/**",
 ]
 
 # Duplication gate — REPO-STANDARDS-SPEC [CI-DESLOP], spec [EXIT-CODES].
@@ -59,7 +59,7 @@ exclude = [
 #   substantially unchanged by it.
 #
 #   Two real reductions were taken first, not a bare threshold move:
-#     12.5704 -> 12.5137  excluded examples/** — a demonstration corpus whose
+#     12.5704 -> 12.5137  excluded tests/examples/** — a demonstration corpus whose
 #                         README calls it "fixtures exercising each clone
 #                         bucket", carrying comments like "Identical code
 #                         [Type-1/2] clone of UserRepository". It exists to be

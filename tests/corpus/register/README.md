@@ -47,7 +47,7 @@ judge next.
 | osprey | none | a first pass on the Osprey repository, queued; it also yields C pairs from the runtime |
 | c | none | first passes on jq and hiredis, both queued at visibly different sizes |
 
-Every language except Osprey and C has a register; both are queued for a first pass. Python and TypeScript still rest on a single repository, and the second repositories above were judged on a short pass, so depth is what the next passes buy, not breadth. `corpus/judging-queue.json` still holds giraffe, because its register has no agreed CLEARLY IN. `corpus_commit_pins.rs` fails whenever the queue is empty, by design.
+Every language except Osprey and C has a register; both are queued for a first pass. Python and TypeScript still rest on a single repository, and the second repositories above were judged on a short pass, so depth is what the next passes buy, not breadth. `tests/corpus/judging-queue.json` still holds giraffe, because its register has no agreed CLEARLY IN. `corpus_commit_pins.rs` fails whenever the queue is empty, by design.
 
 A CLEARLY IN may pin a clone type (`Type I` to `Type IV`); blank accepts any type. See
 `docs/specs/corpus.md` §[CORPUS-REGISTER-TYPE].
@@ -55,7 +55,7 @@ A CLEARLY IN may pin a clone type (`Type I` to `Type IV`); blank accepts any typ
 Counts are not written here. `docs/reports/verdict-merge.md` carries them, written by the
 run that produced them.
 
-"Queued" means `corpus/judging-queue.json`: the comparison scans those repositories so a
+"Queued" means `tests/corpus/judging-queue.json`: the comparison scans those repositories so a
 first pass has reports to draw candidates from. Each gets a register here when its verdicts come back, and leaves the queue once that register holds a CLEARLY IN. See `docs/specs/corpus.md` §[CORPUS-REGISTER-QUEUE].
 
 Verdicts reach these files only through `make _merge-verdicts JUDGED_DIRS="<folder> <folder>"`.

@@ -1,7 +1,7 @@
 //! [CORPUS-RECALL] Contract over the corpus manifests themselves.
 //!
 //! The curated Type-2 recall gate reads `must_find_type2` out of
-//! `corpus/*.json`. Every one of those lists was empty at one point, so the
+//! `tests/corpus/*.json`. Every one of those lists was empty at one point, so the
 //! gate iterated nothing, reported no failure, and read as green — a check
 //! that asserts nothing is indistinguishable from a check that passes. These
 //! tests make that state fail loudly instead.
@@ -26,9 +26,9 @@ use serde_json::Value;
 /// single repository — the check registry, the score-gate thresholds, and the
 /// judging queue — are not manifests and are excluded.
 fn manifests() -> Result<Vec<(String, Value)>> {
-    let directory = repo_root().join("corpus");
+    let directory = repo_root().join("tests").join("corpus");
     let mut found = Vec::new();
-    for entry in fs::read_dir(&directory).context("corpus/ must be readable")? {
+    for entry in fs::read_dir(&directory).context("tests/corpus/ must be readable")? {
         let path = entry?.path();
         if describes_a_repository(&path)? {
             let manifest: Value = read_json(&path)?;

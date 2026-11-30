@@ -34,8 +34,8 @@ import { mergePass, MINIMUM_JUDGES, NOT_CLEAR, VERDICTS } from "./merge-verdicts
 import { disagreementCount, render } from "./merge-verdicts/report.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const REGISTER_DIR = "corpus/register";
-const JUDGING_QUEUE = "corpus/judging-queue.json";
+const REGISTER_DIR = "tests/corpus/register";
+const JUDGING_QUEUE = "tests/corpus/judging-queue.json";
 const DEFAULT_REPORT = "docs/reports/verdict-merge.md";
 /// What a judging workspace holds, and this script reads.
 const VERDICTS_FILE = "verdicts.json";

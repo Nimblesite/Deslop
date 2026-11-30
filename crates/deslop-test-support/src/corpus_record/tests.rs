@@ -24,9 +24,9 @@ const BINARY_SHA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 const ENGINE_ID: &str = "aaaaaaaaaaaa";
 const RUN_DIR: &str = ".corpus/test-corpus/corpus_flutter_dart-2026-09-27T03-35-02Z";
 const SCANNED_REPORT: &str = "flutter.json";
-const REGISTER: &str = "corpus/register/flutter.json";
+const REGISTER: &str = "tests/corpus/register/flutter.json";
 
-/// A failure is marked known exactly when `corpus/known-failures.json` tracks
+/// A failure is marked known exactly when `tests/corpus/known-failures.json` tracks
 /// that check for that repository; the rest are regressions.
 #[test]
 fn a_tracked_failure_is_known_and_an_untracked_one_is_new() {

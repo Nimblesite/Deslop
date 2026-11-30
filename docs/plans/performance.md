@@ -1,6 +1,6 @@
 # Performance and resources — remaining work
 
-Two work streams: the full Flutter corpus within its ceilings, and the lspkit scaffolding swap with its leak proofs. Per-repo ceilings live only in `corpus/flutter.json` and are enforced by the corpus harness.
+Two work streams: the full Flutter corpus within its ceilings, and the lspkit scaffolding swap with its leak proofs. Per-repo ceilings live only in `tests/corpus/flutter.json` and are enforced by the corpus harness.
 
 ## Flutter analyzer performance [PERF-FLUTTER-TODO]
 

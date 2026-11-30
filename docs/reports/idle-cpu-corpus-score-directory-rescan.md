@@ -50,7 +50,7 @@ Generated 2026-10-03T23:27:45.377Z.
 
 Scope: **6 repositories** across **6 languages** — csharp, fsharp, go, javascript, python, rust.
 
-Scored against the clone registers in `corpus/register/` — independent ground truth judged in isolation from this codebase (`docs/specs/corpus.md` [CORPUS-REGISTER]). A CLEARLY IN nobody reports is a **false negative**; a CLEARLY OUT that gets reported is a **false positive**. Both are bugs.
+Scored against the clone registers in `tests/corpus/register/` — independent ground truth judged in isolation from this codebase (`docs/specs/corpus.md` [CORPUS-REGISTER]). A CLEARLY IN nobody reports is a **false negative**; a CLEARLY OUT that gets reported is a **false positive**. Both are bugs.
 
 ## Corpus standing
 

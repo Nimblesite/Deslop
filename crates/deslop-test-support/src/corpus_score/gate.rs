@@ -105,7 +105,7 @@ pub struct CorpusTotals {
     pub checks_evaluated: usize,
     /// See [`Self::checks_evaluated`]: the ones that produced no failure.
     pub checks_passed: usize,
-    /// Failures `corpus/known-failures.json` does not track.
+    /// Failures `tests/corpus/known-failures.json` does not track.
     pub checks_new_failures: usize,
     /// `100 * correct / judged` across every judged entry in the corpus.
     pub score_percent: Option<f64>,

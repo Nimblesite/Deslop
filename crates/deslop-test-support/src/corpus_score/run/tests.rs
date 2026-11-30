@@ -56,7 +56,7 @@ const RUN: &str = "run.json";
 /// The register a judged fixture run is scored against, and a register path
 /// nobody wrote, which leaves the repository unjudged.
 const REGISTER: &str = "register.json";
-const ABSENT_REGISTER: &str = "corpus/register/flutter.json";
+const ABSENT_REGISTER: &str = "tests/corpus/register/flutter.json";
 /// When the fixture runs were scored.
 const GENERATED_AT: &str = "2026-09-27T00:00:00Z";
 /// The name a fixture run's scorecard is written under.

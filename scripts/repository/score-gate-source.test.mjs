@@ -36,12 +36,12 @@ const COMPARE = "scripts/compare-versions.sh";
 const JOB = "corpus-score";
 /// [CORPUS-SCORE-OUTCOMES] The judged pair record, and the per-repository
 /// count gate it replaced, which must never come back beside it.
-const OUTCOMES = "corpus/register/outcomes.json";
-const RETIRED_THRESHOLDS = "corpus/register/score-thresholds.json";
+const OUTCOMES = "tests/corpus/register/outcomes.json";
+const RETIRED_THRESHOLDS = "tests/corpus/register/score-thresholds.json";
 const COUNT_ALLOWANCES = ["score-thresholds", "maximum_false", "minimum_score_percent"];
 /// The CI step that refuses a record the run changed but nobody committed.
 const RECORD_CHECK = `git status --porcelain -- ${OUTCOMES}`;
-const REGISTER_DIR = "corpus/register";
+const REGISTER_DIR = "tests/corpus/register";
 const CSHARP_REGISTER = `${REGISTER_DIR}/benchmarkdotnet.json`;
 const FSHARP_REGISTER = `${REGISTER_DIR}/fsharpplus.json`;
 /// [CORPUS-SCORE-GATE-SLICE] A register joins the CI gate once it judges this
@@ -51,7 +51,7 @@ const judgedCount = (register) => register.clearly_in.length + (register.clearly
 /// Repositories queued for a first judging pass: scanned by the wide
 /// comparison so they can be judged, never by the gate, which can only score
 /// what a judge has already ruled on.
-const JUDGING_QUEUE = "corpus/judging-queue.json";
+const JUDGING_QUEUE = "tests/corpus/judging-queue.json";
 /// [CORPUS-PIN] A pin is a full git object name, and nothing weaker.
 const COMMIT_ID_LENGTH = 40;
 const COMMIT_ID_ALPHABET = "0123456789abcdef";
@@ -312,7 +312,7 @@ const spec = (repository) => `${repository.url}#${repository.sha}#${repository.l
 
 /// [CORPUS-PIN] The settings files beside the registers, which a target list
 /// must never read as a repository to scan.
-const NOT_A_REPOSITORY = "corpus/not-a-repository.json";
+const NOT_A_REPOSITORY = "tests/corpus/not-a-repository.json";
 const RECORD_FILE = "outcomes.json";
 
 test("[CORPUS-REGISTER-QUEUE] a queued repository that already has a register is scanned once", () => {

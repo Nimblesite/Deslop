@@ -16,12 +16,7 @@
 //! Shared walking / interning plumbing lives in [`super::shared`].
 
 use crate::{
-    ast::NormalizedNode,
-    error::CoreError,
-    lang::{
-        shared::{build_normalised_root, normalise_kind_with, parse_source},
-        LanguageParser,
-    },
+    lang::{shared::normalise_kind_with, LanguageParser, LanguageSpec},
     refactor::{
         emit::{
             cluster_id_prefix, line_indent_at, run_text, runs_produce_value, EmitOutcome,
@@ -30,7 +25,6 @@ use crate::{
         merge::{MergeEmitOutcome, MergeEmitRequest},
         tables::{BindingKind, FrameKind, MergeTables, ReferenceTable, ScopeKinds, WriteKind},
     },
-    state::FileId,
 };
 
 /// Stable language identifier reported by [`CSharpParser::id`].
@@ -48,30 +42,18 @@ impl CSharpParser {
     }
 }
 
+/// What the `CSharpParser` grammar is made of ([PIPELINE-LANG-TRAIT]).
+static SPEC: LanguageSpec = LanguageSpec {
+    id: LANGUAGE_ID,
+    file_extensions: &["cs"],
+    grammar: || tree_sitter_c_sharp::LANGUAGE.into(),
+    is_comment_kind,
+    normalise_kind,
+};
+
 impl LanguageParser for CSharpParser {
-    fn id(&self) -> &'static str {
-        LANGUAGE_ID
-    }
-
-    fn file_extensions(&self) -> &'static [&'static str] {
-        &["cs"]
-    }
-
-    fn grammar(&self) -> tree_sitter::Language {
-        tree_sitter_c_sharp::LANGUAGE.into()
-    }
-
-    fn is_comment_kind(&self, kind: &str) -> bool {
-        is_comment_kind(kind)
-    }
-
-    fn parse_and_normalize(
-        &self,
-        source: &[u8],
-        file_id: FileId,
-    ) -> Result<NormalizedNode, CoreError> {
-        let tree = parse_source(LANGUAGE_ID, &self.grammar(), source)?;
-        build_normalised_root(&tree, file_id, normalise_kind, LANGUAGE_ID)
+    fn spec(&self) -> &'static LanguageSpec {
+        &SPEC
     }
 
     fn binding_node_kinds(&self) -> &'static [BindingKind] {

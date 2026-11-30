@@ -2,7 +2,7 @@
 //! them.
 //!
 //! A clone register is one kind of accuracy evidence; the curated checks in
-//! `corpus/<name>.json` — hand-verified duplicates that must be found, ranking
+//! `tests/corpus/<name>.json` — hand-verified duplicates that must be found, ranking
 //! rules, scope floors, the resource ceilings — are the other, and they are
 //! what `make test-corpus` asserts. They are recorded beside the register
 //! score so every corpus run reports its accuracy in the same document, and a
@@ -30,7 +30,7 @@ pub struct CheckFailure {
     pub check: String,
     /// What failed, in the test's own words.
     pub detail: String,
-    /// Whether `corpus/known-failures.json` already tracks this check for the
+    /// Whether `tests/corpus/known-failures.json` already tracks this check for the
     /// repository. A known failure is still a failure; the flag separates a
     /// regression from a defect that was already there.
     pub known: bool,
@@ -46,7 +46,7 @@ impl CheckOutcome {
             .count()
     }
 
-    /// Failures `corpus/known-failures.json` does not track.
+    /// Failures `tests/corpus/known-failures.json` does not track.
     #[must_use]
     pub fn new_failures(&self) -> usize {
         self.failures

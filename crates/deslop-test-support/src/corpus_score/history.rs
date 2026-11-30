@@ -1,7 +1,7 @@
 //! [CORPUS-HISTORY] The run history: one record per corpus run in
-//! `corpus/history/runs/`, carrying every judged pair's outcome, each
+//! `tests/corpus/history/runs/`, carrying every judged pair's outcome, each
 //! repository's score and cost, the machine it ran on and the commit — and
-//! release version — it was built from, with `corpus/history/HISTORY.md`
+//! release version — it was built from, with `tests/corpus/history/HISTORY.md`
 //! rendered from every record so accuracy, CPU and memory read run over run.
 //!
 //! The history also gates. A judged pair that passed in any earlier recorded
