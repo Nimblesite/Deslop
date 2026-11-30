@@ -24,12 +24,16 @@ use crate::{
 /// What a comment leaves behind: it separates the tokens either side of it.
 const COMMENT_STAND_IN: u8 = b' ';
 
+/// Each file's comment byte ranges, in source order; `None` for a file
+/// whose language has no parser here or does not parse.
+type SpansByFile = HashMap<FileId, Option<Arc<[Range<usize>]>>>;
+
 /// Comment byte ranges per file, in source order; `None` for a file whose
 /// language has no parser here or does not parse.
 #[derive(Default)]
 pub(super) struct CommentSpans {
     /// One parse per file, however many pairs ask.
-    by_file: Mutex<HashMap<FileId, Option<Arc<[Range<usize>]>>>>,
+    by_file: Mutex<SpansByFile>,
 }
 
 impl CommentSpans {
@@ -86,7 +90,7 @@ impl CommentSpans {
 
     /// The memo, recovered from a poisoned lock: it only ever holds
     /// complete entries.
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<FileId, Option<Arc<[Range<usize>]>>>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, SpansByFile> {
         self.by_file.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

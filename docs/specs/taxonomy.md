@@ -50,6 +50,16 @@ A stronger subset is its own finding beside the weaker group it sits in: three r
 
 Classify and separate informational findings before applying [RANK-MASS-SUM](pipeline.md#rank-mass-sum-rank-by-duplicated-mass-only) and [METRICS-REPO].
 
+#### [CLONE-KIND-FOLD-EXHAUSTIVE] The fold is checked against every component of four
+
+The fold is a small function over a relation matrix, so its contract is checked exhaustively rather than by example. Every symmetric matrix over four members — each of the six pairs unmeasured or one of the five kinds, 46,656 in all — is folded, and three properties must hold for every one of them:
+
+- **Soundness.** A group states only relations measured between its reference and each member, and its kind is exactly the weakest of them.
+- **Completeness.** Every measured clone relation sits inside some clone group. A pair the fold never publishes is a false negative.
+- **Strength.** Every measured clone relation sits inside a clone group at least as strong. An identical pair shown only inside a Similar group is reported as a weaker finding than it is.
+
+The check found that a member one reference claimed never became a reference itself, so the path `0–3–2–1` published `{0,3}` and `{1,2}` and dropped the measured pair `{2,3}` (1,536 matrices), and a stronger pair could survive only inside a weaker group (1,890). That code is quarantined. Implemented in `buckets/grouping/exhaustive.rs`.
+
 ### [CLONE-KIND-LABELS] Use the same names everywhere
 
 | Kind | Display title | Research label |

@@ -32,15 +32,18 @@ fn fold(
     let mut uncovered: BTreeSet<usize> = members.iter().copied().collect();
     while let Some(reference) = uncovered.pop_first() {
         let (clones, information) = reference_groups(reference, members, compare, floor);
-        if clones.0.len() > 1 {
-            for member in &clones.0 {
-                let _removed = uncovered.remove(member);
-            }
-            if clones.1 != ClusterKind::Identical {
-                fold(&clones.0, compare, Some(clones.1), groups);
-            }
-            insert_group(groups, clones);
-        }
+        // ACCURACY QUARANTINE [CLONE-KIND-FOLD-EXHAUSTIVE]: the code here removed
+        // every member a reference claimed from `uncovered`, so a claimed member
+        // never became a reference and its own clone relations to other claimed
+        // members were never published (path 0-3-2-1 published {0,3},{1,2} and
+        // dropped the measured pair {2,3}). Pinned by
+        // `every_measured_clone_pair_is_published` and
+        // `every_measured_clone_pair_is_published_at_its_own_strength`.
+        assert!(
+            clones.0.len() <= 1,
+            "[CLONE-KIND-FOLD] quarantined: the fold dropped measured clone pairs \
+             between members another reference claimed"
+        );
         if information.0.len() > 1 {
             insert_group(groups, information);
         }
@@ -108,6 +111,10 @@ fn covers_relations(container: &KindGroup, subset: &KindGroup) -> bool {
             || (member == cover_reference && cover_members.contains(reference))
     })
 }
+
+#[cfg(test)]
+#[path = "grouping/exhaustive.rs"]
+mod exhaustive;
 
 #[cfg(test)]
 mod tests {
