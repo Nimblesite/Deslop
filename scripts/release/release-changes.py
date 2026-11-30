@@ -59,10 +59,9 @@ NEUTRAL_PREFIXES: list[str] = [
     "docs/", "README.md", "AGENTS.md", "CLAUDE.md", "SECURITY.md", "CONTRIBUTING.md",
     "LICENSE", "examples/",
     # Agent / editor / tooling config.
-    ".github/", ".claude/", ".agents/", ".codex/", ".clinerules", ".cursorrules",
-    ".windsurfrules", "opencode.json", ".devcontainer/", ".vscode/",
+    ".github/", ".claude/", ".agents/", ".mcp.json", ".devcontainer/", ".vscode/",
     # Repo meta & non-release gates (CI thresholds change no shipped artifact).
-    ".gitignore", ".gitattributes", "rustfmt.toml",
+    ".gitignore", ".gitattributes", ".rustfmt.toml",
     "coverage-thresholds.json", ".deslop.toml",
 ]
 
