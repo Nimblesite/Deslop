@@ -132,7 +132,7 @@ pub struct ReportInputs<'a, S: BuildHasher> {
     pub parse_cache: &'a ParseCache,
 }
 
-/// [PERF-FLUTTER-TODO-SUBSUME] Materialises every cluster with its
+/// [PERF-FLUTTER-TODO-REPORT] Materialises every cluster with its
 /// visibility decision across worker threads sharing one parse cache —
 /// the render-stage convictions run the same filters the noise split
 /// shards, and ran here on one thread for a quarter of an hour on the

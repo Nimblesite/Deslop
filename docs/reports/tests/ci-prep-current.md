@@ -25,7 +25,7 @@ Taxonomy gate OK — every product-facing Type-N reference has a bucket label.
 env/PATH write lint: 8 files clean
 ```
 
-Remaining gates are tracked in [the CI plan](../../../docs/plans/ci-prep-2026-11-10.md).
+The remaining gates were later closed by the v0.45.0 and v0.46.0 release pipelines; the CI plan is retired.
 
 ## Release workspace build
 

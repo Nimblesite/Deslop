@@ -30,7 +30,7 @@ const LEDGER_FILES: [&str; 2] = ["ledger_a.ts", "ledger_c.ts"];
 /// same ordered clusters, identifiers, metrics, and signals.
 #[test]
 #[ignore = "[SKIP-UNFINISHED] GH #369 [FUSED-STRATEGY-BOUNDED-MAX] \
-            [PIPELINE-DETERMINISM] docs/plans/rename-recall-plan.md — the \
+            [PIPELINE-DETERMINISM] docs/plans/accuracy.md — the \
             ts-mixed-band fixture loses its second correlated \
             signal through MockOllama's length-residue cosine, so the refresh \
             has no stable second cluster to reproduce. Assertions are intact \

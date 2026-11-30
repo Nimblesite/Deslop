@@ -67,7 +67,7 @@ A hash group of thousands of members that weld to almost nothing — a generated
 
 #### [FUSED-THRESHOLD] The pair admission bar
 
-`admission.fused_threshold` (default 0.85) is the ordinary pair admission bar; provenance in [FUSED-TUNING-LEVERS]. A cross-language candidate without exact Merkle equality uses `admission.cross_language_fused_threshold` instead. Both apply to the initial score in [FUSED-PRE-RESCUE-SCORE]. Threshold configuration lives in [exclusion.md](exclusion.md); the remaining migration is tracked in `unhardcode-tuning-plan.md`.
+`admission.fused_threshold` (default 0.85) is the ordinary pair admission bar; provenance in [FUSED-TUNING-LEVERS]. A cross-language candidate without exact Merkle equality uses `admission.cross_language_fused_threshold` instead. Both apply to the initial score in [FUSED-PRE-RESCUE-SCORE]. Threshold configuration lives in [exclusion.md](exclusion.md); the remaining migration is tracked in [accuracy.md](../plans/accuracy.md#tuning-levers-as-configuration--fused-tuning-levers).
 
 ### [FUSED-SHARED-SUBTREE] `structural` is measured subtree overlap, not Merkle equality
 
@@ -417,7 +417,7 @@ Every duplicated line counts once regardless of which admitted pair made it reac
 
 Content-evidence arithmetic (`A`, `R`, the asymptotic rename-evidence factor, and the routing floors) and duplicated mass are **derived or defect fixes**, not literature — their provenance rows in [FUSED-TUNING-LEVERS] say so.
 
-Every numeric constant above is a configurable default, never a hard-coded value — provenance in [FUSED-TUNING-LEVERS], surface in [exclusion.md](exclusion.md), migration in `unhardcode-tuning-plan.md`.
+Every numeric constant above is a configurable default, never a hard-coded value — provenance in [FUSED-TUNING-LEVERS], surface in [exclusion.md](exclusion.md), migration in [accuracy.md](../plans/accuracy.md#tuning-levers-as-configuration--fused-tuning-levers).
 
 ### [FUSED-TUNING-LEVERS] Every threshold is a configuration item with a recorded provenance
 
@@ -425,7 +425,7 @@ Every numeric cutoff for detection, admission, classification or suppression mus
 
 **Unhardcoding is behaviour-preserving.** A run with no `[tuning]` section, no `--tune` flag, and no editor override produces a byte-identical report to the pre-migration build on every fixture and every corpus repository. Changing a *default* is a separate change with its own failing test, its own provenance entry, and its own corpus measurement — widening one during the migration is how an unhardcoding refactor becomes an undetected recall loss.
 
-**Provenance is part of the spec.** A threshold with no recorded justification is an unfalsifiable claim, so each default carries one of four kinds: **literature** (a published operating point, cited by its [TECH-*] id), **defect** (an observed false positive or negative — it says what the value must *not* admit, which beats a curve; the governing issues are listed in [fused-score-followups.md](../plans/fused-score-followups.md)), **derived** (follows from the fused algebra or another lever, with the derivation stated), or **unrecorded** (a tracked gap, not a resting state — each earns a citation, a defect, or a measured sweep).
+**Provenance is part of the spec.** A threshold with no recorded justification is an unfalsifiable claim, so each default carries one of four kinds: **literature** (a published operating point, cited by its [TECH-*] id), **defect** (an observed false positive or negative — it says what the value must *not* admit, which beats a curve; the open governing issues are listed in [accuracy.md](../plans/accuracy.md)), **derived** (follows from the fused algebra or another lever, with the derivation stated), or **unrecorded** (a tracked gap, not a resting state — each earns a citation, a defect, or a measured sweep).
 
 | Key | Site | Default | Provenance |
 | --- | --- | --- | --- |

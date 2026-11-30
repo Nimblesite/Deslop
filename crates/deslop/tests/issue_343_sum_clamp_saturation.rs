@@ -71,7 +71,7 @@ fn assert_mid_band_evidence(scan_root: &Path, cluster: &Value) -> Result<()> {
 // genuine near-duplicate evidence instead of erasing it.
 #[test]
 #[ignore = "[SKIP-UNFINISHED] GH #369 [FUSED-SHARED-SUBTREE] \
-            docs/plans/rename-recall-plan.md — RED ON PURPOSE, and materially closer than \
+            docs/plans/accuracy.md — RED ON PURPOSE, and materially closer than \
             it was. \
             The two embedding-only false positives are gone and the real \
             clone is found — `cluster_count` is now the expected 1, where \

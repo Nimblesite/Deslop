@@ -144,6 +144,6 @@ These describe dedicated findings rather than research clone types. They never t
 | `ConstantDrift` | `constant_drift` | Same constant name resolves to conflicting values. | Planned |
 | `ConstantAlias` | `constant_alias` | One value has several constant names. | Planned |
 
-Only the shipped kinds exist in code: `CloneCategory::all()` lists `Logic` and `DataTable`, and every report carries one of those two wire labels. The five planned kinds arrive with the literal finding family ([LITERAL-CATEGORY](literals.md), [literal-constant-plan.md](../plans/literal-constant-plan.md)) and join the registry then.
+Only the shipped kinds exist in code: `CloneCategory::all()` lists `Logic` and `DataTable`, and every report carries one of those two wire labels. The five planned kinds arrive with the literal finding family ([LITERAL-CATEGORY](literals.md), [features.md](../plans/features.md#literal-and-constant-findings)) and join the registry then.
 
 Dedicated literal records follow [LITERAL-WIRE]. Generated wire models must keep informational findings distinct from clone counts and ranking; update `docs/models/live-ipc.td`, never hand-written wire types.
