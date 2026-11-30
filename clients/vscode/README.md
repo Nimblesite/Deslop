@@ -39,7 +39,7 @@ Update `<VERSION>` whenever the extension updates. Setup for other clients: [AI 
 
 Deslop parses code with tree-sitter and compares syntax trees, not token streams. That lets it report copies with renamed identifiers, changed literals or inserted statements as well as exact ones.
 
-Deslop is tested against [judged clone registers](https://github.com/Nimblesite/Deslop/tree/main/tests/corpus/register): code pairs from pinned open-source repositories that a reviewer has marked as real copies or not copies. A missed real copy counts as a false negative, and a reported non-copy counts as a false positive. [Accuracy Transparency](https://deslop.live/docs/accuracy-transparency/) explains the scoring and how the duplication percentage is calculated.
+Deslop is tested against [judged clone registers](https://github.com/Nimblesite/Deslop/tree/main/corpus/register): code pairs from pinned open-source repositories that a reviewer has marked as real copies or not copies. A missed real copy counts as a false negative, and a reported non-copy counts as a false positive. [Accuracy Transparency](https://deslop.live/docs/accuracy-transparency/) explains the scoring and how the duplication percentage is calculated.
 
 No head-to-head benchmark against jscpd or other duplicate detectors has been published yet, so we make no claim that Deslop is more accurate than they are. The register results cover only the judged examples.
 

@@ -1,4 +1,4 @@
-// [CORPUS-PIN] Clones every corpus repository pinned by `tests/corpus/*.json` into `.corpus/`
+// [CORPUS-PIN] Clones every corpus repository pinned by `corpus/*.json` into `.corpus/`
 // (git-ignored) so the `corpus_*` accuracy and resource suite runs against
 // real code at a fixed commit.
 //
@@ -16,7 +16,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:f
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
-const manifestDir = resolve("tests/corpus");
+const manifestDir = resolve("corpus");
 const cacheDir = resolve(".corpus");
 const force = process.argv.includes("--force");
 
@@ -26,7 +26,7 @@ const force = process.argv.includes("--force");
 // the ~600 MB the full corpus costs.
 const selected = new Set(process.argv.slice(2).filter((arg) => !arg.startsWith("--")));
 
-/// [CORPUS-PIN] `tests/corpus/` holds settings files as well as manifests, and one
+/// [CORPUS-PIN] `corpus/` holds settings files as well as manifests, and one
 /// list says which are which. Read from that list rather than repeated here:
 /// a second copy goes stale the first time a settings file is added, and the
 /// fetch then dies on it before a single accuracy check runs.

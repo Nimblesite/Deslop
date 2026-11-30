@@ -18,7 +18,7 @@ Two separate questions: does Deslop report the right duplicates, and what does i
 
 ## How accuracy is measured
 
-Deslop is scored against [clone registers](https://github.com/Nimblesite/Deslop/tree/main/tests/corpus/register): pairs of code ranges from pinned open-source repositories that a reviewer judged by reading the source.
+Deslop is scored against [clone registers](https://github.com/Nimblesite/Deslop/tree/main/corpus/register): pairs of code ranges from pinned open-source repositories that a reviewer judged by reading the source.
 
 - **CLEARLY IN** is a real duplicate. Not reporting it is a **false negative**.
 - **CLEARLY OUT** is not a duplicate. Reporting it is a **false positive**.

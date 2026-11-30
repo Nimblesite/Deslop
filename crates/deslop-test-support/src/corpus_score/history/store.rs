@@ -1,7 +1,7 @@
 //! [CORPUS-HISTORY] Where the run history is kept: one pretty-printed record
-//! per run under `tests/corpus/history/runs/`, named after the scorecard the run
+//! per run under `corpus/history/runs/`, named after the scorecard the run
 //! wrote so the files sort in the order the runs happened, and
-//! `tests/corpus/history/HISTORY.md`, rendered from every record each time one is
+//! `corpus/history/HISTORY.md`, rendered from every record each time one is
 //! added. The records are what later runs are held to; the document is what a
 //! person reads.
 
@@ -16,9 +16,9 @@ use super::RunRecord;
 use crate::{corpus_score::render::history_log, read_json};
 
 /// Where each run's record is kept, relative to the repository root.
-pub const RUNS_DIR: &str = "tests/corpus/history/runs";
+pub const RUNS_DIR: &str = "corpus/history/runs";
 /// The history document rendered from every record.
-pub const LOG_PATH: &str = "tests/corpus/history/HISTORY.md";
+pub const LOG_PATH: &str = "corpus/history/HISTORY.md";
 /// The extension a run record is written with.
 const RECORD_EXTENSION: &str = "json";
 

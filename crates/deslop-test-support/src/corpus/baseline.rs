@@ -25,7 +25,7 @@ pub struct Baseline {
 }
 
 /// Where the baseline of known failures lives, relative to the repository root.
-pub const KNOWN_FAILURES_PATH: &str = "tests/corpus/known-failures.json";
+pub const KNOWN_FAILURES_PATH: &str = "corpus/known-failures.json";
 
 impl Baseline {
     /// Loads [`KNOWN_FAILURES_PATH`].
@@ -146,7 +146,7 @@ fn print_possibly_fixed(
     {
         println!(
             "  [FIXED?] {repo}/{check}: baseline expects this to fail but it passed. \
-             Confirm, then remove it from tests/corpus/known-failures.json."
+             Confirm, then remove it from corpus/known-failures.json."
         );
     }
 }

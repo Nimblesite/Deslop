@@ -113,10 +113,10 @@ To build from a comparison written somewhere other than `.corpus/version-compare
 
 A repository with no register is not scanned by the comparison, and a repository the
 comparison never scanned has no reports to draw candidates from — so a new one would
-never get in. `tests/corpus/judging-queue.json` is the way through: add it there with its url,
+never get in. `corpus/judging-queue.json` is the way through: add it there with its url,
 a full commit id and its language, and the next `make compare` scans it alongside the
 registers. Prefer a language with no register at all over a second repository in one that
-already has one. When the verdicts come back, the repository gets a register in `tests/corpus/register/`; it leaves the queue only once that register holds a CLEARLY IN. A register of only CLEARLY OUT and NOT CLEAR stays queued for another pass. See §[CORPUS-REGISTER-QUEUE].
+already has one. When the verdicts come back, the repository gets a register in `corpus/register/`; it leaves the queue only once that register holds a CLEARLY IN. A register of only CLEARLY OUT and NOT CLEAR stays queued for another pass. See §[CORPUS-REGISTER-QUEUE].
 
 ### What the folder guarantees, and you must not undo
 
@@ -151,7 +151,7 @@ repository directory at a time, filling in each `verdicts.json`. You have no par
 
 ## Step 3 — File it
 
-Verdicts land in `tests/corpus/register/<name>.json`, pinned to the same `sha`:
+Verdicts land in `corpus/register/<name>.json`, pinned to the same `sha`:
 
 ```json
 {
@@ -200,7 +200,7 @@ make score-gate            # score the current build and fail if it slipped
 One register, one scorer, no second copy. The calculation, the gate and the scorecard
 markdown all live in `deslop-test-support`'s `corpus_score` module — nothing outside Rust
 computes a count, a percentage or a delta. `scripts/compare-versions.sh` scores both
-engines on every run, the `corpus-score` CI job gates every push, and every judged pair is held to its own recorded outcome in `tests/corpus/register/outcomes.json`. A run writes that record back; commit it. See `docs/specs/corpus.md` §[CORPUS-SCORE] and §[CORPUS-SCORE-OUTCOMES].
+engines on every run, the `corpus-score` CI job gates every push, and every judged pair is held to its own recorded outcome in `corpus/register/outcomes.json`. A run writes that record back; commit it. See `docs/specs/corpus.md` §[CORPUS-SCORE] and §[CORPUS-SCORE-OUTCOMES].
 
 This gives degradation a hard definition:
 

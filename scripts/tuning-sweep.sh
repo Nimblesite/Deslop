@@ -4,7 +4,7 @@
 ## Scans every repository of the last version comparison with one frozen
 ## binary and one dial setting, scores it against the same reports'
 ## baseline engine with the corpus scorer, and appends one mechanically
-## written row to tests/corpus/tuning-sweep.md. Nothing here types a figure: every
+## written row to corpus/tuning-sweep.md. Nothing here types a figure: every
 ## number in the row is read from the scorer's JSON scorecard.
 ##
 ## Usage:   scripts/tuning-sweep.sh <label> <min-nodes> [key=value ...]

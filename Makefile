@@ -433,7 +433,7 @@ _test-ollama: _vsix-test-ollama
 _ci-ollama: ci _test-ollama
 
 ## test-corpus: [CORPUS-*] Accuracy + resource suite against real public repos
-##              pinned by `tests/corpus/*.json`. Clones into git-ignored `.corpus/`
+##              pinned by `corpus/*.json`. Clones into git-ignored `.corpus/`
 ##              first (re-runs are free once cloned). [TEST-SELECTION-SKIP]
 ##              Every test in the suite is `#[ignore]`d as
 ##              [SKIP-TOO-LARGE-FOR-CI] (gh #422) — it needs the network and
@@ -451,7 +451,7 @@ test-corpus:
 	cargo test --release -p deslop --test corpus_repos -- --ignored --nocapture --test-threads=1
 
 ## _test-corpus-ci: `make test-corpus` in baseline mode — failures already
-##                 recorded in `tests/corpus/known-failures.json` are reported but
+##                 recorded in `corpus/known-failures.json` are reported but
 ##                 do not fail the run; anything new does. Used by the
 ##                 scheduled corpus workflow so tracked defects stay visible
 ##                 without blocking. Local `make test-corpus` ignores the
@@ -549,8 +549,8 @@ _dup-gate: build
 
 # [CORPUS-SCORE] Accuracy gate. Scans the register-backed target repositories
 #   with the CURRENT build and scores every judged pair against the independent
-#   clone registers in `tests/corpus/register/`. [CORPUS-SCORE-OUTCOMES] Every judged
-#   pair is held to its own recorded outcome in `tests/corpus/register/outcomes.json`:
+#   clone registers in `corpus/register/`. [CORPUS-SCORE-OUTCOMES] Every judged
+#   pair is held to its own recorded outcome in `corpus/register/outcomes.json`:
 #   an unaccepted incorrect judgment, a regression, or any failed curated check
 #   fails the run; only explicitly accepted judged failures are tolerated. The run writes the
 #   record back; commit it. Cluster
@@ -567,9 +567,9 @@ score-gate:
 #   and rebuilds from nothing first ([CORPUS-HISTORY-SOURCE]). Held to the
 #   record and to the run history — one judged pair that passed in any earlier
 #   run of the same commit and fails now fails the run — then recorded in
-#   tests/corpus/history/runs/ with every judged pair's outcome, each repository's
+#   corpus/history/runs/ with every judged pair's outcome, each repository's
 #   cost, the machine, the commit and the release version, and
-#   tests/corpus/history/HISTORY.md is rendered again. Commit both.
+#   corpus/history/HISTORY.md is rendered again. Commit both.
 ## _score-corpus: Score every judged register and record the run in the history.
 _score-corpus:
 	./scripts/corpus/score-gate.sh --all-judged

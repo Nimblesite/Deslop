@@ -1,4 +1,4 @@
-// [FUSED-CONTENT-GATE-CALL-TARGET-PADDING] The command factories judged CLEARLY IN in tests/corpus/register/cobra.json.
+// [FUSED-CONTENT-GATE-CALL-TARGET-PADDING] The command factories judged CLEARLY IN in corpus/register/cobra.json.
 package commands
 func TestCompletionForGroupedFlags(t *testing.T) {
 	getCmd := func() *Command {

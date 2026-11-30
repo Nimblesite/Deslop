@@ -75,7 +75,7 @@ impl Scan {
 /// One corpus test's scan and the checks it was held to.
 #[derive(Debug)]
 pub struct Judged<'a> {
-    /// The repository, as `tests/corpus/known-failures.json` keys it.
+    /// The repository, as `corpus/known-failures.json` keys it.
     name: &'a str,
     /// The repository's row label in the scorecard.
     label: String,
@@ -197,7 +197,7 @@ fn running_test() -> Result<String> {
 }
 
 /// [CORPUS-BASELINE] Classifies observed failures against
-/// `tests/corpus/known-failures.json` and fails the test on whatever survives.
+/// `corpus/known-failures.json` and fails the test on whatever survives.
 /// Strict mode fails on everything; baseline mode fails only on checks that are
 /// not already tracked, so CI reports the known defect list without blocking.
 fn fail_on(name: &str, evaluated: &[&str], failures: &[Failure], baseline: &Baseline) {

@@ -453,9 +453,9 @@ jobs:
 
   # [CORPUS-SCORE] The accuracy gate. One parallel job per gate repository
   # scans it with the release binary this workflow built, scores every judged
-  # pair against `tests/corpus/register/`, and fails the moment a pair regresses or
+  # pair against `corpus/register/`, and fails the moment a pair regresses or
   # fails without being on record as failing in
-  # `tests/corpus/register/outcomes.json` ([CORPUS-SCORE-OUTCOMES]). Any failing
+  # `corpus/register/outcomes.json` ([CORPUS-SCORE-OUTCOMES]). Any failing
   # shard fails `corpus-score`, which the aggregate `ci` job requires. Cluster
   # totals and duplication percentages are printed as description and gate
   # nothing.
@@ -490,9 +490,9 @@ jobs:
       # failing, and its next regression would pass as the old tolerated defect.
       - name: The judged pair record is committed
         run: |
-          if [ -n "$(git status --porcelain -- tests/corpus/register/outcomes.json)" ]; then
-            git diff -- tests/corpus/register/outcomes.json
-            echo "::error::tests/corpus/register/outcomes.json changed on this run. Run make score-gate and commit the record."
+          if [ -n "$(git status --porcelain -- corpus/register/outcomes.json)" ]; then
+            git diff -- corpus/register/outcomes.json
+            echo "::error::corpus/register/outcomes.json changed on this run. Run make score-gate and commit the record."
             exit 1
           fi
       # [CORPUS-SCORE-OUTCOMES] Every judged pair's result, on the run page.

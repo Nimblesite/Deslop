@@ -4,7 +4,7 @@ name: Corpus accuracy
 # red on tracked defects (#166, #301, #331, #336), so it must never sit in the
 # merge path. It reports; it does not gate.
 #
-# Failures already recorded in `tests/corpus/known-failures.json` are printed and
+# Failures already recorded in `corpus/known-failures.json` are printed and
 # pass. Anything NOT recorded there fails this workflow — that is the
 # regression gate, and a red run here is a signal to investigate, not a
 # blocked merge.
@@ -75,7 +75,7 @@ jobs:
           path: |
             .corpus
             !.corpus/test-corpus
-          key: corpus-${{ hashFiles('tests/corpus/*.json') }}
+          key: corpus-${{ hashFiles('corpus/*.json') }}
 
       - uses: Swatinem/rust-cache@v2
 
@@ -111,7 +111,7 @@ jobs:
             cat .corpus/test-corpus/*.md 2>/dev/null || echo "> **No scorecard was written** — no corpus test reached its scan."
 
             echo ""
-            echo "### Possibly fixed (confirm, then delete from tests/corpus/known-failures.json)"
+            echo "### Possibly fixed (confirm, then delete from corpus/known-failures.json)"
             echo ""
             grep -F '[FIXED?]' corpus-output.txt | sed 's/^/- /' || echo "- none"
 
@@ -129,7 +129,7 @@ jobs:
         if: always()
         run: |
           if grep -qF '[NEW]' corpus-output.txt; then
-            echo "::error::Corpus suite found failures not present in tests/corpus/known-failures.json"
+            echo "::error::Corpus suite found failures not present in corpus/known-failures.json"
             grep -F '[NEW]' corpus-output.txt
             exit 1
           fi

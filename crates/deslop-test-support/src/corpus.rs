@@ -2,7 +2,7 @@
 //! accuracy and resource suite. Spec: `docs/specs/corpus.md`.
 //!
 //! The suite scans real public repositories, pinned to a commit by
-//! `tests/corpus/*.json`, and asserts two things the small fixture suites cannot:
+//! `corpus/*.json`, and asserts two things the small fixture suites cannot:
 //! that genuine hand-verified duplicates are actually reported, and that a
 //! scan of a real codebase stays inside a wall-clock and memory budget.
 //!
@@ -30,14 +30,14 @@ mod baseline;
 
 pub use baseline::{baseline_mode, classify, Baseline, BASELINE_ENV, KNOWN_FAILURES_PATH};
 
-/// [CORPUS-PIN] The one list naming the files under `tests/corpus/` and
-/// `tests/corpus/register/` that describe no single upstream repository, so no
+/// [CORPUS-PIN] The one list naming the files under `corpus/` and
+/// `corpus/register/` that describe no single upstream repository, so no
 /// manifest, pin or clone contract applies to them.
 ///
 /// Data, not code. `scripts/corpus/fetch-corpus.mjs` reads the same file, and
 /// the fetch runs before anything is compiled, so a copy of the list held here
 /// could only ever be a second one — and a second copy is what went stale.
-const NOT_A_REPOSITORY: &str = include_str!("../../../tests/corpus/not-a-repository.json");
+const NOT_A_REPOSITORY: &str = include_str!("../../../corpus/not-a-repository.json");
 
 /// The key under which that list holds the file names.
 const NOT_A_REPOSITORY_KEY: &str = "files";
@@ -54,18 +54,16 @@ const MANIFEST_EXTENSION: &str = "json";
 ///
 /// # Errors
 ///
-/// When `tests/corpus/not-a-repository.json` is not valid JSON holding a `files`
+/// When `corpus/not-a-repository.json` is not valid JSON holding a `files`
 /// array. Every caller reads a directory of manifests, so a list that cannot be
 /// read must stop the caller rather than let it decide alone.
 pub fn describes_a_repository(path: &Path) -> Result<bool> {
     let list: Value = serde_json::from_str(NOT_A_REPOSITORY)
-        .context("tests/corpus/not-a-repository.json must be valid JSON")?;
+        .context("corpus/not-a-repository.json must be valid JSON")?;
     let settings = list
         .get(NOT_A_REPOSITORY_KEY)
         .and_then(Value::as_array)
-        .ok_or_else(|| {
-            anyhow!("tests/corpus/not-a-repository.json has no `{NOT_A_REPOSITORY_KEY}`")
-        })?;
+        .ok_or_else(|| anyhow!("corpus/not-a-repository.json has no `{NOT_A_REPOSITORY_KEY}`"))?;
     let name = path
         .file_name()
         .and_then(|name| name.to_str())
@@ -121,18 +119,13 @@ pub fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
 }
 
-/// Loads `tests/corpus/<name>.json`.
+/// Loads `corpus/<name>.json`.
 ///
 /// # Errors
 ///
 /// Returns an error when the manifest is missing or is not valid JSON.
 pub fn manifest(name: &str) -> Result<Value> {
-    crate::read_json(
-        &repo_root()
-            .join("tests")
-            .join("corpus")
-            .join(format!("{name}.json")),
-    )
+    crate::read_json(&repo_root().join("corpus").join(format!("{name}.json")))
 }
 
 /// [CORPUS-PIN] Resolves the clone directory for a manifest, erroring when

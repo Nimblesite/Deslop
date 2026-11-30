@@ -1,6 +1,6 @@
 //! [CORPUS-SCORE-OUTCOMES] Every judged pair's pass or fail, on record.
 //!
-//! `tests/corpus/register/outcomes.json` holds the last recorded outcome of every
+//! `corpus/register/outcomes.json` holds the last recorded outcome of every
 //! judged pair a run has scored, and since when it has held it. A run reads
 //! the record before it judges anything. An unrecorded incorrect judgment or a
 //! pair on record as passing that fails now fails the run. Only a judged pair
@@ -31,7 +31,7 @@ use super::{
 use crate::read_json;
 
 /// Where the record lives, relative to the repository root.
-pub const OUTCOMES_PATH: &str = "tests/corpus/register/outcomes.json";
+pub const OUTCOMES_PATH: &str = "corpus/register/outcomes.json";
 /// The spec section the record points its reader at.
 const OUTCOMES_SPEC: &str = "docs/specs/corpus.md [CORPUS-SCORE-OUTCOMES]";
 /// What a wrong answer on each verdict is called.

@@ -16,7 +16,7 @@ No figure below was worked out by hand. Each is lifted from a file the project's
 |---|---|
 | The two-engine scorecard | `.corpus/version-compare/reports/SCORE.md` and `score.json`, written by `scripts/compare-versions.sh f92300e5e1004ef6c53a94174a0d7e842232ec80 acd5815ad080271d1f1e6fc244d6da229e0e9734` |
 | What each engine reported | `.corpus/version-compare/reports/<repo>/<engine>/report.json` |
-| The judged pairs | `tests/corpus/register/polly.json`, `tests/corpus/register/fsharp.data.json`, `tests/corpus/register/axios.json`, `tests/corpus/register/click.json` |
+| The judged pairs | `corpus/register/polly.json`, `corpus/register/fsharp.data.json`, `corpus/register/axios.json`, `corpus/register/click.json` |
 | Per-commit verdicts | each commit built from `git archive`, scanned with the comparison's flags (`--no-incremental --no-fail-over --no-color --embeddings off`) and scored by `corpus-score score`. Any row reproduces with `scripts/compare-versions.sh <commit-a> <commit-b> "<url>#<sha>#<language>"` |
 
 `.corpus/` is git-ignored, so the scorecard is reproduced rather than read from the repository. The separate `corpus_repos` suite (`make test-corpus`) was not run for this analysis: at today's scan cost django alone takes fifteen minutes and the suite's larger repositories several times that, so everything here rests on the judged registers. The register pins are `https://github.com/App-vNext/Polly.git#9c133b6303ca70d2879fddf16fb201c209eb6fd2#csharp` and `https://github.com/fsprojects/FSharp.Data.git#3d432efaeffb0fa987f70f400521d4cb7cc6f89a#fsharp`.
@@ -34,7 +34,7 @@ Eleven repositories are clean on both engines or better on the new one. All of t
 
 ### The history, commit by commit
 
-Polly against `tests/corpus/register/polly.json`, 38 judged pairs:
+Polly against `corpus/register/polly.json`, 38 judged pairs:
 
 | commit | correct | scan wall | note |
 |---|---|---|---|
@@ -53,7 +53,7 @@ Polly against `tests/corpus/register/polly.json`, 38 judged pairs:
 
 ### The failing judged pairs
 
-`tests/corpus/register/polly.json`, `clearly_in` entries 6, 16, 19, 28 and 34 (counting from zero). The gate prints them as `Polly false negatives: allows at most 0, recorded 5`.
+`corpus/register/polly.json`, `clearly_in` entries 6, 16, 19, 28 and 34 (counting from zero). The gate prints them as `Polly false negatives: allows at most 0, recorded 5`.
 
 | entry | pair | judge's check |
 |---|---|---|
@@ -108,7 +108,7 @@ The rule has no sense of proportion. It gives the same veto to a three-line stat
 
 ## [ACCURACY-RECOVERY-MASKED-FN] A sixth false negative the scorer cannot see
 
-`tests/corpus/register/polly.json` entry 30: `Caching/SerializingCacheProvider.cs:59-100` + `:10-51`, the generic and non-generic provider classes in one file. `f92300e5`, #518, #508, #529 and #541 all publish that pair (at `f92300e5`: 132 nodes, `nearly_identical`, exactly `10-51` + `59-100`). `acd5815a` publishes a single cluster touching the file: `SerializingCacheProvider.cs:4-101` + `SerializingCacheProviderAsync.cs:5-127`, `loosely_similar`. The two classes are never shown against each other.
+`corpus/register/polly.json` entry 30: `Caching/SerializingCacheProvider.cs:59-100` + `:10-51`, the generic and non-generic provider classes in one file. `f92300e5`, #518, #508, #529 and #541 all publish that pair (at `f92300e5`: 132 nodes, `nearly_identical`, exactly `10-51` + `59-100`). `acd5815a` publishes a single cluster touching the file: `SerializingCacheProvider.cs:4-101` + `SerializingCacheProviderAsync.cs:5-127`, `loosely_similar`. The two classes are never shown against each other.
 
 The scorer marks the entry **correct**. `matching_cluster` in `crates/deslop-test-support/src/corpus_score.rs` asks whether every judged range is overlapped by *some* visible occurrence, and the one occurrence `4-101` overlaps both. A pair is two places; one occurrence cannot show a pair. Re-reading all 275 CLEARLY IN entries with the requirement that the ranges land on distinct occurrences changes exactly this one verdict, and only on the new engine. The honest count for `acd5815a` is six false negatives and a score of 273/280.
 
@@ -120,7 +120,7 @@ A related softness, reported as description rather than as defects: the scorer a
 
 ### The failing judged pair
 
-`tests/corpus/register/fsharp.data.json`, the single `clearly_out` entry: `src/FSharp.Data.Http/Http.fs:57-73` + `tests/FSharp.Data.Core.Tests/WorldBankRuntime.fs:23-173`. The gate prints `FSharp.Data false positives: allows at most 0, recorded 1`.
+`corpus/register/fsharp.data.json`, the single `clearly_out` entry: `src/FSharp.Data.Http/Http.fs:57-73` + `tests/FSharp.Data.Core.Tests/WorldBankRuntime.fs:23-173`. The gate prints `FSharp.Data false positives: allows at most 0, recorded 1`.
 
 ### A clear example
 

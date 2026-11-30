@@ -1,6 +1,6 @@
 //! [CORPUS-PIN] [CORPUS-RECALL] [CORPUS-PRECISION] [CORPUS-CEILINGS]
 //! Accuracy and resource gate against real public repositories, each pinned
-//! to a commit by `tests/corpus/<name>.json`. Spec: `docs/specs/corpus.md`.
+//! to a commit by `corpus/<name>.json`. Spec: `docs/specs/corpus.md`.
 //!
 //! One `#[test]` per repository, so a language that regresses is named
 //! directly in the failure output rather than hidden behind a sibling.
@@ -73,7 +73,7 @@ use serde_json::Value;
 #[ignore = "[SKIP-TOO-LARGE-FOR-CI] GH #422 [CORPUS-PIN] [CORPUS-PRECISION] \
             docs/plans/corpus.md — clones flutter/flutter at its pinned commit and \
             scans the whole Dart tree: the largest in the corpus, measured at 295 s wall / \
-            7947 MB peak RSS (gh #166 fixed; ceilings live in tests/corpus/flutter.json). The \
+            7947 MB peak RSS (gh #166 fixed; ceilings live in corpus/flutter.json). The \
             release gate compiles this target and never runs it. `make test-corpus` runs it, \
             single-threaded, via `-- --ignored`."]
 fn corpus_flutter_dart() -> Result<()> {

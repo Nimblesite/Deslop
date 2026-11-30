@@ -69,7 +69,7 @@ const SATURATED_CONTROL_PAIR: [&str; 2] = ["control_alpha.rs", "control_beta.rs"
 /// `collect_identifiers(left, source, out)` and finds an inconsistent
 /// rename, so the rescue refuses the pair
 /// ([FUSED-SHARED-SUBTREE-CORE]). The pair is held CLEARLY OUT in
-/// `tests/corpus/register/deslop.json`; this suite pins its absence from the
+/// `corpus/register/deslop.json`; this suite pins its absence from the
 /// fixture report and the refusal on the pair wire.
 const ACCESSOR_PAIR: [&str; 2] = ["accessor_argument.rs", "accessor_assignment.rs"];
 

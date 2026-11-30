@@ -228,7 +228,7 @@ fn table_section(
 
 /// What the corpus standing means, stated above it.
 const TOTALS_INTRO: &str = "Score is `correct / judged` over every judged pair in the corpus. \
-     Curated checks are the `tests/corpus/<name>.json` assertions a corpus test evaluated. Each \
+     Curated checks are the `corpus/<name>.json` assertions a corpus test evaluated. Each \
      engine has its own column, so every measure reads across one row. Matched IN coverage \
      is covered / judged lines among reported CLEARLY IN pairs; missed and CLEARLY OUT pairs \
      are excluded. Coverage, clusters, wall time, CPU and memory are description — reported \
@@ -452,7 +452,7 @@ pub fn scorecard(card: &Scorecard) -> String {
         String::new(),
         scope_line(card),
         String::new(),
-        "Scored against the clone registers in `tests/corpus/register/` — independent ground truth \
+        "Scored against the clone registers in `corpus/register/` — independent ground truth \
          judged in isolation from this codebase (`docs/specs/corpus.md` [CORPUS-REGISTER]). \
          A CLEARLY IN nobody reports is a **false negative**; a CLEARLY OUT that gets \
          reported is a **false positive**. Both are bugs. A repository no register judges \

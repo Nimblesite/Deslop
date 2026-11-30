@@ -22,11 +22,11 @@ use serde_json::Value;
 
 /// The two manifest sets: scan targets for the resource suite, and the judged
 /// clone registers. Both name upstream repositories, so both must pin commits.
-const MANIFEST_DIRS: [&str; 2] = ["tests/corpus", "tests/corpus/register"];
+const MANIFEST_DIRS: [&str; 2] = ["corpus", "corpus/register"];
 /// Repositories queued for a first judging pass. They are scanned like a
 /// register but carry no verdicts yet, so they live in their own list.
-const JUDGING_QUEUE: &str = "tests/corpus/judging-queue.json";
-const REGISTER_DIR: &str = "tests/corpus/register";
+const JUDGING_QUEUE: &str = "corpus/judging-queue.json";
+const REGISTER_DIR: &str = "corpus/register";
 const QUEUED_REPOSITORIES: &str = "repositories";
 const NAME: &str = "name";
 /// The verdict whose presence means a register no longer waits in the queue.

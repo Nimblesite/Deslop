@@ -41,7 +41,7 @@ const TIMING_FILE: &str = "timing.json";
 /// The curated checks the test evaluated, and what failed.
 const CHECKS_FILE: &str = "checks.json";
 /// Where a repository's clone register would be, relative to the root.
-const REGISTER_DIR: &str = "tests/corpus/register";
+const REGISTER_DIR: &str = "corpus/register";
 /// How much of the binary's fingerprint names its column — the same length
 /// the corpus scripts use, so both spell one engine the same way.
 const ENGINE_ID_LENGTH: usize = crate::corpus::SHORT_SHA_LENGTH;
@@ -68,7 +68,7 @@ pub struct Record<'a> {
 }
 
 /// The outcome of every curated check a test evaluated, each failure marked
-/// with whether `tests/corpus/known-failures.json` already tracks it.
+/// with whether `corpus/known-failures.json` already tracks it.
 #[must_use]
 pub fn check_outcome(
     repo: &str,

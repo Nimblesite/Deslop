@@ -76,15 +76,15 @@ Scope: `git log v0.37.0..HEAD` and `git diff v0.37.0 HEAD`, from `adf93d9606fc26
 
 ### 6. Medium — The corpus gate now accepts 11 known false positives that v0.37.0 failed
 
-**HEAD:** `tests/corpus/register/outcomes.json` (for example the Composer `clearly_out` failure at `:1636-1652` and the React failure ending at `:3599`), interpreted by `crates/deslop-test-support/src/corpus_score/outcomes.rs:141-160` and `crates/deslop-test-support/src/corpus_score/verdict.rs:39-42`.
+**HEAD:** `corpus/register/outcomes.json` (for example the Composer `clearly_out` failure at `:1636-1652` and the React failure ending at `:3599`), interpreted by `crates/deslop-test-support/src/corpus_score/outcomes.rs:141-160` and `crates/deslop-test-support/src/corpus_score/verdict.rs:39-42`.
 
-**v0.37.0:** `tests/corpus/register/score-thresholds.json` had `maximum_false_negatives = 0` and `maximum_false_positives = 0`, with no per-repository exemptions. `Verdict::passed` required an empty failure list.
+**v0.37.0:** `corpus/register/score-thresholds.json` had `maximum_false_negatives = 0` and `maximum_false_positives = 0`, with no per-repository exemptions. `Verdict::passed` required an empty failure list.
 
 **HEAD:** `Outcome::Fail` plus a previous `Outcome::Fail` becomes `Standing::StillFailing`, which does not fail the run. The new ledger contains 324 pairs, 11 recorded as `fail`; all 11 are `clearly_out` pairs, i.e. known false positives: Composer 3, Dio 1, Giraffe 1, Hugo 5, and React 1. These are no longer gate failures.
 
 **Concrete trigger:** run the full judged scorer on reports whose only wrong judgments are those recorded pairs, for example Hugo's `tpl/collections/init.go:151-164` paired with `tpl/urls/init.go:47-58`. At v0.37.0 this false positive breached the zero threshold. At HEAD it is `StillFailing`, so `Verdict::passed` accepts it and the gate can exit successfully without fixing the wrong answer.
 
-**Reachability:** `corpus-score score --gate` builds pair standings and the verdict on every full tests/corpus/comparison run. The default CI slice does not include these repositories, so its green status does not disprove this weakening; `make score-corpus` and full version comparisons use the affected records.
+**Reachability:** `corpus-score score --gate` builds pair standings and the verdict on every full corpus/comparison run. The default CI slice does not include these repositories, so its green status does not disprove this weakening; `make score-corpus` and full version comparisons use the affected records.
 
 **Suggested fix:** restore zero tolerance for `clearly_out` false positives, and keep known wrong answers red until fixed. If a historical ledger is retained for reporting, do not let `StillFailing` make `Verdict::passed` true. Remove these fail records as exemptions and add a gate test proving each currently recorded `clearly_out` failure still fails the run.
 
@@ -124,7 +124,7 @@ The review above was written by a pi agent (`kimi-coding/k3.1-pro`). Each findin
 
 **Finding 6 is a policy question, and nothing changed.** The 11 recorded `fail` outcomes are false positives the gate tolerates by design since #594, which fails a run only on regressions. They were recorded in `13fca3f9`. Making them red again means fixing those 11 pairs in the detector or reversing #594, and neither is a regression fix.
 
-**Update: finding 6's 11 false positives are fixed in the detector** by [CLONE-NOISE-DATA-ROWS], [CLONE-NOISE-PHP-ACCESSORS] and [CLONE-NOISE-GO-FIXTURE-TEST], and PHP import lists are now boilerplate. The cluster filters could not parse PHP at all before this, so every generic filter now reaches PHP for the first time. `tests/corpus/register/outcomes.json` records these 11 pairs as passing. The gate's policy from #594 is unchanged.
+**Update: finding 6's 11 false positives are fixed in the detector** by [CLONE-NOISE-DATA-ROWS], [CLONE-NOISE-PHP-ACCESSORS] and [CLONE-NOISE-GO-FIXTURE-TEST], and PHP import lists are now boilerplate. The cluster filters could not parse PHP at all before this, so every generic filter now reaches PHP for the first time. `corpus/register/outcomes.json` records these 11 pairs as passing. The gate's policy from #594 is unchanged.
 
 Those filters removed clusters that no existing verdict covered, so two blind judges ruled on a new sample of composer, guzzle, hugo and django, filed through `make merge-verdicts`. That pass found a real duplicate the first filter hid (guzzle's `ClientTest.php` and `PoolTest.php`), now fixed. It also found 12 further false positives that v0.39.0 reports too. They are not fixed, and they are recorded as failing in `outcomes.json` by `make accept-corpus-failures`. Pairs the judges disagreed on are listed in `docs/reports/verdict-merge.md` and are in no register, so the sample says nothing about them.
 

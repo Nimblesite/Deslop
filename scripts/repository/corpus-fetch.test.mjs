@@ -4,7 +4,7 @@
 //
 // Black box on purpose: the fetch is run as a process against a corpus folder
 // built for the test, and every assertion reads a clone it made or an error it
-// printed. `tests/corpus/` holds two kinds of file — repositories to clone, and
+// printed. `corpus/` holds two kinds of file — repositories to clone, and
 // settings that describe no repository at all — and the fetch has to tell them
 // apart. It got that wrong (gh #530): the rule was written down three times in
 // three languages, one copy went stale when a settings file was added, and the
@@ -34,8 +34,8 @@ const GATE_TARGET = "_ci-contract-tests";
 
 /// Where manifests are read from, where clones land, and where the registers
 /// the same rule applies to live.
-const CORPUS_DIR = "tests/corpus";
-const REGISTER_DIR = "tests/corpus/register";
+const CORPUS_DIR = "corpus";
+const REGISTER_DIR = "corpus/register";
 const CACHE_DIR = ".corpus";
 const JSON_SUFFIX = ".json";
 
@@ -85,7 +85,7 @@ const QUEUE = {
 };
 const KNOWN_FAILURES = { why: "Checks already known to fail.", repos: {} };
 const NOT_A_REPOSITORY_LIST = {
-  why: "Files under tests/corpus/ that hold settings rather than a repository to clone.",
+  why: "Files under corpus/ that hold settings rather than a repository to clone.",
   files: [KNOWN_FAILURES_FILE, NOT_A_REPOSITORY, QUEUE_FILE],
 };
 

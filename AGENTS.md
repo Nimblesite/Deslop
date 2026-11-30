@@ -77,7 +77,7 @@ After the user acknowledges, write a **fresh implementation** that turns the tes
 
 ## Version comparison — the corpus run
 
-"Compare to version X" means **only** `scripts/compare-versions.sh <X> HEAD` ([CORPUS-SCORE-COMPARE]): both builds scored against `tests/corpus/register/`. It writes `compare-<UTC>.md` + `.json` ([CORPUS-REPORT]), `INDEX.md` and per-repo `SUMMARY.md` under `.corpus/version-compare/reports/`. Point the user at them. ❌ substituting an LLM, subagent or code review.
+"Compare to version X" means **only** `scripts/compare-versions.sh <X> HEAD` ([CORPUS-SCORE-COMPARE]): both builds scored against `corpus/register/`. It writes `compare-<UTC>.md` + `.json` ([CORPUS-REPORT]), `INDEX.md` and per-repo `SUMMARY.md` under `.corpus/version-compare/reports/`. Point the user at them. ❌ substituting an LLM, subagent or code review.
 
 ## Documentation
 

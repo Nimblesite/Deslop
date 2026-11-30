@@ -65,7 +65,7 @@ A pair that is **not** a clone, but has shape ≥ `nearly_identical_min_shape` a
 
 </div>
 
-Each dial takes a value from `0` to `1`, and together they must satisfy `shape_only_max_content < similar_min_content <= nearly_identical_min_content`; a config that breaks this is refused. No dial turns a rejected pair into a clone. The JSON report records the values in effect under `routing`. The defaults are provisional, and a corpus sweep that scores alternatives is recorded in [tests/corpus/tuning-sweep.md](https://github.com/Nimblesite/Deslop/blob/main/tests/corpus/tuning-sweep.md).
+Each dial takes a value from `0` to `1`, and together they must satisfy `shape_only_max_content < similar_min_content <= nearly_identical_min_content`; a config that breaks this is refused. No dial turns a rejected pair into a clone. The JSON report records the values in effect under `routing`. The defaults are provisional, and a corpus sweep that scores alternatives is recorded in [corpus/tuning-sweep.md](https://github.com/Nimblesite/Deslop/blob/main/corpus/tuning-sweep.md).
 
 ```toml
 [tuning.routing]

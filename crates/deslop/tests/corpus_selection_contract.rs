@@ -59,7 +59,7 @@ const MODULE_SEPARATOR: &str = "::";
 const EXACT_FLAG: &str = "--exact";
 
 /// Where the pinned repositories are declared, one manifest each.
-const CORPUS_DIRECTORY: &str = "tests/corpus";
+const CORPUS_DIRECTORY: &str = "corpus";
 const MANIFEST_EXTENSION: &str = "json";
 
 /// Every name the corpus test binary can be asked for.
@@ -177,7 +177,7 @@ fn assert_resolves(variable: &str, name: &str, selectable: &BTreeSet<String>) {
     );
 }
 
-/// Every repository pinned by a `tests/corpus/<name>.json` manifest.
+/// Every repository pinned by a `corpus/<name>.json` manifest.
 fn pinned_repositories() -> Result<BTreeSet<String>> {
     let directory = repo_root().join(CORPUS_DIRECTORY);
     let entries =

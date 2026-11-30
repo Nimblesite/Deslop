@@ -11,8 +11,8 @@ import { fileURLToPath } from "node:url";
 export const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const SCRIPT = join(REPO_ROOT, "scripts", "corpus", "merge-verdicts.mjs");
 export const REPORT = "docs/reports/verdict-merge.md";
-export const REGISTER_DIR = "tests/corpus/register";
-export const QUEUE = "tests/corpus/judging-queue.json";
+export const REGISTER_DIR = "corpus/register";
+export const QUEUE = "corpus/judging-queue.json";
 
 /// The fixture repository, and the two judges sent to read it.
 export const REPO = "widgets";

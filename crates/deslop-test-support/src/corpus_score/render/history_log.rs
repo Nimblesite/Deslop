@@ -1,4 +1,4 @@
-//! [CORPUS-HISTORY] `tests/corpus/history/HISTORY.md`: every recorded run as a
+//! [CORPUS-HISTORY] `corpus/history/HISTORY.md`: every recorded run as a
 //! person reads it — one row per run, then one table per repository with a
 //! row per run, newest first, then the pairs the latest run gets wrong and
 //! every regression any run found. Rendered from the run records alone; every
@@ -57,7 +57,7 @@ pub fn history_log(runs: &[RunRecord]) -> String {
         "Every `make _score-corpus` run over the whole judged corpus, newest first ([CORPUS-HISTORY]). \
          Each run is tied to the commit it was built from, and to its release version when the \
          commit is a tagged release. This page is rendered from the records in \
-         `tests/corpus/history/runs/` each time a run is added — never edit it by hand. A run fails \
+         `corpus/history/runs/` each time a run is added — never edit it by hand. A run fails \
          on an unaccepted incorrect judgment, a regression, or a failed curated check. \
          Other defects are failed judgments without a recorded prior pass; this count \
          does not imply acceptance."
