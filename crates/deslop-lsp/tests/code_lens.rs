@@ -155,7 +155,10 @@ fn one_lens_per_occurrence_anchored_at_the_occurrence_first_line() -> Result<()>
         );
         assert_eq!(
             lens.pointer("/command/arguments"),
-            Some(&json!([cluster_ids[cluster], index])),
+            cluster_ids
+                .get(cluster)
+                .map(|id| json!([id, index]))
+                .as_ref(),
             "the lens names its cluster and occurrence index: {lens}"
         );
         let title = text_at(lens, "/command/title")?;
