@@ -50,10 +50,10 @@ else
 endif
 
 # ---------------------------------------------------------------------------
-# Coverage — single source of truth is coverage-thresholds.json
+# Coverage — single source of truth is .github/coverage-thresholds.json
 # See docs/specs/SPEC.md and REPO-STANDARDS-SPEC [COVERAGE-THRESHOLDS-JSON].
 # ---------------------------------------------------------------------------
-_COVERAGE_THRESHOLDS_FILE := coverage-thresholds.json
+_COVERAGE_THRESHOLDS_FILE := .github/coverage-thresholds.json
 
 # ---------------------------------------------------------------------------
 # [TEST-SELECTION] The cargo features every required test command enables.

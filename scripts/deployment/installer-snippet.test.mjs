@@ -30,9 +30,9 @@ import { writeFileAt } from "../lib/write-file.mjs";
 const TAG = "v9.9.9";
 const VERSION = "9.9.9";
 const BINARIES = ["deslop", "deslop-lsp", "deslop-mcp"];
-const SCRIPT = { name: "install.sh", path: "install.sh" };
+const SCRIPT = { name: "install.sh", path: "scripts/deployment/install.sh" };
 const PUBLISHED_COMMAND =
-  "curl -fsSL https://raw.githubusercontent.com/Nimblesite/Deslop/main/install.sh | bash";
+  "curl -fsSL https://raw.githubusercontent.com/Nimblesite/Deslop/main/scripts/deployment/install.sh | bash";
 const PAGES = ["site/src/docs/getting-started.md", "site/src/zh/docs/getting-started.md"];
 
 /** The shell that runs the published snippet, whatever this host is. */

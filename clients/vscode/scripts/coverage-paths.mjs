@@ -13,7 +13,7 @@ export const vsixRoot = resolve(here, "..");
 /** Repository root. */
 export const repoRoot = resolve(vsixRoot, "..", "..");
 /** The single source of truth for every coverage floor. */
-export const thresholdsPath = resolve(repoRoot, "coverage-thresholds.json");
+export const thresholdsPath = resolve(repoRoot, ".github", "coverage-thresholds.json");
 
 /**
  * The VSIX coverage gates, keyed by CLI flag. One entry per measured surface.
@@ -35,7 +35,7 @@ export const COVERAGE_GATES = {
   },
 };
 
-/** Parse the repo-root coverage-thresholds.json. */
+/** Parse .github/coverage-thresholds.json. */
 export function loadThresholds() {
   return JSON.parse(readFileSync(thresholdsPath, "utf8"));
 }

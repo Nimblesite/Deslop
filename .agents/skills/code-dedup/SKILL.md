@@ -99,7 +99,7 @@ run in this workflow.
 
 1. Invoke the **ci-prep** skill. If it reports failures, fix them and re-run it
    until green.
-2. If coverage rose, ratchet [coverage-thresholds.json](coverage-thresholds.json)
+2. If coverage rose, ratchet [coverage-thresholds.json](../../../.github/coverage-thresholds.json)
    up in the same PR (−1% rounding buffer per [COVERAGE-THRESHOLDS-JSON]).
 3. Report: what was removed, what was merged, and the ci-prep result.
 

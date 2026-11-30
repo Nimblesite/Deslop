@@ -22,7 +22,7 @@ Reference material for agents. Read it when you need to locate something — it 
 | `docs/plans/` | Remaining work in five grouped files: [accuracy](plans/accuracy.md) (rename recall, embedding pairs, tuning levers), [corpus](plans/corpus.md) (gate and clone register), [performance](plans/performance.md) (Flutter, lspkit), [clients](plans/clients.md) (VSIX, JetBrains, LSP wire, MCP) and [features](plans/features.md) (literals, AI extract, languages, TUI). Finished work leaves the plans; it lives in specs and tests. |
 | `docs/snippets/agents-md-recipe.md` | Paste-ready Rule-zero recipe for other repos. |
 | `.claude/skills/` | Agent workflows: ci-prep, clone-register-prepare, code-dedup, fix-bug, judge-clone-pairs, log-issue, spec-check, submit-pr, triage, upgrade-packages, website-audit. |
-| `coverage-thresholds.json` | Single source of truth for coverage. |
+| `.github/coverage-thresholds.json` | Single source of truth for coverage. |
 | `Cargo.toml` | Workspace + strict lints. |
 | `.github/workflows/ci.yml` · `.devcontainer/` | CI and dev container; dependency versions mirror `Cargo.toml`. |
 

@@ -61,10 +61,10 @@ Bucket 源：[github.com/Nimblesite/scoop-bucket](https://github.com/Nimblesite/
 
 ### macOS / Linux（curl）
 
-没有 Homebrew？运行[安装脚本](https://github.com/Nimblesite/Deslop/blob/main/install.sh)。它会下载适合你平台的最新版本，校验 SHA-256 校验和，然后把 `deslop`、`deslop-lsp` 和 `deslop-mcp` 安装到 `/usr/local/bin`（会要求 `sudo`）。下载或校验失败时不会安装任何东西。
+没有 Homebrew？运行[安装脚本](https://github.com/Nimblesite/Deslop/blob/main/scripts/deployment/install.sh)。它会下载适合你平台的最新版本，校验 SHA-256 校验和，然后把 `deslop`、`deslop-lsp` 和 `deslop-mcp` 安装到 `/usr/local/bin`（会要求 `sudo`）。下载或校验失败时不会安装任何东西。
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Nimblesite/Deslop/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Nimblesite/Deslop/main/scripts/deployment/install.sh | bash
 ```
 
 不想用 `sudo`？先运行 `export DESLOP_INSTALL_DIR=~/.local/bin`，并确保该目录在 `PATH` 中。要安装指定版本，先运行 `export DESLOP_TAG=vX.Y.Z`。

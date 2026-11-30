@@ -112,5 +112,5 @@ If your agents don't call `find-similar` during authoring, you're paying for a l
 ## Where this recipe lives
 
 - This file: `docs/snippets/agents-md-recipe.md` in the Deslop repo.
-- Linked from the project root [`CLAUDE.md`](../../CLAUDE.md) and [`README.md`](../../README.md).
+- Linked from the project root [`AGENTS.md`](../../AGENTS.md) and [`README.md`](../../README.md).
 - The MCP tool description for `find-similar` (`crates/deslop-mcp/src/tools/mod.rs`) leads with the same prevention-first framing so agents see it via `tools/list` even without reading this doc.

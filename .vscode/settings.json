@@ -29,5 +29,8 @@
     "**/.idea/**",
     "**/test/fixtures/**",
     "**/.corpus/**"
-  ]
+  ],
+  "files.exclude": {
+    "**/.too_many_cooks": true
+  }
 }

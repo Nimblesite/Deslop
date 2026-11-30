@@ -60,10 +60,10 @@ Bucket source: [github.com/Nimblesite/scoop-bucket](https://github.com/Nimblesit
 
 ### macOS / Linux (curl)
 
-No Homebrew? Run the [install script](https://github.com/Nimblesite/Deslop/blob/main/install.sh). It downloads the latest release for your platform, checks its SHA-256 checksum, and installs `deslop`, `deslop-lsp` and `deslop-mcp` into `/usr/local/bin` (it asks for `sudo`). If the download or the check fails, nothing is installed.
+No Homebrew? Run the [install script](https://github.com/Nimblesite/Deslop/blob/main/scripts/deployment/install.sh). It downloads the latest release for your platform, checks its SHA-256 checksum, and installs `deslop`, `deslop-lsp` and `deslop-mcp` into `/usr/local/bin` (it asks for `sudo`). If the download or the check fails, nothing is installed.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Nimblesite/Deslop/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Nimblesite/Deslop/main/scripts/deployment/install.sh | bash
 ```
 
 To install without `sudo`, run `export DESLOP_INSTALL_DIR=~/.local/bin` first and make sure that folder is on your `PATH`. To install a specific version, run `export DESLOP_TAG=vX.Y.Z` first.

@@ -3,7 +3,7 @@
 # [DEPLOY-DOCS-INSTALLER-FAILCLOSED] Nothing is extracted or installed unless
 # the download and its SHA-256 check both succeed.
 #
-#   curl -fsSL https://raw.githubusercontent.com/Nimblesite/Deslop/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/Nimblesite/Deslop/main/scripts/deployment/install.sh | bash
 #
 # DESLOP_TAG=vX.Y.Z           install that release instead of the latest
 # DESLOP_INSTALL_DIR=<dir>    install there without sudo (default: sudo into /usr/local/bin)
