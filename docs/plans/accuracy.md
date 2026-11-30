@@ -54,6 +54,7 @@ Four noise rules hid real copies because they keyed on one project's names or co
 - [ ] Whole workspace suite and `make ci` green on the four changes together.
 - [ ] `make score-gate`: no judged corpus pair lost; `corpus/register/outcomes.json` committed.
 - [ ] Verify each issue on the next release's own binary, document the steps on the ticket, then close.
+- [ ] **#669** [CLONE-NOISE-PY-PARAMETRIC-INVARIANT-TESTS]: one enum token hid a copied test body. Quarantined (37c4feb), `python-enum` case red; fresh implementation waits for acknowledgement.
 - [ ] Triage the 18 unverified overfitting leads from the pi hunt (`~/Documents/Code/PiNotes/2026-12-01-deslop-overfit-review.md`): a failing fixture and an issue for each that reproduces.
 
 ## Embedding pairs — #489, #491
