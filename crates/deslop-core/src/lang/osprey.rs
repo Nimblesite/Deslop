@@ -7,7 +7,7 @@ use crate::{
         shared::{
             build_normalised_root, file_root, normalise_kind_with, normalise_node, parse_source,
         },
-        LanguageParser, LanguageSpec,
+        LanguageParser,
     },
     state::FileId,
 };
@@ -69,40 +69,36 @@ impl OspreyParser {
     }
 }
 
-/// What the brace-syntax Osprey grammar is made of.
-static BRACES_SPEC: LanguageSpec = LanguageSpec {
-    id: LANGUAGE_ID,
-    file_extensions: EXTENSIONS,
-    grammar: || tree_sitter_osprey::LANGUAGE.into(),
-    is_comment_kind,
-    normalise_kind,
-};
-
-/// What the ML-syntax Osprey grammar is made of.
-static ML_SPEC: LanguageSpec = LanguageSpec {
-    id: ML_LANGUAGE_ID,
-    file_extensions: ML_EXTENSIONS,
-    grammar: || tree_sitter_osprey_ml::LANGUAGE.into(),
-    is_comment_kind,
-    normalise_kind,
-};
-
-/// What Python-syntax Osprey is made of: Python's grammar under Osprey's
-/// identifier, claiming no extension of its own.
-static PYTHON_SPEC: LanguageSpec = LanguageSpec {
-    id: PYTHON_LANGUAGE_ID,
-    file_extensions: &[],
-    grammar: || tree_sitter_python::LANGUAGE.into(),
-    is_comment_kind: |kind| kind == "comment",
-    normalise_kind,
-};
-
 impl LanguageParser for OspreyParser {
-    fn spec(&self) -> &'static LanguageSpec {
+    fn id(&self) -> &'static str {
         match self.syntax {
-            Syntax::Braces => &BRACES_SPEC,
-            Syntax::Ml => &ML_SPEC,
-            Syntax::Python => &PYTHON_SPEC,
+            Syntax::Braces => LANGUAGE_ID,
+            Syntax::Ml => ML_LANGUAGE_ID,
+            Syntax::Python => PYTHON_LANGUAGE_ID,
+        }
+    }
+
+    fn file_extensions(&self) -> &'static [&'static str] {
+        match self.syntax {
+            Syntax::Braces => EXTENSIONS,
+            Syntax::Ml => ML_EXTENSIONS,
+            Syntax::Python => &[],
+        }
+    }
+
+    fn grammar(&self) -> tree_sitter::Language {
+        match self.syntax {
+            Syntax::Braces => tree_sitter_osprey::LANGUAGE.into(),
+            Syntax::Ml => tree_sitter_osprey_ml::LANGUAGE.into(),
+            Syntax::Python => tree_sitter_python::LANGUAGE.into(),
+        }
+    }
+
+    fn is_comment_kind(&self, kind: &str) -> bool {
+        if self.syntax == Syntax::Python {
+            kind == "comment"
+        } else {
+            is_comment_kind(kind)
         }
     }
 

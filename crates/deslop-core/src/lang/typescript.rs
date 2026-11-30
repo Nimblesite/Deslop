@@ -6,9 +6,14 @@
 //! keeping the JS/TS surface deliberately small
 //! ([LANG-CAND-TYPESCRIPT], [LANG-CAND-JAVASCRIPT]).
 
-use crate::lang::{
-    ecmascript::{is_comment_kind, normalise_kind},
-    LanguageParser, LanguageSpec,
+use crate::{
+    ast::NormalizedNode,
+    error::CoreError,
+    lang::{
+        ecmascript::{is_comment_kind, parse_and_normalise},
+        LanguageParser,
+    },
+    state::FileId,
 };
 
 /// Stable language identifier reported by [`TypeScriptParser::id`].
@@ -28,18 +33,29 @@ impl TypeScriptParser {
     }
 }
 
-/// What the `TypeScriptParser` grammar is made of ([PIPELINE-LANG-TRAIT]).
-static TYPESCRIPT_SPEC: LanguageSpec = LanguageSpec {
-    id: TYPESCRIPT_LANGUAGE_ID,
-    file_extensions: &["ts"],
-    grammar: || tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
-    is_comment_kind,
-    normalise_kind,
-};
-
 impl LanguageParser for TypeScriptParser {
-    fn spec(&self) -> &'static LanguageSpec {
-        &TYPESCRIPT_SPEC
+    fn id(&self) -> &'static str {
+        TYPESCRIPT_LANGUAGE_ID
+    }
+
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &["ts"]
+    }
+
+    fn grammar(&self) -> tree_sitter::Language {
+        tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into()
+    }
+
+    fn is_comment_kind(&self, kind: &str) -> bool {
+        is_comment_kind(kind)
+    }
+
+    fn parse_and_normalize(
+        &self,
+        source: &[u8],
+        file_id: FileId,
+    ) -> Result<NormalizedNode, CoreError> {
+        parse_and_normalise(TYPESCRIPT_LANGUAGE_ID, &self.grammar(), source, file_id)
     }
 }
 
@@ -55,17 +71,28 @@ impl TsxParser {
     }
 }
 
-/// What the `TsxParser` grammar is made of ([PIPELINE-LANG-TRAIT]).
-static TSX_SPEC: LanguageSpec = LanguageSpec {
-    id: TSX_LANGUAGE_ID,
-    file_extensions: &["tsx"],
-    grammar: || tree_sitter_typescript::LANGUAGE_TSX.into(),
-    is_comment_kind,
-    normalise_kind,
-};
-
 impl LanguageParser for TsxParser {
-    fn spec(&self) -> &'static LanguageSpec {
-        &TSX_SPEC
+    fn id(&self) -> &'static str {
+        TSX_LANGUAGE_ID
+    }
+
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &["tsx"]
+    }
+
+    fn grammar(&self) -> tree_sitter::Language {
+        tree_sitter_typescript::LANGUAGE_TSX.into()
+    }
+
+    fn is_comment_kind(&self, kind: &str) -> bool {
+        is_comment_kind(kind)
+    }
+
+    fn parse_and_normalize(
+        &self,
+        source: &[u8],
+        file_id: FileId,
+    ) -> Result<NormalizedNode, CoreError> {
+        parse_and_normalise(TSX_LANGUAGE_ID, &self.grammar(), source, file_id)
     }
 }

@@ -7,7 +7,26 @@
 //! and grammar constant ([LANG-CAND-TYPESCRIPT], [LANG-CAND-JAVASCRIPT],
 //! [PIPELINE-LANG-TRAIT]).
 
-use crate::lang::shared::normalise_kind_with;
+use tree_sitter::Language;
+
+use crate::{
+    ast::NormalizedNode,
+    error::CoreError,
+    lang::shared::{build_normalised_root, normalise_kind_with, parse_source},
+    state::FileId,
+};
+
+/// Parses an ECMAScript-family source file and applies the shared
+/// JavaScript / TypeScript normalisation mapping.
+pub(crate) fn parse_and_normalise(
+    language_id: &'static str,
+    grammar: &Language,
+    source: &[u8],
+    file_id: FileId,
+) -> Result<NormalizedNode, CoreError> {
+    let tree = parse_source(language_id, grammar, source)?;
+    build_normalised_root(&tree, file_id, normalise_kind, language_id)
+}
 
 /// Maps a JavaScript / TypeScript tree-sitter node kind to its
 /// normalised form. Comments and hash-bang lines are dropped;
@@ -19,7 +38,7 @@ pub(crate) fn normalise_kind(raw: &str) -> Option<&'static str> {
 }
 
 /// Returns true for trivia nodes emitted by the JS / TS grammars.
-pub(crate) fn is_comment_kind(raw: &str) -> bool {
+pub(super) fn is_comment_kind(raw: &str) -> bool {
     matches!(raw, "comment" | "html_comment" | "hash_bang_line")
 }
 

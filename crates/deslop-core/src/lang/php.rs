@@ -19,7 +19,15 @@
 //!
 //! Shared walking / interning plumbing lives in [`super::shared`].
 
-use crate::lang::{shared::normalise_kind_with, LanguageParser, LanguageSpec};
+use crate::{
+    ast::NormalizedNode,
+    error::CoreError,
+    lang::{
+        shared::{build_normalised_root, normalise_kind_with, parse_source},
+        LanguageParser,
+    },
+    state::FileId,
+};
 
 /// Stable language identifier reported by [`PhpParser::id`].
 const LANGUAGE_ID: &str = "php";
@@ -40,22 +48,34 @@ impl PhpParser {
     }
 }
 
-/// What the `PhpParser` grammar is made of ([PIPELINE-LANG-TRAIT]).
-static SPEC: LanguageSpec = LanguageSpec {
-    id: LANGUAGE_ID,
-    file_extensions: &["php"],
-    grammar: || tree_sitter_php::LANGUAGE_PHP.into(),
-    is_comment_kind,
-    normalise_kind,
-};
-
 impl LanguageParser for PhpParser {
-    fn spec(&self) -> &'static LanguageSpec {
-        &SPEC
+    fn id(&self) -> &'static str {
+        LANGUAGE_ID
+    }
+
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &["php"]
+    }
+
+    fn grammar(&self) -> tree_sitter::Language {
+        tree_sitter_php::LANGUAGE_PHP.into()
+    }
+
+    fn is_comment_kind(&self, kind: &str) -> bool {
+        is_comment_kind(kind)
     }
 
     fn is_prologue_kind(&self, kind: &str) -> bool {
         kind == OPENING_TAG_KIND
+    }
+
+    fn parse_and_normalize(
+        &self,
+        source: &[u8],
+        file_id: FileId,
+    ) -> Result<NormalizedNode, CoreError> {
+        let tree = parse_source(LANGUAGE_ID, &self.grammar(), source)?;
+        build_normalised_root(&tree, file_id, normalise_kind, LANGUAGE_ID)
     }
 }
 

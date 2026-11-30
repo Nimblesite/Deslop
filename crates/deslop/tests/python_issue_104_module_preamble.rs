@@ -116,7 +116,11 @@ const PARTLY_EDITED_FIXTURE: &str = "python-issue-104-partly-edited-copy";
 const LEDGER: &str = "ledger.py";
 const LEDGER_COPY: &str = "ledger_copy.py";
 /// The helpers copied byte for byte, which every reported copy must hold.
-const COPIED_HELPERS: [&str; 3] = ["def parse_amount(", "def apply_fee(", "def summarise("];
+const COPIED_HELPERS: [&str; 3] = [
+    "def parse_amount(",
+    "def apply_fee(",
+    "def summarise(",
+];
 const COPIES: usize = 2;
 const PARTLY_EDITED_MIN_NODES: u32 = 30;
 

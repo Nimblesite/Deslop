@@ -1,8 +1,8 @@
 //! Accuracy rules are general: no verdict may turn on a name one project
 //! happens to use, or on one idiom a copy happens to contain. Each copy
 //! below is reported once its trait, test or one closure is changed; the
-//! same copy must be reported as written ([CLONE-NOISE-RUST-TRAIT-ADAPTERS],
-//! [CLONE-NOISE-PY-INDEPENDENT-VERIFIER], [CLONE-NOISE-RUST-ITER-COLLECT]).
+//! same copy must be reported as written ([CLONE-NOISE-RUST-LANGPARSER],
+//! [CLONE-NOISE-PY-JWT-HS256], [CLONE-NOISE-RUST-ITER-COLLECT]).
 
 use super::*;
 
@@ -58,11 +58,7 @@ fn copies_are_reported_whatever_names_their_project_uses() -> Result<()> {
             Some(NEARLY_IDENTICAL_KIND),
             "{why}: {top:#}"
         );
-        assert_eq!(
-            field(top, "rank").as_u64(),
-            Some(TOP_RANK),
-            "{why}: {top:#}"
-        );
+        assert_eq!(field(top, "rank").as_u64(), Some(TOP_RANK), "{why}: {top:#}");
         assert_eq!(located(top), copied.occurrences.to_vec(), "{why}: {top:#}");
     }
     Ok(())

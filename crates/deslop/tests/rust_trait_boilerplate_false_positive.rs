@@ -1,7 +1,8 @@
-//! GH #75: Deslop's Rust language plug-ins all implement `LanguageParser`.
-//! They hold no repeated adapter code — each differs only by its
-//! `LanguageSpec` table — so scanning the live source reports none. No
-//! filter hides them ([CLONE-NOISE-RUST-TRAIT-ADAPTERS]).
+//! E2E regression for GH #75: the three Rust language plug-ins all
+//! implement the same `LanguageParser` trait surface. That adapter
+//! boilerplate is required by the trait contract and must not rank as
+//! duplicate business logic.
+//! Tests [CLONE-NOISE-RUST-LANGPARSER]
 
 use std::{
     collections::BTreeSet,

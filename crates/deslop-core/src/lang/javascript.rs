@@ -5,9 +5,14 @@
 //! TypeScript in [`super::ecmascript`] so JS and TS differ only by the
 //! grammar entry point and extension set ([LANG-CAND-JAVASCRIPT]).
 
-use crate::lang::{
-    ecmascript::{is_comment_kind, normalise_kind},
-    LanguageParser, LanguageSpec,
+use crate::{
+    ast::NormalizedNode,
+    error::CoreError,
+    lang::{
+        ecmascript::{is_comment_kind, parse_and_normalise},
+        LanguageParser,
+    },
+    state::FileId,
 };
 
 /// Stable language identifier reported by [`JavaScriptParser::id`].
@@ -25,17 +30,28 @@ impl JavaScriptParser {
     }
 }
 
-/// What the `JavaScriptParser` grammar is made of ([PIPELINE-LANG-TRAIT]).
-static SPEC: LanguageSpec = LanguageSpec {
-    id: LANGUAGE_ID,
-    file_extensions: &["js", "mjs", "cjs", "jsx"],
-    grammar: || tree_sitter_javascript::LANGUAGE.into(),
-    is_comment_kind,
-    normalise_kind,
-};
-
 impl LanguageParser for JavaScriptParser {
-    fn spec(&self) -> &'static LanguageSpec {
-        &SPEC
+    fn id(&self) -> &'static str {
+        LANGUAGE_ID
+    }
+
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &["js", "mjs", "cjs", "jsx"]
+    }
+
+    fn grammar(&self) -> tree_sitter::Language {
+        tree_sitter_javascript::LANGUAGE.into()
+    }
+
+    fn is_comment_kind(&self, kind: &str) -> bool {
+        is_comment_kind(kind)
+    }
+
+    fn parse_and_normalize(
+        &self,
+        source: &[u8],
+        file_id: FileId,
+    ) -> Result<NormalizedNode, CoreError> {
+        parse_and_normalise(LANGUAGE_ID, &self.grammar(), source, file_id)
     }
 }
