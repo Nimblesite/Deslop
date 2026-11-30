@@ -277,3 +277,22 @@ pub(super) fn assert_every_cluster_single_file(json: &str, language_label: &str)
     }
     Ok(())
 }
+
+/// `(path, start_line, end_line)` of each occurrence, in path order.
+pub(super) fn located(cluster: &Value) -> Vec<(&str, u64, u64)> {
+    let mut rows: Vec<(&str, u64, u64)> = field(cluster, "occurrences")
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|occurrence| {
+            let row = |key| field(occurrence, key).as_u64().unwrap_or_default();
+            (
+                field(occurrence, "path").as_str().unwrap_or_default(),
+                row("start_line"),
+                row("end_line"),
+            )
+        })
+        .collect();
+    rows.sort_unstable();
+    rows
+}

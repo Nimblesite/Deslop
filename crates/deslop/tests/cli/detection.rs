@@ -18,6 +18,9 @@ mod comment_identity;
 #[path = "detection/data_rows.rs"]
 mod data_rows;
 
+#[path = "detection/project_named_rules.rs"]
+mod project_named_rules;
+
 #[path = "detection/osprey.rs"]
 mod osprey;
 

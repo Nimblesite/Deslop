@@ -70,22 +70,3 @@ fn copies_that_differ_only_in_comments_are_identical() -> Result<()> {
     }
     Ok(())
 }
-
-/// `(path, start_line, end_line)` of each occurrence, in path order.
-fn located(cluster: &Value) -> Vec<(&str, u64, u64)> {
-    let mut rows: Vec<(&str, u64, u64)> = field(cluster, "occurrences")
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|occurrence| {
-            let row = |key| field(occurrence, key).as_u64().unwrap_or_default();
-            (
-                field(occurrence, "path").as_str().unwrap_or_default(),
-                row("start_line"),
-                row("end_line"),
-            )
-        })
-        .collect();
-    rows.sort_unstable();
-    rows
-}

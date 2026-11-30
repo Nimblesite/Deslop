@@ -45,7 +45,18 @@ pub(super) fn is_rust_language_parser_adapter_cluster(snippets: &[Snippet<'_>]) 
             "rust",
             lang_parser::rust_language_parser_impl_shape,
         )
-        .is_some_and(|shapes| lang_parser::impl_shapes_form_adapter_family(&shapes))
+        .is_some_and(|shapes| {
+            // ACCURACY QUARANTINE [CLONE-NOISE-RUST-LANGPARSER]: the rule
+            // keys on Deslop's own trait name, so a copied impl of a trait
+            // that happens to be called `LanguageParser` was hidden
+            // (`copies_are_reported_whatever_names_their_project_uses`).
+            assert!(
+                !lang_parser::impl_shapes_form_adapter_family(&shapes),
+                "[CLONE-NOISE-RUST-LANGPARSER] quarantined: a rule keyed to one project's \
+                 trait name hid a copied impl (false negative)"
+            );
+            false
+        })
 }
 
 /// Detects ****: clusters whose every member is a single Rust

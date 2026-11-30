@@ -24,10 +24,19 @@ use crate::{ast::named_children, state::FileId};
 /// signing implementation.
 pub(super) fn is_jwt_hmac_independent_verifier_cluster(snippets: &[Snippet<'_>]) -> bool {
     language_cluster_shapes(snippets, "python", jwt_hmac_shape).is_some_and(|shapes| {
-        spans_multiple_files(shapes.iter().map(|shape| shape.file_id))
-            && shapes.iter().all(|shape| shape.is_hs256_body)
-            && shapes.iter().any(|shape| shape.is_test_source)
-            && shapes.iter().any(|shape| !shape.is_test_source)
+        // ACCURACY QUARANTINE [CLONE-NOISE-PY-JWT-HS256]: substring matches
+        // on one project's names (`expected_hs256`, `hmac.new`) hid an
+        // HS256 signer pasted into a test module
+        // (`copies_are_reported_whatever_names_their_project_uses`).
+        assert!(
+            !(spans_multiple_files(shapes.iter().map(|shape| shape.file_id))
+                && shapes.iter().all(|shape| shape.is_hs256_body)
+                && shapes.iter().any(|shape| shape.is_test_source)
+                && shapes.iter().any(|shape| !shape.is_test_source)),
+            "[CLONE-NOISE-PY-JWT-HS256] quarantined: a rule keyed to one project's \
+             names hid a copied signer (false negative)"
+        );
+        false
     })
 }
 
