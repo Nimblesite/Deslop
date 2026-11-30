@@ -15,6 +15,9 @@ mod c;
 #[path = "detection/comment_identity.rs"]
 mod comment_identity;
 
+#[path = "detection/edited_copies.rs"]
+mod edited_copies;
+
 #[path = "detection/data_rows.rs"]
 mod data_rows;
 

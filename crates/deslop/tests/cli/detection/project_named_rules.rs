@@ -8,20 +8,9 @@
 use super::*;
 
 const FIXTURE: &str = "project-named-rules";
-const NEARLY_IDENTICAL_KIND: &str = "nearly_identical";
 const DEFAULT_MIN_NODES: &str = "30";
 /// The HS256 signer is small; the floor its copy is judged at.
 const SIGNER_MIN_NODES: &str = "10";
-const COPIES: usize = 2;
-const TOP_RANK: u64 = 1;
-
-/// One copy pair: its folder, node floor and each copy's path and lines.
-struct Copied {
-    folder: &'static str,
-    min_nodes: &'static str,
-    occurrences: [(&'static str, u64, u64); COPIES],
-    why: &'static str,
-}
 
 const COPIED: [Copied; 4] = [
     Copied {
@@ -57,24 +46,5 @@ const COPIED: [Copied; 4] = [
 
 #[test]
 fn copies_are_reported_whatever_names_their_project_uses() -> Result<()> {
-    for copied in &COPIED {
-        let json = run_min_nodes(&format!("{FIXTURE}/{}", copied.folder), copied.min_nodes)?;
-        let clusters = report_clusters(&json)?;
-        let top = clusters
-            .first()
-            .ok_or_else(|| anyhow::anyhow!("{}: nothing reported: {json}", copied.why))?;
-        let why = copied.why;
-        assert_eq!(
-            field(top, "kind").as_str(),
-            Some(NEARLY_IDENTICAL_KIND),
-            "{why}: {top:#}"
-        );
-        assert_eq!(
-            field(top, "rank").as_u64(),
-            Some(TOP_RANK),
-            "{why}: {top:#}"
-        );
-        assert_eq!(located(top), copied.occurrences.to_vec(), "{why}: {top:#}");
-    }
-    Ok(())
+    assert_copies_reported(FIXTURE, &COPIED)
 }

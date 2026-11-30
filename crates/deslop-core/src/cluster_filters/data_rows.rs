@@ -41,9 +41,14 @@ pub(super) fn is_data_row_cluster(snippets: &[Snippet<'_>]) -> bool {
 /// copied and then edited, which the exact-bytes escape hatch cannot see.
 pub(super) fn members_are_copies(snippets: &[Snippet<'_>]) -> bool {
     let payloads: Vec<BTreeSet<&[u8]>> = snippets.iter().map(member_payloads).collect();
-    payloads.iter().enumerate().all(|(index, left)| {
-        payloads
-            .iter()
+    sets_are_copies(&payloads)
+}
+
+/// True when every pair of these per-member sets (strings, keywords, field
+/// names) mostly overlaps: the members are one thing copied and edited.
+pub(super) fn sets_are_copies(sets: &[BTreeSet<&[u8]>]) -> bool {
+    sets.iter().enumerate().all(|(index, left)| {
+        sets.iter()
             .skip(index.saturating_add(1))
             .all(|right| mostly_shared(left, right))
     })

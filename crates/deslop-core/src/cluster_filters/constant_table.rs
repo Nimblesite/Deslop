@@ -33,7 +33,7 @@
 use tree_sitter::Node;
 
 use super::{
-    node_intersects_range, parse_for, raw_snippet_texts_differ,
+    data_rows::members_are_copies, node_intersects_range, parse_for, raw_snippet_texts_differ,
     rust_constant_values::rust_table_values_differ, trimmed_snippet_range, Snippet,
 };
 use crate::ast::named_children;
@@ -60,7 +60,16 @@ pub(super) fn is_constant_table_cluster(snippets: &[Snippet<'_>]) -> bool {
     } else {
         raw_snippet_texts_differ
     };
-    snippets.iter().all(covers_only_constants) && differ(snippets)
+    let convicted = snippets.iter().all(covers_only_constants) && differ(snippets);
+    // ACCURACY QUARANTINE [CLONE-NOISE-CONSTANT-TABLE]: one edited value made
+    // a copied table "differ", hiding the whole copy
+    // (`edited_copies_are_reported`, rust-table).
+    assert!(
+        !(convicted && members_are_copies(snippets)),
+        "[CLONE-NOISE-CONSTANT-TABLE] quarantined: one edited value hid a copied \
+         table (false negative)"
+    );
+    convicted
 }
 
 /// Returns true when the member's range lies at module top level and

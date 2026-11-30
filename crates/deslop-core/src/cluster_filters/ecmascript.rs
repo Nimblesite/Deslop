@@ -4,10 +4,13 @@
 //! than by extractable duplicate logic, mirroring the Rust struct-field
 //! and Dart class-field filters for the ECMAScript family.
 
+use std::collections::BTreeSet;
+
 use tree_sitter::Node;
 
 use super::{
-    node_intersects_range, parse_for, raw_snippet_texts_differ, trimmed_snippet_range, Snippet,
+    data_rows::sets_are_copies, node_intersects_range, node_search::KindSearch, parse_for,
+    raw_snippet_texts_differ, trimmed_snippet_range, Snippet,
 };
 use crate::ast::named_children;
 
@@ -23,9 +26,32 @@ use crate::ast::named_children;
 /// still surfaces as genuine duplication rather than being mistaken for two
 /// distinct domain types.
 pub(super) fn is_ecmascript_data_shape_cluster(snippets: &[Snippet<'_>]) -> bool {
-    snippets.len() >= 2
+    let convicted = snippets.len() >= 2
         && snippets.iter().all(covers_only_property_signatures)
-        && raw_snippet_texts_differ(snippets)
+        && raw_snippet_texts_differ(snippets);
+    let names: Vec<BTreeSet<&[u8]>> = snippets.iter().map(property_names).collect();
+    // ACCURACY QUARANTINE (no spec section): one renamed field made a copied
+    // interface "differ", hiding the whole copy
+    // (`edited_copies_are_reported`, ts-interface).
+    assert!(
+        !(convicted && sets_are_copies(&names)),
+        "ECMAScript data-shape filter quarantined: one renamed field hid a copied \
+         interface (false negative)"
+    );
+    convicted
+}
+
+/// The property names a member's range declares.
+fn property_names<'src>(snippet: &Snippet<'src>) -> BTreeSet<&'src [u8]> {
+    let range = trimmed_snippet_range(snippet).unwrap_or(snippet.range);
+    parse_for(snippet).map_or_else(BTreeSet::new, |tree| {
+        KindSearch::intersecting(range, |kind| kind == "property_signature")
+            .nodes(tree.root_node())
+            .into_iter()
+            .filter_map(|member| member.child_by_field_name("name"))
+            .filter_map(|name| snippet.source.get(name.start_byte()..name.end_byte()))
+            .collect()
+    })
 }
 
 /// True when the snippet's range is *exactly* a TS `interface` / object-type
