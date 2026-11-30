@@ -1,3 +1,0 @@
-npm run compile
-node ./scripts/instrument-out.mjs
-npm run stage-fixtures

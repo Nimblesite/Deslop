@@ -1,2 +1,0 @@
-#!/bin/sh
-exec "/Users/christianfindlay/.nvm/versions/node/v24.19.0/bin/node" "/Users/christianfindlay/Documents/Code/Deslop/clients/vscode/.tmp-extension-coverage-contract/bin/stub.mjs" npm "$@"
