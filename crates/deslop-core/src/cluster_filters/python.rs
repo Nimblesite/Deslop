@@ -278,7 +278,16 @@ fn snippet_inside_parametric_test(snippet: &Snippet<'_>) -> bool {
     let Some(text) = snippet.source.get(range.start..range.end) else {
         return false;
     };
-    contains_enum_member_access_token(text)
+    // ACCURACY QUARANTINE [CLONE-NOISE-PY-PARAMETRIC-INVARIANT-TESTS]: one
+    // `Capitalised.UPPER_SNAKE` token anywhere in a test convicted the whole
+    // member, hiding a copied test body that mentions one enum member
+    // (`copies_are_reported_whatever_names_their_project_uses`, python-enum).
+    assert!(
+        !contains_enum_member_access_token(text),
+        "[CLONE-NOISE-PY-PARAMETRIC-INVARIANT-TESTS] quarantined: one enum token hid a \
+         copied test body (false negative)"
+    );
+    false
 }
 
 /// Returns true when `text` contains at least one `Capitalised.UPPER_SNAKE`
