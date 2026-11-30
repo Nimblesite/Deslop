@@ -9,15 +9,13 @@
 //! match unit is a "block of declarations", not a coherent code unit —
 //! the embedding pass correctly scores it ~0.
 //!
-//! We suppress such a cluster **only** when no two members share
-//! identical definition bodies. A helper module copied verbatim across
+//! We suppress such a cluster **only** when no definition body appears in
+//! two members. A helper module copied verbatim across
 //! files (or copy-pasted then renamed, since renaming leaves the body
 //! bytes intact) has body-equivalent members and is kept — that is real,
 //! extractable duplication. Keying on body divergence rather than name
 //! divergence is what distinguishes a coincidental preamble shape from a
 //! genuine copy, mirroring [`super::enclosing_function_bodies_differ`].
-
-use std::collections::BTreeSet;
 
 use tree_sitter::Node;
 
@@ -34,8 +32,8 @@ use crate::ast::{named_children, ByteRange};
 const PREAMBLE_KINDS: &[&str] = &["function_definition", "decorated_definition"];
 
 /// Returns true when every member's matched range spans a run of >=2
-/// sibling top-level definitions and no two members share identical
-/// definition bodies — the coincidental-preamble-shape signature of
+/// sibling top-level definitions and no definition body appears in two
+/// members — the coincidental-preamble-shape signature of
 /// issue. Returns false (keeps the cluster) when any member is
 /// not such a multi-definition run, or when two members are body
 /// equivalent (a genuine copy that must still surface).
@@ -91,26 +89,11 @@ fn function_node(node: Node<'_>) -> Option<Node<'_>> {
         .find(|child| child.kind() == "function_definition")
 }
 
-/// Returns true when every member's concatenated body bytes are unique —
-/// i.e. no two members are body-equivalent copies of each other.
+/// Returns true when no definition body appears in two members. One shared
+/// helper body is copied code, so a module whose other helpers were edited
+/// after the copy still surfaces (`partly_edited_copied_module_still_surfaces`).
 fn all_member_bodies_distinct(bodies: &[Vec<Vec<u8>>]) -> bool {
-    let unique: BTreeSet<Vec<u8>> = bodies.iter().map(|member| member.concat()).collect();
-    let distinct = unique.len() == bodies.len();
-    // ACCURACY QUARANTINE [CLONE-NOISE-PY-MODULE-PREAMBLE]: the
-    // concatenated-body comparison convicted a copied module whose helpers
-    // are byte-identical but one, hiding the whole copy
-    // (`partly_edited_copied_module_still_surfaces`).
-    assert!(
-        !(distinct && shares_a_definition_body(bodies)),
-        "[CLONE-NOISE-PY-MODULE-PREAMBLE] quarantined: members sharing identical \
-         definition bodies were convicted as a coincidental preamble (false negative)"
-    );
-    distinct
-}
-
-/// Whether two members share at least one identical definition body.
-fn shares_a_definition_body(bodies: &[Vec<Vec<u8>>]) -> bool {
-    bodies.iter().enumerate().any(|(index, member)| {
+    !bodies.iter().enumerate().any(|(index, member)| {
         bodies
             .iter()
             .skip(index.saturating_add(1))
