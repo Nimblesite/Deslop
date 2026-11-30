@@ -45,21 +45,20 @@ pub(super) fn is_module_preamble_sequence_cluster(snippets: &[Snippet<'_>]) -> b
             .is_some_and(|bodies| all_member_bodies_distinct(&bodies))
 }
 
-/// Concatenates the bodies of the >=2 sibling top-level definitions the
-/// member's trimmed range spans, in source order. Returns `None` when the
-/// range covers fewer than two such definitions or a body is unreadable.
-fn member_preamble_bodies(snippet: &Snippet<'_>) -> Option<Vec<u8>> {
+/// The bodies of the >=2 sibling top-level definitions the member's
+/// trimmed range spans, in source order. Returns `None` when the range
+/// covers fewer than two such definitions or a body is unreadable.
+fn member_preamble_bodies(snippet: &Snippet<'_>) -> Option<Vec<Vec<u8>>> {
     let tree = parse_for(snippet)?;
     let range = trimmed_snippet_range(snippet).unwrap_or(snippet.range);
     let definitions = top_level_definitions_in_range(tree.root_node(), range);
     if definitions.len() < 2 {
         return None;
     }
-    let mut bytes = Vec::new();
-    for node in definitions {
-        bytes.extend_from_slice(definition_body_bytes(node, snippet.source)?);
-    }
-    Some(bytes)
+    definitions
+        .into_iter()
+        .map(|node| definition_body_bytes(node, snippet.source).map(<[u8]>::to_vec))
+        .collect()
 }
 
 /// Collects the direct `module` children of a preamble definition kind
@@ -94,7 +93,27 @@ fn function_node(node: Node<'_>) -> Option<Node<'_>> {
 
 /// Returns true when every member's concatenated body bytes are unique —
 /// i.e. no two members are body-equivalent copies of each other.
-fn all_member_bodies_distinct(bodies: &[Vec<u8>]) -> bool {
-    let unique: BTreeSet<&Vec<u8>> = bodies.iter().collect();
-    unique.len() == bodies.len()
+fn all_member_bodies_distinct(bodies: &[Vec<Vec<u8>>]) -> bool {
+    let unique: BTreeSet<Vec<u8>> = bodies.iter().map(|member| member.concat()).collect();
+    let distinct = unique.len() == bodies.len();
+    // ACCURACY QUARANTINE [CLONE-NOISE-PY-MODULE-PREAMBLE]: the
+    // concatenated-body comparison convicted a copied module whose helpers
+    // are byte-identical but one, hiding the whole copy
+    // (`partly_edited_copied_module_still_surfaces`).
+    assert!(
+        !(distinct && shares_a_definition_body(bodies)),
+        "[CLONE-NOISE-PY-MODULE-PREAMBLE] quarantined: members sharing identical \
+         definition bodies were convicted as a coincidental preamble (false negative)"
+    );
+    distinct
+}
+
+/// Whether two members share at least one identical definition body.
+fn shares_a_definition_body(bodies: &[Vec<Vec<u8>>]) -> bool {
+    bodies.iter().enumerate().any(|(index, member)| {
+        bodies
+            .iter()
+            .skip(index.saturating_add(1))
+            .any(|other| member.iter().any(|body| other.contains(body)))
+    })
 }

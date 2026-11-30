@@ -109,3 +109,48 @@ fn verbatim_copy_among_lookalikes_still_surfaces() -> Result<()> {
     );
     Ok(())
 }
+
+/// The copied module: three of its four helpers are byte-identical in
+/// both files, the fourth gained a parameter in the copy.
+const PARTLY_EDITED_FIXTURE: &str = "python-issue-104-partly-edited-copy";
+const LEDGER: &str = "ledger.py";
+const LEDGER_COPY: &str = "ledger_copy.py";
+/// The helpers copied byte for byte, which every reported copy must hold.
+const COPIED_HELPERS: [&str; 3] = [
+    "def parse_amount(",
+    "def apply_fee(",
+    "def summarise(",
+];
+const COPIES: usize = 2;
+const PARTLY_EDITED_MIN_NODES: u32 = 30;
+
+// [CLONE-NOISE-PY-MODULE-PREAMBLE] The guard keys on body divergence:
+// a module whose helpers are mostly byte-identical is a copy, not a
+// coincidental preamble shape, even when one helper was edited. The
+// concatenated-body comparison convicted it and the report went empty
+// (fastapi `docs_src/security/tutorial005_*`).
+#[test]
+fn partly_edited_copied_module_still_surfaces() -> Result<()> {
+    let scan_root = fixture(PARTLY_EDITED_FIXTURE);
+    let report = run_report(&scan_root, PARTLY_EDITED_MIN_NODES)?;
+    let top = clusters(&report)
+        .first()
+        .ok_or_else(|| anyhow::anyhow!("the copied module must be reported: {report:#}"))?;
+    let paths = occurrence_paths(top);
+    assert_eq!(paths.len(), COPIES, "one copy per file: {top:#}");
+    assert!(
+        paths.iter().any(|path| path.ends_with(LEDGER))
+            && paths.iter().any(|path| path.ends_with(LEDGER_COPY)),
+        "the top cluster spans both modules: {paths:?}"
+    );
+    assert!(
+        cluster_kind(top) != "structural_only",
+        "copied helpers are a clone, not a shape: {top:#}"
+    );
+    for text in occurrence_texts(&scan_root, top)? {
+        for helper in COPIED_HELPERS {
+            assert!(text.contains(helper), "each copy holds `{helper}`: {text}");
+        }
+    }
+    Ok(())
+}
