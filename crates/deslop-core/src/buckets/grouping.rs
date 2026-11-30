@@ -62,7 +62,8 @@ fn measure(
                 .map(move |right| (*left, *right))
         })
         .filter_map(|(left, right)| {
-            compare(left, right).map(|kind| ((left.min(right), left.max(right)), kind))
+            let pair = (left.min(right), left.max(right));
+            compare(pair.0, pair.1).map(|kind| (pair, kind))
         })
         .collect()
 }
@@ -110,13 +111,13 @@ fn star(
                 .filter(|kind| admits(*kind))
                 .map(|kind| (*member, kind))
         })
-        .fold(
-            (vec![reference], ClusterKind::Identical),
-            |(mut group, weakest), (member, kind)| {
-                group.push(member);
-                (group, weakest.weaker(kind))
-            },
-        )
+        .fold((vec![reference], ClusterKind::Identical), admit)
+}
+
+/// `group` with `member` joined, described by the weaker of the two kinds.
+fn admit((mut group, weakest): KindGroup, (member, kind): (usize, ClusterKind)) -> KindGroup {
+    group.push(member);
+    (group, weakest.weaker(kind))
 }
 
 /// Identical membership is one finding, regardless of its selected reference.

@@ -35,27 +35,31 @@ fn pairs() -> Vec<(usize, usize)> {
 /// Every relation matrix over [`MEMBERS`] members.
 fn matrices() -> impl Iterator<Item = Matrix> {
     let pairs = pairs();
-    let count = pairs
-        .len()
-        .try_into()
+    (0..matrix_count(pairs.len())).map(move |code| decode(code, &pairs))
+}
+
+/// How many matrices `pairs` pairs span: one digit per pair, base six.
+fn matrix_count(pairs: usize) -> usize {
+    u32::try_from(pairs)
         .ok()
         .and_then(|exponent| RELATIONS.len().checked_pow(exponent))
-        .unwrap_or(0);
-    (0..count).map(move |code| {
-        let mut rest = code;
-        pairs
-            .iter()
-            .map(|pair| {
-                let relation = rest
-                    .checked_rem(RELATIONS.len())
-                    .and_then(|digit| RELATIONS.get(digit))
-                    .copied()
-                    .flatten();
-                rest = rest.checked_div(RELATIONS.len()).unwrap_or(0);
-                (*pair, relation)
-            })
-            .collect()
-    })
+        .unwrap_or_default()
+}
+
+/// The matrix whose base-six digits, least significant first, are `code`.
+fn decode(code: usize, pairs: &[(usize, usize)]) -> Matrix {
+    pairs
+        .iter()
+        .scan(code, |rest, pair| {
+            let relation = rest
+                .checked_rem(RELATIONS.len())
+                .and_then(|digit| RELATIONS.get(digit))
+                .copied()
+                .flatten();
+            *rest = rest.checked_div(RELATIONS.len()).unwrap_or_default();
+            Some((*pair, relation))
+        })
+        .collect()
 }
 
 /// The matrix's relation between two members.
