@@ -24,6 +24,8 @@ type Relations = BTreeMap<(usize, usize), ClusterKind>;
 /// Each clone level is a star cover: while a relation of exactly that kind
 /// sits in no group, the smallest member holding one becomes a reference,
 /// and its group is every member related to it at that kind or stronger.
+/// The star is at least as strong as the level, so it closes every open
+/// relation between two of its members, not only those to its reference.
 /// Every group states only relations measured against its reference, every
 /// measured clone relation lands in a group, and each lands in a group as
 /// strong as itself.
@@ -86,9 +88,8 @@ fn cover_level(
         let clones = star(reference, members, relations, |kind| {
             kind.strength() >= level.strength()
         });
-        for member in &clones.0 {
-            let _closed = open.remove(&(reference.min(*member), reference.max(*member)));
-        }
+        let held: BTreeSet<usize> = clones.0.iter().copied().collect();
+        open.retain(|(left, right)| !(held.contains(left) && held.contains(right)));
         insert_group(groups, clones);
     }
 }
