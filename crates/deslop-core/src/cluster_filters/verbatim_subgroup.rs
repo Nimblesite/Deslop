@@ -442,7 +442,9 @@ pub(crate) fn escapes_as_copy<S: BuildHasher>(
     file_languages: &HashMap<FileId, &'static str, S>,
     cache: &ParseCache,
 ) -> bool {
-    if filter == NoiseFilter::DataRows && is_edited_copy(members, sources, file_languages, cache) {
+    if matches!(filter, NoiseFilter::DataRows | NoiseFilter::ConstantTable)
+        && is_edited_copy(members, sources, file_languages, cache)
+    {
         return true;
     }
     let Some(keys) = copy_keys(members, sources, file_languages, cache) else {

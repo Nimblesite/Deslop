@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 use tree_sitter::Node;
 
 use super::{
-    data_rows::sets_are_copies, is_multi_member_language_cluster, language_cluster_shapes,
+    data_rows::some_pair_copied, is_multi_member_language_cluster, language_cluster_shapes,
     node_search::KindSearch, parse_for, spans_multiple_files, trimmed_snippet_range, Snippet,
 };
 use crate::{
@@ -25,24 +25,17 @@ use crate::{
 /// from the same cluster passing different field-name sets cannot share
 /// a refactor: each model declares its own required columns. The filter
 /// fires only when at least one member uses a different keyword-name
-/// set, so genuine copy-paste of one constructor stays visible.
+/// set and no two members share most of their keywords, so a copied
+/// constructor stays visible, even after a keyword was added or dropped.
 pub(super) fn is_kwargs_only_constructor_cluster(snippets: &[Snippet<'_>]) -> bool {
     language_cluster_shapes(snippets, "python", kwargs_constructor_shape).is_some_and(|shapes| {
-        let convicted = spans_multiple_files(shapes.iter().map(|shape| shape.file_id))
-            && kwargs_ctor_shapes_differ(&shapes);
         let keywords: Vec<BTreeSet<&[u8]>> = shapes
             .iter()
             .map(|shape| shape.keywords.iter().map(Vec::as_slice).collect())
             .collect();
-        // ACCURACY QUARANTINE [CLONE-NOISE-PY-KWARGS-CTOR]: one added keyword
-        // made a copied call "differ", hiding the whole copy
-        // (`edited_copies_are_reported`, python-kwargs).
-        assert!(
-            !(convicted && sets_are_copies(&keywords)),
-            "[CLONE-NOISE-PY-KWARGS-CTOR] quarantined: one added keyword hid a copied \
-             constructor call (false negative)"
-        );
-        convicted
+        spans_multiple_files(shapes.iter().map(|shape| shape.file_id))
+            && kwargs_ctor_shapes_differ(&shapes)
+            && !some_pair_copied(&keywords)
     })
 }
 

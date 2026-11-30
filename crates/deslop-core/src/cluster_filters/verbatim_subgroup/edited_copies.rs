@@ -1,4 +1,5 @@
-//! Edited copies of a data table ([CLONE-NOISE-DATA-ROWS]): split out of a
+//! Edited copies of a data table ([CLONE-NOISE-DATA-ROWS],
+//! [CLONE-NOISE-CONSTANT-TABLE]): split out of a
 //! convicted component, and let through the later suppression check.
 
 use std::{collections::HashMap, hash::BuildHasher};
@@ -7,6 +8,7 @@ use super::{distinct_locations, resolved_members, MIN_FAMILY_OCCURRENCES};
 use crate::{
     cluster_filters::{
         collect_snippets,
+        constant_table::is_constant_table_cluster,
         data_rows::{edited_copy_families, is_data_row_cluster, members_are_copies},
         family::restrict,
         snippets::ParseCache,
@@ -34,8 +36,8 @@ pub(super) fn is_edited_copy<S: BuildHasher>(
         .is_some_and(|snippets| members_are_copies(&snippets))
 }
 
-/// Split the edited copies out of a component the data-row filter convicts
-/// ([CLONE-NOISE-DATA-ROWS]), or `None` when it is not convicted or holds none.
+/// Split the edited copies out of a component the data-row or constant-table
+/// filter convicts ([CLONE-NOISE-DATA-ROWS], [CLONE-NOISE-CONSTANT-TABLE]), or `None` when it is not convicted or holds none.
 pub(super) fn split_edited_copies<S: BuildHasher>(
     fused: &FusedCluster,
     fingerprints: &[Fingerprint],
@@ -49,7 +51,7 @@ pub(super) fn split_edited_copies<S: BuildHasher>(
     let members = resolved_members(fused, fingerprints)?;
     let language = uniform_language(&members, file_languages)?;
     let snippets = collect_snippets(&members, sources, language, cache)?;
-    if !is_data_row_cluster(&snippets) {
+    if !(is_data_row_cluster(&snippets) || is_constant_table_cluster(&snippets)) {
         return None;
     }
     let families: Vec<FusedCluster> = edited_copy_families(&snippets)

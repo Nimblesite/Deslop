@@ -141,6 +141,7 @@ mod python_dict_assert;
 mod python_idioms;
 mod python_module_preamble;
 mod python_orm;
+mod python_parametric;
 mod role_compat;
 mod rust;
 mod rust_constant_values;
@@ -406,7 +407,7 @@ fn python_noise_before_cells(snippets: &[Snippet<'_>]) -> bool {
 fn python_noise_after_cells(snippets: &[Snippet<'_>]) -> bool {
     python_class_shapes::is_strenum_class_shape_cluster(snippets)
         || python_class_shapes::is_pydantic_partial_update_cluster(snippets)
-        || python::is_parametric_invariant_test_cluster(snippets)
+        || python_parametric::is_parametric_invariant_test_cluster(snippets)
         || python_module_preamble::is_module_preamble_sequence_cluster(snippets)
 }
 

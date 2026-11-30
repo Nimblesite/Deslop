@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use tree_sitter::Node;
 
 use super::{
-    data_rows::sets_are_copies, node_intersects_range, node_search::KindSearch, parse_for,
+    data_rows::some_pair_copied, node_intersects_range, node_search::KindSearch, parse_for,
     raw_snippet_texts_differ, trimmed_snippet_range, Snippet,
 };
 use crate::ast::named_children;
@@ -21,24 +21,16 @@ use crate::ast::named_children;
 /// normalise to the same skeleton and would otherwise cluster as a top
 /// offender, exactly as renamed-field structs did for Rust.
 ///
-/// Guarded like the Rust/Dart field filters: suppressed only when at least
-/// two members differ in raw bytes, so a *verbatim* copy-pasted interface
-/// still surfaces as genuine duplication rather than being mistaken for two
-/// distinct domain types.
+/// Suppressed only when at least two members differ in raw bytes and no two
+/// members share most of their field names, so a copied interface surfaces
+/// as duplication whether verbatim or with a field renamed
+/// ([CLONE-NOISE-TS-DATA-SHAPE]).
 pub(super) fn is_ecmascript_data_shape_cluster(snippets: &[Snippet<'_>]) -> bool {
-    let convicted = snippets.len() >= 2
-        && snippets.iter().all(covers_only_property_signatures)
-        && raw_snippet_texts_differ(snippets);
     let names: Vec<BTreeSet<&[u8]>> = snippets.iter().map(property_names).collect();
-    // ACCURACY QUARANTINE (no spec section): one renamed field made a copied
-    // interface "differ", hiding the whole copy
-    // (`edited_copies_are_reported`, ts-interface).
-    assert!(
-        !(convicted && sets_are_copies(&names)),
-        "ECMAScript data-shape filter quarantined: one renamed field hid a copied \
-         interface (false negative)"
-    );
-    convicted
+    snippets.len() >= 2
+        && snippets.iter().all(covers_only_property_signatures)
+        && raw_snippet_texts_differ(snippets)
+        && !some_pair_copied(&names)
 }
 
 /// The property names a member's range declares.

@@ -1,8 +1,8 @@
 //! A copy edited in one place is still a copy. Three noise filters proved
 //! "these are unrelated" from a single difference between members, so one
 //! edited value, one added keyword or one renamed field hid the whole copy
-//! ([CLONE-NOISE-CONSTANT-TABLE], [CLONE-NOISE-PY-KWARGS-CTOR], and the
-//! ECMAScript data-shape filter, which has no spec section).
+//! ([CLONE-NOISE-CONSTANT-TABLE], [CLONE-NOISE-PY-KWARGS-CTOR],
+//! [CLONE-NOISE-TS-DATA-SHAPE]).
 
 use super::*;
 

@@ -22,9 +22,10 @@
 //! would then be free to eat a real two-file clone — but to recognise
 //! the table for what it is, in whatever language it is written.
 //!
-//! Suppressed **only** when the members differ in declaration bytes, so
-//! copied bindings stay visible even when their enclosing module names
-//! differ. Other languages compare the whole matched range. Any right-hand
+//! Suppressed **only** when the members differ in declaration bytes and
+//! are not edited copies — members sharing most of their string values — so
+//! a copied table stays visible after one value was edited, and is split out
+//! of a larger cluster that also holds an unrelated table. Other languages compare the whole matched range. Any right-hand
 //! side that is not a plain literal — a call, a name, an attribute, an
 //! interpolated string — takes the member out of the shape.
 //! F# module and namespace bindings use the same rule, with XML docs and
@@ -43,8 +44,9 @@ const ADJACENT_TABLE_SIZE: usize = 2;
 
 /// Returns true when every cluster member's matched range covers a run
 /// of module-level constant declarations and at least two members
-/// differ in their declaration bytes. Returning true drops the cluster — unrelated
-/// data tables are not duplication.
+/// differ in their declaration bytes, without the members being edited copies
+/// of one table. Returning true drops the cluster — unrelated data tables are
+/// not duplication, a copied table is.
 pub(super) fn is_constant_table_cluster(snippets: &[Snippet<'_>]) -> bool {
     let Some((first, rest)) = snippets.split_first() else {
         return false;
@@ -53,23 +55,14 @@ pub(super) fn is_constant_table_cluster(snippets: &[Snippet<'_>]) -> bool {
         return false;
     }
     if first.language == "fsharp" {
-        return fsharp_table_cells_differ(snippets);
+        return fsharp_table_cells_differ(snippets) && !members_are_copies(snippets);
     }
     let differ = if first.language == "rust" {
         rust_table_values_differ
     } else {
         raw_snippet_texts_differ
     };
-    let convicted = snippets.iter().all(covers_only_constants) && differ(snippets);
-    // ACCURACY QUARANTINE [CLONE-NOISE-CONSTANT-TABLE]: one edited value made
-    // a copied table "differ", hiding the whole copy
-    // (`edited_copies_are_reported`, rust-table).
-    assert!(
-        !(convicted && members_are_copies(snippets)),
-        "[CLONE-NOISE-CONSTANT-TABLE] quarantined: one edited value hid a copied \
-         table (false negative)"
-    );
-    convicted
+    snippets.iter().all(covers_only_constants) && differ(snippets) && !members_are_copies(snippets)
 }
 
 /// Returns true when the member's range lies at module top level and
