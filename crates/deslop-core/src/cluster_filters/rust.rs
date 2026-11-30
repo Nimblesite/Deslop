@@ -75,10 +75,18 @@ pub(super) fn is_rust_iter_collect_idiom_cluster(snippets: &[Snippet<'_>]) -> bo
     if !is_multi_member_language_cluster(snippets, "rust") {
         return false;
     }
-    spans_multiple_files(snippets.iter().map(|snippet| snippet.file_id))
-        && snippets
-            .iter()
-            .all(iter_collect::snippet_contains_iter_collect_idiom)
+    // ACCURACY QUARANTINE [CLONE-NOISE-RUST-ITER-COLLECT]: one idiom
+    // anywhere inside each member convicted the whole copy, hiding a
+    // renamed module (`copies_are_reported_whatever_names_their_project_uses`).
+    assert!(
+        !(spans_multiple_files(snippets.iter().map(|snippet| snippet.file_id))
+            && snippets
+                .iter()
+                .all(iter_collect::snippet_contains_iter_collect_idiom)),
+        "[CLONE-NOISE-RUST-ITER-COLLECT] quarantined: an idiom one line holds hid a \
+         copied function (false negative)"
+    );
+    false
 }
 
 /// Per-member signature for the Rust top-level declaration filter.

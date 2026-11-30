@@ -1,7 +1,8 @@
 //! Accuracy rules are general: no verdict may turn on a name one project
-//! happens to use. Each copy below is reported when its trait or test is
-//! renamed; the same copy must be reported under the name a noise rule
-//! was written for ([CLONE-NOISE-RUST-LANGPARSER], [CLONE-NOISE-PY-JWT-HS256]).
+//! happens to use, or on one idiom a copy happens to contain. Each copy
+//! below is reported once its trait, test or one closure is changed; the
+//! same copy must be reported as written ([CLONE-NOISE-RUST-LANGPARSER],
+//! [CLONE-NOISE-PY-JWT-HS256], [CLONE-NOISE-RUST-ITER-COLLECT]).
 
 use super::*;
 
@@ -21,7 +22,7 @@ struct Copied {
     why: &'static str,
 }
 
-const COPIED: [Copied; 2] = [
+const COPIED: [Copied; 3] = [
     Copied {
         folder: "rust",
         min_nodes: DEFAULT_MIN_NODES,
@@ -34,6 +35,12 @@ const COPIED: [Copied; 2] = [
         min_nodes: SIGNER_MIN_NODES,
         occurrences: [("src/tokens.py", 7, 16), ("tests/test_tokens.py", 9, 18)],
         why: "an HS256 signer pasted into a test module with renamed parameters is a copy",
+    },
+    Copied {
+        folder: "rust-iter",
+        min_nodes: DEFAULT_MIN_NODES,
+        occurrences: [("invoices.rs", 1, 25), ("orders.rs", 1, 25)],
+        why: "a renamed copy of a whole module is a copy, though one line maps and collects",
     },
 ];
 
