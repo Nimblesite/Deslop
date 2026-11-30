@@ -66,7 +66,7 @@ make lint    # format and static analysis
 
 - Accuracy outranks features, languages, UI and performance. Read [AGENTS.md](AGENTS.md) before changing detection code.
 - Specs live in [docs/specs/](docs/specs/SPEC.md) and the code map in [docs/repo-index.md](docs/repo-index.md).
-- The most useful contribution is a bug report with a reproduction, especially for inaccurate results. Code contributions are restricted while we audit for accuracy: see [CONTRIBUTING.md](CONTRIBUTING.md).
+- The most useful contribution is a bug report with a reproduction, especially for inaccurate results. Code contributions are restricted while we audit for accuracy: see [CONTRIBUTING.md](.github/CONTRIBUTING.md).
 
 ## License
 

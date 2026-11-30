@@ -38,4 +38,4 @@ make test
 make ci
 ```
 
-Read [CLAUDE.md](CLAUDE.md) before contributing.
+Read [AGENTS.md](../AGENTS.md) before contributing.

@@ -56,7 +56,7 @@ SURFACE_PREFIXES: dict[str, list[str]] = {
 # forces a full release (fail safe). `docs/models/` is rust (build.rs consumes it).
 NEUTRAL_PREFIXES: list[str] = [
     # Docs & marketing images — not shipped in any artifact (the website is site/).
-    "docs/", "README.md", "AGENTS.md", "CLAUDE.md", "SECURITY.md", "CONTRIBUTING.md",
+    "docs/", "README.md", "AGENTS.md", "CLAUDE.md",
     "LICENSE", "examples/",
     # Agent / editor / tooling config.
     ".github/", ".claude/", ".agents/", ".mcp.json", ".devcontainer/", ".vscode/",
