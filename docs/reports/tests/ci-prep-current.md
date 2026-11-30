@@ -25,7 +25,7 @@ Taxonomy gate OK — every product-facing Type-N reference has a bucket label.
 env/PATH write lint: 8 files clean
 ```
 
-Remaining gates are tracked in [the CI plan](../../docs/plans/ci-prep-2026-11-10.md).
+Remaining gates are tracked in [the CI plan](../../../docs/plans/ci-prep-2026-11-10.md).
 
 ## Release workspace build
 
@@ -182,7 +182,7 @@ Commit: `5f8a0e6100f9e2e92af751a0b8282310746c9a21`. [Workflow run](https://githu
 
 ## Website evidence reuse
 
-The source commit in [the browser receipt](../videos/site-validation.md) is `1c6bf836fc0a0315b43ba5fec0f65f6cf1bf066d`. Git tree identities below prove the current website source, assets, tests and issue generator are unchanged.
+The source commit in [the browser receipt](../../videos/site-validation.md) is `1c6bf836fc0a0315b43ba5fec0f65f6cf1bf066d`. Git tree identities below prove the current website source, assets, tests and issue generator are unchanged.
 
 | Path | Git tree | Comparison |
 | --- | --- | --- |

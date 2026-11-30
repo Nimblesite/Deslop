@@ -4,7 +4,7 @@
 
 The scheduler waits for watcher events whenever its queue is empty. Pending changes still use the existing debounce rules; elapsed idle ticks must never replay as a burst. The contract is in [live.md](../specs/live.md), the implementation is in `crates/deslop-core/src/live/scheduler.rs`, and its deterministic virtual-time test is in `crates/deslop-core/src/live/scheduler/tests.rs`.
 
-Validate the scheduler test, existing live edit/deletion tests, the full Rust suite, and coverage. Measure native process CPU separately: `scripts/reports/idle_cpu.py` emits [the measurement report](../../reports/idle-cpu-native-sampling.md). A quiet sample does not resolve a workload that has not been reproduced.
+Validate the scheduler test, existing live edit/deletion tests, the full Rust suite, and coverage. Measure native process CPU separately: `scripts/reports/idle_cpu.py` emits [the measurement report](../reports/idle-cpu-native-sampling.md). A quiet sample does not resolve a workload that has not been reproduced.
 
 ## [LIVE-WATCHER-DELIVERY] Retain bursts through scheduler shutdown
 
@@ -32,7 +32,7 @@ Resolve a known-missing path through its nearest surviving ancestor instead of f
 
 Reject unrelated build-event paths before resolving all filesystem ancestors. Preserve explicit config paths, same-name aliases through parent symlinks, differently named leaf symlinks, and native Windows filename semantics. Move the matching function and resolver-call tests into `crates/deslop-core/src/config/paths.rs` and `config/paths/tests.rs`; both the watcher and pipeline call that one implementation. Verify the helper without the `live` feature. [live.md](../specs/live.md) defines the contract.
 
-The full-loop reproduction is `python3 scripts/reports/idle_churn.py`. It owns an LSP process, waits for analysis completion, creates and removes ignored build files, measures CPU, and compares the complete reports before and after. Its output is [the excluded-file churn report](../../reports/idle-cpu-excluded-churn.md).
+The full-loop reproduction is `python3 scripts/reports/idle_churn.py`. It owns an LSP process, waits for analysis completion, creates and removes ignored build files, measures CPU, and compares the complete reports before and after. Its output is [the excluded-file churn report](../reports/idle-cpu-excluded-churn.md).
 
 ## [LIVE-WATCHER-REMOVAL] Reject typed non-source file removals
 

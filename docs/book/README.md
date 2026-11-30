@@ -7,11 +7,11 @@ The manuscript is a concise draft. Exercises use the reader's own repository. Ac
 ## Read and build
 
 ```sh
-make -C Book check
-make -C Book release
+make -C docs/book check
+make -C docs/book release
 ```
 
-The build writes a standalone reading copy to `Book/dist/index.html` and a validated EPUB to `Book/dist/the-deslop-book-outline.epub`. The historical EPUB filename remains for existing build consumers.
+The build writes a standalone reading copy to `docs/book/dist/index.html` and a validated EPUB to `docs/book/dist/the-deslop-book-outline.epub`. The historical EPUB filename remains for existing build consumers.
 
 ## Maintain
 

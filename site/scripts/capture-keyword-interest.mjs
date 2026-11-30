@@ -23,7 +23,7 @@ try {
   } catch (error) {
     evidence = `Timeline unavailable: ${error.message.split('\n')[0]}\n\n${(await page.locator('body').innerText()).slice(0, 2500)}`;
   }
-  await writeFile('../reports/research/keyword-interest.md', `# Keyword interest capture\n\nCaptured mechanically at ${new Date().toISOString()} using Playwright. Worldwide, past five years, all categories.\n\nSource: ${url}\n\n| Query | Timeline points with nonzero observed interest | Total points |\n| --- | ---: | ---: |\n${evidence}\n\nInterest is normalized, not search volume. Zero or unavailable data does not prove no searches. Broad queries can include unrelated intent; these results do not establish C-specific demand.\n`);
+  await writeFile('../docs/reports/research/keyword-interest.md', `# Keyword interest capture\n\nCaptured mechanically at ${new Date().toISOString()} using Playwright. Worldwide, past five years, all categories.\n\nSource: ${url}\n\n| Query | Timeline points with nonzero observed interest | Total points |\n| --- | ---: | ---: |\n${evidence}\n\nInterest is normalized, not search volume. Zero or unavailable data does not prove no searches. Broad queries can include unrelated intent; these results do not establish C-specific demand.\n`);
   console.log(evidence);
 } finally {
   await browser.close();

@@ -19,7 +19,7 @@ A pin that is not on main is fragile. If someone force-pushes the branch, the co
 - [x] Merge Deslop PR #603. GitHub confirms merge commit `6b66bd489bdafe51a37f76a66c09312ee4c98e18`.
 - [x] Confirm on GitHub, not from a message: `gh api repos/Nimblesite/osprey/compare/main...<rev>` reports `behind` or `identical`, and #374 is closed.
 - [x] Within one session of that Osprey merge, re-pin both `Cargo.toml` lines to the main commit and run `cargo update -p tree-sitter-osprey -p tree-sitter-osprey-ml`. The `Cargo.lock` diff touches only those two packages.
-- [x] Gate: `Cargo.toml` and `Cargo.lock` contain neither `865f0469` nor `e82980cf1`. `docs/plans/osprey-support.md`, `docs/plans/osprey-recovery-and-compare.md` and `reports/tests/report-reuse-baseline-blockers.md` name the new revision.
+- [x] Gate: `Cargo.toml` and `Cargo.lock` contain neither `865f0469` nor `e82980cf1`. `docs/plans/osprey-support.md`, `docs/plans/osprey-recovery-and-compare.md` and `docs/reports/tests/report-reuse-baseline-blockers.md` name the new revision.
 - [x] Run `cargo test --release -p deslop --test suite osprey_recovery`: the unchanged recovery test passes on the new pin.
 - [ ] Run `make test` and remaining CI gates; the earlier green PR run does not cover this new pin.
 - [x] Commit as `deps: pin Osprey grammars to main <rev> [LANG-CAND-OSPREY-RECOVERY]`.

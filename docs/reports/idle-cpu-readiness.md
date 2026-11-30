@@ -4,7 +4,7 @@ Generated from captured command output at 2026-10-03T21:47:49.811044+00:00.
 
 ## seed-scheduler-readiness-red.log
 
-[target/seed-scheduler-readiness-red.log](../target/seed-scheduler-readiness-red.log)
+[target/seed-scheduler-readiness-red.log](../../target/seed-scheduler-readiness-red.log)
 
 ```text
    Compiling deslop-core v0.0.0-dev (/Users/christianfindlay/Documents/Code/Deslop/crates/deslop-core)
@@ -31,7 +31,7 @@ error: test failed, to rerun pass `-p deslop-core --lib`
 
 ## seed-commit-readiness-red.log
 
-[target/seed-commit-readiness-red.log](../target/seed-commit-readiness-red.log)
+[target/seed-commit-readiness-red.log](../../target/seed-commit-readiness-red.log)
 
 ```text
    Compiling stable_deref_trait v1.2.1
@@ -125,7 +125,7 @@ error: test failed, to rerun pass `-p deslop-lsp --lib`
 
 ## seed-scheduler-readiness-green.log
 
-[target/seed-scheduler-readiness-green.log](../target/seed-scheduler-readiness-green.log)
+[target/seed-scheduler-readiness-green.log](../../target/seed-scheduler-readiness-green.log)
 
 ```text
    Compiling deslop-core v0.0.0-dev (/Users/christianfindlay/Documents/Code/Deslop/crates/deslop-core)
@@ -143,7 +143,7 @@ test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 334 filtered out; fi
 
 ## seed-commit-readiness-green.log
 
-[target/seed-commit-readiness-green.log](../target/seed-commit-readiness-green.log)
+[target/seed-commit-readiness-green.log](../../target/seed-commit-readiness-green.log)
 
 ```text
    Compiling deslop-core v0.0.0-dev (/Users/christianfindlay/Documents/Code/Deslop/crates/deslop-core)
@@ -179,7 +179,7 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 85 filtered out; fin
 
 ## seed-readiness-clippy.log
 
-[target/seed-readiness-clippy.log](../target/seed-readiness-clippy.log)
+[target/seed-readiness-clippy.log](../../target/seed-readiness-clippy.log)
 
 ```text
     Checking deslop-core v0.0.0-dev (/Users/christianfindlay/Documents/Code/Deslop/crates/deslop-core)
@@ -190,7 +190,7 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 85 filtered out; fin
 
 ## seed-error-state-red.log
 
-[target/seed-error-state-red.log](../target/seed-error-state-red.log)
+[target/seed-error-state-red.log](../../target/seed-error-state-red.log)
 
 ```text
    Compiling deslop-lsp v0.0.0-dev (/Users/christianfindlay/Documents/Code/Deslop/crates/deslop-lsp)
@@ -218,7 +218,7 @@ error: test failed, to rerun pass `-p deslop-lsp --lib`
 
 ## seed-error-state-green.log
 
-[target/seed-error-state-green.log](../target/seed-error-state-green.log)
+[target/seed-error-state-green.log](../../target/seed-error-state-green.log)
 
 ```text
    Compiling deslop-lsp v0.0.0-dev (/Users/christianfindlay/Documents/Code/Deslop/crates/deslop-lsp)
@@ -253,7 +253,7 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 85 filtered out; fin
 
 ## seed-error-state-clippy.log
 
-[target/seed-error-state-clippy.log](../target/seed-error-state-clippy.log)
+[target/seed-error-state-clippy.log](../../target/seed-error-state-clippy.log)
 
 ```text
     Checking deslop-lsp v0.0.0-dev (/Users/christianfindlay/Documents/Code/Deslop/crates/deslop-lsp)

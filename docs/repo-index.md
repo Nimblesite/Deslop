@@ -16,8 +16,8 @@ Reference material for agents. Read it when you need to locate something — it 
 | `examples/` | Hand-written fixtures, one folder per clone bucket. Deliberately duplicated — never deduplicate them. |
 | `corpus/` | Pinned real-world repos (sha + runtime ceilings) the accuracy gate scans. |
 | `scripts/` | Measurement, release, issue-atlas, and typediagram generation. |
-| `reports/` | Measurement reports, each emitted by the script that took the measurement. |
-| `Book/` | *The Deslop Book* manuscript. |
+| `docs/reports/` | Measurement reports, each emitted by the script that took the measurement. |
+| `docs/book/` | *The Deslop Book* manuscript. |
 | `docs/specs/SPEC.md` | Full research + design spec. |
 | `docs/plans/` | Remaining work, one file per work stream. The open fused-confidence backlog — admission, content gating, bucket routing, confidence-aware ranking — lives in [fused-score-followups.md](plans/fused-score-followups.md); embedding recall, the corpus gate and the weighted metric are separate files it points to. |
 | `docs/snippets/agents-md-recipe.md` | Paste-ready Rule-zero recipe for other repos. |

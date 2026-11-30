@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# pyright: strict
 """Build the Deslop issue atlas data from GitHub's issue metadata."""
 
 import argparse

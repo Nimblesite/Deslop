@@ -7,7 +7,7 @@
     <path d="M0 160H1600M0 320H1600M0 480H1600M0 640H1600M0 800H1600M0 960H1600M0 1120H1600M0 1280H1600M0 1440H1600M0 1600H1600M0 1760H1600M0 1920H1600M0 2080H1600M0 2240H1600M0 2400H1600"/>
   </g>
 
-  <image x="112" y="112" width="176" height="176" href="../../../docs/designs/logo.png" xlink:href="../../../docs/designs/logo.png"/>
+  <image x="112" y="112" width="176" height="176" href="../../../designs/logo.png" xlink:href="../../../designs/logo.png"/>
   <text x="336" y="186" fill="#9aa3ad" font-family="JetBrains Mono, monospace" font-size="30" font-weight="600" letter-spacing="5">DUPLICATE CODE · CODING AGENTS</text>
   <text x="112" y="440" fill="#f0efe9" font-family="Inter, sans-serif" font-size="190" font-weight="800" letter-spacing="-8">THE</text>
   <text x="112" y="620" fill="#f0efe9" font-family="Inter, sans-serif" font-size="190" font-weight="800" letter-spacing="-8">DESLOP BOOK</text>

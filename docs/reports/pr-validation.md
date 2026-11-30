@@ -10,17 +10,17 @@ The approved accessor-contract correction is applied. Both tests run without ski
 
 | Check | Tool result | Log |
 |---|---|---|
-| Shared-statement pin before repair | test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 224 filtered out; finished in 0.01s | [wrapped-span-before.log](../target/deslop-astra1-merge/wrapped-span-before.log) |
-| Shared-statement and companion pins after repair | test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 222 filtered out; finished in 0.01s | [wrapped-span-final.log](../target/deslop-astra1-merge/wrapped-span-final.log) |
-| Canonical fingerprint contracts | test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 222 filtered out; finished in 0.00s | [fingerprint-after.log](../target/deslop-astra1-merge/fingerprint-after.log) |
-| Complete core library | test result: ok. 226 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 104.11s | [core-lib-after.log](../target/deslop-astra1-merge/core-lib-after.log) |
-| Production scan/comparison parity | test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 224 filtered out; finished in 0.14s | [opus-core-proof/caller-parity-final.log](../target/deslop-astra1-merge/opus-core-proof/caller-parity-final.log) |
-| Both original and stricter Python contract floors | test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 496 filtered out; finished in 0.86s | [inherited-contract-both-floors.log](../target/deslop-astra1-merge/inherited-contract-both-floors.log) |
-| Newly ignored accessor contracts, explicitly executed | test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 495 filtered out; finished in 0.84s | [ignored-contract-tests.log](../target/deslop-astra1-merge/ignored-contract-tests.log) |
-| Accessor correction before application: isolated harness | test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.12s | [core-proposal/proposal-test-final.log](../target/deslop-astra1-merge/core-proposal/proposal-test-final.log) |
-| Re-enabled accessor contracts in the live tree | test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 493 filtered out; finished in 0.72s | [approved-accessor-tests.log](../target/deslop-astra1-merge/approved-accessor-tests.log) |
-| Wrapper-callee pin before repair: saved owner tool output | test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 226 filtered out; finished in 0.00s | [wrapper-owner-test-0.log](../target/deslop-astra1-merge/wrapper-owner-test-0.log) |
-| Wrapper-callee filter suite after repair: saved owner tool output | test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 214 filtered out; finished in 0.01s | [wrapper-owner-test-1.log](../target/deslop-astra1-merge/wrapper-owner-test-1.log) |
+| Shared-statement pin before repair | test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 224 filtered out; finished in 0.01s | [wrapped-span-before.log](../../target/deslop-astra1-merge/wrapped-span-before.log) |
+| Shared-statement and companion pins after repair | test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 222 filtered out; finished in 0.01s | [wrapped-span-final.log](../../target/deslop-astra1-merge/wrapped-span-final.log) |
+| Canonical fingerprint contracts | test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 222 filtered out; finished in 0.00s | [fingerprint-after.log](../../target/deslop-astra1-merge/fingerprint-after.log) |
+| Complete core library | test result: ok. 226 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 104.11s | [core-lib-after.log](../../target/deslop-astra1-merge/core-lib-after.log) |
+| Production scan/comparison parity | test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 224 filtered out; finished in 0.14s | [opus-core-proof/caller-parity-final.log](../../target/deslop-astra1-merge/opus-core-proof/caller-parity-final.log) |
+| Both original and stricter Python contract floors | test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 496 filtered out; finished in 0.86s | [inherited-contract-both-floors.log](../../target/deslop-astra1-merge/inherited-contract-both-floors.log) |
+| Newly ignored accessor contracts, explicitly executed | test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 495 filtered out; finished in 0.84s | [ignored-contract-tests.log](../../target/deslop-astra1-merge/ignored-contract-tests.log) |
+| Accessor correction before application: isolated harness | test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.12s | [core-proposal/proposal-test-final.log](../../target/deslop-astra1-merge/core-proposal/proposal-test-final.log) |
+| Re-enabled accessor contracts in the live tree | test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 493 filtered out; finished in 0.72s | [approved-accessor-tests.log](../../target/deslop-astra1-merge/approved-accessor-tests.log) |
+| Wrapper-callee pin before repair: saved owner tool output | test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 226 filtered out; finished in 0.00s | [wrapper-owner-test-0.log](../../target/deslop-astra1-merge/wrapper-owner-test-0.log) |
+| Wrapper-callee filter suite after repair: saved owner tool output | test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 214 filtered out; finished in 0.01s | [wrapper-owner-test-1.log](../../target/deslop-astra1-merge/wrapper-owner-test-1.log) |
 
 ## Completed CI: `make-ci-final`
 
@@ -247,7 +247,7 @@ Checking notify-types v2.1.0
 
 **PASS** — every scored repository is inside its gate.
 
-Corpus measurements: [generated scorecard](../.corpus/score-gate/SCORE.md).
+Corpus measurements: [generated scorecard](../../.corpus/score-gate/SCORE.md).
 
 Deslop similarity queries completed: 7. Matches and generations are recorded in `target/deslop-astra1-merge/identity-similarity.json`. The resolver match is its existing thin prefix calling the canonical range resolver; the changed indexing implementation is shared through the fingerprint visitor.
 

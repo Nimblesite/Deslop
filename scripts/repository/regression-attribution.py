@@ -12,7 +12,7 @@ is the method the issue itself specifies; it does not inspect source structure.
 
 Usage:
     python3 scripts/repository/regression-attribution.py \
-        --sweep <probe-output.txt> --output reports/regression-attribution-<date>.md
+        --sweep <probe-output.txt> --output docs/reports/regression-attribution-<date>.md
 """
 
 import argparse

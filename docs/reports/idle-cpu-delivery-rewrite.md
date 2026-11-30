@@ -6,7 +6,7 @@ Command: `cargo test --release -p deslop-core --features live --lib source_burst
 
 Exit code: `101`
 
-Log: [idle-cpu-quarantine-confirm.log](../target/idle-cpu-quarantine-confirm.log)
+Log: [idle-cpu-quarantine-confirm.log](../../target/idle-cpu-quarantine-confirm.log)
 
 ```text
    Compiling shlex v2.0.1
@@ -170,7 +170,7 @@ error: test failed, to rerun pass `-p deslop-core --lib`
 - Measured: 2026-10-03T21:11:15.219743+00:00
 - Command: `cargo test --release -p deslop-lsp --features deslop-core/live,deslop-lsp/profiling --test suite live_bursts -- --nocapture`
 - Exit code: `0`
-- Output: [idle-cpu-live-burst.log](../target/idle-cpu-live-burst.log)
+- Output: [idle-cpu-live-burst.log](../../target/idle-cpu-live-burst.log)
 
 ## Missing-path filesystem work
 
@@ -178,7 +178,7 @@ Recorded: 2026-10-03T21:28:18.740980+00:00
 
 ### Original failing resolver budget
 
-[idle-cpu-missing-path-red.log](../target/idle-cpu-missing-path-red.log)
+[idle-cpu-missing-path-red.log](../../target/idle-cpu-missing-path-red.log)
 
 ```text
    Compiling deslop-core v0.0.0-dev (/Users/christianfindlay/Documents/Code/Deslop/crates/deslop-core)
@@ -208,7 +208,7 @@ error: test failed, to rerun pass `-p deslop-core --lib`
 
 ### Three resolver correctness controls after replacement
 
-[idle-cpu-missing-path-green.log](../target/idle-cpu-missing-path-green.log)
+[idle-cpu-missing-path-green.log](../../target/idle-cpu-missing-path-green.log)
 
 ```text
    Compiling deslop-core v0.0.0-dev (/Users/christianfindlay/Documents/Code/Deslop/crates/deslop-core)

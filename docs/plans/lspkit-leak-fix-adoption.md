@@ -34,7 +34,7 @@ Related growth already found in Deslop and tracked with this work: `FileRegistry
 - [x] After the lspkit release exists: add `lspkit-server` at that exact version to `Cargo.toml` (never a branch, path or unreleased revision): `lspkit-server = "=0.5.0"`, which brings `lspkit` 0.5.0 with it. Neither CI nor the devcontainer lists crate versions.
 - [ ] Replace Deslop's scaffolding piece by piece in the order of the migration table in the repository index, starting with the pieces that had a leak class above. Each replacement deletes the Deslop code it replaces in the same change; no parallel path.
 - [ ] Re-run every leak test from step 2 against the lspkit-backed code; they must stay green.
-- [ ] `scripts/reports/edit_cost.py` and `scripts/reports/idle_churn.py` before and after each replacement; reports under `reports/`. Resident memory and CPU per edit must not rise.
+- [ ] `scripts/reports/edit_cost.py` and `scripts/reports/idle_churn.py` before and after each replacement; reports under `docs/reports/`. Resident memory and CPU per edit must not rise.
 - [ ] `scripts/compare-versions.sh <last release> HEAD` after the last replacement: the scaffolding swap must move no judged pair.
 - [x] Any defect found in lspkit during adoption is logged on the lspkit repository and raised with its agent over Too Many Cooks; Deslop does not work around it. Logged: lspkit has no handle for requests the server sends to the editor, its sidecar correlator cannot be resolved from an id read off the wire, and its JSON-RPC error has no `Display`. Until that ships, `deslop-lsp/src/client/pending.rs` holds the waiting-request table, with the leak tests below.
 

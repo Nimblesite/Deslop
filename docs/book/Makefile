@@ -28,7 +28,7 @@ render-assets: assets/cover/cover.png \
 
 assets/cover/cover.png: assets/cover/cover.svg
 	@$(RSVG_CONVERT) --width 1600 --height 2560 --output $@.base.png $<
-	@$(MAGICK) $@.base.png \( ../docs/designs/logo.png -resize 176x176 \) -geometry +112+112 -composite $@
+	@$(MAGICK) $@.base.png \( ../designs/logo.png -resize 176x176 \) -geometry +112+112 -composite $@
 	@rm -f $@.base.png
 
 assets/diagrams/00-reading-journey.png: assets/diagrams/00-reading-journey.svg

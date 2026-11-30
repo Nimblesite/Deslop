@@ -2,7 +2,7 @@
 """Measure one running Deslop process with macOS native sampling, emitting Markdown.
 
 Usage: python3 scripts/reports/idle_cpu.py --pid PID --label idle \
-    --binary target/release/deslop-lsp --report reports/idle-cpu-native-sampling.md
+    --binary target/release/deslop-lsp --report docs/reports/idle-cpu-native-sampling.md
 """
 import argparse
 import ctypes

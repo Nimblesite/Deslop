@@ -15,6 +15,6 @@ const rows=fonts.map(([name,before,after])=>{
 });
 const totals=rows.reduce((sum,row)=>({before:sum.before+row.before,after:sum.after+row.after,saved:sum.saved+row.saved}),{before:0,after:0,saved:0});
 const report=['# Website font delivery','',`Baseline: bundled assets in commit ${baseline}. Current sizes are read from the delivered files; every current font is committed as a Git LFS pointer.`,'','| Font | Before (bytes) | Delivered (bytes) | Saved (bytes) |','| --- | ---: | ---: | ---: |',...rows.map(row=>`| ${row.name} | ${row.before} | ${row.after} | ${row.saved} |`),`| Total | ${totals.before} | ${totals.after} | ${totals.saved} |`,'','Regenerate with `node scripts/site/check-font-delivery.mjs`. Text-font glyph coverage is retained; the symbols font is subset by `scripts/site/subset-icons.py`. Browser checks verify local loading and every published icon ligature.',''].join('\n');
-fs.mkdirSync(path.join(root,'reports/website'),{recursive:true});
-fs.writeFileSync(path.join(root,'reports/website/font-delivery.md'),report);
+fs.mkdirSync(path.join(root,'docs/reports/website'),{recursive:true});
+fs.writeFileSync(path.join(root,'docs/reports/website/font-delivery.md'),report);
 process.stdout.write(`${totals.before} -> ${totals.after} font bytes; ${totals.saved} bytes saved\n`);

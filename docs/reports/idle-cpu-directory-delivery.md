@@ -4,7 +4,7 @@ Mechanically generated from captured Cargo output for [LIVE-WATCHER-DIRECTORIES]
 
 ## watcher-directories-red.log
 
-[target/idle-cpu-measurement/watcher-directories-red.log](../target/idle-cpu-measurement/watcher-directories-red.log)
+[target/idle-cpu-measurement/watcher-directories-red.log](../../target/idle-cpu-measurement/watcher-directories-red.log)
 
 ```text
    Compiling deslop-core v0.0.0-dev (/Users/christianfindlay/Documents/Code/Deslop/crates/deslop-core)
@@ -54,7 +54,7 @@ error: test failed, to rerun pass `-p deslop-core --lib`
 
 ## watcher-directories-green.log
 
-[target/idle-cpu-measurement/watcher-directories-green.log](../target/idle-cpu-measurement/watcher-directories-green.log)
+[target/idle-cpu-measurement/watcher-directories-green.log](../../target/idle-cpu-measurement/watcher-directories-green.log)
 
 ```text
    Compiling deslop-core v0.0.0-dev (/Users/christianfindlay/Documents/Code/Deslop/crates/deslop-core)
@@ -80,7 +80,7 @@ test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 333 filtered out; f
 
 ## watcher-rename-noise-red.log
 
-[target/idle-cpu-measurement/watcher-rename-noise-red.log](../target/idle-cpu-measurement/watcher-rename-noise-red.log)
+[target/idle-cpu-measurement/watcher-rename-noise-red.log](../../target/idle-cpu-measurement/watcher-rename-noise-red.log)
 
 ```text
    Compiling deslop-core v0.0.0-dev (/Users/christianfindlay/Documents/Code/Deslop/crates/deslop-core)
@@ -108,7 +108,7 @@ error: test failed, to rerun pass `-p deslop-core --lib`
 
 ## watcher-rename-noise-green.log
 
-[target/idle-cpu-measurement/watcher-rename-noise-green.log](../target/idle-cpu-measurement/watcher-rename-noise-green.log)
+[target/idle-cpu-measurement/watcher-rename-noise-green.log](../../target/idle-cpu-measurement/watcher-rename-noise-green.log)
 
 ```text
    Compiling deslop-core v0.0.0-dev (/Users/christianfindlay/Documents/Code/Deslop/crates/deslop-core)
@@ -136,7 +136,7 @@ test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 333 filtered out; f
 
 ## live-external-alias-red.log
 
-[target/idle-cpu-measurement/live-external-alias-red.log](../target/idle-cpu-measurement/live-external-alias-red.log)
+[target/idle-cpu-measurement/live-external-alias-red.log](../../target/idle-cpu-measurement/live-external-alias-red.log)
 
 ```text
    Compiling deslop-core v0.0.0-dev (/Users/christianfindlay/Documents/Code/Deslop/crates/deslop-core)
@@ -164,7 +164,7 @@ error: test failed, to rerun pass `-p deslop-core --test suite`
 
 ## live-external-alias-green.log
 
-[target/idle-cpu-measurement/live-external-alias-green.log](../target/idle-cpu-measurement/live-external-alias-green.log)
+[target/idle-cpu-measurement/live-external-alias-green.log](../../target/idle-cpu-measurement/live-external-alias-green.log)
 
 ```text
    Compiling deslop-core v0.0.0-dev (/Users/christianfindlay/Documents/Code/Deslop/crates/deslop-core)
@@ -209,7 +209,7 @@ test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 185 filtered out; f
 
 ## live-external-alias-clippy.log
 
-[target/idle-cpu-measurement/live-external-alias-clippy.log](../target/idle-cpu-measurement/live-external-alias-clippy.log)
+[target/idle-cpu-measurement/live-external-alias-clippy.log](../../target/idle-cpu-measurement/live-external-alias-clippy.log)
 
 ```text
     Checking deslop-core v0.0.0-dev (/Users/christianfindlay/Documents/Code/Deslop/crates/deslop-core)
@@ -219,7 +219,7 @@ test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 185 filtered out; f
 
 ## Missing-path native alias ordering
 
-Failure excerpt mechanically extracted from [target/idle-cpu-directory-ci.log](../target/idle-cpu-directory-ci.log).
+Failure excerpt mechanically extracted from [target/idle-cpu-directory-ci.log](../../target/idle-cpu-directory-ci.log).
 
 ```text
 thread 'rerun::removals::unknown_build_removal_preserves_report_with_bounded_path_lookup' (3799067) panicked at crates/deslop/tests/rerun/removals.rs:100:5:
@@ -230,7 +230,7 @@ assertion `left == right` failed: the removal lookup must publish its work count
 
 ## missing-alias-removal-final-green.log
 
-[target/idle-cpu-measurement/missing-alias-removal-final-green.log](../target/idle-cpu-measurement/missing-alias-removal-final-green.log)
+[target/idle-cpu-measurement/missing-alias-removal-final-green.log](../../target/idle-cpu-measurement/missing-alias-removal-final-green.log)
 
 ```text
    Compiling deslop-core v0.0.0-dev (/Users/christianfindlay/Documents/Code/Deslop/crates/deslop-core)
@@ -248,7 +248,7 @@ test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 544 filtered out; fi
 
 ## external-alias-order-green.log
 
-[target/idle-cpu-measurement/external-alias-order-green.log](../target/idle-cpu-measurement/external-alias-order-green.log)
+[target/idle-cpu-measurement/external-alias-order-green.log](../../target/idle-cpu-measurement/external-alias-order-green.log)
 
 ```text
    Compiling deslop-core v0.0.0-dev (/Users/christianfindlay/Documents/Code/Deslop/crates/deslop-core)

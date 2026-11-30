@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_OUTPUT = "reports/regression-verification.md"
+DEFAULT_OUTPUT = "docs/reports/regression-verification.md"
 FIXTURE = "crates/deslop/tests/fixtures/js-cluster-extent-statement-runs"
 NODE_FLOORS = (12, 30, 45)
 CLI = "target/release/deslop"

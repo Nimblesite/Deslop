@@ -10,7 +10,7 @@ Exit status: **0**
 
 Elapsed seconds: **4.728**
 
-Log: [repair-source-currency.log](../target/repair-source-currency.log)
+Log: [repair-source-currency.log](../../target/repair-source-currency.log)
 
 ```text
    Compiling deslop-core v0.0.0-dev (/home/christian/code/deslop/target/resource-fixes-integration/crates/deslop-core)
@@ -33,7 +33,7 @@ Exit status: **0**
 
 Elapsed seconds: **7.187**
 
-Log: [repair-open-buffers.log](../target/repair-open-buffers.log)
+Log: [repair-open-buffers.log](../../target/repair-open-buffers.log)
 
 ```text
    Compiling deslop-core v0.0.0-dev (/home/christian/code/deslop/target/resource-fixes-integration/crates/deslop-core)

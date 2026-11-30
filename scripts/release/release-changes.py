@@ -56,14 +56,14 @@ SURFACE_PREFIXES: dict[str, list[str]] = {
 # forces a full release (fail safe). `docs/models/` is rust (build.rs consumes it).
 NEUTRAL_PREFIXES: list[str] = [
     # Docs & marketing images — not shipped in any artifact (the website is site/).
-    "docs/", "README.md", "AGENTS.md", "CLAUDE.md", "SECURITY.md", "CHANGELOG.md",
-    "LICENSE", "examples/", "deslop-home-desktop.png", "deslop-home-mobile.png",
+    "docs/", "README.md", "AGENTS.md", "CLAUDE.md", "SECURITY.md", "CONTRIBUTING.md",
+    "LICENSE", "examples/",
     # Agent / editor / tooling config.
     ".github/", ".claude/", ".agents/", ".codex/", ".clinerules", ".cursorrules",
     ".windsurfrules", "opencode.json", ".devcontainer/", ".vscode/",
     # Repo meta & non-release gates (CI thresholds change no shipped artifact).
-    ".gitignore", ".gitattributes", ".editorconfig", "rustfmt.toml",
-    "coverage-thresholds.json", ".deslop.toml", "lcov-mcp.info",
+    ".gitignore", ".gitattributes", "rustfmt.toml",
+    "coverage-thresholds.json", ".deslop.toml",
 ]
 
 
