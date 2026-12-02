@@ -214,31 +214,25 @@ fn write_cluster(out: &mut String, cluster: &ReportCluster) {
 }
 
 /// Writes one location row per occurrence, with the diff badge when the
-/// run carries one ([OUTPUT-SCHEMA-DIFF-TAGS]). The location is the
+/// run carries one ([OUTPUT-SCHEMA-DIFF-TAGS]) and the hidden label on each
+/// occurrence the header does not count ([EXCLUSION-CONFIG]). The location is the
 /// wire's line-based span — never a byte range
 /// ([LOCATION-LINE-COLUMN]).
 fn write_cluster_occurrences(out: &mut String, cluster: &ReportCluster) {
     for occurrence in &cluster.occurrences {
-        let badge = diff_badge(occurrence.in_diff);
-        match badge {
-            Some(badge) => {
-                let _ = writeln!(
-                    out,
-                    "  - {path}:{start}:{end} {badge}",
-                    path = occurrence.path.display(),
-                    start = occurrence.start_line,
-                    end = occurrence.end_line,
-                );
-            }
-            None => {
-                let _ = writeln!(
-                    out,
-                    "  - {path}:{start}:{end}",
-                    path = occurrence.path.display(),
-                    start = occurrence.start_line,
-                    end = occurrence.end_line,
-                );
-            }
-        }
+        let badge =
+            diff_badge(occurrence.in_diff).map_or_else(String::new, |badge| format!(" {badge}"));
+        let hidden = if occurrence.hidden {
+            format!(" ({})", super::HIDDEN_OCCURRENCE_NOTE)
+        } else {
+            String::new()
+        };
+        let _ = writeln!(
+            out,
+            "  - {path}:{start}:{end}{badge}{hidden}",
+            path = occurrence.path.display(),
+            start = occurrence.start_line,
+            end = occurrence.end_line,
+        );
     }
 }

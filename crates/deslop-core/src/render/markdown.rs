@@ -59,9 +59,14 @@ where
     let (start_line, start_col) = byte_position(&body, occurrence.start_byte);
     let (end_line, end_col) = byte_position(&body, occurrence.end_byte);
     let snippet = slice_bytes(&body, occurrence.start_byte, occurrence.end_byte);
+    let hidden = if occurrence.hidden {
+        format!(" _({})_", super::HIDDEN_OCCURRENCE_NOTE)
+    } else {
+        String::new()
+    };
     let _ = writeln!(
         out,
-        "### {rank}. `{path}:{start_line}:{start_col}` → `{end_line}:{end_col}`\n"
+        "### {rank}. `{path}:{start_line}:{start_col}` → `{end_line}:{end_col}`{hidden}\n"
     );
     let _ = writeln!(out, "```\n{}\n```\n", snippet.trim_end_matches('\n'));
 }

@@ -466,9 +466,9 @@ fn write_also_list(
 fn write_also_item(out: &mut String, occ: &ReportOccurrence, snippets: &mut SnippetLoader<'_>) {
     let class = if occ.hidden { "is-hidden" } else { "" };
     let suffix = if occ.hidden {
-        " · hidden by your config"
+        format!(" · {}", super::HIDDEN_OCCURRENCE_NOTE)
     } else {
-        ""
+        String::new()
     };
     let location = snippets.location(&occ.path, occ.start_byte);
     let _ = write!(

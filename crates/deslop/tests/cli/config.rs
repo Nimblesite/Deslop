@@ -120,6 +120,45 @@ fn report_hide_keeps_mixed_cluster_and_flags_hidden_occurrence() -> Result<()> {
     Ok(())
 }
 
+/// The label every report puts on an occurrence `report_hide` matched.
+const HIDDEN_LABEL: &str = "(hidden by your config)";
+
+// Implements [EXCLUSION-CONFIG] in the text report (GH #659): the header
+// counts visible occurrences only, so a listed hidden occurrence must say
+// it is hidden or the block contradicts its own header.
+#[test]
+fn text_report_labels_the_hidden_occurrence_its_header_does_not_count() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut cmd = config_command(
+        tmp.path(),
+        "deslop.toml",
+        Some("[defaults]\nreport_hide = [\"**/Beta.cs\"]\n"),
+    )?;
+    let _assertion = cmd.args(["--min-nodes", "8"]).assert().success();
+    let text = fs::read_to_string(outputs_under(tmp.path()).txt)?;
+    let block: Vec<&str> = text
+        .lines()
+        .skip_while(|line| !line.contains(" occurrences=1 "))
+        .take(3)
+        .collect();
+    assert!(
+        block.first().is_some_and(|header| header.contains("mass=")),
+        "the mixed cluster's header counts its one visible occurrence:\n{text}"
+    );
+    let rows: Vec<&str> = block.iter().skip(1).copied().collect();
+    let alpha = rows.iter().find(|row| row.contains("Alpha.cs"));
+    let beta = rows.iter().find(|row| row.contains("Beta.cs"));
+    assert!(
+        alpha.is_some_and(|row| !row.contains(HIDDEN_LABEL)),
+        "the visible Alpha.cs row carries no hidden label: {rows:?}"
+    );
+    assert!(
+        beta.is_some_and(|row| row.ends_with(HIDDEN_LABEL)),
+        "the hidden Beta.cs row says it is hidden: {rows:?}"
+    );
+    Ok(())
+}
+
 // Implements [EXCLUSION-CONFIG] per-language overlay: a
 // `[language.csharp]` section adds to `[defaults]` without replacing
 // it. Here we only set a per-language `report_hide` so the default
