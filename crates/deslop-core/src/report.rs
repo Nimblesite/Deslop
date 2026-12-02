@@ -164,18 +164,18 @@ pub fn render_report<S: BuildHasher + Sync>(inputs: ReportInputs<'_, S>) -> Repo
     let report_sources = ReportSources::new(inputs.sources);
     let hide = ReportHide::new(inputs.exclusion, inputs.parsers, inputs.parse_cache);
     let mut materialised = materialise_all(&inputs, &report_sources, &hide);
-    // Every render-stage noise check has now run: `cluster_is_hidden` is
-    // the only render-stage caller of the noise filters, and it is
-    // reached solely from the loop above. Without this the render
-    // stage's convictions were recorded into the shared counters and
-    // discarded unread ([PERF-FLUTTER-TODO-OBSERVABILITY]).
-    inputs.parse_cache.log_noise_totals(NOISE_TOTALS_RUN_STAGE);
     for (cluster, hidden) in &materialised {
         if *hidden {
             log_hidden_cluster(cluster, "noise or role gate");
         }
     }
     fold_fragment::hide_fragments_of_convicted_families(&inputs, &mut materialised);
+    // Every render-stage noise check has now run: `cluster_is_hidden` in
+    // the loop above and the fragment pass are the only render-stage
+    // callers of the noise filters. Without this the render stage's
+    // convictions were recorded into the shared counters and discarded
+    // unread ([PERF-FLUTTER-TODO-OBSERVABILITY]).
+    inputs.parse_cache.log_noise_totals(NOISE_TOTALS_RUN_STAGE);
     absorb_shape_only_into_visible_clones(inputs.clusters, &mut materialised);
     let visible_internal: Vec<&Cluster> = inputs
         .clusters
