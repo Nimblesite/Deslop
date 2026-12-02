@@ -8367,10 +8367,10 @@
         "examples/FsCheck.Examples.CSharp/Program.cs:13-26",
         "examples/FsCheck.Examples.MsTest/ClassesToTest/EnumerableExtensions.cs:10-23"
       ],
-      "outcome": "fail",
-      "since": "2026-11-08T06:47:26.057Z",
-      "engine": "deslop@1dc218c8774f",
-      "commit": "1dc218c8774f4f74611228a46fcd85e2e8909bfe",
+      "outcome": "pass",
+      "since": "2026-12-02T19:54:40.021Z",
+      "engine": "deslop@3543314270d9",
+      "commit": "3543314270d98baaade54b31d9cfa1d655ae40a1",
       "version": null
     },
     {
@@ -14685,10 +14685,10 @@
         "Src/Newtonsoft.Json.Tests/Serialization/ShouldSerializeTests.cs:588-599",
         "Src/Newtonsoft.Json.Tests/Serialization/ShouldSerializeTests.cs:609-620"
       ],
-      "outcome": "fail",
-      "since": "2026-11-08T06:47:26.057Z",
-      "engine": "deslop@1dc218c8774f",
-      "commit": "1dc218c8774f4f74611228a46fcd85e2e8909bfe",
+      "outcome": "pass",
+      "since": "2026-12-02T19:54:40.021Z",
+      "engine": "deslop@3543314270d9",
+      "commit": "3543314270d98baaade54b31d9cfa1d655ae40a1",
       "version": null
     },
     {
