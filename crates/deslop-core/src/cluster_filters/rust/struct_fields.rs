@@ -35,7 +35,7 @@ pub(super) fn covers_only_struct_field_declarations(snippet: &Snippet<'_>) -> bo
 
 /// Returns true when one `struct_item`'s body covers only field declarations
 /// within `range`.
-fn struct_body_in_range_is_all_fields(struct_item: Node<'_>, range: ByteRange) -> bool {
+pub(super) fn struct_body_in_range_is_all_fields(struct_item: Node<'_>, range: ByteRange) -> bool {
     field_declaration_list_of(struct_item)
         .is_some_and(|list| field_list_range_is_all_fields(list, range))
 }

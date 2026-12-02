@@ -94,6 +94,7 @@ fn make_cluster(kind: ClusterKind, files: &[FileId], end: usize) -> Cluster {
         mass: 1000,
         kind,
         shape_family: None,
+        fold_families: Vec::new(),
     }
 }
 

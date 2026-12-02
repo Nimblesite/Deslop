@@ -2,7 +2,7 @@
 //! byte-identical pair outcomes and counters as the serial path:
 //! every measurement is a pure function of the corpus, so sharding
 //! may change which thread computes a value but never the value
-//! (`docs/release-audit.md`, "parallel rescue").
+//! (`docs/reports/release-audit.md`, "parallel rescue").
 
 use super::super::{
     rescue::{apply_shared_subtree_rescue, measure_chunk, RescueContext, MIN_SHARD_WORK},

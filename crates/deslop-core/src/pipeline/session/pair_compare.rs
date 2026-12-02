@@ -26,6 +26,8 @@ mod admission;
 use admission::AdmissionFacts;
 mod cluster_kind;
 pub(crate) use cluster_kind::ClusterKindMeasurer;
+mod comment_free;
+use comment_free::CommentSpans;
 mod core_need;
 mod endpoints;
 use endpoints::{ResolvedEndpoint, ResolvedPair};
@@ -140,6 +142,17 @@ impl PipelineSession {
                 core: false,
             },
         );
+        // [CLONE-BUCKETS-IDENTICAL] Same shape, same names and literals,
+        // different text: the difference may sit wholly inside comments.
+        let text = if !text.identical && merkle_equal && content.exact {
+            text.identical_when(axes.shared.comments.same_code(
+                self,
+                pair.left.fingerprint,
+                pair.right.fingerprint,
+            ))
+        } else {
+            text
+        };
         let mut measured = Measurements {
             score: PairScore {
                 structural,
@@ -311,6 +324,8 @@ pub(super) struct AxesShared<'corpus> {
     trees: HashMap<FileId, &'corpus NormalizedNode>,
     /// Original candidate anchors preserve rescue scope and container checks.
     rescue: RescueContext<'corpus, RandomState, RandomState>,
+    /// Each file's comment extents ([CLONE-BUCKETS-IDENTICAL]).
+    comments: CommentSpans,
 }
 
 impl<'corpus> AxesShared<'corpus> {
@@ -341,6 +356,7 @@ impl<'corpus> AxesShared<'corpus> {
         Self {
             trees: tree_index_of(trees),
             rescue,
+            comments: CommentSpans::default(),
         }
     }
 }

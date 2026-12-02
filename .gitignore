@@ -33,7 +33,6 @@ nohup.out
 
 # Coverage artifacts
 coverage/
-lcov.info
 *.profraw
 *.profdata
 htmlcov/
@@ -106,13 +105,6 @@ clients/vscode/out/
 # SHAs in `corpus/*.json`, so they are never tracked.
 .corpus/
 
-# Pre-[OUTPUT-DIR] cache location. Kept ignored only so that a checkout still
-# holding one — written by an extension build from before the move, which may
-# have a live `deslop.sock` bound inside it — does not show up as ~100 MB of
-# untracked noise. Nothing writes here any more; the directory is safe to
-# delete once no old `deslop-lsp` is running against it.
-.deslop-cache/
-
 # typeDiagram-generated IPC model code (source of truth: docs/models/*.td).
 # Per CLAUDE.md the generated wire types must NOT be committed; they are
 # regenerated on every cargo build by `crates/deslop-core/build.rs` and
@@ -146,7 +138,9 @@ clients/jetbrains/deslop-lsp4ij/build/
 clients/jetbrains/deslop-shared/build/
 
 
-Book/dist/
+docs/book/dist/
 
 
 .codex-tmp/
+# Sandbox the extension coverage-contract test creates and removes
+clients/vscode/.tmp-extension-coverage-contract/

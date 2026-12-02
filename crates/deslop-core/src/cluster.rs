@@ -1,6 +1,12 @@
 //! Materialises admitted and informational groups ([PIPELINE-CLUSTER-EXACT]).
 
-use std::{collections::HashMap, hash::BuildHasher, num::NonZeroUsize, path::PathBuf};
+use std::{
+    collections::{BTreeSet, HashMap},
+    hash::BuildHasher,
+    num::NonZeroUsize,
+    path::PathBuf,
+    sync::Arc,
+};
 
 use crate::{
     ast::NormalizedNode, buckets::ClusterKind, fingerprint::Fingerprint, pair::FusedCluster,
@@ -51,6 +57,10 @@ pub struct Cluster {
     /// report's family-level noise verdict
     /// ([CLONE-NOISE-VERBATIM-SUBGROUP-FAMILY]).
     pub shape_family: Option<usize>,
+    /// Every clone group of the same fold this cluster is a stronger
+    /// subset of: a noise verdict on any of them reaches the subset cut
+    /// from it ([CLONE-KIND-FOLD]).
+    pub fold_families: Vec<Arc<[Fingerprint]>>,
 }
 
 /// Names the clone kind of one reportable cluster from its members'
@@ -255,15 +265,37 @@ fn fold<L: BuildHasher + Sync>(
 
 /// Rehydrates one fused cluster's folded groups into unnamed clusters.
 fn drafts_of(fingerprints: &[Fingerprint], fused: &FusedCluster, groups: &Folded) -> Vec<Unnamed> {
+    let rehydrate = |indices: &[usize]| -> Vec<Fingerprint> {
+        indices
+            .iter()
+            .filter_map(|index| fingerprints.get(*index).cloned())
+            .collect()
+    };
     groups
         .iter()
         .map(|(indices, kind)| {
-            let members = indices
-                .iter()
-                .filter_map(|index| fingerprints.get(*index).cloned())
+            let mut draft = materialize_cluster(rehydrate(indices), *kind, fused.shape_family);
+            draft.fold_families = clone_supersets(indices, groups)
+                .into_iter()
+                .map(|family| rehydrate(family).into())
                 .collect();
-            materialize_cluster(members, *kind, fused.shape_family)
+            draft
         })
+        .collect()
+}
+
+/// [CLONE-KIND-FOLD] Every clone group of one fold strictly containing
+/// `indices`, in fold order: the families a stronger subset was cut from.
+fn clone_supersets<'fold>(indices: &[usize], groups: &'fold Folded) -> Vec<&'fold [usize]> {
+    let subset: BTreeSet<usize> = indices.iter().copied().collect();
+    groups
+        .iter()
+        .filter(|(members, kind)| {
+            kind.is_clone()
+                && members.len() > subset.len()
+                && subset.iter().all(|index| members.contains(index))
+        })
+        .map(|(members, _)| members.as_slice())
         .collect()
 }
 
@@ -283,6 +315,7 @@ fn materialize_cluster(
         kind,
         mass,
         shape_family,
+        fold_families: Vec::new(),
     }
 }
 
@@ -317,3 +350,35 @@ pub(crate) fn duplicate_mass(
 /// out of the component in favour of the family itself
 /// ([PIPELINE-CLUSTER-ELECT-CONTAINER]).
 pub(crate) const VERBATIM_OVERTURN_MIN_NODES: usize = 16;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// [CLONE-KIND-FOLD] A stronger subset is a piece of every clone group
+    /// of its fold that contains it, not only the widest: a noise verdict
+    /// on the middle family must still reach the subset.
+    #[test]
+    fn a_fold_subset_names_every_clone_family_it_was_cut_from() {
+        let groups: Folded = vec![
+            (vec![1, 2], ClusterKind::Identical),
+            (vec![0, 1, 2], ClusterKind::NearlyIdentical),
+            (vec![3, 0, 1, 2], ClusterKind::LooselySimilar),
+            (vec![4, 1, 2], ClusterKind::StructuralOnly),
+        ];
+        assert_eq!(
+            clone_supersets(&[1, 2], &groups),
+            vec![[0, 1, 2].as_slice(), [3, 0, 1, 2].as_slice()],
+            "both clone families hold the identical pair; the shape-only group is no family"
+        );
+        assert_eq!(
+            clone_supersets(&[0, 1, 2], &groups),
+            vec![[3, 0, 1, 2].as_slice()]
+        );
+        assert_eq!(
+            clone_supersets(&[3, 0, 1, 2], &groups),
+            Vec::<&[usize]>::new(),
+            "the widest family is cut from nothing"
+        );
+    }
+}

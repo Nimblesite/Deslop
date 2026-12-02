@@ -996,10 +996,10 @@
         "src/BenchmarkDotNet/Toolchains/InProcess/Emit/Implementation/Emitters/AsyncCoreEmitter.cs:147-156",
         "src/BenchmarkDotNet/Toolchains/InProcess/Emit/Implementation/Emitters/AsyncEnumerableCoreEmitter.cs:554-561"
       ],
-      "outcome": "fail",
-      "since": "2026-11-08T06:47:26.057Z",
-      "engine": "deslop@1dc218c8774f",
-      "commit": "1dc218c8774f4f74611228a46fcd85e2e8909bfe",
+      "outcome": "pass",
+      "since": "2026-12-02T09:49:39.237Z",
+      "engine": "deslop (binary af17c3dcf54a)",
+      "commit": "76789794463b75017437967853ca4e34ccc76b2e",
       "version": null
     },
     {
@@ -4532,10 +4532,10 @@
         "pkgs/core/src/locale/kk/_lib/formatRelative/index.ts:52-64",
         "pkgs/core/src/locale/mk/_lib/formatRelative/index.ts:82-94"
       ],
-      "outcome": "fail",
-      "since": "2026-11-08T06:47:26.057Z",
-      "engine": "deslop@1dc218c8774f",
-      "commit": "1dc218c8774f4f74611228a46fcd85e2e8909bfe",
+      "outcome": "pass",
+      "since": "2026-12-02T09:49:39.237Z",
+      "engine": "deslop (binary af17c3dcf54a)",
+      "commit": "76789794463b75017437967853ca4e34ccc76b2e",
       "version": null
     },
     {
@@ -5533,10 +5533,10 @@
         "test/app.param.js:275-282",
         "test/app.param.js:99-106"
       ],
-      "outcome": "fail",
-      "since": "2026-11-08T06:47:26.057Z",
-      "engine": "deslop@1dc218c8774f",
-      "commit": "1dc218c8774f4f74611228a46fcd85e2e8909bfe",
+      "outcome": "pass",
+      "since": "2026-12-02T09:49:39.237Z",
+      "engine": "deslop (binary af17c3dcf54a)",
+      "commit": "76789794463b75017437967853ca4e34ccc76b2e",
       "version": null
     },
     {
@@ -5624,10 +5624,10 @@
         "test/app.router.js:119-129",
         "test/app.router.js:95-105"
       ],
-      "outcome": "fail",
-      "since": "2026-11-08T06:47:26.057Z",
-      "engine": "deslop@1dc218c8774f",
-      "commit": "1dc218c8774f4f74611228a46fcd85e2e8909bfe",
+      "outcome": "pass",
+      "since": "2026-12-02T09:49:39.237Z",
+      "engine": "deslop (binary af17c3dcf54a)",
+      "commit": "76789794463b75017437967853ca4e34ccc76b2e",
       "version": null
     },
     {
@@ -5676,10 +5676,10 @@
         "test/app.use.js:144-149",
         "test/app.use.js:193-198"
       ],
-      "outcome": "fail",
-      "since": "2026-11-08T06:47:26.057Z",
-      "engine": "deslop@1dc218c8774f",
-      "commit": "1dc218c8774f4f74611228a46fcd85e2e8909bfe",
+      "outcome": "pass",
+      "since": "2026-12-02T09:49:39.237Z",
+      "engine": "deslop (binary af17c3dcf54a)",
+      "commit": "76789794463b75017437967853ca4e34ccc76b2e",
       "version": null
     },
     {
@@ -6482,10 +6482,10 @@
         "test/res.jsonp.js:164-171",
         "test/res.jsonp.js:335-342"
       ],
-      "outcome": "fail",
-      "since": "2026-11-08T06:47:26.057Z",
-      "engine": "deslop@1dc218c8774f",
-      "commit": "1dc218c8774f4f74611228a46fcd85e2e8909bfe",
+      "outcome": "pass",
+      "since": "2026-12-02T09:49:39.237Z",
+      "engine": "deslop (binary af17c3dcf54a)",
+      "commit": "76789794463b75017437967853ca4e34ccc76b2e",
       "version": null
     },
     {
@@ -9368,10 +9368,10 @@
         "src/FSharpPlus/Data/NonEmptyList.fs:57-76",
         "src/FSharpPlus/Data/NonEmptySet.fs:66-83"
       ],
-      "outcome": "fail",
-      "since": "2026-11-08T06:47:26.057Z",
-      "engine": "deslop@1dc218c8774f",
-      "commit": "1dc218c8774f4f74611228a46fcd85e2e8909bfe",
+      "outcome": "pass",
+      "since": "2026-12-02T09:49:39.237Z",
+      "engine": "deslop (binary af17c3dcf54a)",
+      "commit": "76789794463b75017437967853ca4e34ccc76b2e",
       "version": null
     },
     {
@@ -10824,10 +10824,10 @@
         "tree.go:764-799",
         "tree.go:848-871"
       ],
-      "outcome": "fail",
-      "since": "2026-11-08T06:47:26.057Z",
-      "engine": "deslop@1dc218c8774f",
-      "commit": "1dc218c8774f4f74611228a46fcd85e2e8909bfe",
+      "outcome": "pass",
+      "since": "2026-12-02T09:49:39.237Z",
+      "engine": "deslop (binary af17c3dcf54a)",
+      "commit": "76789794463b75017437967853ca4e34ccc76b2e",
       "version": null
     },
     {
@@ -10837,10 +10837,10 @@
         "tree.go:861-871",
         "tree.go:877-887"
       ],
-      "outcome": "fail",
-      "since": "2026-11-08T06:47:26.057Z",
-      "engine": "deslop@1dc218c8774f",
-      "commit": "1dc218c8774f4f74611228a46fcd85e2e8909bfe",
+      "outcome": "pass",
+      "since": "2026-12-02T09:49:39.237Z",
+      "engine": "deslop (binary af17c3dcf54a)",
+      "commit": "76789794463b75017437967853ca4e34ccc76b2e",
       "version": null
     },
     {
@@ -12137,10 +12137,10 @@
         "pkgs/http_client_conformance_tests/lib/src/abort_tests.dart:167-174",
         "pkgs/http_client_conformance_tests/lib/src/abort_tests.dart:225-233"
       ],
-      "outcome": "fail",
-      "since": "2026-11-08T06:47:26.057Z",
-      "engine": "deslop@1dc218c8774f",
-      "commit": "1dc218c8774f4f74611228a46fcd85e2e8909bfe",
+      "outcome": "pass",
+      "since": "2026-12-02T09:49:39.237Z",
+      "engine": "deslop (binary af17c3dcf54a)",
+      "commit": "76789794463b75017437967853ca4e34ccc76b2e",
       "version": null
     },
     {
@@ -15283,10 +15283,10 @@
         "rayon-core/src/broadcast/test.rs:163-168",
         "rayon-core/src/broadcast/test.rs:201-206"
       ],
-      "outcome": "fail",
-      "since": "2026-11-08T06:47:26.057Z",
-      "engine": "deslop@1dc218c8774f",
-      "commit": "1dc218c8774f4f74611228a46fcd85e2e8909bfe",
+      "outcome": "pass",
+      "since": "2026-12-02T09:49:39.237Z",
+      "engine": "deslop (binary af17c3dcf54a)",
+      "commit": "76789794463b75017437967853ca4e34ccc76b2e",
       "version": null
     },
     {
@@ -18195,10 +18195,10 @@
         "internal/encoding/dotenv/codec_test.go:24-55",
         "internal/encoding/toml/codec_test.go:66-97"
       ],
-      "outcome": "fail",
-      "since": "2026-11-08T06:47:26.057Z",
-      "engine": "deslop@1dc218c8774f",
-      "commit": "1dc218c8774f4f74611228a46fcd85e2e8909bfe",
+      "outcome": "pass",
+      "since": "2026-12-02T09:49:39.237Z",
+      "engine": "deslop (binary af17c3dcf54a)",
+      "commit": "76789794463b75017437967853ca4e34ccc76b2e",
       "version": null
     },
     {
@@ -18351,10 +18351,10 @@
         "viper.go:539-553",
         "viper.go:572-587"
       ],
-      "outcome": "fail",
-      "since": "2026-11-08T06:47:26.057Z",
-      "engine": "deslop@1dc218c8774f",
-      "commit": "1dc218c8774f4f74611228a46fcd85e2e8909bfe",
+      "outcome": "pass",
+      "since": "2026-12-02T09:49:39.237Z",
+      "engine": "deslop (binary af17c3dcf54a)",
+      "commit": "76789794463b75017437967853ca4e34ccc76b2e",
       "version": null
     },
     {
@@ -19885,10 +19885,10 @@
         "contrib/infback9/infback9.c:334-342",
         "infback.c:294-302"
       ],
-      "outcome": "fail",
-      "since": "2026-11-08T06:47:26.057Z",
-      "engine": "deslop@1dc218c8774f",
-      "commit": "1dc218c8774f4f74611228a46fcd85e2e8909bfe",
+      "outcome": "pass",
+      "since": "2026-12-02T09:49:39.237Z",
+      "engine": "deslop (binary af17c3dcf54a)",
+      "commit": "76789794463b75017437967853ca4e34ccc76b2e",
       "version": null
     },
     {
@@ -19950,10 +19950,10 @@
         "contrib/infback9/inftree9.c:228-236",
         "contrib/infback9/inftree9.c:302-310"
       ],
-      "outcome": "fail",
-      "since": "2026-11-08T06:47:26.057Z",
-      "engine": "deslop@1dc218c8774f",
-      "commit": "1dc218c8774f4f74611228a46fcd85e2e8909bfe",
+      "outcome": "pass",
+      "since": "2026-12-02T09:49:39.237Z",
+      "engine": "deslop (binary af17c3dcf54a)",
+      "commit": "76789794463b75017437967853ca4e34ccc76b2e",
       "version": null
     },
     {
@@ -20327,10 +20327,10 @@
         "examples/zpipe.c:40-48",
         "examples/zpipe.c:96-104"
       ],
-      "outcome": "fail",
-      "since": "2026-11-08T06:47:26.057Z",
-      "engine": "deslop@1dc218c8774f",
-      "commit": "1dc218c8774f4f74611228a46fcd85e2e8909bfe",
+      "outcome": "pass",
+      "since": "2026-12-02T09:49:39.237Z",
+      "engine": "deslop (binary af17c3dcf54a)",
+      "commit": "76789794463b75017437967853ca4e34ccc76b2e",
       "version": null
     },
     {
@@ -20340,10 +20340,10 @@
         "gzread.c:426-433",
         "gzread.c:552-559"
       ],
-      "outcome": "fail",
-      "since": "2026-11-08T06:47:26.057Z",
-      "engine": "deslop@1dc218c8774f",
-      "commit": "1dc218c8774f4f74611228a46fcd85e2e8909bfe",
+      "outcome": "pass",
+      "since": "2026-12-02T09:49:39.237Z",
+      "engine": "deslop (binary af17c3dcf54a)",
+      "commit": "76789794463b75017437967853ca4e34ccc76b2e",
       "version": null
     },
     {
@@ -20353,10 +20353,10 @@
         "gzread.c:426-442",
         "gzread.c:517-533"
       ],
-      "outcome": "fail",
-      "since": "2026-11-08T06:47:26.057Z",
-      "engine": "deslop@1dc218c8774f",
-      "commit": "1dc218c8774f4f74611228a46fcd85e2e8909bfe",
+      "outcome": "pass",
+      "since": "2026-12-02T09:49:39.237Z",
+      "engine": "deslop (binary af17c3dcf54a)",
+      "commit": "76789794463b75017437967853ca4e34ccc76b2e",
       "version": null
     },
     {
@@ -20379,10 +20379,10 @@
         "gzwrite.c:271-281",
         "gzwrite.c:298-308"
       ],
-      "outcome": "fail",
-      "since": "2026-11-08T06:47:26.057Z",
-      "engine": "deslop@1dc218c8774f",
-      "commit": "1dc218c8774f4f74611228a46fcd85e2e8909bfe",
+      "outcome": "pass",
+      "since": "2026-12-02T09:49:39.237Z",
+      "engine": "deslop (binary af17c3dcf54a)",
+      "commit": "76789794463b75017437967853ca4e34ccc76b2e",
       "version": null
     },
     {

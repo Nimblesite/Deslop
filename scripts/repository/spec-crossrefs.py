@@ -28,8 +28,8 @@ from spec_ids import (  # noqa: E402
 EXAMPLES = frozenset(("BRACKETED-ID", "SPEC-ID", "SKIP-BREAKING-CI"))
 TEST_BUILD_RULES = frozenset(("TEST-ONE-BINARY",))
 TEST_SUMMARY_STATUSES = frozenset(("passed", "passing", "failed", "failing", "pending", "skipped"))
-DEFAULT_ATTRIBUTION = "reports/regression-attribution-2026-09-07.md"
-DEFAULT_OUTPUT = "reports/spec-crossrefs-2026-09-07.md"
+DEFAULT_ATTRIBUTION = "docs/reports/regression-attribution-2026-09-07.md"
+DEFAULT_OUTPUT = "docs/reports/spec-crossrefs-2026-09-07.md"
 TOP_CLUSTER_FIELDS = ("id", "kind", "mass", "occurrence_count", "occurrences_total", "rank", "rank_band")
 CANONICAL = {
     "AUTOFIX-CONSOLIDATE-CODE-ACTION": ("AUTOFIX-CONSOLIDATE-SURFACE",),

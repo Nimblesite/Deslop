@@ -239,14 +239,14 @@ expectThrows(
 
 // One run, several jobs, several scan roots: every store has its own name, and
 // a later run restores only its own predecessor. [ACTION-CACHE] (gh #619)
-const STORE = { version: "0.42.0", runnerOs: "Linux", scanPath: "examples/rust", scope: "gate", runId: "42739095437" };
+const STORE = { version: "0.42.0", runnerOs: "Linux", scanPath: "tests/examples/rust", scope: "gate", runId: "42739095437" };
 const NEXT_RUN_ID = "42741475217";
 
 check("jobs and scan roots of one run never share a parse store", () => {
   const gate = cacheKey(STORE);
   const others = [
     { ...STORE, scope: "cache-seed" },
-    { ...STORE, scanPath: "examples/go" },
+    { ...STORE, scanPath: "tests/examples/go" },
     { ...STORE, runnerOs: "macOS" },
     { ...STORE, version: "0.43.0" },
   ].map(cacheKey);
@@ -261,7 +261,7 @@ check("jobs and scan roots of one run never share a parse store", () => {
 check("the next run restores this job's store and saves its own successor", () => {
   const first = cacheKey(STORE);
   const next = cacheKey({ ...STORE, runId: NEXT_RUN_ID });
-  assert.equal(first.key, `deslop-0.42.0-Linux-${scanRootDigest("examples/rust")}-gate-${STORE.runId}`);
+  assert.equal(first.key, `deslop-0.42.0-Linux-${scanRootDigest("tests/examples/rust")}-gate-${STORE.runId}`);
   assert.equal(first.key, `${first["restore-prefix"]}${STORE.runId}`);
   assert.equal(next["restore-prefix"], first["restore-prefix"], "only the run id differs between runs");
   assert.notEqual(next.key, first.key, "an exact-key hit is never re-saved, so each run needs its own key");

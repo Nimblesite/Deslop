@@ -23,3 +23,7 @@ pub use text::render_text;
 
 /// [CLONE-BUCKETS-STRUCTURAL-ONLY] Shared wording for informational findings.
 pub const INFORMATIONAL_FINDING_NOTE: &str = "Informational — not a clone.";
+
+/// [EXCLUSION-CONFIG] Shared wording for an occurrence `report_hide`
+/// matched: listed, but not counted in its cluster's `occurrence_count`.
+pub const HIDDEN_OCCURRENCE_NOTE: &str = "hidden by your config";

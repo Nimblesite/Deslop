@@ -4,7 +4,7 @@
 
 | Category  |  What to expect  |  Research taxonomy  |  Counts as duplication? |
 | --- | --- | --- | --- |
-| **Identical code**  |  The same source text, apart from whitespace.  |  **Type-1** exact copies. Research also allows comment differences; Deslop's text-identity rule is stricter.  |  Yes |
+| **Identical code**  |  The same source text, apart from whitespace and comments.  |  **Type-1** exact copies.  |  Yes |
 | **Nearly identical code**  |  The same work in almost the same code. Names, inputs, constants or messages may differ; small edits may be present.  |  **Type-2** renamed/parameterized copies and close **Type-3** copies with small edits.  |  Yes |
 | **Similar code**  |  Substantial copied work remains, but statements or control flow have changed enough that it is no longer a near-copy.  |  More extensively edited **Type-3** clones. This is not Type-4.  |  Yes, for established clone occurrences |
 | **Same shape, different content**  |  A similar layout, but none or almost none of the actual content is shared. Only the shape matches. **Not a clone; listed for interest.**  |  No research clone type. This is Deslop's informational category.  |  **No** |
@@ -46,7 +46,22 @@ Deslop splits Type-3 between Nearly identical and Similar for readability. That 
 
 Compare each member with the group's reference occurrence. Use the weakest **established** relation to describe the group, while preserving stronger clone subsets. A chain of matches does not prove that its first and last members match. Separate groups where necessary; a rejected or unmeasured comparison must not turn near-copies into Similar code.
 
+A stronger subset is its own finding beside the weaker group it sits in: three renamed copies stay Nearly identical when an edited fourth makes the family Similar, and both are published. The subset is still a piece of that group to the noise filters. When a filter convicts the group, or a convicted finding holds every member of it, the subset is hidden with it unless it is the copy that filter's escape hatch protects ([CLONE-NOISE-VERBATIM-SUBGROUP-CROSS-FILE](noise.md#clone-noise-verbatim-subgroup-cross-file-a-verbatim-family-must-be-a-copy-and-usually-a-copy-spans-files)). Implemented in `buckets/grouping.rs` and `report/fold_fragment.rs`; pinned by `renamed_osprey_functions_stay_nearly_identical_beside_an_edited_relative`, `wrappers_sharing_a_body_keep_the_family_visible` and `produce_then_assert_scenarios_are_suppressed_while_a_real_clone_survives`.
+
 Classify and separate informational findings before applying [RANK-MASS-SUM](pipeline.md#rank-mass-sum-rank-by-duplicated-mass-only) and [METRICS-REPO].
+
+#### [CLONE-KIND-FOLD-EXHAUSTIVE] The fold is checked against every component of four
+
+The fold is a small function over a relation matrix, so its contract is checked exhaustively rather than by example. Every symmetric matrix over four members — each of the six pairs unmeasured or one of the five kinds, 46,656 in all — is folded, and six properties must hold for every one of them:
+
+- **Soundness.** A group states only relations measured between its reference and each member, and its kind is exactly the weakest of them.
+- **Completeness.** Every measured clone relation sits inside some clone group. A pair the fold never publishes is a false negative.
+- **Strength.** Every measured clone relation sits inside a clone group at least as strong. An identical pair shown only inside a Similar group is reported as a weaker finding than it is.
+- **Minimality.** No group's relations are all restated, at least as strongly, by another group of the same clone-ness.
+- **No nesting.** No clone group's members all sit inside another clone group at least as strong. Judged on member sets alone, so it does not lean on the fold's own restatement test: a nested group shows one duplication twice and counts its mass twice.
+- **Information.** Every measured shape-only relation sits in an informational group, and an informational group claims only shape-only relations to its reference.
+
+The check found that the earlier fold never made a claimed member a reference, so the path `0–3–2–1` published `{0,3}` and `{1,2}` and dropped the measured pair `{2,3}` (1,536 matrices), and a stronger pair could survive only inside a weaker group (1,890). The first star cover still nested groups (4,317 matrices): it kept a star a later star of its level contained. The fold is now a star cover per clone level, strongest first: a relation of exactly that kind is open until a star of that level holds both its members; the smallest member holding an open relation becomes a reference, and its group is every member related to it at that kind or stronger; a group another restates, or one whose members all sit in a clone group at least as strong, is dropped. Taking the widest star instead was rejected on the corpus: a hub related to two unrelated copies joins them into one finding (hugo `content_map_test.go`). Skipping a weaker pair because a stronger group merely lists both members was rejected too: that group can be absorbed downstream, losing the pair (fastapi `security/tutorial005`). Implemented in `buckets/grouping/exhaustive.rs`.
 
 ### [CLONE-KIND-LABELS] Use the same names everywhere
 
@@ -113,7 +128,7 @@ All values must be finite and within `[0, 1]`; require `shape_only_max_content <
 
 ### [CLONE-BUCKETS-IDENTICAL] Identity needs source text
 
-`Identical` requires equal source content after ASCII-whitespace folding. Whitespace inside a literal is content and must still match. Equal normalized trees or token signatures cannot prove identity because names and literals have been removed. Missing source cannot prove identity. Every member must satisfy this rule against its reference. An unchanged method does not make its containing class Identical if the class name differs.
+`Identical` requires equal source content after ASCII-whitespace folding, with comments set aside: a comment is not code, so copies that differ only inside comment nodes are Identical. A comment is whatever the grammar parses as one; text inside a string literal that merely looks like a comment is content. Whitespace inside a literal is content and must still match. Byte-for-byte equality stays a separate, stricter fact that only a rewrite reads ([AUTOFIX-EXTRACT-PRECONDITIONS](autofix-extract.md)). Equal normalized trees or token signatures cannot prove identity because names and literals have been removed. Missing source cannot prove identity. Every member must satisfy this rule against its reference. An unchanged method does not make its containing class Identical if the class name differs.
 
 ### [CLONE-CATEGORY-REGISTRY] Other finding kinds
 
@@ -129,6 +144,6 @@ These describe dedicated findings rather than research clone types. They never t
 | `ConstantDrift` | `constant_drift` | Same constant name resolves to conflicting values. | Planned |
 | `ConstantAlias` | `constant_alias` | One value has several constant names. | Planned |
 
-Only the shipped kinds exist in code: `CloneCategory::all()` lists `Logic` and `DataTable`, and every report carries one of those two wire labels. The five planned kinds arrive with the literal finding family ([LITERAL-CATEGORY](literals.md), [literal-constant-plan.md](../plans/literal-constant-plan.md)) and join the registry then.
+Only the shipped kinds exist in code: `CloneCategory::all()` lists `Logic` and `DataTable`, and every report carries one of those two wire labels. The five planned kinds arrive with the literal finding family ([LITERAL-CATEGORY](literals.md), [features.md](../plans/features.md#literal-and-constant-findings)) and join the registry then.
 
 Dedicated literal records follow [LITERAL-WIRE]. Generated wire models must keep informational findings distinct from clone counts and ranking; update `docs/models/live-ipc.td`, never hand-written wire types.

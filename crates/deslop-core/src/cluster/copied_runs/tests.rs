@@ -159,6 +159,7 @@ fn kind_draft(
         kind,
         mass: duplicate_mass(kind, nodes, COPIES),
         shape_family: None,
+        fold_families: Vec::new(),
     }
 }
 
@@ -484,3 +485,6 @@ fn similar_windows_are_never_joined() {
         [ClusterKind::LooselySimilar; COPIES],
     );
 }
+
+#[path = "fold_families.rs"]
+mod fold_families;

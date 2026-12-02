@@ -63,6 +63,14 @@ const REPEATED_SEQ_RUNS: [TokenRun; 4] = [
     ("test_annotations.rs", 135, 139),
     ("test_annotations.rs", 154, 158),
 ];
+/// Four tagged-enum tails, each similar to the `test_annotations.rs:151`
+/// tail: one star of the fold, published whole ([CLONE-KIND-FOLD-EXHAUSTIVE]).
+const ENUM_TAIL_RUNS: [TokenRun; 4] = [
+    ("test_annotations.rs", 110, 115),
+    ("test_annotations.rs", 151, 156),
+    ("test_enum_internally_tagged.rs", 162, 167),
+    ("test_enum_internally_tagged.rs", 175, 180),
+];
 const FLATTENED_ENUM_RUNS: [TokenRun; 3] = [
     ("issue2565.rs", 37, 46),
     ("test_annotations.rs", 34, 45),
@@ -230,8 +238,9 @@ fn a_renamed_copy_of_a_mixed_table_is_reported() -> Result<()> {
 #[test]
 fn serde_token_runs_keep_their_clone_membership_and_rank() -> Result<()> {
     const TAGGED_RANK: u64 = 1;
-    const REPEATED_SEQ_RANK: u64 = 7;
-    const FLATTENED_RANK: u64 = 9;
+    const ENUM_TAIL_RANK: u64 = 5;
+    const REPEATED_SEQ_RANK: u64 = 8;
+    const FLATTENED_RANK: u64 = 10;
     let (_tmp, root) = seeded_fixture_root(SERDE_TOKEN_RUNS)?;
     let report = run_report(&root, MIN_NODES)?;
     assert_eq!(
@@ -242,6 +251,12 @@ fn serde_token_runs_keep_their_clone_membership_and_rank() -> Result<()> {
         &report,
         &TAGGED_ENUM_RUNS,
         TAGGED_RANK,
+        LOOSELY_SIMILAR_KIND,
+    )?;
+    assert_token_run_cluster(
+        &report,
+        &ENUM_TAIL_RUNS,
+        ENUM_TAIL_RANK,
         LOOSELY_SIMILAR_KIND,
     )?;
     assert_token_run_cluster(

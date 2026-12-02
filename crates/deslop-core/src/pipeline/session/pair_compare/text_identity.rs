@@ -32,11 +32,20 @@ pub(crate) fn same_source_bytes_and_language(
 pub(super) struct SourceIdentity {
     /// Whether an edit can preserve the exact source representation.
     pub(super) raw: PairTextIdentity,
-    /// [CLONE-BUCKETS-IDENTICAL] Equality after the shared ASCII-whitespace fold.
+    /// [CLONE-BUCKETS-IDENTICAL] Equality after the shared ASCII-whitespace
+    /// fold, comments set aside.
     pub(super) identical: bool,
 }
 
 impl SourceIdentity {
+    /// The same raw identity, identical when `proven` says the code is.
+    pub(super) fn identical_when(self, proven: bool) -> Self {
+        Self {
+            identical: self.identical || proven,
+            ..self
+        }
+    }
+
     /// Measures both forms from the same source slices.
     pub(super) fn measure(left: &str, right: &str) -> Self {
         let raw = if left == right {

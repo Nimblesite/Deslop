@@ -8,7 +8,6 @@ coverage/**
 # package if either rule ever lapses again (#472).
 test-results/**
 playwright.config.mjs
-coverage-thresholds.json
 src/**
 test/**
 webview-ui/**

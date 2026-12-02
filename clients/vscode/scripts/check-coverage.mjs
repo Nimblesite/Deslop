@@ -1,5 +1,5 @@
 // [VSIX-TESTING-COVERAGE] [VSIX-WEBVIEW-COVERAGE] Enforce the VSIX coverage
-// floors from the repo-root `coverage-thresholds.json`. Mirrors the Rust
+// floors from the `.github/coverage-thresholds.json`. Mirrors the Rust
 // `_coverage_check` in the top-level Makefile — same 1% rounding slack, same
 // ratchet discipline.
 //

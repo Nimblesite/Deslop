@@ -1,32 +1,68 @@
 use tree_sitter::Node;
 
-use super::super::{node_intersects_range, parse_for, trimmed_snippet_range, Snippet};
+use super::{
+    super::{node_intersects_range, parse_for, trimmed_snippet_range, Snippet},
+    struct_fields,
+};
 use crate::ast::{named_children, ByteRange};
 
-/// Returns true when `snippet` contains the
-/// `.iter().map(|x| x.field.method(...)).collect()` chain at any depth.
-pub(super) fn snippet_contains_iter_collect_idiom(snippet: &Snippet<'_>) -> bool {
+/// Kinds that carry no logic of their own: a bare name handing the bound
+/// idiom back, and comments.
+const INERT_KINDS: &[&str] = &["identifier", "line_comment", "block_comment"];
+
+/// Returns true when the `.iter().map(|x| x.field.method(...)).collect()`
+/// chain is all the logic `snippet` holds: the chain itself, a piece of
+/// it, or statements that only bind it and hand the binding back. A
+/// member that merely contains the chain among other logic is not the
+/// idiom ([CLONE-NOISE-RUST-ITER-COLLECT]).
+pub(super) fn snippet_is_iter_collect_idiom(snippet: &Snippet<'_>) -> bool {
     let Some(tree) = parse_for(snippet) else {
         return false;
     };
-    let range = match trimmed_snippet_range(snippet) {
-        Some(range) => range,
-        None => snippet.range,
-    };
-    find_iter_collect_idiom(tree.root_node(), range, snippet.source)
+    let range = trimmed_snippet_range(snippet).unwrap_or(snippet.range);
+    let mut idioms = 0_usize;
+    idiom_carries(tree.root_node(), range, snippet.source, &mut idioms) && idioms > 0
 }
 
-/// Recursively scans `node` (restricted to `range`) for the idiom.
-fn find_iter_collect_idiom(node: Node<'_>, range: ByteRange, source: &[u8]) -> bool {
+/// Whether everything `node` holds inside `range` is the idiom or inert,
+/// counting each idiom chain met into `idioms`.
+fn idiom_carries(node: Node<'_>, range: ByteRange, source: &[u8], idioms: &mut usize) -> bool {
     if !node_intersects_range(node, range) {
-        return false;
-    }
-    if node.kind() == "call_expression" && call_is_iter_collect_idiom(node, source) {
         return true;
     }
-    named_children(node)
-        .into_iter()
-        .any(|child| find_iter_collect_idiom(child, range, source))
+    if node.kind() == "call_expression" && call_is_iter_collect_idiom(node, source) {
+        *idioms = idioms.saturating_add(1);
+        return true;
+    }
+    let inside = node.start_byte() >= range.start && node.end_byte() <= range.end;
+    match logic_children(node, inside) {
+        Some(children) => children
+            .into_iter()
+            .all(|child| idiom_carries(child, range, source, idioms)),
+        None => is_inert(node, range),
+    }
+}
+
+/// Whether a unit the range covers whole carries no logic: an inert kind,
+/// or a struct that is only field declarations — a data shape, noise in
+/// its own right ([CLONE-NOISE-RUST-STRUCT-FIELDS]).
+fn is_inert(node: Node<'_>, range: ByteRange) -> bool {
+    INERT_KINDS.contains(&node.kind())
+        || (node.kind() == "struct_item"
+            && struct_fields::struct_body_in_range_is_all_fields(node, range))
+}
+
+/// The children that hold `node`'s logic, or `None` when `node` is a unit
+/// the range covers whole and that is not a plain wrapper. A function is
+/// its body and a `let` is its value; a block, an expression statement and
+/// any node the range only cuts into are all of their children.
+fn logic_children(node: Node<'_>, inside: bool) -> Option<Vec<Node<'_>>> {
+    match (node.kind(), inside) {
+        ("function_item", true) => node.child_by_field_name("body").map(|body| vec![body]),
+        ("let_declaration", true) => node.child_by_field_name("value").map(|value| vec![value]),
+        ("block" | "expression_statement", true) | (_, false) => Some(named_children(node)),
+        _ => None,
+    }
 }
 
 /// Returns true when `call` is a `.collect()` / `.collect::<...>()` call

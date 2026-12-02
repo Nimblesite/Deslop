@@ -85,14 +85,19 @@ fn remap_rows<T>(
     remap: &dyn Fn(usize) -> Option<usize>,
     ends: impl Fn(&mut T) -> (&mut usize, &mut usize),
 ) -> Vec<T> {
-    rows.into_iter()
+    // The collect reuses `rows`' buffer in place, so shrink it or a
+    // burst's peak capacity stays held for good ([LIVE-SCHEDULER-HEAP-STEADY]).
+    let mut kept: Vec<T> = rows
+        .into_iter()
         .filter_map(|mut row| {
             let (left, right) = ends(&mut row);
             *left = remap(*left)?;
             *right = remap(*right)?;
             Some(row)
         })
-        .collect()
+        .collect();
+    kept.shrink_to_fit();
+    kept
 }
 
 /// One fold re-indexed by `remap`, or `None` when any index is rejected.

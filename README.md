@@ -15,7 +15,7 @@ Deslop finds duplicate code across a codebase and ranks it worst first, so the c
 
 - **VS Code:** install from the [Marketplace](https://marketplace.visualstudio.com/items?itemName=nimblesite.deslop-live) and open your repo. Top Offenders lists the clusters to remove, and each copy can be diffed against the canonical one before you refactor.
 - **JetBrains:** install the plugin zip from the [latest release](https://github.com/Nimblesite/Deslop/releases/latest) from disk, with [LSP4IJ](https://plugins.jetbrains.com/plugin/23257-lsp4ij). It is not on the JetBrains Marketplace yet.
-- **CLI:** `brew install nimblesite/tap/deslop`, or on Windows `scoop bucket add nimblesite https://github.com/Nimblesite/scoop-bucket` then `scoop install deslop`. Without Homebrew on macOS or Linux, run [`install.sh`](install.sh): `curl -fsSL https://raw.githubusercontent.com/Nimblesite/Deslop/main/install.sh | bash`.
+- **CLI:** `brew install nimblesite/tap/deslop`, or on Windows `scoop bucket add nimblesite https://github.com/Nimblesite/scoop-bucket` then `scoop install deslop`. Without Homebrew on macOS or Linux, run [`install.sh`](scripts/deployment/install.sh): `curl -fsSL https://raw.githubusercontent.com/Nimblesite/Deslop/main/scripts/deployment/install.sh | bash`.
 
 ```bash
 deslop                         # scan the current directory
@@ -66,7 +66,7 @@ make lint    # format and static analysis
 
 - Accuracy outranks features, languages, UI and performance. Read [AGENTS.md](AGENTS.md) before changing detection code.
 - Specs live in [docs/specs/](docs/specs/SPEC.md) and the code map in [docs/repo-index.md](docs/repo-index.md).
-- The most useful contribution is a bug report with a reproduction, especially for inaccurate results. Code contributions are restricted while we audit for accuracy: see [CONTRIBUTING.md](CONTRIBUTING.md).
+- The most useful contribution is a bug report with a reproduction, especially for inaccurate results. Code contributions are restricted while we audit for accuracy: see [CONTRIBUTING.md](.github/CONTRIBUTING.md).
 
 ## License
 

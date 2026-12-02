@@ -195,38 +195,47 @@ fn set_mode(path: &Path, mode: u32) -> Result<()> {
         .with_context(|| format!("chmod {mode:o} {}", path.display()))
 }
 
-#[test]
-fn an_edit_after_a_failed_pass_matches_cold() -> Result<()> {
+/// Saves an edit to `EDITED_FILE` in the same pass that finds `CENTRE_FILE`
+/// unreadable, with the paths handed over in `order`, then re-reads the
+/// centre once it is readable again: the session must match cold then and
+/// after every later edit ([PIPELINE-INCREMENTAL-ANALYSIS-PAIRS]).
+fn an_edit_in_a_failed_pass_survives(order: [&str; 2]) -> Result<()> {
     let workspace = workspace()?;
     let root = workspace.path();
     let mut session = live_session(root)?;
-    let (edited, centre) = (root.join(EDITED_FILE), root.join(CENTRE_FILE));
-    fs::write(&edited, ledger_source(1)).context("save round 1")?;
+    let centre = root.join(CENTRE_FILE);
+    fs::write(root.join(EDITED_FILE), ledger_source(1)).context("save round 1")?;
     set_mode(&centre, UNREADABLE)?;
-    let failed = session.apply_changes(&[edited.clone(), centre.clone()]);
+    let failed = session.apply_changes(&order.map(|name| root.join(name)));
     set_mode(&centre, READABLE)?;
     ensure!(
         failed.is_err(),
-        "an unreadable file must fail the pass: {failed:?}"
+        "{order:?}: an unreadable file must fail the pass: {failed:?}"
     );
     session
         .apply_changes(&[centre])
         .map(drop)
         .context("re-read the centre")?;
-    assert_matches(
-        &session.report(),
-        &live_session(root)?.report(),
-        "after the failed pass",
-    )?;
+    let when = format!("{order:?}: after the failed pass");
+    assert_matches(&session.report(), &live_session(root)?.report(), &when)?;
     for round in 2..=EDIT_ROUNDS {
         save_edit(&mut session, root, round)?;
-        assert_matches(
-            &session.report(),
-            &live_session(root)?.report(),
-            &format!("round {round}"),
-        )?;
+        let when = format!("{order:?}: round {round}");
+        assert_matches(&session.report(), &live_session(root)?.report(), &when)?;
     }
     Ok(())
+}
+
+#[test]
+fn an_edit_after_a_failed_pass_matches_cold() -> Result<()> {
+    an_edit_in_a_failed_pass_survives([EDITED_FILE, CENTRE_FILE])
+}
+
+/// The watcher hands paths over in sorted order, so the unreadable centre
+/// comes first: the edit listed after it must still reach the report.
+#[test]
+fn an_edit_listed_after_an_unreadable_file_matches_cold() -> Result<()> {
+    an_edit_in_a_failed_pass_survives([CENTRE_FILE, EDITED_FILE])
 }
 
 #[test]

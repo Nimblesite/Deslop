@@ -352,9 +352,19 @@ fn joined_view(
         vec![second, first]
     };
     Unnamed {
-        members,
         kind,
         mass: duplicate_mass(kind, nodes, original.members.len()),
         shape_family: original.shape_family,
+        fold_families: original
+            .fold_families
+            .iter()
+            .filter(|family| {
+                members
+                    .iter()
+                    .all(|member| family.iter().any(|held| held.covers(member)))
+            })
+            .cloned()
+            .collect(),
+        members,
     }
 }

@@ -12,14 +12,26 @@ use contract::*;
 #[path = "detection/c.rs"]
 mod c;
 
+#[path = "detection/comment_identity.rs"]
+mod comment_identity;
+
+#[path = "detection/edited_copies.rs"]
+mod edited_copies;
+
 #[path = "detection/data_rows.rs"]
 mod data_rows;
+
+#[path = "detection/project_named_rules.rs"]
+mod project_named_rules;
 
 #[path = "detection/osprey.rs"]
 mod osprey;
 
 #[path = "detection/osprey_flavors.rs"]
 mod osprey_flavors;
+
+#[path = "detection/osprey_fold.rs"]
+mod osprey_fold;
 
 #[path = "detection/osprey_recovery.rs"]
 mod osprey_recovery;

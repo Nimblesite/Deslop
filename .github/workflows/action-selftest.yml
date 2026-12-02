@@ -5,7 +5,7 @@
 # release.yml, and the contract test proves its mapping. [ACTION-TESTS]
 #
 # Black-box: the action is exercised exactly as a consumer would call it, against
-# the fixture repos in examples/, using the real published CLI. No fake binary,
+# the fixture repos in tests/examples/, using the real published CLI. No fake binary,
 # no stubbed download.
 name: Action self-test
 
@@ -107,7 +107,7 @@ jobs:
         id: derived
         uses: Nimblesite/Deslop@v0.30.0
         with:
-          path: examples/rust
+          path: tests/examples/rust
           no-fail-over: "true"
           output: derived-report
           upload-artifact: "false"
@@ -143,7 +143,7 @@ jobs:
         id: seed
         uses: ./
         with:
-          path: examples/rust
+          path: tests/examples/rust
           version: ${{ needs.contract.outputs.version }}
           fail-over: "100"
           # Seed and warm are two jobs that must share one store. [ACTION-CACHE]
@@ -157,7 +157,7 @@ jobs:
           set -euo pipefail
           test "${CODE}" = "0"
           test "${CLUSTERS}" -ge 1
-          test -d examples/rust/.deslop/cache
+          test -d tests/examples/rust/.deslop/cache
         env:
           CODE: ${{ steps.seed.outputs.exit-code }}
           CLUSTERS: ${{ steps.seed.outputs.cluster-count }}
@@ -174,7 +174,7 @@ jobs:
         id: warm
         uses: ./
         with:
-          path: examples/rust
+          path: tests/examples/rust
           version: ${{ needs.contract.outputs.version }}
           fail-over: "100"
           cache-scope: cache-selftest
@@ -241,7 +241,7 @@ jobs:
         id: clean
         uses: ./
         with:
-          path: examples/rust
+          path: tests/examples/rust
           version: ${{ needs.contract.outputs.version }}
           fail-over: "0"
           diff: empty.patch
@@ -280,14 +280,14 @@ jobs:
       # legs cannot disagree about the patch they gate on. [ACTION-GATE]
       - name: Write a diff that adds duplicated code
         shell: bash
-        run: node scripts/actions/action-copy-patch.mjs examples/rust examples/rust/action_diff_gate_copy.rs change.patch
+        run: node scripts/actions/action-copy-patch.mjs tests/examples/rust tests/examples/rust/action_diff_gate_copy.rs change.patch
 
       - name: The added duplication fails the same zero ceiling
         id: breach
         continue-on-error: true
         uses: ./
         with:
-          path: examples/rust
+          path: tests/examples/rust
           version: ${{ needs.contract.outputs.version }}
           fail-over: "0"
           diff: change.patch
@@ -340,7 +340,7 @@ jobs:
         id: pass
         uses: ./
         with:
-          path: examples/rust
+          path: tests/examples/rust
           version: ${{ needs.contract.outputs.version }}
           fail-over: "100"
           output: pass-report
@@ -369,7 +369,7 @@ jobs:
         continue-on-error: true
         uses: ./
         with:
-          path: examples/rust
+          path: tests/examples/rust
           version: ${{ needs.contract.outputs.version }}
           fail-over: "0"
           output: breach-report
@@ -400,7 +400,7 @@ jobs:
         continue-on-error: true
         uses: ./
         with:
-          path: examples/rust
+          path: tests/examples/rust
           version: ${{ needs.contract.outputs.version }}
           fail-over: "101"
           output: usage-report

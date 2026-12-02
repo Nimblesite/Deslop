@@ -4,10 +4,13 @@
 //! than by extractable duplicate logic, mirroring the Rust struct-field
 //! and Dart class-field filters for the ECMAScript family.
 
+use std::collections::BTreeSet;
+
 use tree_sitter::Node;
 
 use super::{
-    node_intersects_range, parse_for, raw_snippet_texts_differ, trimmed_snippet_range, Snippet,
+    data_rows::some_pair_copied, node_intersects_range, node_search::KindSearch, parse_for,
+    raw_snippet_texts_differ, trimmed_snippet_range, Snippet,
 };
 use crate::ast::named_children;
 
@@ -18,14 +21,29 @@ use crate::ast::named_children;
 /// normalise to the same skeleton and would otherwise cluster as a top
 /// offender, exactly as renamed-field structs did for Rust.
 ///
-/// Guarded like the Rust/Dart field filters: suppressed only when at least
-/// two members differ in raw bytes, so a *verbatim* copy-pasted interface
-/// still surfaces as genuine duplication rather than being mistaken for two
-/// distinct domain types.
+/// Suppressed only when at least two members differ in raw bytes and no two
+/// members share most of their field names, so a copied interface surfaces
+/// as duplication whether verbatim or with a field renamed
+/// ([CLONE-NOISE-TS-DATA-SHAPE]).
 pub(super) fn is_ecmascript_data_shape_cluster(snippets: &[Snippet<'_>]) -> bool {
+    let names: Vec<BTreeSet<&[u8]>> = snippets.iter().map(property_names).collect();
     snippets.len() >= 2
         && snippets.iter().all(covers_only_property_signatures)
         && raw_snippet_texts_differ(snippets)
+        && !some_pair_copied(&names)
+}
+
+/// The property names a member's range declares.
+fn property_names<'src>(snippet: &Snippet<'src>) -> BTreeSet<&'src [u8]> {
+    let range = trimmed_snippet_range(snippet).unwrap_or(snippet.range);
+    parse_for(snippet).map_or_else(BTreeSet::new, |tree| {
+        KindSearch::intersecting(range, |kind| kind == "property_signature")
+            .nodes(tree.root_node())
+            .into_iter()
+            .filter_map(|member| member.child_by_field_name("name"))
+            .filter_map(|name| snippet.source.get(name.start_byte()..name.end_byte()))
+            .collect()
+    })
 }
 
 /// True when the snippet's range is *exactly* a TS `interface` / object-type

@@ -274,7 +274,7 @@ mod streaming_tests {
     //! verification + regroup), and a pair colliding in many bands is
     //! emitted once per band for the caller to deduplicate — the
     //! documented contract
-    //! (`docs/release-audit.md`, "streamed LSH construction").
+    //! (`docs/reports/release-audit.md`, "streamed LSH construction").
 
     use super::{
         super::{Signature, SignatureIndex, BANDS, SIGNATURE_LEN},

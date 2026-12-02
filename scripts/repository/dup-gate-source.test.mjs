@@ -20,7 +20,7 @@ const ciWorkflow = readFileSync(resolve(repoRoot, ".github/workflows/ci.yml"), "
 
 // The one workflow allowed to install a published CLI: its whole purpose is
 // proving the Marketplace action installs and runs the release a consumer
-// pins. It scans the examples/ fixtures, never this repository's own tree.
+// pins. It scans the tests/examples/ fixtures, never this repository's own tree.
 const PUBLISHED_CLI_EXEMPT = "action-selftest.yml";
 
 // The `uses:` value a workflow line carries, normalised so a step written as

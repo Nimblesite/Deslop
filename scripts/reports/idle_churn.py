@@ -21,7 +21,7 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_BINARY = ROOT / "target/release/deslop-lsp"
 ARTIFACTS = ROOT / "target/idle-cpu-churn"
-DEFAULT_REPORT = ROOT / "reports/idle-cpu-excluded-churn.md"
+DEFAULT_REPORT = ROOT / "docs/reports/idle-cpu-excluded-churn.md"
 SCOPING_FILES = ("osprey.toml", ".gitignore", ".ignore")
 SCOPING_SOURCE = b"# scratch scoping file\n"
 SOURCE = b"build output\n"

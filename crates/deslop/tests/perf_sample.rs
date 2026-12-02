@@ -51,7 +51,7 @@ const SCAN_FLAGS: [&str; 7] = [
 ];
 
 #[test]
-#[ignore = "[SKIP-TOO-LARGE-FOR-CI] GH #422 [CORPUS-CI] docs/plans/corpus-assertion.md — \
+#[ignore = "[SKIP-TOO-LARGE-FOR-CI] GH #422 [CORPUS-CI] docs/plans/corpus.md — \
             samples the first `DESLOP_PERF_SECONDS` of a corpus scan (default 10 s) against \
             the release binary and a clone on disk (default: the pinned flutter checkout); \
             never finishes the scan, so the release gate compiles this target and leaves it \

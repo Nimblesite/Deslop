@@ -277,3 +277,64 @@ pub(super) fn assert_every_cluster_single_file(json: &str, language_label: &str)
     }
     Ok(())
 }
+
+/// `(path, start_line, end_line)` of each occurrence, in path order.
+pub(super) fn located(cluster: &Value) -> Vec<(&str, u64, u64)> {
+    let mut rows: Vec<(&str, u64, u64)> = field(cluster, "occurrences")
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|occurrence| {
+            let row = |key| field(occurrence, key).as_u64().unwrap_or_default();
+            (
+                field(occurrence, "path").as_str().unwrap_or_default(),
+                row("start_line"),
+                row("end_line"),
+            )
+        })
+        .collect();
+    rows.sort_unstable();
+    rows
+}
+
+/// A copy must surface as the top Nearly identical cluster at exactly these
+/// two spans.
+const COPY_KIND: &str = "nearly_identical";
+/// The rank a lone copy holds.
+const COPY_RANK: u64 = 1;
+/// The occurrences a copy pair has.
+pub(super) const COPIES: usize = 2;
+
+/// One copy pair under `fixture/<folder>`: its node floor, each copy's path
+/// and line span, and why it is a copy.
+pub(super) struct Copied {
+    pub(super) folder: &'static str,
+    pub(super) min_nodes: &'static str,
+    pub(super) occurrences: [(&'static str, u64, u64); COPIES],
+    pub(super) why: &'static str,
+}
+
+/// Asserts every case reports its copy as the rank-1 Nearly identical
+/// cluster at exactly its two spans.
+pub(super) fn assert_copies_reported(fixture: &str, cases: &[Copied]) -> Result<()> {
+    for copied in cases {
+        let json = run_min_nodes(&format!("{fixture}/{}", copied.folder), copied.min_nodes)?;
+        let clusters = report_clusters(&json)?;
+        let why = copied.why;
+        let top = clusters
+            .first()
+            .ok_or_else(|| anyhow::anyhow!("{why}: nothing reported: {json}"))?;
+        assert_eq!(
+            field(top, "kind").as_str(),
+            Some(COPY_KIND),
+            "{why}: {top:#}"
+        );
+        assert_eq!(
+            field(top, "rank").as_u64(),
+            Some(COPY_RANK),
+            "{why}: {top:#}"
+        );
+        assert_eq!(located(top), copied.occurrences.to_vec(), "{why}: {top:#}");
+    }
+    Ok(())
+}

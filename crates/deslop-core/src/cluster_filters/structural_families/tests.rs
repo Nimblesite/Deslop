@@ -437,3 +437,4 @@ fn a_component_with_an_unresolved_language_is_left_whole() {
 }
 
 mod container_tests;
+mod region_exhaustive;

@@ -62,7 +62,7 @@ Deslop is a duplicate-code detector. **Accuracy-audit mode:** one measure outran
 - **No fake LSP/MCP.** UI and extension tests build and install the latest binaries first.
 - **`make test` is fail-fast** and enforces coverage. ❌ `--no-fail-fast`. Target 💯 coverage and a high mutation score.
 - **Deterministic.** ❌ `sleep`, timing dependencies, random state.
-- **Coverage thresholds live in `coverage-thresholds.json`** at the repo root — never env vars, GitHub variables or CI YAML. Monotonic ⬆️ (−1% rounding allowance); below = pipeline fails.
+- **Coverage thresholds live in `.github/coverage-thresholds.json`** — never env vars, GitHub variables or CI YAML. Monotonic ⬆️ (−1% rounding allowance); below = pipeline fails.
 
 ## 🛑 Accuracy quarantine — tests outrank code
 

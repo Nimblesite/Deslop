@@ -1,3 +1,4 @@
+# pyright: strict
 """Static triage rules for the Deslop issue atlas.
 
 Single source of truth for lane metadata and the Priority ladder. Both are

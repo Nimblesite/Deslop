@@ -12,8 +12,8 @@ use std::collections::BTreeSet;
 use tree_sitter::Node;
 
 use super::{
-    is_multi_member_language_cluster, language_cluster_shapes, node_search::KindSearch, parse_for,
-    spans_multiple_files, trimmed_snippet_range, Snippet,
+    data_rows::some_pair_copied, is_multi_member_language_cluster, language_cluster_shapes,
+    node_search::KindSearch, parse_for, spans_multiple_files, trimmed_snippet_range, Snippet,
 };
 use crate::{
     ast::{named_children, ByteRange},
@@ -25,11 +25,17 @@ use crate::{
 /// from the same cluster passing different field-name sets cannot share
 /// a refactor: each model declares its own required columns. The filter
 /// fires only when at least one member uses a different keyword-name
-/// set, so genuine copy-paste of one constructor stays visible.
+/// set and no two members share most of their keywords, so a copied
+/// constructor stays visible, even after a keyword was added or dropped.
 pub(super) fn is_kwargs_only_constructor_cluster(snippets: &[Snippet<'_>]) -> bool {
     language_cluster_shapes(snippets, "python", kwargs_constructor_shape).is_some_and(|shapes| {
+        let keywords: Vec<BTreeSet<&[u8]>> = shapes
+            .iter()
+            .map(|shape| shape.keywords.iter().map(Vec::as_slice).collect())
+            .collect();
         spans_multiple_files(shapes.iter().map(|shape| shape.file_id))
             && kwargs_ctor_shapes_differ(&shapes)
+            && !some_pair_copied(&keywords)
     })
 }
 

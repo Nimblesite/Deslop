@@ -28,7 +28,7 @@ import { posixShell, shellPath } from "../lib/posix-shell.mjs";
 import { currentPlatform, executableName } from "../release/vsix-platforms.mjs";
 
 /** The legacy-heavy fixture the self-test's gate matrix scans. */
-const SCAN_PATH = "examples/rust";
+const SCAN_PATH = "tests/examples/rust";
 /** Where the CLI lands under `make build`, spelled the way this host spells it. */
 const DEFAULT_CLI = `target/release/${executableName("deslop", currentPlatform())}`;
 /** The subtree size the self-test's gate matrix scans at. */

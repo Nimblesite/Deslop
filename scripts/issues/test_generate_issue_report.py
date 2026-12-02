@@ -1,3 +1,4 @@
+# pyright: strict
 import ast
 import json
 import unittest

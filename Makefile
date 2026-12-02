@@ -50,10 +50,10 @@ else
 endif
 
 # ---------------------------------------------------------------------------
-# Coverage — single source of truth is coverage-thresholds.json
+# Coverage — single source of truth is .github/coverage-thresholds.json
 # See docs/specs/SPEC.md and REPO-STANDARDS-SPEC [COVERAGE-THRESHOLDS-JSON].
 # ---------------------------------------------------------------------------
-_COVERAGE_THRESHOLDS_FILE := coverage-thresholds.json
+_COVERAGE_THRESHOLDS_FILE := .github/coverage-thresholds.json
 
 # ---------------------------------------------------------------------------
 # [TEST-SELECTION] The cargo features every required test command enables.
@@ -123,7 +123,7 @@ test: _guard-path-binaries _typediagram-gen
 	$(GUARDED_PATH) cargo test --release --workspace --all-targets --features $(_TEST_FEATURES)
 
 _coverage_check:
-	@_lcov="$${RUST_LCOV:-lcov.info}"; \
+	@_lcov="$${RUST_LCOV:-target/lcov.info}"; \
 	 if [ ! -f "$$_lcov" ]; then echo "FAIL: $$_lcov not found"; exit 1; fi; \
 	 if [ ! -f "$(_COVERAGE_THRESHOLDS_FILE)" ]; then echo "FAIL: $(_COVERAGE_THRESHOLDS_FILE) not found"; exit 1; fi; \
 	 _default=$$(jq -r '.rust.default_threshold' "$(_COVERAGE_THRESHOLDS_FILE)"); \
@@ -274,8 +274,6 @@ fmt: _typediagram-gen
 clean:
 	@echo "==> Cleaning..."
 	cargo clean
-	$(RM) lcov.info
-	$(RM) .deslop-cache
 
 ## ci: [CI-RELEASE-BUILD] Local build, gates, collection and coverage enforcement.
 ##     Platform-specific and other workflow jobs remain separate CI gates.
@@ -421,8 +419,8 @@ _coverage-report:
 	@_rust_ignore=$$(jq -r '.rust.ignore_filename_regex' "$(_COVERAGE_THRESHOLDS_FILE)"); \
 	 cargo llvm-cov --release --features $(_TEST_FEATURES) report \
 	    --ignore-filename-regex "$$_rust_ignore" \
-	    --lcov --output-path lcov.info
-	@$(MAKE) _coverage_check RUST_LCOV=lcov.info
+	    --lcov --output-path target/lcov.info
+	@$(MAKE) _coverage_check RUST_LCOV=target/lcov.info
 
 ## _test-ollama: [TEST-SELECTION] The VSIX `.vscode-test-ollama.mjs` suite —
 ##              the only tests that need a real daemon on 127.0.0.1:11434

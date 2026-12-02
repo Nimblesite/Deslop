@@ -620,7 +620,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: windows-rust-coverage
-          path: .
+          path: target
           merge-multiple: true
 
       - name: Restore VSIX coverage
@@ -652,8 +652,8 @@ jobs:
         with:
           name: coverage-report
           path: |
-            lcov.info
-            windows-lcov.info
+            target/lcov.info
+            target/windows-lcov.info
             target/llvm-cov/
             coverage/repository/coverage-summary.json
           retention-days: 1
@@ -773,14 +773,14 @@ jobs:
       - name: Calculate Windows Rust coverage
         env:
           CARGO_LLVM_COV_TARGET_DIR: target/windows-llvm-cov
-        run: cargo llvm-cov --release --features deslop-core/live,deslop-lsp/profiling report --lcov --output-path windows-lcov.info
+        run: cargo llvm-cov --release --features deslop-core/live,deslop-lsp/profiling report --lcov --output-path target/windows-lcov.info
 
       # [CI-COVERAGE-ONCE] Never `if: always()`: a rerun reads a failed attempt's artifact.
       - name: Upload Windows Rust coverage report
         uses: actions/upload-artifact@v7
         with:
           name: windows-rust-coverage
-          path: windows-lcov.info
+          path: target/windows-lcov.info
           retention-days: 1
 
   # [CI-RELEASE-BUILD] Runs in parallel with `ci`. `_vsix-build`'s

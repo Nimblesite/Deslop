@@ -4,72 +4,16 @@
 //! Issues addressed (see parent `mod.rs` header):
 //! - [CLONE-NOISE-PY-MONKEYPATCH] — `monkeypatch.setenv` literals.
 //! - [CLONE-NOISE-PY-ALL-EXPORTS] — module-level `__all__` lists.
-//! - [CLONE-NOISE-PY-JWT-HS256] — independent HS256 implementations.
 //! - [CLONE-NOISE-PY-GENERATED-OUTPUT] — generated-output headers
 //!   shared between generator templates and generated files.
 
 use tree_sitter::Node;
 
 use super::{
-    contains_bytes, enclosing_kind, is_multi_member_language_cluster, language_cluster_shapes,
-    node_contains_identifier, parse_for, snippet_range_text, source_head, spans_multiple_files,
-    trim_ascii_start, Snippet,
+    contains_bytes, enclosing_kind, is_multi_member_language_cluster, node_contains_identifier,
+    parse_for, snippet_range_text, source_head, spans_multiple_files, trim_ascii_start, Snippet,
 };
-use crate::{ast::named_children, state::FileId};
-
-/// Detects ****: production HS256/JWT signing code and tests
-/// that re-implement the same HMAC calculation independently. The
-/// test-side duplication is intentional black-box verification; if the
-/// test called the production minter/helper, it would stop proving the
-/// signing implementation.
-pub(super) fn is_jwt_hmac_independent_verifier_cluster(snippets: &[Snippet<'_>]) -> bool {
-    language_cluster_shapes(snippets, "python", jwt_hmac_shape).is_some_and(|shapes| {
-        spans_multiple_files(shapes.iter().map(|shape| shape.file_id))
-            && shapes.iter().all(|shape| shape.is_hs256_body)
-            && shapes.iter().any(|shape| shape.is_test_source)
-            && shapes.iter().any(|shape| !shape.is_test_source)
-    })
-}
-
-/// Distilled source-level shape for one HS256 signing occurrence.
-struct JwtHmacShape {
-    /// Registry id of the source file containing this member.
-    file_id: FileId,
-    /// True when the full source file looks like a test module.
-    is_test_source: bool,
-    /// True when the enclosing function body implements the HS256
-    /// HMAC/base64url signing pattern.
-    is_hs256_body: bool,
-}
-
-/// Extracts HS256 signing shape from the enclosing Python function.
-fn jwt_hmac_shape(snippet: &Snippet<'_>) -> Option<JwtHmacShape> {
-    let tree = parse_for(snippet)?;
-    let function = enclosing_kind(tree.root_node(), snippet.range, &["function_definition"])?;
-    let body = function.child_by_field_name("body")?;
-    let body_source = snippet.source.get(body.start_byte()..body.end_byte())?;
-    Some(JwtHmacShape {
-        file_id: snippet.file_id,
-        is_test_source: python_source_looks_like_test(snippet.source),
-        is_hs256_body: python_body_looks_like_hs256(body_source),
-    })
-}
-
-/// Returns true for Python test modules without relying on filesystem
-/// paths, which the cluster filter does not receive.
-fn python_source_looks_like_test(source: &[u8]) -> bool {
-    contains_bytes(source, b"def test_") || contains_bytes(source, b"expected_hs256")
-}
-
-/// Returns true for the stdlib HS256 signing shape:
-/// `hmac.new(..., hashlib.sha256).digest()` followed by base64url
-/// encoding. Requiring all three calls keeps the filter tighter than a
-/// generic "uses hmac" suppression.
-fn python_body_looks_like_hs256(body_source: &[u8]) -> bool {
-    contains_bytes(body_source, b"hmac.new")
-        && contains_bytes(body_source, b"hashlib.sha256")
-        && contains_bytes(body_source, b"urlsafe_b64encode")
-}
+use crate::ast::named_children;
 
 /// Detects ****: a hand-written generator source contains a
 /// template literal for a generated-file header, and the generated file

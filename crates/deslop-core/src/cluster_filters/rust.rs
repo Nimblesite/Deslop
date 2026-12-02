@@ -4,12 +4,11 @@
 //! language itself rather than by the program under analysis.
 //!
 //! Issues addressed (see parent `mod.rs` header):
-//! - [CLONE-NOISE-RUST-LANGPARSER] — every first-party Rust
-//!   language plug-in implements the same `LanguageParser` trait surface.
 //! - [CLONE-NOISE-RUST-DECL] — every member is a single `mod
 //!   NAME;` or `use ...;` statement.
-//! - [CLONE-NOISE-RUST-ITER-COLLECT] — every member is the
-//!   `<expr>.iter().map(|x| x.<field>.<method>(...)).collect()` chain.
+//! - [CLONE-NOISE-RUST-ITER-COLLECT] — the
+//!   `<expr>.iter().map(|x| x.<field>.<method>(...)).collect()` chain is
+//!   all the logic every member holds.
 
 use std::collections::BTreeSet;
 
@@ -25,28 +24,9 @@ use crate::ast::ByteRange;
 /// The `.iter().map(|x| x.field.method()).collect()` idiom scan
 /// backing [CLONE-NOISE-RUST-ITER-COLLECT].
 mod iter_collect;
-/// The `LanguageParser` adapter-shape scan backing
-/// [CLONE-NOISE-RUST-LANGPARSER].
-mod lang_parser;
 /// The struct field-declaration scan backing
 /// [CLONE-NOISE-RUST-STRUCT-FIELDS].
 mod struct_fields;
-
-/// Detects [CLONE-NOISE-RUST-LANGPARSER]: the Rust source files that
-/// implement the first-party language plug-ins all carry the same
-/// `LanguageParser` adapter surface. Each implementation has
-/// language-specific constants and grammar functions, but the trait
-/// contract forces the same method outline, so the cluster is not
-/// actionable duplication.
-pub(super) fn is_rust_language_parser_adapter_cluster(snippets: &[Snippet<'_>]) -> bool {
-    spans_multiple_files(snippets.iter().map(|snippet| snippet.file_id))
-        && language_cluster_shapes(
-            snippets,
-            "rust",
-            lang_parser::rust_language_parser_impl_shape,
-        )
-        .is_some_and(|shapes| lang_parser::impl_shapes_form_adapter_family(&shapes))
-}
 
 /// Detects ****: clusters whose every member is a single Rust
 /// top-level declaration that has no body (`mod NAME;`, `use ...;`,
@@ -57,17 +37,17 @@ pub(super) fn is_rust_top_level_decl_cluster(snippets: &[Snippet<'_>]) -> bool {
         .is_some_and(|signatures| decl_identifiers_differ(&signatures))
 }
 
-/// Detects ****: every cluster member contains the
-/// `.iter().map(|x| x.field.method()).collect()` idiom and the cluster
-/// spans at least two distinct source files.
+/// Detects [CLONE-NOISE-RUST-ITER-COLLECT]: the
+/// `.iter().map(|x| x.field.method()).collect()` idiom is all the logic
+/// every member holds, the cluster spans at least two distinct source
+/// files, and the members differ in raw bytes.
 pub(super) fn is_rust_iter_collect_idiom_cluster(snippets: &[Snippet<'_>]) -> bool {
-    if !is_multi_member_language_cluster(snippets, "rust") {
-        return false;
-    }
-    spans_multiple_files(snippets.iter().map(|snippet| snippet.file_id))
+    is_multi_member_language_cluster(snippets, "rust")
+        && spans_multiple_files(snippets.iter().map(|snippet| snippet.file_id))
         && snippets
             .iter()
-            .all(iter_collect::snippet_contains_iter_collect_idiom)
+            .all(iter_collect::snippet_is_iter_collect_idiom)
+        && raw_snippet_texts_differ(snippets)
 }
 
 /// Per-member signature for the Rust top-level declaration filter.

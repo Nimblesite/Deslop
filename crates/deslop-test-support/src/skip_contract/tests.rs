@@ -20,7 +20,7 @@ use crate::skip_policy::IgnoredTest;
 const ISSUE: u32 = 422;
 
 /// The plan the compliant reason names, and a body that discusses `ISSUE`.
-const PLAN: &str = "docs/plans/corpus-assertion.md";
+const PLAN: &str = "docs/plans/corpus.md";
 const PLAN_BODY: &str = "Tracked by #422, blocked on #166. How the skip ends: stream the scan.";
 
 /// A spec id `docs/specs` declares, and one it does not.
@@ -29,7 +29,7 @@ const UNDECLARED_ID: &str = "NOT-A-REAL-SPEC-ID";
 
 /// A reason that satisfies every clause of the policy.
 const COMPLIANT: &str = "[SKIP-TOO-LARGE-FOR-CI] GH #422 [CORPUS-PIN] \
-     docs/plans/corpus-assertion.md — clones tokio-rs/tokio at its pinned commit and scans the \
+     docs/plans/corpus.md — clones tokio-rs/tokio at its pinned commit and scans the \
      whole Rust tree. `make test-corpus` runs it, single-threaded, via `-- --ignored`.";
 
 /// The context the compliant reason is judged against.
@@ -130,7 +130,7 @@ fn citing_the_wrong_issue_breaches_even_though_an_issue_is_cited() {
 #[test]
 fn naming_no_plan_or_a_plan_that_is_not_in_the_tree_breaches() {
     assert_eq!(
-        mutated("docs/plans/corpus-assertion.md — ", ""),
+        mutated("docs/plans/corpus.md — ", ""),
         vec![Breach::NoPlan],
         "a skip without a plan is a feature abandoned in place"
     );

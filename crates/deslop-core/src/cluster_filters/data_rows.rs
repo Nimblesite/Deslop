@@ -41,11 +41,26 @@ pub(super) fn is_data_row_cluster(snippets: &[Snippet<'_>]) -> bool {
 /// copied and then edited, which the exact-bytes escape hatch cannot see.
 pub(super) fn members_are_copies(snippets: &[Snippet<'_>]) -> bool {
     let payloads: Vec<BTreeSet<&[u8]>> = snippets.iter().map(member_payloads).collect();
-    payloads.iter().enumerate().all(|(index, left)| {
-        payloads
-            .iter()
+    sets_are_copies(&payloads)
+}
+
+/// True when every pair of these per-member sets (strings, keywords, field
+/// names) mostly overlaps: the members are one thing copied and edited.
+fn sets_are_copies(sets: &[BTreeSet<&[u8]>]) -> bool {
+    sets.iter().enumerate().all(|(index, left)| {
+        sets.iter()
             .skip(index.saturating_add(1))
             .all(|right| mostly_shared(left, right))
+    })
+}
+
+/// True when some pair of these per-member sets mostly overlaps: the cluster
+/// holds one thing copied and edited, whatever else shares it.
+pub(super) fn some_pair_copied(sets: &[BTreeSet<&[u8]>]) -> bool {
+    sets.iter().enumerate().any(|(index, left)| {
+        sets.iter()
+            .skip(index.saturating_add(1))
+            .any(|right| mostly_shared(left, right))
     })
 }
 
@@ -74,7 +89,7 @@ pub(super) fn edited_copy_families(snippets: &[Snippet<'_>]) -> Vec<Vec<usize>> 
 
 /// True when the smaller member's strings are mostly in the larger: a table
 /// grown or trimmed after copying shares little of the larger one's strings.
-fn mostly_shared(left: &BTreeSet<&[u8]>, right: &BTreeSet<&[u8]>) -> bool {
+pub(super) fn mostly_shared(left: &BTreeSet<&[u8]>, right: &BTreeSet<&[u8]>) -> bool {
     let smaller = left.len().min(right.len());
     let shared = left.intersection(right).count();
     smaller >= MIN_COPY_STRINGS

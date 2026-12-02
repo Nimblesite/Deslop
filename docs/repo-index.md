@@ -13,16 +13,16 @@ Reference material for agents. Read it when you need to locate something — it 
 | `clients/vscode` | VSIX; bundles the LSP + MCP binaries. |
 | `crates/deslop-test-support` | Shared test harness: process reap, fixtures, and the pinned-corpus accuracy gates. |
 | `site/` | Eleventy static site. Zero duplicate CSS, hard budget 2.5k LOC. |
-| `examples/` | Hand-written fixtures, one folder per clone bucket. Deliberately duplicated — never deduplicate them. |
+| `tests/examples/` | Hand-written fixtures, one folder per clone bucket. Deliberately duplicated — never deduplicate them. |
 | `corpus/` | Pinned real-world repos (sha + runtime ceilings) the accuracy gate scans. |
 | `scripts/` | Measurement, release, issue-atlas, and typediagram generation. |
-| `reports/` | Measurement reports, each emitted by the script that took the measurement. |
-| `Book/` | *The Deslop Book* manuscript. |
+| `docs/reports/` | Measurement reports, each emitted by the script that took the measurement. |
+| `docs/book/` | *The Deslop Book* manuscript. |
 | `docs/specs/SPEC.md` | Full research + design spec. |
-| `docs/plans/` | Remaining work, one file per work stream. The open fused-confidence backlog — admission, content gating, bucket routing, confidence-aware ranking — lives in [fused-score-followups.md](plans/fused-score-followups.md); embedding recall, the corpus gate and the weighted metric are separate files it points to. |
+| `docs/plans/` | Remaining work in five grouped files: [accuracy](plans/accuracy.md) (rename recall, embedding pairs, tuning levers), [corpus](plans/corpus.md) (gate and clone register), [performance](plans/performance.md) (Flutter, lspkit), [clients](plans/clients.md) (VSIX, JetBrains, LSP wire, MCP) and [features](plans/features.md) (literals, AI extract, languages, TUI). Finished work leaves the plans; it lives in specs and tests. |
 | `docs/snippets/agents-md-recipe.md` | Paste-ready Rule-zero recipe for other repos. |
 | `.claude/skills/` | Agent workflows: ci-prep, clone-register-prepare, code-dedup, fix-bug, judge-clone-pairs, log-issue, spec-check, submit-pr, triage, upgrade-packages, website-audit. |
-| `coverage-thresholds.json` | Single source of truth for coverage. |
+| `.github/coverage-thresholds.json` | Single source of truth for coverage. |
 | `Cargo.toml` | Workspace + strict lints. |
 | `.github/workflows/ci.yml` · `.devcontainer/` | CI and dev container; dependency versions mirror `Cargo.toml`. |
 
@@ -33,7 +33,7 @@ Reference material for agents. Read it when you need to locate something — it 
 - **Fingerprinting** operates on AST subtrees, not lines. Minimum node count is configurable.
 - **Ranking** weights clone size × clone count × spanned LOC, worst offenders first.
 
-Languages: C, C#, Rust, Python, Dart, JavaScript, TypeScript/TSX, PHP, F#, Go, and all three Osprey flavors (`.osp`, native `.ospml`, and explicitly selected `.py`). Ordinary `.py` remains Python. All three Osprey identities have CLI and real LSP/MCP language-label coverage. See [language contracts](specs/languages.md), [Osprey integration](plans/osprey-support.md), the [user guide](../site/src/docs/osprey.md) and [launch article](../site/src/blog/osprey-first-class.md) for selection rules and delivery constraints. Detection and ranking ship today; dedup actions are roadmap.
+Languages: C, C#, Rust, Python, Dart, JavaScript, TypeScript/TSX, PHP, F#, Go, and all three Osprey flavors (`.osp`, native `.ospml`, and explicitly selected `.py`). Ordinary `.py` remains Python. All three Osprey identities have CLI and real LSP/MCP language-label coverage. See [language contracts](specs/languages.md), the [user guide](../site/src/docs/osprey.md) and [launch article](../site/src/blog/osprey-first-class.md) for selection rules and delivery constraints. Detection and ranking ship today; dedup actions are roadmap.
 
 ## Migration to `lspkit`
 

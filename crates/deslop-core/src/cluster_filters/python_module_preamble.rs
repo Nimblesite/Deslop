@@ -9,15 +9,13 @@
 //! match unit is a "block of declarations", not a coherent code unit —
 //! the embedding pass correctly scores it ~0.
 //!
-//! We suppress such a cluster **only** when no two members share
-//! identical definition bodies. A helper module copied verbatim across
+//! We suppress such a cluster **only** when no definition body appears in
+//! two members. A helper module copied verbatim across
 //! files (or copy-pasted then renamed, since renaming leaves the body
 //! bytes intact) has body-equivalent members and is kept — that is real,
 //! extractable duplication. Keying on body divergence rather than name
 //! divergence is what distinguishes a coincidental preamble shape from a
 //! genuine copy, mirroring [`super::enclosing_function_bodies_differ`].
-
-use std::collections::BTreeSet;
 
 use tree_sitter::Node;
 
@@ -34,8 +32,8 @@ use crate::ast::{named_children, ByteRange};
 const PREAMBLE_KINDS: &[&str] = &["function_definition", "decorated_definition"];
 
 /// Returns true when every member's matched range spans a run of >=2
-/// sibling top-level definitions and no two members share identical
-/// definition bodies — the coincidental-preamble-shape signature of
+/// sibling top-level definitions and no definition body appears in two
+/// members — the coincidental-preamble-shape signature of
 /// issue. Returns false (keeps the cluster) when any member is
 /// not such a multi-definition run, or when two members are body
 /// equivalent (a genuine copy that must still surface).
@@ -45,21 +43,20 @@ pub(super) fn is_module_preamble_sequence_cluster(snippets: &[Snippet<'_>]) -> b
             .is_some_and(|bodies| all_member_bodies_distinct(&bodies))
 }
 
-/// Concatenates the bodies of the >=2 sibling top-level definitions the
-/// member's trimmed range spans, in source order. Returns `None` when the
-/// range covers fewer than two such definitions or a body is unreadable.
-fn member_preamble_bodies(snippet: &Snippet<'_>) -> Option<Vec<u8>> {
+/// The bodies of the >=2 sibling top-level definitions the member's
+/// trimmed range spans, in source order. Returns `None` when the range
+/// covers fewer than two such definitions or a body is unreadable.
+fn member_preamble_bodies(snippet: &Snippet<'_>) -> Option<Vec<Vec<u8>>> {
     let tree = parse_for(snippet)?;
     let range = trimmed_snippet_range(snippet).unwrap_or(snippet.range);
     let definitions = top_level_definitions_in_range(tree.root_node(), range);
     if definitions.len() < 2 {
         return None;
     }
-    let mut bytes = Vec::new();
-    for node in definitions {
-        bytes.extend_from_slice(definition_body_bytes(node, snippet.source)?);
-    }
-    Some(bytes)
+    definitions
+        .into_iter()
+        .map(|node| definition_body_bytes(node, snippet.source).map(<[u8]>::to_vec))
+        .collect()
 }
 
 /// Collects the direct `module` children of a preamble definition kind
@@ -92,9 +89,14 @@ fn function_node(node: Node<'_>) -> Option<Node<'_>> {
         .find(|child| child.kind() == "function_definition")
 }
 
-/// Returns true when every member's concatenated body bytes are unique —
-/// i.e. no two members are body-equivalent copies of each other.
-fn all_member_bodies_distinct(bodies: &[Vec<u8>]) -> bool {
-    let unique: BTreeSet<&Vec<u8>> = bodies.iter().collect();
-    unique.len() == bodies.len()
+/// Returns true when no definition body appears in two members. One shared
+/// helper body is copied code, so a module whose other helpers were edited
+/// after the copy still surfaces (`partly_edited_copied_module_still_surfaces`).
+fn all_member_bodies_distinct(bodies: &[Vec<Vec<u8>>]) -> bool {
+    !bodies.iter().enumerate().any(|(index, member)| {
+        bodies
+            .iter()
+            .skip(index.saturating_add(1))
+            .any(|other| member.iter().any(|body| other.contains(body)))
+    })
 }

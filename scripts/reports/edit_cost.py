@@ -23,7 +23,7 @@ from idle_churn import ROOT, boot, receive, request, wait_for, is_idle
 from idle_cpu import cpu_seconds
 
 ARTIFACTS = ROOT / "target/edit-cost"
-DEFAULT_REPORT = ROOT / "reports/live-edit-cost.md"
+DEFAULT_REPORT = ROOT / "docs/reports/live-edit-cost.md"
 DEFAULT_ROUNDS = 3
 DEFAULT_APPEND = "\npub fn edit_cost_probe_{round}() -> usize {{\n    {round}\n}}\n"
 PASS_TIMEOUT_SECONDS = 3600

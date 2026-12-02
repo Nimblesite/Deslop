@@ -18,6 +18,7 @@ use crate::{
     state::{FileId, FileRegistry},
 };
 
+mod fold_fragment;
 mod hidden;
 use hidden::{
     absorb_shape_only_into_visible_clones, log_hidden_cluster, materialise_with_visibility,
@@ -131,7 +132,7 @@ pub struct ReportInputs<'a, S: BuildHasher> {
     pub parse_cache: &'a ParseCache,
 }
 
-/// [PERF-FLUTTER-TODO-SUBSUME] Materialises every cluster with its
+/// [PERF-FLUTTER-TODO-REPORT] Materialises every cluster with its
 /// visibility decision across worker threads sharing one parse cache —
 /// the render-stage convictions run the same filters the noise split
 /// shards, and ran here on one thread for a quarter of an hour on the
@@ -174,6 +175,7 @@ pub fn render_report<S: BuildHasher + Sync>(inputs: ReportInputs<'_, S>) -> Repo
             log_hidden_cluster(cluster, "noise or role gate");
         }
     }
+    fold_fragment::hide_fragments_of_convicted_families(&inputs, &mut materialised);
     absorb_shape_only_into_visible_clones(inputs.clusters, &mut materialised);
     let visible_internal: Vec<&Cluster> = inputs
         .clusters

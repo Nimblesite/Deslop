@@ -212,7 +212,11 @@ fn cross_cluster_collapse_removes_occurrence_subset_clusters() -> Result<()> {
                 .get("occurrences")
                 .and_then(|v| v.as_array())
                 .map_or(&[], Vec::as_slice);
-            if all_occurrences_json_contained(occs_b, occs_a) {
+            // [CLONE-KIND-FOLD] A subset the engine grades stronger than its
+            // container states a relation the container does not.
+            if kind_strength(cluster_b) <= kind_strength(cluster_a)
+                && all_occurrences_json_contained(occs_b, occs_a)
+            {
                 let id_a = cluster_a.get("id").and_then(|v| v.as_str()).unwrap_or("?");
                 let id_b = cluster_b.get("id").and_then(|v| v.as_str()).unwrap_or("?");
                 anyhow::bail!(
@@ -226,6 +230,20 @@ fn cross_cluster_collapse_removes_occurrence_subset_clusters() -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Clone kinds from the weakest relation to the strongest ([CLONE-KIND-FOLD]).
+const KINDS_BY_STRENGTH: [&str; 4] = [
+    "loosely_similar",
+    "same_behavior",
+    "nearly_identical",
+    "identical",
+];
+
+/// How much `cluster`'s kind claims; `None` sorts below every clone kind.
+fn kind_strength(cluster: &serde_json::Value) -> Option<usize> {
+    let kind = cluster.get("kind").and_then(Value::as_str)?;
+    KINDS_BY_STRENGTH.iter().position(|known| *known == kind)
 }
 
 /// Returns `true` when every occurrence in `inner` is present in `outer`

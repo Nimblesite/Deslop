@@ -103,17 +103,17 @@ fn wait_for_files(
 }
 
 /// The control corpus publishes two views: the four near-identical
-/// ledgers as one whole-file cluster, and the byte-identical five-line
-/// window (lines 14–18) that three of them share as its own cluster.
-/// The window names no file the whole-file view does not, but
+/// ledgers as one whole-file cluster, and the three ledgers that are
+/// byte for byte the same file (all 24 lines) as their own cluster.
+/// The exact view names no file the near-miss view does not, but
 /// `inventory_gamma` has no copy of it, so [PIPELINE-CLUSTER-SUBSUME]
 /// keeps both; a byte-identical family inside a near-miss view is a
 /// finding of its own ([PIPELINE-CLUSTER-CLOSURE]).
 const CONTROL_CLUSTERS: usize = 2;
 const WHOLE_FILE_OCCURRENCES: u64 = 4;
 const WINDOW_OCCURRENCES: u64 = 3;
-const WINDOW_FIRST_LINE: u64 = 14;
-const WINDOW_LAST_LINE: u64 = 18;
+const WINDOW_FIRST_LINE: u64 = 1;
+const WINDOW_LAST_LINE: u64 = 24;
 const WINDOW_FILES: [&str; 3] = ["move/tax_alpha.ts", "move/tax_beta.ts", "stay/tax_alpha.ts"];
 
 fn assert_clean_control(report: &Value) -> Result<()> {
@@ -183,8 +183,9 @@ fn assert_clean_control(report: &Value) -> Result<()> {
     Ok(())
 }
 
-/// The second control view: lines 14–18, byte for byte the same in
-/// three of the four ledgers, ranked below the whole-file view on mass.
+/// The second control view: the whole file, lines 1–24, byte for byte
+/// the same in three of the four ledgers, ranked below the four-copy
+/// near-miss view on mass.
 fn assert_shared_window(cluster: &Value) -> Result<()> {
     assert_eq!(
         at(cluster, "occurrence_count"),

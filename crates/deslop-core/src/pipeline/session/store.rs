@@ -24,6 +24,14 @@ use super::{
 };
 use crate::{fingerprint::Fingerprint, lsh::Signature, state::FileId};
 
+/// Shrinks `vec` to its live length whenever it retains unused capacity
+/// ([LIVE-SCHEDULER-HEAP-STEADY]).
+fn reclaim_vec_slack<T>(vec: &mut Vec<T>) {
+    if vec.capacity() > vec.len() {
+        vec.shrink_to_fit();
+    }
+}
+
 /// One live file's span of the flat storage: its identity, its sort
 /// key, and how many fingerprint (and, positionally 1:1, signature)
 /// records it owns.
@@ -160,7 +168,9 @@ impl CorpusStore {
             path_key,
             fingerprint_count: fingerprints.len(),
         };
+        self.fingerprints.reserve_exact(fingerprints.len());
         drop(self.fingerprints.splice(offset..offset, fingerprints));
+        reclaim_vec_slack(&mut self.fingerprints);
         // An incremental upsert splices into the file's owning segment;
         // a file whose segment is unknown (first live edit on a
         // segment store) appends a fresh one in sort position.
@@ -183,8 +193,10 @@ impl CorpusStore {
         let span = offset..offset.saturating_add(count);
         self.retire(file_id, span.clone());
         drop(self.fingerprints.drain(span));
+        reclaim_vec_slack(&mut self.fingerprints);
         self.drain_signatures(offset, count);
         let _entry = self.entries.remove(position);
+        reclaim_vec_slack(&mut self.entries);
         true
     }
 
@@ -224,8 +236,10 @@ impl CorpusStore {
         if let Some((segment, within)) = self.segment_mut_holding(offset) {
             let stop = within.saturating_add(count).min(segment.len());
             drop(segment.drain(within..stop));
+            reclaim_vec_slack(segment);
         }
         self.signatures.retain(|segment| !segment.is_empty());
+        reclaim_vec_slack(&mut self.signatures);
     }
 
     /// The segment containing flat `offset`, and the offset within it.
@@ -250,17 +264,18 @@ impl CorpusStore {
 
     /// Splices a file's signatures at the flat `offset`. A file's
     /// records are contiguous inside one segment (upserts always land
-    /// on file boundaries), so the owning segment splits, receives the
-    /// records, and re-appends its tail — one pass, index space intact.
+    /// on file boundaries), so the owning segment reserves exact room
+    /// and splices in place — never doubling a multi-hundred-MiB shard
+    /// on a small edit ([LIVE-SCHEDULER-HEAP-STEADY]).
     fn splice_signatures(&mut self, offset: usize, incoming: Vec<Signature>) {
         if incoming.is_empty() {
             return;
         }
         match self.segment_mut_holding(offset) {
             Some((segment, within)) => {
-                let tail = segment.split_off(within);
-                segment.extend(incoming);
-                segment.extend(tail);
+                segment.reserve_exact(incoming.len());
+                drop(segment.splice(within..within, incoming));
+                reclaim_vec_slack(segment);
             }
             // Past every segment: a brand-new file at the end of the
             // sort order takes a fresh segment.

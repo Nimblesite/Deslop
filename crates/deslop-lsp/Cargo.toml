@@ -42,6 +42,7 @@ anyhow.workspace = true
 assert_cmd.workspace = true
 deslop-core = { path = "../deslop-core", features = ["live", "test-support"] }
 deslop-test-support = { path = "../deslop-test-support" }
+peak_alloc.workspace = true
 tempfile.workspace = true
 
 [lints]
@@ -50,3 +51,7 @@ workspace = true
 [[test]]
 name = "suite"
 path = "tests/suite.rs"
+
+[[test]]
+name = "memory_lsp"
+path = "tests/memory_lsp/main.rs"
