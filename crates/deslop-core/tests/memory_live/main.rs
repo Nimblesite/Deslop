@@ -259,11 +259,42 @@ const LEADING_BURST_FILES: usize = 24;
 /// Padding comment size so a retained closed buffer dwarfs allocator noise.
 const LARGE_BUFFER_PADDING_BYTES: usize = 65_536;
 
+/// Measured bursts after the warm-up burst; each must leave the heap put.
+const MEASURED_BURSTS: usize = 3;
+
+/// Adds `LEADING_BURST_FILES` leading files and grows `EDITED_FILE`, applies,
+/// then deletes them and restores it, applying again: the workspace ends on
+/// the bytes it started with.
+fn burst_and_restore(session: &mut AnalysisSession, root: &Path) -> Result<()> {
+    let names: Vec<String> = (0..LEADING_BURST_FILES)
+        .map(|index| format!("{LEADING_BURST_PREFIX}{index:02}.cs"))
+        .collect();
+    let mut touched: Vec<&str> = names.iter().map(String::as_str).collect();
+    for name in &touched {
+        write(root, name, SETTLED)?;
+    }
+    write(
+        root,
+        EDITED_FILE,
+        &format!("{SETTLED}\n{EDITED}\n{SETTLED}\n{EDITED}\n{SETTLED}"),
+    )?;
+    touched.push(EDITED_FILE);
+    apply(session, root, &touched)?;
+    for name in &names {
+        fs::remove_file(root.join(name)).context("delete burst file")?;
+    }
+    write(root, EDITED_FILE, SETTLED)?;
+    apply(session, root, &touched)
+}
+
 /// [LIVE-SCHEDULER-HEAP-STEADY] A directory or branch switch that adds files in
 /// the middle or front of the sort order and then deletes them, or edits a file
 /// inside an exact-sized shard segment and restores it, must return the heap to
 /// where it was: neither `CorpusStore::fingerprints` nor non-empty signature
-/// segments nor the session's per-file maps may hold peak capacity for good.
+/// segments nor the session's per-file maps nor carried verdict rows may hold
+/// peak capacity for good. One warm-up burst lets every worker thread fill its
+/// bounded node-kind cache ([LIVE-SCHEDULER-HEAP-STEADY]); every burst after it
+/// must leave the heap where that burst found it.
 #[test]
 fn mid_corpus_burst_and_shard_growth_return_the_heap_to_where_it_was() -> Result<()> {
     let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
@@ -273,6 +304,7 @@ fn mid_corpus_burst_and_shard_growth_return_the_heap_to_where_it_was() -> Result
     let cold = shape(&session)?;
 
     rounds(&mut session, root, WARM_ROUNDS)?;
+    burst_and_restore(&mut session, root)?;
     assert_eq!(
         shape(&session)?,
         cold,
@@ -280,35 +312,19 @@ fn mid_corpus_burst_and_shard_growth_return_the_heap_to_where_it_was() -> Result
     );
     let warm_heap = ALLOCATOR.current_usage();
 
-    let burst_names: Vec<String> = (0..LEADING_BURST_FILES)
-        .map(|index| format!("{LEADING_BURST_PREFIX}{index:02}.cs"))
-        .collect();
-    let burst_refs: Vec<&str> = burst_names.iter().map(String::as_str).collect();
-    for name in &burst_refs {
-        write(root, name, SETTLED)?;
+    for burst in 1..=MEASURED_BURSTS {
+        burst_and_restore(&mut session, root)?;
+        assert_eq!(
+            shape(&session)?,
+            cold,
+            "after burst {burst}: the same workspace gives the same report"
+        );
+        let grown = ALLOCATOR.current_usage().saturating_sub(warm_heap);
+        assert!(
+            grown <= MAX_GROWTH_BYTES,
+            "burst {burst}: adding and deleting {LEADING_BURST_FILES} leading files plus growing and restoring {EDITED_FILE} left {grown} more heap bytes held (from {warm_heap}): past the {MAX_GROWTH_BYTES}-byte bound, so CorpusStore, session maps or carried verdicts kept peak capacity"
+        );
     }
-    let grown_body = format!("{SETTLED}\n{EDITED}\n{SETTLED}\n{EDITED}\n{SETTLED}");
-    write(root, EDITED_FILE, &grown_body)?;
-    let mut added_and_edited = burst_refs.clone();
-    added_and_edited.push(EDITED_FILE);
-    apply(&mut session, root, &added_and_edited)?;
-
-    for name in &burst_refs {
-        fs::remove_file(root.join(name)).context("delete burst file")?;
-    }
-    write(root, EDITED_FILE, SETTLED)?;
-    apply(&mut session, root, &added_and_edited)?;
-
-    assert_eq!(
-        shape(&session)?,
-        cold,
-        "after burst removal: the same workspace gives the same report"
-    );
-    let grown = ALLOCATOR.current_usage().saturating_sub(warm_heap);
-    assert!(
-        grown <= MAX_GROWTH_BYTES,
-        "adding and deleting {LEADING_BURST_FILES} leading files plus growing and restoring {EDITED_FILE} left {grown} more heap bytes held (from {warm_heap}): past the {MAX_GROWTH_BYTES}-byte bound, so CorpusStore or session maps kept peak capacity"
-    );
     Ok(())
 }
 
@@ -349,8 +365,7 @@ fn closing_a_saved_buffer_releases_its_analysed_buffer_copy() -> Result<()> {
     let grown = ALLOCATOR.current_usage().saturating_sub(warm_heap);
     assert!(
         grown <= MAX_GROWTH_BYTES,
-        "opening, saving, closing, and restoring a {}B buffer left {grown} more heap bytes held (from {warm_heap}): past the {MAX_GROWTH_BYTES}-byte bound",
-        LARGE_BUFFER_PADDING_BYTES
+        "opening, saving, closing, and restoring a {LARGE_BUFFER_PADDING_BYTES}B buffer left {grown} more heap bytes held (from {warm_heap}): past the {MAX_GROWTH_BYTES}-byte bound"
     );
     Ok(())
 }
