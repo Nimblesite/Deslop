@@ -241,6 +241,7 @@ impl SchedulerTaskState {
                 broadcast_state(&self.analysis_state, AnalysisState::Idle);
             }
             Err(message) => {
+                tracing::warn!(error = %message, "live pass failed");
                 broadcast_state(&self.analysis_state, AnalysisState::Errored { message });
             }
         }

@@ -173,12 +173,10 @@ impl PipelineSession {
         if effect == CorpusEffect::Mutated {
             self.refresh_exclusion(&mut stats, &embedding, buffers)?;
         }
-        for path in changed
+        let files = changed
             .iter()
-            .filter(|path| !reshapes_corpus(path, &watched))
-        {
-            effect = effect.merge(self.apply_one_change(path, &mut stats, &embedding, buffers)?);
-        }
+            .filter(|path| !reshapes_corpus(path, &watched));
+        effect = effect.merge(self.apply_each_change(files, &mut stats, &embedding, buffers)?);
         // A pass that failed after splicing some of its files left those
         // changes unrendered: this pass owes them a report even when
         // nothing it was handed moved ([PIPELINE-INCREMENTAL-ANALYSIS-PAIRS]).
@@ -194,6 +192,28 @@ impl PipelineSession {
         self.cumulative_stats.misses = self.cumulative_stats.misses.saturating_add(stats.misses);
         let config = self.pipeline_config(embedding);
         Ok(Some(self.render(&config, stats)?))
+    }
+
+    /// Applies every path in `files`, even past one that fails, so a file
+    /// that cannot be read never drops the edits listed after it; the first
+    /// failure is returned once all are applied, and the spliced changes stay
+    /// pending for the next pass to render ([PIPELINE-INCREMENTAL-ANALYSIS-PAIRS]).
+    fn apply_each_change<'path>(
+        &mut self,
+        files: impl Iterator<Item = &'path PathBuf>,
+        stats: &mut CacheStats,
+        embedding: &EmbeddingSettings<'_>,
+        buffers: &OpenBuffers,
+    ) -> Result<CorpusEffect, CoreError> {
+        let mut effect = CorpusEffect::Untouched;
+        let mut failure = None;
+        for path in files {
+            match self.apply_one_change(path, stats, embedding, buffers) {
+                Ok(one) => effect = effect.merge(one),
+                Err(error) => failure = failure.or(Some(error)),
+            }
+        }
+        failure.map_or(Ok(effect), Err)
     }
 
     /// Returns the workspace root this session is analysing.
