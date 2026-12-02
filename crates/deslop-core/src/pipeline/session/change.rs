@@ -61,6 +61,22 @@ impl CorpusEffect {
     }
 }
 
+/// Excess boilerplate-range slots tolerated before shrinking back to live
+/// length ([LIVE-SCHEDULER-HEAP-STEADY]).
+const BOILERPLATE_SLACK_LIMIT: usize = 16;
+
+/// Reclaims excess hash-table and vector capacity after files leave the
+/// session ([LIVE-SCHEDULER-HEAP-STEADY]).
+fn shrink_boilerplate_excess(ranges: &mut Vec<crate::boilerplate::BoilerplateRange>) {
+    let ceiling = ranges
+        .len()
+        .saturating_mul(2)
+        .saturating_add(BOILERPLATE_SLACK_LIMIT);
+    if ranges.capacity() > ceiling {
+        ranges.shrink_to_fit();
+    }
+}
+
 /// [LIVE-OPEN-BUFFERS] Disk and editor sources form one inventory in stable path order.
 fn source_paths(files: &[DiscoveredFile], buffers: &OpenBuffers) -> BTreeSet<PathBuf> {
     files
@@ -377,8 +393,18 @@ impl PipelineSession {
         let _removed_lines = self.analysed_lines.remove(&file_id);
         self.boilerplate_ranges
             .retain(|range| range.file_id != file_id);
+        self.reclaim_map_slack();
         self.files_analysed = self.live_paths.len();
         CorpusEffect::Mutated
+    }
+
+    /// Reclaims excess hash-table and vector capacity after files leave the
+    /// session ([LIVE-SCHEDULER-HEAP-STEADY]).
+    fn reclaim_map_slack(&mut self) {
+        crate::state::shrink_map_excess(&mut self.sources);
+        crate::state::shrink_map_excess(&mut self.file_languages);
+        crate::state::shrink_map_excess(&mut self.analysed_lines);
+        shrink_boilerplate_excess(&mut self.boilerplate_ranges);
     }
 
     /// Replaces all remembered boilerplate ranges for one live file.

@@ -123,7 +123,7 @@ async fn initialise_in_background(
             batch_yield: live_batch_yield(mode),
             progress: None,
         };
-        Ok(PipelineSession::initialise(
+        Ok(PipelineSession::initialise_for_edits(
             root,
             min_nodes,
             incremental,

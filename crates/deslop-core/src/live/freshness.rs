@@ -70,6 +70,7 @@ impl FreshnessTracker {
         }
         let named: HashSet<PathBuf> = seen.iter().map(|path| absolutise(root, path)).collect();
         self.analyzed_mtimes.retain(|path, _| named.contains(path));
+        crate::state::shrink_map_excess(&mut self.analyzed_mtimes);
     }
 
     /// Returns the set of `report` occurrence paths whose on-disk

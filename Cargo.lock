@@ -360,20 +360,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dashmap"
-version = "6.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e6361d5c062261c78a176addb82d4c821ae42bed6089de0e12603cd25de2059c"
-dependencies = [
- "cfg-if",
- "crossbeam-utils",
- "hashbrown 0.14.5",
- "lock_api",
- "once_cell",
- "parking_lot_core",
-]
-
-[[package]]
 name = "debugid"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -459,6 +445,7 @@ dependencies = [
  "fxprof-processed-profile",
  "lsp-types",
  "lspkit-server",
+ "peak_alloc",
  "pprof",
  "rustix",
  "serde",
@@ -789,12 +776,6 @@ dependencies = [
 
 [[package]]
 name = "hashbrown"
-version = "0.14.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e5274423e17b7c9fc20b6e7e208532f9b19825d82dfd615708b70edd83df41f1"
-
-[[package]]
-name = "hashbrown"
 version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
@@ -969,7 +950,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cc4e190f5d26ca7051642629da2c52fc03bde85a03197c99408dcd291734c855"
 dependencies = [
  "equivalent",
- "hashbrown 0.17.1",
+ "hashbrown",
 ]
 
 [[package]]
@@ -1108,12 +1089,11 @@ dependencies = [
 
 [[package]]
 name = "lspkit"
-version = "0.10.1"
+version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5784a8d329e17985a9224c83ffbbf095158d87ddb605955ba685cc093b6608bc"
+checksum = "c247408977938dc1cbedafda6c0192bbd29b23576d04c3d868abd5945801dd1e"
 dependencies = [
  "async-trait",
- "dashmap",
  "futures-core",
  "ropey",
  "serde",
@@ -1122,13 +1102,14 @@ dependencies = [
  "tokio-util",
  "toml",
  "tracing",
+ "unicode-ident",
 ]
 
 [[package]]
 name = "lspkit-server"
-version = "0.10.1"
+version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2c64b5bd1c1d691ae642ca872623c81c67e70d12f31dd569f920acd7c06d76f4"
+checksum = "97fc7f9f7cf6c36dcd64e46a362cbbafd597a5046f9fc3c66f60c61ee33015ea"
 dependencies = [
  "async-trait",
  "lsp-types",
@@ -1967,7 +1948,6 @@ dependencies = [
  "bytes",
  "futures-core",
  "futures-sink",
- "libc",
  "pin-project-lite",
  "tokio",
 ]

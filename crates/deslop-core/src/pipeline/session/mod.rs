@@ -300,6 +300,13 @@ impl PipelineSession {
         self.files_analysed
     }
 
+    /// Whether this session keeps a pair ledger for incremental live edits
+    /// ([PIPELINE-INCREMENTAL-ANALYSIS-PAIRS]).
+    #[must_use]
+    pub const fn takes_edits(&self) -> bool {
+        self.takes_edits
+    }
+
     /// Reloads the exclusion config from disk. Called from
     /// [`Self::update_files`] when a watched config path is in the
     /// changed set ([LIVE-CONFIG-LIVE]).

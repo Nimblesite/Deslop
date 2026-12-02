@@ -250,3 +250,107 @@ fn files_that_come_and_go_return_the_heap_to_where_it_was() -> Result<()> {
     );
     Ok(())
 }
+
+/// Prefix of files that sort *before* every resident file, so they splice into
+/// the leading signature segment rather than getting their own trailing segment.
+const LEADING_BURST_PREFIX: &str = "AlphaBurst";
+/// How many leading files enter and leave in one burst.
+const LEADING_BURST_FILES: usize = 24;
+/// Padding comment size so a retained closed buffer dwarfs allocator noise.
+const LARGE_BUFFER_PADDING_BYTES: usize = 65_536;
+
+/// [LIVE-SCHEDULER-HEAP-STEADY] A directory or branch switch that adds files in
+/// the middle or front of the sort order and then deletes them, or edits a file
+/// inside an exact-sized shard segment and restores it, must return the heap to
+/// where it was: neither `CorpusStore::fingerprints` nor non-empty signature
+/// segments nor the session's per-file maps may hold peak capacity for good.
+#[test]
+fn mid_corpus_burst_and_shard_growth_return_the_heap_to_where_it_was() -> Result<()> {
+    let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
+    let workspace = tempfile::tempdir().context("tempdir")?;
+    let root = workspace.path();
+    let mut session = seeded_session(root)?;
+    let cold = shape(&session)?;
+
+    rounds(&mut session, root, WARM_ROUNDS)?;
+    assert_eq!(
+        shape(&session)?,
+        cold,
+        "warm: the same workspace gives the same report"
+    );
+    let warm_heap = ALLOCATOR.current_usage();
+
+    let burst_names: Vec<String> = (0..LEADING_BURST_FILES)
+        .map(|index| format!("{LEADING_BURST_PREFIX}{index:02}.cs"))
+        .collect();
+    let burst_refs: Vec<&str> = burst_names.iter().map(String::as_str).collect();
+    for name in &burst_refs {
+        write(root, name, SETTLED)?;
+    }
+    let grown_body = format!("{SETTLED}\n{EDITED}\n{SETTLED}\n{EDITED}\n{SETTLED}");
+    write(root, EDITED_FILE, &grown_body)?;
+    let mut added_and_edited = burst_refs.clone();
+    added_and_edited.push(EDITED_FILE);
+    apply(&mut session, root, &added_and_edited)?;
+
+    for name in &burst_refs {
+        fs::remove_file(root.join(name)).context("delete burst file")?;
+    }
+    write(root, EDITED_FILE, SETTLED)?;
+    apply(&mut session, root, &added_and_edited)?;
+
+    assert_eq!(
+        shape(&session)?,
+        cold,
+        "after burst removal: the same workspace gives the same report"
+    );
+    let grown = ALLOCATOR.current_usage().saturating_sub(warm_heap);
+    assert!(
+        grown <= MAX_GROWTH_BYTES,
+        "adding and deleting {LEADING_BURST_FILES} leading files plus growing and restoring {EDITED_FILE} left {grown} more heap bytes held (from {warm_heap}): past the {MAX_GROWTH_BYTES}-byte bound, so CorpusStore or session maps kept peak capacity"
+    );
+    Ok(())
+}
+
+/// [LIVE-OPEN-BUFFERS] [LIVE-SCHEDULER-HEAP-STEADY] Closing a buffer whose
+/// edited bytes were saved to disk must release its copy from
+/// `analysed_buffers` even when `apply_changes` sees unchanged bytes on disk.
+#[test]
+fn closing_a_saved_buffer_releases_its_analysed_buffer_copy() -> Result<()> {
+    let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
+    let workspace = tempfile::tempdir().context("tempdir")?;
+    let root = workspace.path();
+    let mut session = seeded_session(root)?;
+    rounds(&mut session, root, WARM_ROUNDS)?;
+
+    let target = root.join(EDITED_FILE);
+    let original = fs::read_to_string(&target).context("read original")?;
+    let padded = format!(
+        "{}\n// {}\n",
+        class_source("Ledger", EDITED),
+        "x".repeat(LARGE_BUFFER_PADDING_BYTES)
+    );
+
+    let warm_heap = ALLOCATOR.current_usage();
+    let _open = session.open_buffer(&target, padded.clone())?;
+    fs::write(&target, &padded).context("save padded file")?;
+    let _close = session.close_buffer(&target)?;
+
+    let still_open = deslop_core::live::read_analysed_buffers(&session.analysed_buffers_handle())
+        .contains(&target);
+    assert!(
+        !still_open,
+        "closing a saved buffer must drop it from analysed_buffers even when disk bytes match"
+    );
+
+    // Restore original content so the workspace returns to its exact baseline.
+    fs::write(&target, &original).context("restore original")?;
+    apply(&mut session, root, &[EDITED_FILE])?;
+    let grown = ALLOCATOR.current_usage().saturating_sub(warm_heap);
+    assert!(
+        grown <= MAX_GROWTH_BYTES,
+        "opening, saving, closing, and restoring a {}B buffer left {grown} more heap bytes held (from {warm_heap}): past the {MAX_GROWTH_BYTES}-byte bound",
+        LARGE_BUFFER_PADDING_BYTES
+    );
+    Ok(())
+}

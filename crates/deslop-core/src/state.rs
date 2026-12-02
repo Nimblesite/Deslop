@@ -40,6 +40,22 @@ pub struct FileRegistry {
     next: u32,
 }
 
+/// Excess hash-table capacity tolerated before shrinking a map back to its
+/// live entry count ([LIVE-SCHEDULER-HEAP-STEADY]).
+const MAP_SLACK_LIMIT: usize = 4;
+
+/// Shrinks `map` once its capacity exceeds `len * 2 + MAP_SLACK_LIMIT`
+/// ([LIVE-SCHEDULER-HEAP-STEADY]).
+pub(crate) fn shrink_map_excess<K, V>(map: &mut HashMap<K, V>)
+where
+    K: Eq + std::hash::Hash,
+{
+    let ceiling = map.len().saturating_mul(2).saturating_add(MAP_SLACK_LIMIT);
+    if map.capacity() > ceiling {
+        map.shrink_to_fit();
+    }
+}
+
 impl FileRegistry {
     /// Creates an empty registry.
     #[must_use]
@@ -57,7 +73,9 @@ impl FileRegistry {
 
     /// Releases `id` once its file leaves the session, returning its path.
     pub fn release(&mut self, id: FileId) -> Option<PathBuf> {
-        self.paths.remove(&id)
+        let removed = self.paths.remove(&id);
+        shrink_map_excess(&mut self.paths);
+        removed
     }
 
     /// Number of files that currently hold a handle ([LIVE-SCHEDULER-REGISTRY-BOUNDED]).
@@ -104,6 +122,7 @@ impl LivePaths {
     pub(crate) fn remove(&mut self, id: FileId) -> Option<PathBuf> {
         let path = self.by_id.remove(&id)?;
         let _previous_id = self.by_path.remove(&path);
+        shrink_map_excess(&mut self.by_id);
         Some(path)
     }
 

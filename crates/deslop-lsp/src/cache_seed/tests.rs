@@ -93,6 +93,19 @@ async fn background_initialise_and_commit_pushes_report_and_idle_state(
 }
 
 #[tokio::test]
+async fn background_initialise_builds_an_edit_capable_pipeline(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let fixture = refresh_fixture(temp.path(), new_startup_state(true))?;
+    let (pipeline, _report) = initialise_in_background(&fixture.task).await?;
+    assert!(
+        pipeline.takes_edits(),
+        "cache-seeded cold refresh must build an edit-capable pipeline so live edits re-pair incrementally instead of re-pairing the whole corpus on every edit"
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn spawn_refresh_pushes_running_then_report_then_idle(
 ) -> Result<(), Box<dyn std::error::Error>> {
     // Drives the detached deferred-refresh task end-to-end (the test
