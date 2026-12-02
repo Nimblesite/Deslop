@@ -64,15 +64,10 @@ impl PipelineSession {
 
     /// [FUSED-CONTENT-GATE-LITERAL-BOUND] Whether a literal-carried
     /// endpoint is paired with different text.
-    fn literal_bound_differs(
-        &self,
-        pair: &ResolvedPair<'_>,
-        trees: &HashMap<FileId, &NormalizedNode>,
-    ) -> bool {
-        use crate::content::literal_bound::{carried_text_differs, heaviest_literal};
-        carried_text_differs(
-            heaviest_literal(trees, pair.left.fingerprint),
-            heaviest_literal(trees, pair.right.fingerprint),
+    fn literal_bound_differs(&self, pair: &ResolvedPair<'_>, axes: &mut PairAxes<'_>) -> bool {
+        crate::content::literal_bound::carried_text_differs(
+            axes.overlap.heaviest_literal(pair.left.fingerprint),
+            axes.overlap.heaviest_literal(pair.right.fingerprint),
             &self.sources,
         )
     }
@@ -168,7 +163,7 @@ impl PipelineSession {
             ),
             merkle_equal,
             text,
-            literal_bound: self.literal_bound_differs(pair, &axes.shared.trees),
+            literal_bound: self.literal_bound_differs(pair, axes),
         };
         let smaller_nodes = pair
             .left

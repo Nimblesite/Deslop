@@ -25,6 +25,7 @@ const NO_ALIGNMENTS: u64 = 0;
 const ONE_HIT: u64 = 1;
 const ONE_ALIGNMENT: u64 = 1;
 const NO_HITS: u64 = 0;
+const MEMBERS_IN_FOLD: u64 = 3;
 const NO_SIGNAL: f64 = 0.0;
 const BELOW_FLOOR: f64 = 0.5;
 const NO_INDEX: usize = 0;
@@ -248,5 +249,34 @@ fn seeded_score_does_not_answer_unresolved_endpoint() -> Result<(), String> {
     assert_eq!(overlap.overlap(&left, right).to_bits(), NO_SIGNAL.to_bits());
     assert_eq!(overlap.stats().alignments, NO_ALIGNMENTS);
     assert_eq!(overlap.stats().exact_hits, NO_HITS);
+    Ok(())
+}
+
+/// [FUSED-SHARED-SUBTREE-MEMO] A fold reads each member's own facts once,
+/// however many partners the member is measured against.
+#[test]
+fn a_fold_resolves_each_member_once() -> Result<(), String> {
+    use crate::cluster::ClusterKindJudge;
+    let (session, trees, pair, _exact) = ranked_fixture()?;
+    let fingerprints = session.store.fingerprints();
+    let (left, _right) = pair_endpoints(fingerprints, &pair)?;
+    let interior = fingerprints
+        .iter()
+        .enumerate()
+        .filter(|(index, fingerprint)| *index != pair.left && fingerprint.file_id == left.file_id)
+        .max_by_key(|(_, fingerprint)| fingerprint.node_count)
+        .map(|(index, _)| index)
+        .ok_or("a second fingerprint in the left file")?;
+    let members = [pair.left, pair.right, interior];
+    let judge = judge_over(&session, &trees, &[pair]);
+    let groups = judge.groups(&members);
+    let axes = judge.lease();
+    assert!(!groups.is_empty(), "the two copies fold into a group");
+    assert!(
+        axes.overlap.stats().endpoint_facts <= MEMBERS_IN_FOLD,
+        "facts resolved {} times for {MEMBERS_IN_FOLD} members",
+        axes.overlap.stats().endpoint_facts
+    );
+    assert!(axes.overlap.stats().endpoint_facts >= ONE_HIT);
     Ok(())
 }

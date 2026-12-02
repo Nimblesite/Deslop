@@ -196,16 +196,31 @@ impl<'corpus> ClusterKindMeasurer<'corpus> {
     }
 
     /// Classifies one `(canonical, member)` pair with the shared pair
-    /// algebra and the embedding cosine recorded during the scan. Only an
-    /// indexed pair has a verdict worth remembering: a span the corpus
-    /// never fingerprinted is measured once and forgotten.
+    /// algebra and the embedding cosine recorded during the scan, on a
+    /// memo set leased for this one pair.
     fn pair_kind(
         &self,
         canonical: ResolvedEndpoint<'_>,
         member: ResolvedEndpoint<'_>,
     ) -> Option<ClusterKind> {
+        let mut axes = self.lease();
+        let kind = self.pair_kind_with(canonical, member, &mut axes);
+        self.release(axes);
+        kind
+    }
+
+    /// [FUSED-SHARED-SUBTREE-MEMO] Classifies on the caller's memo set, so
+    /// a fold keeps its members' endpoint views warm for every pair. Only
+    /// an indexed pair has a verdict worth remembering: a span the corpus
+    /// never fingerprinted is measured once and forgotten.
+    fn pair_kind_with(
+        &self,
+        canonical: ResolvedEndpoint<'_>,
+        member: ResolvedEndpoint<'_>,
+        axes: &mut PairAxes<'corpus>,
+    ) -> Option<ClusterKind> {
         let Some(key) = canonical.index.zip(member.index) else {
-            return self.classify_pair(canonical, member);
+            return self.classify_pair(canonical, member, axes);
         };
         if let PairKindLookup::Seen(known) = self
             .kinds
@@ -215,7 +230,7 @@ impl<'corpus> ClusterKindMeasurer<'corpus> {
         {
             return known;
         }
-        let kind = self.classify_pair(canonical, member);
+        let kind = self.classify_pair(canonical, member, axes);
         self.kinds
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -228,40 +243,41 @@ impl<'corpus> ClusterKindMeasurer<'corpus> {
         &self,
         canonical: ResolvedEndpoint<'_>,
         member: ResolvedEndpoint<'_>,
+        axes: &mut PairAxes<'corpus>,
     ) -> Option<ClusterKind> {
         let pair = ResolvedPair {
             left: canonical,
             right: member,
         };
-        if let Some(kind) = self.exact_kind(&pair) {
+        if let Some(kind) = self.exact_kind(&pair, axes) {
             return Some(kind);
         }
         let embedding_cos = self.embedding_cos(canonical.index, member.index);
-        let measured = self.measured_kind_pair(&pair, embedding_cos, self.interior(&pair))?;
+        let measured = self.measured_kind_pair(&pair, embedding_cos, self.interior(&pair), axes)?;
         let facts = AdmissionFacts::from(self.session, &pair, measured);
         ClusterKind::from_pair(facts.classification(measured))
     }
 
     /// Equal whole bytes still require equal authored leaf boundaries.
-    fn exact_kind(&self, pair: &ResolvedPair<'_>) -> Option<ClusterKind> {
+    fn exact_kind(
+        &self,
+        pair: &ResolvedPair<'_>,
+        axes: &mut PairAxes<'corpus>,
+    ) -> Option<ClusterKind> {
         exact_text_kind(
             pair.left.fingerprint,
             pair.right.fingerprint,
             &self.session.sources,
             &self.session.file_languages,
             || {
-                let mut axes = self.lease();
-                let matched = axes
-                    .content
+                axes.content
                     .pair(
                         (pair.left.fingerprint, pair.right.fingerprint),
                         &axes.shared.trees,
                         &self.session.sources,
                         &self.session.file_languages,
                     )
-                    .exact_frontier_match(&self.session.sources);
-                self.release(axes);
-                matched
+                    .exact_frontier_match(&self.session.sources)
             },
         )
     }
@@ -285,12 +301,10 @@ impl<'corpus> ClusterKindMeasurer<'corpus> {
         pair: &ResolvedPair<'_>,
         cosine: f64,
         interior: bool,
+        axes: &mut PairAxes<'corpus>,
     ) -> Option<Measurements> {
-        let mut axes = self.lease();
-        let measured = (!self.ruled_out_by_overlap_bound(pair, &mut axes, cosine))
-            .then(|| self.session.measure_axes(pair, &mut axes, cosine, interior));
-        self.release(axes);
-        measured
+        (!self.ruled_out_by_overlap_bound(pair, axes, cosine))
+            .then(|| self.session.measure_axes(pair, axes, cosine, interior))
     }
 
     /// Takes an idle memo set, or starts a fresh one seeded with the
@@ -398,10 +412,15 @@ impl ClusterKindJudge for ClusterKindMeasurer<'_> {
         })
     }
 
+    /// One memo set serves the whole fold, so every member's endpoint
+    /// views stay warm across its pairs ([FUSED-SHARED-SUBTREE-MEMO]).
     fn groups(&self, members: &[usize]) -> Vec<(Vec<usize>, ClusterKind)> {
-        crate::buckets::grouping::group_members(members, |left, right| {
-            self.pair_kind(self.endpoint(left)?, self.endpoint(right)?)
-        })
+        let mut axes = self.lease();
+        let groups = crate::buckets::grouping::group_members(members, |left, right| {
+            self.pair_kind_with(self.endpoint(left)?, self.endpoint(right)?, &mut axes)
+        });
+        self.release(axes);
+        groups
     }
 
     /// The same pair algebra over two spans the scan never indexed.

@@ -142,6 +142,8 @@ pub struct OverlapMeasurer<'corpus> {
     /// Per-endpoint subtrees for the core pairing
     /// ([FUSED-SHARED-SUBTREE-CORE]), retained like `endpoints`.
     cores: HashMap<EndpointKey, Option<Arc<core::Resolved<'corpus>>>>,
+    /// Per-endpoint facts every pair reads, retained like `endpoints`.
+    facts: HashMap<EndpointKey, core::EndpointFacts>,
     /// Exact measured overlap per structural pair.
     exact_results: HashMap<PairKey, f64>,
     /// Below-floor upper bounds per structural pair, usable only by the
@@ -179,6 +181,7 @@ impl<'corpus> OverlapMeasurer<'corpus> {
             tree_index: trees.iter().map(|tree| (tree.file_id, tree)).collect(),
             endpoints: HashMap::new(),
             cores: HashMap::new(),
+            facts: HashMap::new(),
             exact_results: HashMap::new(),
             bound_results: HashMap::new(),
             stats: MeasureStats::default(),
@@ -446,11 +449,7 @@ impl<'corpus> OverlapMeasurer<'corpus> {
 
 /// Keeps one generation of endpoint state bounded while allowing later
 /// recovery families to reuse their own views ([FUSED-SHARED-SUBTREE-MEMO]).
-fn retain_endpoint<T>(
-    memo: &mut HashMap<EndpointKey, Option<Arc<T>>>,
-    key: EndpointKey,
-    built: Option<Arc<T>>,
-) -> Option<Arc<T>> {
+fn retain_endpoint<V: Clone>(memo: &mut HashMap<EndpointKey, V>, key: EndpointKey, built: V) -> V {
     if memo.len() == ENDPOINT_VIEW_MEMO_MAX {
         memo.clear();
     }

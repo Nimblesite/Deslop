@@ -136,7 +136,7 @@ The hot loop — **Developer → VSIX → LSP → `live` module → `update_file
 | LSP server with diagnostics, hover, code lens, custom `deslop/*` methods ([LSP-*]) | ✅ | `crates/deslop-lsp/src/` |
 | MCP server with seven core analysis tools: `find-similar`, `duplicates`, `compare-pair`, `cluster-by-id`, `rescan`, `session`, and `schema-doc` ([MCP-*]) | ✅ | `crates/deslop-mcp/src/` |
 | State-file + IPC architecture | ✅ warm-start `live-report.json`, Unix socket, token-gated TCP | `crates/deslop-lsp/tests/state_file_and_ipc.rs`, `crates/deslop-mcp/tests/lsp_integration.rs`, `crates/deslop-mcp/tests/tcp_transport.rs` |
-| Pair classifications and group kinds ([CLONE-BUCKETS], [CLONE-KIND-FOLD](taxonomy.md#clone-kind-fold-compare-the-actual-members)) | Revised [category contract](taxonomy.md) pending implementation | `buckets.rs`, `pipeline/session/pair_compare/cluster_kind.rs`; [CLONE-KIND-TESTING] |
+| Pair classifications and group kinds ([CLONE-BUCKETS], [CLONE-KIND-FOLD](taxonomy.md#clone-kind-fold-compare-the-actual-members)) | ✅ [category contract](taxonomy.md), exhaustive fold | `buckets.rs`, `buckets/grouping.rs`, `pipeline/session/pair_compare/cluster_kind.rs`; [CLONE-KIND-TESTING] |
 | Deployment Toolkit manifest ([DEPLOY-*]) | ✅ | `shipwright.json`, `scripts/deployment/verify-*` |
 | VS Code extension ([VSIX-*]) | ✅ v0.1, signal-driven reactivity | `clients/vscode/` (preact-signals wired through `ReportStore`) |
 | JetBrains plugin ([JETBRAINS-*]) | ⏳ scaffold + LSP support; native UX in [`plans/clients.md`](../plans/clients.md#jetbrains-plugin) | `clients/jetbrains/` |

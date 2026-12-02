@@ -28,6 +28,9 @@ pub struct MeasureStats {
     pub credit_fallbacks: u64,
     /// Pairs with an unresolvable endpoint, reported `0.0` uncached.
     pub unresolved: u64,
+    /// Endpoints whose single-node and literal facts were resolved; each
+    /// endpoint once per memo generation, however many partners it has.
+    pub endpoint_facts: u64,
 }
 
 impl MeasureStats {
@@ -47,6 +50,7 @@ impl MeasureStats {
             alignments,
             credit_fallbacks,
             unresolved,
+            endpoint_facts,
         )
     }
 }
