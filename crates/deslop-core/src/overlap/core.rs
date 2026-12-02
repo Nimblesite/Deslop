@@ -458,6 +458,7 @@ impl<'corpus> OverlapMeasurer<'corpus> {
                 matches!(nodes.as_slice(), [node] if !is_viewless_root(None, node)
                     && !is_literal_data_subtree(node))
             });
+        crate::observe::bump(&mut self.stats.endpoint_facts);
         let built = EndpointFacts {
             single_emitted,
             heaviest_literal: heaviest_literal(&self.tree_index, endpoint),

@@ -211,6 +211,7 @@ impl RescueTally {
             core_preflight_skipped = self.core_preflight_skipped,
             alignments = measure.alignments,
             credit_fallbacks = measure.credit_fallbacks,
+            endpoint_facts = measure.endpoint_facts,
             hash_equal = measure.hash_equal,
             exact_hits = measure.exact_hits,
             bound_hits = measure.bound_hits,
