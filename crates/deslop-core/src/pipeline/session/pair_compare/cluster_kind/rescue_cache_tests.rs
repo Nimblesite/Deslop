@@ -259,12 +259,11 @@ fn a_fold_resolves_each_member_once() -> Result<(), String> {
     use crate::cluster::ClusterKindJudge;
     let (session, trees, pair, _exact) = ranked_fixture()?;
     let fingerprints = session.store.fingerprints();
+    let (left, _right) = pair_endpoints(fingerprints, &pair)?;
     let interior = fingerprints
         .iter()
         .enumerate()
-        .filter(|(index, fingerprint)| {
-            *index != pair.left && fingerprint.file_id == fingerprints[pair.left].file_id
-        })
+        .filter(|(index, fingerprint)| *index != pair.left && fingerprint.file_id == left.file_id)
         .max_by_key(|(_, fingerprint)| fingerprint.node_count)
         .map(|(index, _)| index)
         .ok_or("a second fingerprint in the left file")?;
