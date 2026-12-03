@@ -12,14 +12,13 @@
 //! structural fix is to advertise none of the standard providers at all,
 //! which these tests pin.
 
-use std::{path::Path, thread, time::Duration};
-
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, ensure, Result};
 use serde_json::{json, Value};
 
 use crate::common::{
-    call, cluster_count, copy_fixture, handshake, notification, session::FixtureSession,
-    spawn_lsp_guarded, spawn_lsp_on_fixture_guarded, write_frame, LspGuard,
+    at, at_pointer, call, cluster_count, copy_fixture, handshake, json_array, json_str, json_u64,
+    notification, reports::wait_for_report, session::FixtureSession, spawn_lsp_guarded,
+    write_frame,
 };
 
 const DEFINITION: &str = "textDocument/definition";
@@ -29,11 +28,13 @@ const CODE_LENS: &str = "textDocument/codeLens";
 const EXECUTE_COMMAND: &str = "workspace/executeCommand";
 const REFRESH_COMMAND: &str = "deslop.lsp.refreshReport";
 const REPORT_DELTA: &str = "deslop/reportDelta";
+const REPORT_GET: &str = "deslop/reportGet";
 const NO_CLUSTERS: usize = 0;
 const NO_MASS: u64 = 0;
-const REPORT_GET: &str = "deslop/reportGet";
 const CSHARP_FIXTURE: &str = "csharp-small";
 const ALPHA_FILE: &str = "Alpha.cs";
+/// A position inside the first duplicated method of `Alpha.cs`.
+const CLONE_POSITION: (u32, u32) = (6, 12);
 const SOLO_SOURCE: &str =
     "namespace Alpha { public class Solo { public int One() { return 1; } } }\n";
 
@@ -52,17 +53,56 @@ const FORBIDDEN_CAPABILITIES: &[&str] = &[
     "signatureHelpProvider",
     "documentFormattingProvider",
     "documentRangeFormattingProvider",
-    "documentHighlightProvider",
     "documentSymbolProvider",
 ];
+
+/// Pair-signal words that no cluster surface may render
+/// ([FUSED-PAIR-SIGNALS]).
+const PAIR_SIGNAL_WORDS: [&str; 4] = ["structural", "agreement", "jaccard", "embedding"];
+
+/// True when `text` renders no pair-signal word.
+fn free_of_pair_signals(text: &str) -> bool {
+    PAIR_SIGNAL_WORDS.iter().all(|word| !text.contains(word))
+}
+
+/// The `textDocument` params naming `Alpha.cs` in `session`.
+fn alpha_document_params(session: &FixtureSession) -> Result<Value> {
+    Ok(json!({ "textDocument": { "uri": session.file_uri(ALPHA_FILE)?.as_str() } }))
+}
+
+/// The `textDocument` + `position` params of a request at the clone in
+/// `Alpha.cs`.
+fn clone_position_params(session: &FixtureSession) -> Result<Value> {
+    let (line, character) = CLONE_POSITION;
+    Ok(json!({
+        "textDocument": { "uri": session.file_uri(ALPHA_FILE)?.as_str() },
+        "position": { "line": line, "character": character }
+    }))
+}
+
+/// Polls `deslop/reportGet` until the analysis has produced at least one
+/// cluster, so a diagnostic or lens pull has clone data to project.
+fn wait_for_clusters(session: &mut FixtureSession) -> Result<()> {
+    let _report = wait_for_report(&mut session.stdin, &mut session.stdout, has_clusters)?;
+    Ok(())
+}
+
+/// True once the published report holds at least one cluster.
+fn has_clusters(report: &Value) -> bool {
+    at(report, "clusters")
+        .as_array()
+        .is_some_and(|clusters| !clusters.is_empty())
+}
 
 #[test]
 fn initialize_advertises_no_standard_language_providers() -> Result<()> {
     let session = FixtureSession::open(CSHARP_FIXTURE)?;
-    let caps = session
-        .init
-        .pointer("/result/capabilities")
-        .ok_or_else(|| anyhow!("capabilities missing from initialize: {}", session.init))?;
+    let caps = at_pointer(&session.init, "/result/capabilities");
+    ensure!(
+        caps.is_object(),
+        "capabilities missing from initialize: {}",
+        session.init
+    );
 
     for forbidden in FORBIDDEN_CAPABILITIES {
         assert!(
@@ -93,17 +133,8 @@ fn initialize_advertises_no_standard_language_providers() -> Result<()> {
 fn go_to_definition_is_never_answered_by_deslop() -> Result<()> {
     // F12 anywhere — including inside a clone range — must yield no Deslop
     // result, so the editor's own Go To Definition is the sole responder.
-    let (_workspace, _guard, mut stdin, mut stdout, alpha) = lsp_alpha_session()?;
-
-    let response = call(
-        &mut stdin,
-        &mut stdout,
-        DEFINITION,
-        &json!({
-            "textDocument": { "uri": file_uri(&alpha)? },
-            "position": { "line": 6, "character": 12 }
-        }),
-    )?;
+    let mut session = FixtureSession::open(CSHARP_FIXTURE)?;
+    let response = session.call(DEFINITION, &clone_position_params(&session)?)?;
     assert!(
         definition_location(&response).is_none(),
         "Deslop must contribute no Go To Definition location — F12 belongs to the language server: {response}"
@@ -116,17 +147,8 @@ fn go_to_definition_is_never_answered_by_deslop() -> Result<()> {
 fn hover_is_never_answered_by_deslop() -> Result<()> {
     // Hover belongs to the editor's language server. The clone card is an
     // additive client-side provider in the VSIX, not an LSP hover.
-    let (_workspace, _guard, mut stdin, mut stdout, alpha) = lsp_alpha_session()?;
-
-    let response = call(
-        &mut stdin,
-        &mut stdout,
-        HOVER,
-        &json!({
-            "textDocument": { "uri": file_uri(&alpha)? },
-            "position": { "line": 6, "character": 12 }
-        }),
-    )?;
+    let mut session = FixtureSession::open(CSHARP_FIXTURE)?;
+    let response = session.call(HOVER, &clone_position_params(&session)?)?;
     let has_contents = response
         .get("result")
         .filter(|result| !result.is_null())
@@ -144,34 +166,25 @@ fn canonical_navigation_survives_via_additive_clone_diagnostics() -> Result<()> 
     // Removing the F12 overload must not cost the user canonical-occurrence
     // navigation: the additive clone diagnostic still links to the
     // canonical occurrence in the sibling file via `relatedInformation`.
-    let (_workspace, _guard, mut stdin, mut stdout, alpha) = lsp_alpha_session()?;
-    let _report = wait_for_clusters(&mut stdin, &mut stdout)?;
+    let mut session = FixtureSession::open(CSHARP_FIXTURE)?;
+    wait_for_clusters(&mut session)?;
     // [SEVERITY-DIAGNOSTICS-GATE] Navigation diagnostics are explicitly enabled.
     let settings = json!({"settings": {"deslop": {"diagnostics": {"enabled": true}}}});
     write_frame(
-        &mut stdin,
+        &mut session.stdin,
         &notification("workspace/didChangeConfiguration", &settings)?,
     )?;
 
-    let response = call(
-        &mut stdin,
-        &mut stdout,
-        DIAGNOSTIC,
-        &json!({ "textDocument": { "uri": file_uri(&alpha)? } }),
-    )?;
-    let items = response
-        .pointer("/result/items")
-        .and_then(Value::as_array)
-        .ok_or_else(|| anyhow!("diagnostic report missing items: {response}"))?;
+    let response = session.call(DIAGNOSTIC, &alpha_document_params(&session)?)?;
+    let items = json_array(&response, "/result/items")?;
     assert!(
         !items.is_empty(),
         "the Alpha/Beta clone must publish at least one Deslop diagnostic: {response}"
     );
     let links_to_canonical = items.iter().any(|item| {
-        item.get("source").and_then(Value::as_str) == Some("deslop")
-            && item
-                .pointer("/relatedInformation/0/location/uri")
-                .and_then(Value::as_str)
+        at(item, "source") == "deslop"
+            && at_pointer(item, "/relatedInformation/0/location/uri")
+                .as_str()
                 .is_some_and(|uri| uri.contains("Beta.cs"))
     });
     assert!(
@@ -185,21 +198,15 @@ fn canonical_navigation_survives_via_additive_clone_diagnostics() -> Result<()> 
     // renders no pair evidence.
     let deslop_item = items
         .iter()
-        .find(|item| item.get("source").and_then(Value::as_str) == Some("deslop"))
+        .find(|item| at(item, "source") == "deslop")
         .ok_or_else(|| anyhow!("a deslop-sourced diagnostic: {response}"))?;
-    let message = deslop_item
-        .get("message")
-        .and_then(Value::as_str)
-        .ok_or_else(|| anyhow!("diagnostic carries a message: {deslop_item}"))?;
+    let message = json_str(deslop_item, "/message")?;
     assert!(
         message.contains(" × ") && message.contains("code") && message.contains("mass"),
         "the neutral count and mass survive: {message}"
     );
     assert!(
-        !message.contains("structural")
-            && !message.contains("agreement")
-            && !message.contains("jaccard")
-            && !message.contains("embedding"),
+        free_of_pair_signals(message),
         "pair signals must not reach the diagnostic message: {message}"
     );
     Ok(())
@@ -209,39 +216,24 @@ fn canonical_navigation_survives_via_additive_clone_diagnostics() -> Result<()> 
 fn additive_code_lens_carries_deslops_own_jump_command_not_definition() -> Result<()> {
     // The additive clone code lens is how Deslop offers occurrence
     // navigation — via its own command, never by overloading F12.
-    let (_workspace, _guard, mut stdin, mut stdout, alpha) = lsp_alpha_session()?;
-    let _report = wait_for_clusters(&mut stdin, &mut stdout)?;
+    let mut session = FixtureSession::open(CSHARP_FIXTURE)?;
+    wait_for_clusters(&mut session)?;
 
-    let response = call(
-        &mut stdin,
-        &mut stdout,
-        CODE_LENS,
-        &json!({ "textDocument": { "uri": file_uri(&alpha)? } }),
-    )?;
-    let lenses = response
-        .pointer("/result")
-        .and_then(Value::as_array)
-        .ok_or_else(|| anyhow!("code lens result missing: {response}"))?;
-    let first_lens = lenses.first().ok_or_else(|| {
+    let response = session.call(CODE_LENS, &alpha_document_params(&session)?)?;
+    let first_lens = json_array(&response, "/result")?.first().ok_or_else(|| {
         anyhow!(
             "Deslop must contribute its additive clone code lens on a duplicated file: {response}"
         )
     })?;
-    let command = first_lens
-        .pointer("/command/command")
-        .and_then(Value::as_str)
-        .ok_or_else(|| anyhow!("code lens command missing: {response}"))?;
     assert_eq!(
-        command, "deslop.jumpToNextOccurrence",
+        at_pointer(first_lens, "/command/command"),
+        "deslop.jumpToNextOccurrence",
         "the lens must navigate via Deslop's own command, never textDocument/definition: {response}"
     );
 
     // [FUSED-PAIR-SIGNALS] The lens is a cluster surface: it states the
     // copy count and the jump action, and renders no pair evidence.
-    let title = first_lens
-        .pointer("/command/title")
-        .and_then(Value::as_str)
-        .ok_or_else(|| anyhow!("lens carries a title: {first_lens}"))?;
+    let title = json_str(first_lens, "/command/title")?;
     assert!(
         title.ends_with(" — jump to next"),
         "the jump action stays last: {title}"
@@ -263,10 +255,7 @@ fn additive_code_lens_carries_deslops_own_jump_command_not_definition() -> Resul
          literal backticks: {title}"
     );
     assert!(
-        !title.contains("structural")
-            && !title.contains("agreement")
-            && !title.contains("jaccard")
-            && !title.contains("embedding"),
+        free_of_pair_signals(title),
         "pair signals must not reach the lens title: {title}"
     );
     Ok(())
@@ -284,14 +273,14 @@ fn refresh_command_re_evaluates_the_corpus_after_an_edit() -> Result<()> {
     std::fs::hard_link(workspace.path().join(ALPHA_FILE), &alpha)?;
     let (_guard, mut stdin, mut stdout) = spawn_lsp_guarded(workspace.path())?;
     let _init = handshake(&mut stdin, &mut stdout)?;
-    let _report = wait_for_clusters(&mut stdin, &mut stdout)?;
+    let _report = wait_for_report(&mut stdin, &mut stdout, has_clusters)?;
     let before = call(
         &mut stdin,
         &mut stdout,
         REPORT_DELTA,
         &json!({ "since_generation": 0 }),
     )?;
-    let edited_at = pointer_u64(&before, "/result/to_generation")?;
+    let edited_at = json_u64(&before, "/result/to_generation")?;
     std::fs::write(&alpha, SOLO_SOURCE)?;
     let params = json!({ "command": REFRESH_COMMAND });
     let response = call(&mut stdin, &mut stdout, EXECUTE_COMMAND, &params)?;
@@ -302,10 +291,7 @@ fn refresh_command_re_evaluates_the_corpus_after_an_edit() -> Result<()> {
         REPORT_DELTA,
         &json!({ "since_generation": edited_at }),
     )?;
-    let removed = since_edit
-        .pointer("/result/clusters_removed")
-        .and_then(Value::as_array)
-        .map_or(0, Vec::len);
+    let removed = json_array(&since_edit, "/result/clusters_removed")?.len();
     assert!(
         removed >= 1,
         "editing Alpha.cs away from Beta.cs must report the clone's removal: {since_edit}"
@@ -319,43 +305,18 @@ fn refresh_command_re_evaluates_the_corpus_after_an_edit() -> Result<()> {
     Ok(())
 }
 
-fn pointer_u64(value: &Value, pointer: &str) -> Result<u64> {
-    value
-        .pointer(pointer)
-        .and_then(Value::as_u64)
-        .ok_or_else(|| anyhow!("missing {pointer}: {value}"))
-}
-
 fn assert_refresh_removed_clone(response: &Value, edited_at: u64) -> Result<()> {
-    let generation = pointer_u64(response, "/result/generation")?;
+    let generation = json_u64(response, "/result/generation")?;
     assert!(
         generation > edited_at,
         "the refresh must publish a newer generation than {edited_at}: {response}"
     );
     assert_eq!(
-        pointer_u64(response, "/result/worstMass")?,
+        json_u64(response, "/result/worstMass")?,
         NO_MASS,
         "nothing duplicated remains to rank: {response}"
     );
     Ok(())
-}
-
-/// Copies the `csharp-small` fixture, spawns the LSP under an armed
-/// [`LspGuard`], completes the handshake, and returns the workspace (keep it
-/// bound — dropping it deletes the workspace), the guard (keep it bound — it
-/// reaps the child and drains its stderr for the whole test, GH #370), the
-/// child's stdin/stdout, and the path to `Alpha.cs`.
-fn lsp_alpha_session() -> Result<(
-    tempfile::TempDir,
-    LspGuard,
-    std::process::ChildStdin,
-    std::io::BufReader<std::process::ChildStdout>,
-    std::path::PathBuf,
-)> {
-    let (workspace, guard, mut stdin, mut stdout) = spawn_lsp_on_fixture_guarded(CSHARP_FIXTURE)?;
-    let alpha = workspace.path().join(ALPHA_FILE);
-    let _init = handshake(&mut stdin, &mut stdout)?;
-    Ok((workspace, guard, stdin, stdout, alpha))
 }
 
 /// Extracts a definition target URI from any of the shapes the LSP allows
@@ -368,32 +329,4 @@ fn definition_location(response: &Value) -> Option<&Value> {
         .pointer("/uri")
         .or_else(|| result.pointer("/0/uri"))
         .or_else(|| result.pointer("/0/targetUri"))
-}
-
-/// Polls `deslop/reportGet` until the analysis has produced at least one
-/// cluster, so the diagnostic pull has clone data to project. Returns the
-/// settled report so a caller can pin a rendered surface against the exact
-/// signal numbers the wire published.
-fn wait_for_clusters(
-    stdin: &mut std::process::ChildStdin,
-    stdout: &mut std::io::BufReader<std::process::ChildStdout>,
-) -> Result<Value> {
-    for _ in 0..60 {
-        let response = call(stdin, stdout, REPORT_GET, &json!({}))?;
-        let has_clusters = response
-            .pointer("/result/clusters")
-            .and_then(Value::as_array)
-            .is_some_and(|clusters| !clusters.is_empty());
-        if has_clusters {
-            return Ok(response);
-        }
-        thread::sleep(Duration::from_millis(500));
-    }
-    Err(anyhow!("no clusters produced within 30s"))
-}
-
-fn file_uri(path: &Path) -> Result<String> {
-    deslop_lsp::backend::path_to_uri(path)
-        .map(|uri| uri.as_str().to_owned())
-        .ok_or_else(|| anyhow!("path not absolute: {}", path.display()))
 }

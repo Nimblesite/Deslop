@@ -1,9 +1,10 @@
 # AST goldens — read before you regenerate one
 
 Each `ast-golden-<language>/` holds a `Sample.<ext>` source and a
-`Sample.expected.ast` dump of the normalised tree. `debug_ast_dump_matches_committed_golden*`
-in `crates/deslop/tests/cli/cache_and_debug.rs` compares `--debug-ast` output against the
-committed dump byte-for-byte ([PIPELINE-NORMALIZE-AST]).
+`Sample.expected.ast` dump of the normalised tree. `debug_ast_dump_matches_committed_goldens`
+in `crates/deslop/tests/cli/debug_ast.rs` compares `--debug-ast` output against the
+committed dump byte-for-byte ([PIPELINE-NORMALIZE-AST]). The per-language
+comments on the `AST_GOLDENS` table record what each sample exercises.
 
 ## Regenerating is not a fix
 

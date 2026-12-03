@@ -9,6 +9,16 @@ const LOG_LEVEL_FLAG: &str = "--log-level";
 const TECHNICAL_FLAG: &str = "--technical";
 const DESLOP_INVOKED_MESSAGE: &str = "deslop invoked";
 const CSHARP_SMALL_CLUSTER_SLUG: &str = "54a6b24";
+/// The environment variable that turns colour off ([UX-COLOR-NO-COLOR-ENV]).
+const NO_COLOR_ENV: &str = "NO_COLOR";
+/// The override that forces colour on ([UX-COLOR-FORCE]), cleared so the probe is honest.
+const FORCE_COLOR_ENV: &str = "DESLOP_FORCE_COLOR";
+/// The one timestamped log file a file-sink run writes.
+const ONE_LOG_FILE: usize = 1;
+/// The raised log level that suppresses INFO events.
+const WARN_LEVEL: &str = "warn";
+/// The escape byte every ANSI colour sequence starts with.
+const ESCAPE: char = '\u{1b}';
 
 /// Builds a `deslop` command against the `csharp-small` fixture writing
 /// its report under `<tmp>/report`. Every logging test shares this scan
@@ -23,17 +33,31 @@ fn stderr_text(assertion: &assert_cmd::assert::Assert) -> Result<String> {
     Ok(std::str::from_utf8(&assertion.get_output().stderr)?.to_owned())
 }
 
+/// Runs `csharp-small` at the suite's node floor with `args`, after `env`
+/// adjusts the command's environment, asserting success, and returns the
+/// workspace (for the report and the log files) with the rendered stderr.
+/// `RUST_LOG` is always cleared first so the shell cannot steer the run.
+fn csharp_small_run(
+    env: impl FnOnce(&mut Command),
+    args: &[&str],
+) -> Result<(tempfile::TempDir, String)> {
+    let tmp = tempfile::tempdir()?;
+    let mut cmd = csharp_small_command(&tmp)?;
+    let _rust_log = cmd.env_remove(RUST_LOG_ENV);
+    env(&mut cmd);
+    let _args = cmd.args([MIN_NODES_FLAG, MIN_NODES_VALUE]).args(args);
+    let stderr = stderr_text(&cmd.assert().success())?;
+    Ok((tmp, stderr))
+}
+
+/// [`csharp_small_run`] for the suites that read only stderr.
+fn csharp_small_stderr(env: impl FnOnce(&mut Command), args: &[&str]) -> Result<String> {
+    Ok(csharp_small_run(env, args)?.1)
+}
+
 #[test]
 fn default_run_writes_log_to_timestamped_file_not_stderr() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
-    let out = outputs_under(tmp.path());
-    let mut cmd = csharp_small_command(&tmp)?;
-    let assertion = cmd
-        .env_remove(RUST_LOG_ENV)
-        .args([MIN_NODES_FLAG, MIN_NODES_VALUE, NO_COLOR_FLAG])
-        .assert()
-        .success();
-    let stderr = stderr_text(&assertion)?;
+    let (tmp, stderr) = csharp_small_run(|_cmd| {}, &[NO_COLOR_FLAG])?;
     assert_not_contains(
         &stderr,
         " INFO ",
@@ -49,6 +73,7 @@ fn default_run_writes_log_to_timestamped_file_not_stderr() -> Result<()> {
         "done",
         "default stderr must carry the success footer",
     );
+    let out = outputs_under(tmp.path());
     assert!(
         out.json.exists(),
         "json still written: {}",
@@ -57,14 +82,10 @@ fn default_run_writes_log_to_timestamped_file_not_stderr() -> Result<()> {
     let log_files = find_timestamped_logs(tmp.path())?;
     assert_eq!(
         log_files.len(),
-        1,
+        ONE_LOG_FILE,
         "expected exactly one timestamped log file, found {log_files:?}",
     );
-    let log_file = log_files
-        .into_iter()
-        .next()
-        .ok_or_else(|| anyhow::anyhow!("log_files vec unexpectedly empty"))?;
-    let log_body = fs::read_to_string(&log_file)?;
+    let log_body = read_sole_log(tmp.path())?;
     assert_contains(
         &log_body,
         DESLOP_INVOKED_MESSAGE,
@@ -73,23 +94,20 @@ fn default_run_writes_log_to_timestamped_file_not_stderr() -> Result<()> {
     Ok(())
 }
 
+/// The body of the one timestamped log file a run wrote under `tmp`.
+fn read_sole_log(tmp: &Path) -> Result<String> {
+    let log_path = find_timestamped_logs(tmp)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| anyhow::anyhow!("no timestamped log file written"))?;
+    fs::read_to_string(&log_path).map_err(Into::into)
+}
+
 // Implements [UX-LOG-CONSOLE]: `--log-to-console` routes log events
 // back to stderr instead of the file.
 #[test]
 fn log_to_console_flag_routes_events_to_stderr() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
-    let mut cmd = csharp_small_command(&tmp)?;
-    let assertion = cmd
-        .env_remove(RUST_LOG_ENV)
-        .args([
-            MIN_NODES_FLAG,
-            MIN_NODES_VALUE,
-            LOG_TO_CONSOLE_FLAG,
-            NO_COLOR_FLAG,
-        ])
-        .assert()
-        .success();
-    let stderr = stderr_text(&assertion)?;
+    let (tmp, stderr) = csharp_small_run(|_cmd| {}, &[LOG_TO_CONSOLE_FLAG, NO_COLOR_FLAG])?;
     assert_contains(
         &stderr,
         DESLOP_INVOKED_MESSAGE,
@@ -103,13 +121,6 @@ fn log_to_console_flag_routes_events_to_stderr() -> Result<()> {
     Ok(())
 }
 
-/// The escape byte every ANSI colour sequence starts with.
-const ESCAPE: char = '\u{1b}';
-/// The environment variable that turns colour off ([UX-COLOR-NO-COLOR-ENV]).
-const NO_COLOR_ENV: &str = "NO_COLOR";
-/// The override that forces colour on ([UX-COLOR-FORCE]), cleared so the probe is honest.
-const FORCE_COLOR_ENV: &str = "DESLOP_FORCE_COLOR";
-
 // [UX-NO-COLOR] [UX-LOG-CONSOLE] Console log lines follow the run's colour
 // policy. Written into a pipe or with colour switched off, they carry no
 // ANSI escapes, so a reader of `key=value` fields sees them whole.
@@ -120,18 +131,20 @@ fn console_log_lines_carry_no_colour_when_colour_is_off() -> Result<()> {
         ("NO_COLOR set", None, true),
         ("stderr is a pipe", None, false),
     ] {
-        let tmp = tempfile::tempdir()?;
-        let mut cmd = csharp_small_command(&tmp)?;
-        let _env = cmd.env_remove(RUST_LOG_ENV).env_remove(FORCE_COLOR_ENV);
-        let _no_color = if no_color_env {
-            cmd.env(NO_COLOR_ENV, "1")
-        } else {
-            cmd.env_remove(NO_COLOR_ENV)
-        };
-        let _args = cmd
-            .args([MIN_NODES_FLAG, MIN_NODES_VALUE, LOG_TO_CONSOLE_FLAG])
-            .args(flag);
-        let stderr = stderr_text(&cmd.assert().success())?;
+        let stderr = csharp_small_stderr(
+            |cmd| {
+                let _ = cmd.env_remove(FORCE_COLOR_ENV);
+                if no_color_env {
+                    let _ = cmd.env(NO_COLOR_ENV, "1");
+                } else {
+                    let _ = cmd.env_remove(NO_COLOR_ENV);
+                }
+            },
+            &[Some(LOG_TO_CONSOLE_FLAG), flag]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>(),
+        )?;
         assert_contains(
             &stderr,
             DESLOP_INVOKED_MESSAGE,
@@ -151,24 +164,8 @@ fn console_log_lines_carry_no_colour_when_colour_is_off() -> Result<()> {
 // appear in the log file when the level is raised.
 #[test]
 fn log_level_warn_suppresses_info_events() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
-    let mut cmd = csharp_small_command(&tmp)?;
-    let _assertion = cmd
-        .env_remove(RUST_LOG_ENV)
-        .args([
-            MIN_NODES_FLAG,
-            MIN_NODES_VALUE,
-            LOG_LEVEL_FLAG,
-            "warn",
-            NO_COLOR_FLAG,
-        ])
-        .assert()
-        .success();
-    let log_path = find_timestamped_logs(tmp.path())?
-        .into_iter()
-        .next()
-        .ok_or_else(|| anyhow::anyhow!("no timestamped log file written"))?;
-    let log_body = fs::read_to_string(&log_path)?;
+    let (tmp, _stderr) = csharp_small_run(|_cmd| {}, &[LOG_LEVEL_FLAG, WARN_LEVEL, NO_COLOR_FLAG])?;
+    let log_body = read_sole_log(tmp.path())?;
     assert_not_contains(
         &log_body,
         DESLOP_INVOKED_MESSAGE,
@@ -182,18 +179,7 @@ fn log_level_warn_suppresses_info_events() -> Result<()> {
 // additionally surfaces the min-nodes / embeddings / incremental knobs.
 #[test]
 fn preamble_announces_what_the_run_will_do() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
-    let mut cmd = csharp_small_command(&tmp)?;
-    let assertion = cmd
-        .args([
-            MIN_NODES_FLAG,
-            MIN_NODES_VALUE,
-            TECHNICAL_FLAG,
-            NO_COLOR_FLAG,
-        ])
-        .assert()
-        .success();
-    let stderr = stderr_text(&assertion)?;
+    let stderr = csharp_small_stderr(|_cmd| {}, &[TECHNICAL_FLAG, NO_COLOR_FLAG])?;
     assert_contains(
         &stderr,
         "deslop scanning",
@@ -217,15 +203,9 @@ fn preamble_announces_what_the_run_will_do() -> Result<()> {
 // escape sequences in the stderr output. Used by CI and by pipes.
 #[test]
 fn no_color_flag_suppresses_ansi_escapes() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
-    let mut cmd = csharp_small_command(&tmp)?;
-    let assertion = cmd
-        .args([MIN_NODES_FLAG, MIN_NODES_VALUE, NO_COLOR_FLAG])
-        .assert()
-        .success();
-    let stderr = stderr_text(&assertion)?;
+    let stderr = csharp_small_stderr(|_cmd| {}, &[NO_COLOR_FLAG])?;
     assert!(
-        !stderr.contains('\x1b'),
+        !stderr.contains(ESCAPE),
         "--no-color must strip ANSI escapes: {stderr:?}"
     );
     Ok(())
@@ -237,17 +217,14 @@ fn no_color_flag_suppresses_ansi_escapes() -> Result<()> {
 // coverage.
 #[test]
 fn color_force_env_emits_ansi_escapes() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
-    let mut cmd = csharp_small_command(&tmp)?;
-    let assertion = cmd
-        .env("DESLOP_FORCE_COLOR", "1")
-        .env_remove("NO_COLOR")
-        .args([MIN_NODES_FLAG, MIN_NODES_VALUE])
-        .assert()
-        .success();
-    let stderr = stderr_text(&assertion)?;
+    let stderr = csharp_small_stderr(
+        |cmd| {
+            let _ = cmd.env(FORCE_COLOR_ENV, "1").env_remove(NO_COLOR_ENV);
+        },
+        &[],
+    )?;
     assert!(
-        stderr.contains('\x1b'),
+        stderr.contains(ESCAPE),
         "DESLOP_FORCE_COLOR must emit ANSI escapes: {stderr:?}"
     );
     Ok(())
@@ -261,19 +238,12 @@ fn color_force_env_emits_ansi_escapes() -> Result<()> {
 // suppresses it.
 #[test]
 fn rust_log_env_controls_severity_filter() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
-    let mut cmd = csharp_small_command(&tmp)?;
-    let assertion = cmd
-        .env(RUST_LOG_ENV, "warn")
-        .args([
-            MIN_NODES_FLAG,
-            MIN_NODES_VALUE,
-            LOG_TO_CONSOLE_FLAG,
-            NO_COLOR_FLAG,
-        ])
-        .assert()
-        .success();
-    let stderr = stderr_text(&assertion)?;
+    let stderr = csharp_small_stderr(
+        |cmd| {
+            let _ = cmd.env(RUST_LOG_ENV, WARN_LEVEL);
+        },
+        &[LOG_TO_CONSOLE_FLAG, NO_COLOR_FLAG],
+    )?;
     assert_not_contains(
         &stderr,
         DESLOP_INVOKED_MESSAGE,
@@ -287,17 +257,14 @@ fn rust_log_env_controls_severity_filter() -> Result<()> {
 // NO_COLOR precedence per <https://no-color.org>.
 #[test]
 fn no_color_env_overrides_force_color() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
-    let mut cmd = csharp_small_command(&tmp)?;
-    let assertion = cmd
-        .env("NO_COLOR", "1")
-        .env("DESLOP_FORCE_COLOR", "1")
-        .args([MIN_NODES_FLAG, MIN_NODES_VALUE])
-        .assert()
-        .success();
-    let stderr = stderr_text(&assertion)?;
+    let stderr = csharp_small_stderr(
+        |cmd| {
+            let _ = cmd.env(NO_COLOR_ENV, "1").env(FORCE_COLOR_ENV, "1");
+        },
+        &[],
+    )?;
     assert!(
-        !stderr.contains('\x1b'),
+        !stderr.contains(ESCAPE),
         "NO_COLOR must override the force flag: {stderr:?}"
     );
     Ok(())
@@ -310,8 +277,7 @@ fn no_color_env_overrides_force_color() -> Result<()> {
 // `write_cache_line` and is otherwise unreachable.
 #[test]
 fn technical_mode_surfaces_raw_cache_stats_line() -> Result<()> {
-    let (tmp, scan_root) = temp_scan_dir("src")?;
-    seed_scan_root(&fixture(CSHARP_SMALL_FIXTURE), &scan_root)?;
+    let (tmp, scan_root, _out) = seeded_csharp_small()?;
     // First run populates the cache.
     run_scan(
         &scan_root,
@@ -319,7 +285,7 @@ fn technical_mode_surfaces_raw_cache_stats_line() -> Result<()> {
         &[MIN_NODES_FLAG, MIN_NODES_VALUE],
     )?;
     crate::common::incremental::clear_completed_report(&scan_root)?;
-    let mut second = deslop_command(&scan_root, &tmp.path().join("second"))?;
+    let mut second = deslop_command(&scan_root, &tmp.path().join(REPORT_OUTPUT_STEM))?;
     let assertion = second
         .args([
             MIN_NODES_FLAG,
@@ -346,8 +312,7 @@ fn technical_mode_surfaces_raw_cache_stats_line() -> Result<()> {
 #[test]
 fn technical_mode_surfaces_embedding_provenance_line() -> Result<()> {
     let server = crate::mock_ollama::MockOllama::spawn()?;
-    let (tmp, scan_root) = temp_scan_dir("src")?;
-    seed_scan_root(&fixture(CSHARP_SMALL_FIXTURE), &scan_root)?;
+    let (tmp, scan_root, _out) = seeded_csharp_small()?;
     let mut cmd = deslop_command(&scan_root, &tmp.path().join(REPORT_OUTPUT_STEM))?;
     let assertion = cmd
         .args([
@@ -385,18 +350,7 @@ fn technical_mode_surfaces_embedding_provenance_line() -> Result<()> {
 // kind, so its row must name it.
 #[test]
 fn technical_mode_names_the_clone_kind_in_the_breakdown_row() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
-    let mut cmd = csharp_small_command(&tmp)?;
-    let assertion = cmd
-        .args([
-            MIN_NODES_FLAG,
-            MIN_NODES_VALUE,
-            TECHNICAL_FLAG,
-            NO_COLOR_FLAG,
-        ])
-        .assert()
-        .success();
-    let stderr = stderr_text(&assertion)?;
+    let stderr = csharp_small_stderr(|_cmd| {}, &[TECHNICAL_FLAG, NO_COLOR_FLAG])?;
     assert_contains(
         &stderr,
         "columns: id, kind, rank, mass, occurrences, canonical AST nodes, files",

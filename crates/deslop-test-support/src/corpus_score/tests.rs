@@ -65,6 +65,10 @@ pub(super) fn register(verdict: &str, ranges: &[&str]) -> Value {
     })
 }
 
+fn score_ranges(verdict: &str, ranges: &[&str], report: &Value) -> Result<RepoScore> {
+    score_repo(REPO, &register(verdict, ranges), report)
+}
+
 pub(super) fn the_pair() -> Vec<Value> {
     vec![
         occurrence(PATH, 10, 20, false),
@@ -141,12 +145,12 @@ fn one_occurrence_cannot_satisfy_two_judged_ranges_in_the_same_file() -> Result<
     let judged = [SAME_FILE_SECOND_RANGE, FIRST_RANGE];
     let broad = occurrence(PATH, BROAD_START, BROAD_END, false);
     let one = report(std::slice::from_ref(&broad));
-    let recall = score_repo(REPO, &register(CLEARLY_IN, &judged), &one)?;
+    let recall = score_ranges(CLEARLY_IN, &judged, &one)?;
     assert_eq!(recall.false_negatives, 1, "one location is not a pair");
     assert_eq!(recall.clearly_in_found, 0);
     assert_eq!(first_entry(&recall)?.cluster, None);
 
-    let precision = score_repo(REPO, &register(CLEARLY_OUT, &judged), &one)?;
+    let precision = score_ranges(CLEARLY_OUT, &judged, &one)?;
     assert_eq!(precision.false_positives, 0);
     assert_eq!(precision.clearly_out_absent, 1);
 
@@ -154,7 +158,7 @@ fn one_occurrence_cannot_satisfy_two_judged_ranges_in_the_same_file() -> Result<
         broad,
         occurrence(PATH, SAME_FILE_SECOND_START, SAME_FILE_SECOND_END, false),
     ]);
-    let found = score_repo(REPO, &register(CLEARLY_IN, &judged), &two)?;
+    let found = score_ranges(CLEARLY_IN, &judged, &two)?;
     assert_eq!(
         found.clearly_in_found, 1,
         "two distinct locations show the pair"
@@ -171,11 +175,7 @@ fn incomplete_report_coordinates_cannot_claim_a_judged_pair() -> Result<()> {
         missing_start,
         occurrence(OTHER, SAME_FILE_SECOND_START, SAME_FILE_SECOND_END, false),
     ]);
-    let score = score_repo(
-        REPO,
-        &register(CLEARLY_IN, &[FIRST_RANGE, SECOND_RANGE]),
-        &paired,
-    )?;
+    let score = score_ranges(CLEARLY_IN, &[FIRST_RANGE, SECOND_RANGE], &paired)?;
     assert_eq!(
         score.false_negatives, 1,
         "a missing start line is not a match"
@@ -188,9 +188,9 @@ fn incomplete_report_coordinates_cannot_claim_a_judged_pair() -> Result<()> {
 fn duplicate_records_of_one_source_location_do_not_form_a_pair() -> Result<()> {
     let broad = occurrence(PATH, BROAD_START, BROAD_END, false);
     let repeated = report(&[broad.clone(), broad]);
-    let score = score_repo(
-        REPO,
-        &register(CLEARLY_IN, &[FIRST_RANGE, SAME_FILE_SECOND_RANGE]),
+    let score = score_ranges(
+        CLEARLY_IN,
+        &[FIRST_RANGE, SAME_FILE_SECOND_RANGE],
         &repeated,
     )?;
     assert_eq!(score.false_negatives, 1, "one source location is not two");
@@ -230,11 +230,7 @@ fn coverage_uses_the_best_reported_pair_not_a_shorter_earlier_match() -> Result<
     });
     let full = json!({ "id": FULL_COVERAGE_CLUSTER_ID, "kind": IDENTICAL_KIND, "occurrences": the_pair() });
     let report = json!({ "clusters": [shorter, full] });
-    let score = score_repo(
-        REPO,
-        &register(CLEARLY_IN, &[FIRST_RANGE, SECOND_RANGE]),
-        &report,
-    )?;
+    let score = score_ranges(CLEARLY_IN, &[FIRST_RANGE, SECOND_RANGE], &report)?;
     let entry = first_entry(&score)?;
     assert_eq!(entry.cluster.as_deref(), Some(FULL_COVERAGE_CLUSTER_ID));
     assert_eq!(
@@ -255,13 +251,13 @@ fn a_hidden_occurrence_neither_finds_nor_breaches() -> Result<()> {
     ];
     let ranges = [FIRST_RANGE, SECOND_RANGE];
 
-    let recall = score_repo(REPO, &register(CLEARLY_IN, &ranges), &report(&unseen))?;
+    let recall = score_ranges(CLEARLY_IN, &ranges, &report(&unseen))?;
     assert_eq!(
         recall.false_negatives, 1,
         "a pair the reader was never shown was not reported"
     );
 
-    let precision = score_repo(REPO, &register(CLEARLY_OUT, &ranges), &report(&unseen))?;
+    let precision = score_ranges(CLEARLY_OUT, &ranges, &report(&unseen))?;
     assert_eq!(
         precision.false_positives, 0,
         "a false positive nobody is shown is not a false positive"
@@ -276,8 +272,8 @@ fn the_two_verdicts_read_one_predicate_in_opposite_directions() -> Result<()> {
     let paired = report(&the_pair());
     let silent = report(&[occurrence(PATH, 10, 20, false)]);
 
-    let matched_in = score_repo(REPO, &register(CLEARLY_IN, &ranges), &paired)?;
-    let matched_out = score_repo(REPO, &register(CLEARLY_OUT, &ranges), &paired)?;
+    let matched_in = score_ranges(CLEARLY_IN, &ranges, &paired)?;
+    let matched_out = score_ranges(CLEARLY_OUT, &ranges, &paired)?;
     assert_eq!(matched_in.correct, 1, "a matched CLEARLY IN is correct");
     assert_eq!(
         matched_out.false_positives, 1,
@@ -285,8 +281,8 @@ fn the_two_verdicts_read_one_predicate_in_opposite_directions() -> Result<()> {
     );
     assert_eq!(rendered_score(&matched_out), "0.0");
 
-    let missed_in = score_repo(REPO, &register(CLEARLY_IN, &ranges), &silent)?;
-    let missed_out = score_repo(REPO, &register(CLEARLY_OUT, &ranges), &silent)?;
+    let missed_in = score_ranges(CLEARLY_IN, &ranges, &silent)?;
+    let missed_out = score_ranges(CLEARLY_OUT, &ranges, &silent)?;
     assert_eq!(
         missed_in.false_negatives, 1,
         "an unmatched CLEARLY IN is a false negative"

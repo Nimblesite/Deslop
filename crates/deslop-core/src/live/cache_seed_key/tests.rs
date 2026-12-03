@@ -69,169 +69,186 @@ fn a_seed_with_no_recorded_key_is_refused() -> Result<(), Box<dyn std::error::Er
     Ok(())
 }
 
-// `min_nodes` decides which subtrees are even candidates, so a report
-// computed at another floor is a different analysis.
-#[test]
-fn a_seed_computed_at_another_node_floor_is_refused() -> Result<(), Box<dyn std::error::Error>> {
-    let temp = tempfile::tempdir()?;
-    record(temp.path(), &reference(temp.path()))?;
-    let other = CacheSeedKey::new(
-        temp.path(),
-        OTHER_MIN_NODES,
-        true,
-        None,
-        EmbeddingMode::Off,
-        &spec("1"),
-    );
-    assert!(
-        !seed_key_matches(temp.path(), &other),
-        "a report clustered at {MIN_NODES} nodes does not answer for a \
-         session running at {OTHER_MIN_NODES}"
-    );
-    Ok(())
+/// A session key with the given components: the reference key
+/// ([`reference`]) unless a component is named otherwise.
+fn session_key(
+    root: &Path,
+    min_nodes: u32,
+    incremental: bool,
+    config: Option<&Path>,
+    embeddings: EmbeddingMode,
+    model_version: &str,
+) -> CacheSeedKey {
+    CacheSeedKey::new(
+        root,
+        min_nodes,
+        incremental,
+        config,
+        embeddings,
+        &spec(model_version),
+    )
 }
 
-// The incremental flag decides whether the fingerprint cache is
-// consulted, which decides what the pass measured.
-#[test]
-fn a_seed_from_the_other_incremental_setting_is_refused() -> Result<(), Box<dyn std::error::Error>>
-{
-    let temp = tempfile::tempdir()?;
-    record(temp.path(), &reference(temp.path()))?;
-    let other = CacheSeedKey::new(
-        temp.path(),
-        MIN_NODES,
-        false,
-        None,
-        EmbeddingMode::Off,
-        &spec("1"),
-    );
-    assert!(
-        !seed_key_matches(temp.path(), &other),
-        "the incremental setting is part of what produced the report"
-    );
-    Ok(())
+/// Path of the config file a case writes under `root`.
+fn config_path(root: &Path) -> std::path::PathBuf {
+    root.join(".deslop.toml")
 }
 
-// Turning embeddings on adds a whole similarity axis: clusters exist in
-// the seeded report that this session would never have found, and vice
-// versa.
+/// A config file's contents that hide nothing.
+const CONFIG_HIDING_NOTHING: &[u8] = b"[report]\nhide = []\n";
+/// A config file's contents that hide `vendor/**`.
+const CONFIG_HIDING_VENDOR: &[u8] = b"[report]\nhide = [\"vendor/**\"]\n";
+
+/// One way a session's settings differ from the run that wrote its
+/// seed: the run's key, what the session changes before asking for the
+/// seed, the session's key after that change, and why the difference
+/// must refuse the seed. Each case varies exactly one component of the
+/// key — the component the comment names.
+struct Refusal {
+    /// The key of the run that wrote the seed, after any file its
+    /// settings need is in place.
+    recorded: fn(&Path) -> std::io::Result<CacheSeedKey>,
+    /// A change outside the key itself — a file edited in place — made
+    /// between recording and asking.
+    change: Option<fn(&Path) -> std::io::Result<()>>,
+    /// The asking session's key.
+    other: fn(&Path) -> CacheSeedKey,
+    /// Why a report under the recorded settings cannot answer for the
+    /// session's.
+    why: String,
+}
+
+/// Every single-component difference, each of which must refuse the seed.
+fn refusals() -> Vec<Refusal> {
+    vec![
+        // `min_nodes` decides which subtrees are even candidates, so a
+        // report computed at another floor is a different analysis.
+        Refusal {
+            recorded: |root| Ok(reference(root)),
+            change: None,
+            other: |root| session_key(root, OTHER_MIN_NODES, true, None, EmbeddingMode::Off, "1"),
+            why: format!(
+                "a report clustered at {MIN_NODES} nodes does not answer for a \
+                 session running at {OTHER_MIN_NODES}"
+            ),
+        },
+        // The incremental flag decides whether the fingerprint cache is
+        // consulted, which decides what the pass measured.
+        Refusal {
+            recorded: |root| Ok(reference(root)),
+            change: None,
+            other: |root| session_key(root, MIN_NODES, false, None, EmbeddingMode::Off, "1"),
+            why: "the incremental setting is part of what produced the report".to_owned(),
+        },
+        // Turning embeddings on adds a whole similarity axis: clusters
+        // exist in the seeded report that this session would never have
+        // found, and vice versa.
+        Refusal {
+            recorded: |root| Ok(reference(root)),
+            change: None,
+            other: |root| session_key(root, MIN_NODES, true, None, EmbeddingMode::Required, "1"),
+            why: "an embeddings-off report carries no semantic axis; serving it to \
+                  an embeddings-on session hides every Type-4 cluster the session \
+                  exists to show"
+                .to_owned(),
+        },
+        // Same mode, different model: the same axis measured by a
+        // different instrument.
+        Refusal {
+            recorded: |root| {
+                Ok(session_key(
+                    root,
+                    MIN_NODES,
+                    true,
+                    None,
+                    EmbeddingMode::Required,
+                    "1",
+                ))
+            },
+            change: None,
+            other: |root| session_key(root, MIN_NODES, true, None, EmbeddingMode::Required, "2"),
+            why: "a re-pulled or re-versioned model produces different cosines, so \
+                  it produces different clusters"
+                .to_owned(),
+        },
+        // A config file that has been *edited* keeps its path, so the
+        // path alone cannot detect it. The digest is what does.
+        Refusal {
+            recorded: |root| {
+                std::fs::write(config_path(root), CONFIG_HIDING_NOTHING)?;
+                Ok(session_key(
+                    root,
+                    MIN_NODES,
+                    true,
+                    Some(&config_path(root)),
+                    EmbeddingMode::Off,
+                    "1",
+                ))
+            },
+            change: Some(|root| std::fs::write(config_path(root), CONFIG_HIDING_VENDOR)),
+            other: |root| {
+                session_key(
+                    root,
+                    MIN_NODES,
+                    true,
+                    Some(&config_path(root)),
+                    EmbeddingMode::Off,
+                    "1",
+                )
+            },
+            why: "the config path did not change — only its contents did — so a \
+                  path-only key would have served a report scoped to files the user \
+                  has since excluded"
+                .to_owned(),
+        },
+        // Adding a config file where there was none is the same class of
+        // change as editing one.
+        Refusal {
+            recorded: |root| Ok(reference(root)),
+            change: Some(|root| std::fs::write(config_path(root), CONFIG_HIDING_VENDOR)),
+            other: |root| {
+                session_key(
+                    root,
+                    MIN_NODES,
+                    true,
+                    Some(&config_path(root)),
+                    EmbeddingMode::Off,
+                    "1",
+                )
+            },
+            why: "an unconfigured report does not answer for a configured session".to_owned(),
+        },
+    ]
+}
+
+// Every single-component difference refuses the seed, and the run that
+// wrote it still accepts it — so each refusal is about the component
+// that differs and nothing else.
 #[test]
-fn a_seed_scored_without_embeddings_does_not_answer_for_a_run_with_them(
+fn a_seed_from_a_session_differing_in_any_component_is_refused(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let temp = tempfile::tempdir()?;
-    record(temp.path(), &reference(temp.path()))?;
-    let other = CacheSeedKey::new(
-        temp.path(),
-        MIN_NODES,
-        true,
-        None,
-        EmbeddingMode::Required,
-        &spec("1"),
-    );
-    assert!(
-        !seed_key_matches(temp.path(), &other),
-        "an embeddings-off report carries no semantic axis; serving it to \
-         an embeddings-on session hides every Type-4 cluster the session \
-         exists to show"
-    );
-    Ok(())
-}
-
-// Same mode, different model: the same axis measured by a different
-// instrument.
-#[test]
-fn a_seed_scored_by_another_model_version_is_refused() -> Result<(), Box<dyn std::error::Error>> {
-    let temp = tempfile::tempdir()?;
-    let recorded = CacheSeedKey::new(
-        temp.path(),
-        MIN_NODES,
-        true,
-        None,
-        EmbeddingMode::Required,
-        &spec("1"),
-    );
-    record(temp.path(), &recorded)?;
-    let other = CacheSeedKey::new(
-        temp.path(),
-        MIN_NODES,
-        true,
-        None,
-        EmbeddingMode::Required,
-        &spec("2"),
-    );
-    assert!(
-        !seed_key_matches(temp.path(), &other),
-        "a re-pulled or re-versioned model produces different cosines, so \
-         it produces different clusters"
-    );
-    assert!(
-        seed_key_matches(temp.path(), &recorded),
-        "the model that wrote the seed still accepts it — the refusal \
-         above is about the version and nothing else"
-    );
-    Ok(())
-}
-
-// A config file that has been *edited* keeps its path, so the path
-// alone cannot detect it. The digest is what does.
-#[test]
-fn a_seed_scoped_by_an_edited_config_is_refused() -> Result<(), Box<dyn std::error::Error>> {
-    let temp = tempfile::tempdir()?;
-    let config = temp.path().join(".deslop.toml");
-    std::fs::write(&config, b"[report]\nhide = []\n")?;
-    let recorded = CacheSeedKey::new(
-        temp.path(),
-        MIN_NODES,
-        true,
-        Some(config.as_path()),
-        EmbeddingMode::Off,
-        &spec("1"),
-    );
-    record(temp.path(), &recorded)?;
-    assert!(
-        seed_key_matches(temp.path(), &recorded),
-        "an untouched config re-uses its seed"
-    );
-
-    std::fs::write(&config, b"[report]\nhide = [\"vendor/**\"]\n")?;
-    let edited = CacheSeedKey::new(
-        temp.path(),
-        MIN_NODES,
-        true,
-        Some(config.as_path()),
-        EmbeddingMode::Off,
-        &spec("1"),
-    );
-    assert!(
-        !seed_key_matches(temp.path(), &edited),
-        "the config path did not change — only its contents did — so a \
-         path-only key would have served a report scoped to files the user \
-         has since excluded"
-    );
-    Ok(())
-}
-
-// Adding a config file where there was none is the same class of change
-// as editing one.
-#[test]
-fn a_seed_taken_before_a_config_existed_is_refused() -> Result<(), Box<dyn std::error::Error>> {
-    let temp = tempfile::tempdir()?;
-    record(temp.path(), &reference(temp.path()))?;
-    let config = temp.path().join(".deslop.toml");
-    std::fs::write(&config, b"[report]\nhide = [\"vendor/**\"]\n")?;
-    let with_config = CacheSeedKey::new(
-        temp.path(),
-        MIN_NODES,
-        true,
-        Some(config.as_path()),
-        EmbeddingMode::Off,
-        &spec("1"),
-    );
-    assert!(
-        !seed_key_matches(temp.path(), &with_config),
-        "an unconfigured report does not answer for a configured session"
-    );
+    for refusal in refusals() {
+        let temp = tempfile::tempdir()?;
+        let root = temp.path();
+        let recorded = (refusal.recorded)(root)?;
+        record(root, &recorded)?;
+        if let Some(change) = refusal.change {
+            change(root)?;
+        }
+        let other = (refusal.other)(root);
+        assert!(
+            seed_key_matches(root, &recorded),
+            "{} — yet the run that wrote the seed no longer accepts it",
+            refusal.why
+        );
+        assert!(
+            !seed_key_matches(root, &other),
+            "{} — yet the seed was served: {:?} vs {:?}",
+            refusal.why,
+            recorded,
+            other
+        );
+    }
     Ok(())
 }
 

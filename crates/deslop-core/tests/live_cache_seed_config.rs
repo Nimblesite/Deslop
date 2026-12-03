@@ -41,16 +41,28 @@ const NO_CONFIG_LINE: &str = "config=none";
 const EXCLUDING_CONFIG: &str = "[defaults]\nexclude = [\"Alpha.cs\"]\n";
 const EDITED_CONFIG: &str = "[defaults]\nexclude = [\"Alpha.cs\"]\n\n";
 
-/// Runs a full pass the way the LSP does — no explicit config — and persists its seed.
-fn warm_start(root: &Path, provider: &Arc<dyn EmbeddingProvider>) -> Result<Arc<Report>> {
-    let session = AnalysisSession::new(
+/// A mutable fixture and the deterministic provider every seed scenario uses.
+fn fixture_with_provider() -> Result<(tempfile::TempDir, Arc<dyn EmbeddingProvider>)> {
+    let tmp = copy_fixture(FIXTURE)?;
+    let provider: Arc<dyn EmbeddingProvider> = Arc::new(StubProvider::new());
+    Ok((tmp, provider))
+}
+
+/// Starts a full session the way the LSP does, with no explicit config.
+fn full_session(root: &Path, provider: &Arc<dyn EmbeddingProvider>) -> Result<AnalysisSession> {
+    AnalysisSession::new(
         root.to_path_buf(),
         DEFAULT_LIVE_MIN_NODES,
         false,
         None,
         Arc::clone(provider),
     )
-    .context("full pass")?;
+    .context("full pass")
+}
+
+/// Runs a full pass the way the LSP does — no explicit config — and persists its seed.
+fn warm_start(root: &Path, provider: &Arc<dyn EmbeddingProvider>) -> Result<Arc<Report>> {
+    let session = full_session(root, provider)?;
     session.persist_seed_cache();
     Ok(session.report())
 }
@@ -91,9 +103,8 @@ fn recorded_config_line(root: &Path) -> Result<String> {
 
 #[test]
 fn a_seed_written_before_the_workspace_config_appeared_is_refused() -> Result<()> {
-    let tmp = copy_fixture(FIXTURE)?;
+    let (tmp, provider) = fixture_with_provider()?;
     let root = tmp.path();
-    let provider: Arc<dyn EmbeddingProvider> = Arc::new(StubProvider::new());
     let unconfigured = warm_start(root, &provider)?;
     ensure!(
         excluded_occurrences(&unconfigured) > 0,
@@ -139,9 +150,8 @@ fn a_seed_written_before_the_workspace_config_appeared_is_refused() -> Result<()
 
 #[test]
 fn a_seed_written_under_a_since_edited_workspace_config_is_refused() -> Result<()> {
-    let tmp = copy_fixture(FIXTURE)?;
+    let (tmp, provider) = fixture_with_provider()?;
     let root = tmp.path();
-    let provider: Arc<dyn EmbeddingProvider> = Arc::new(StubProvider::new());
     fs::write(root.join(DEFAULT_CONFIG_FILENAME), EXCLUDING_CONFIG)?;
     let _report = warm_start(root, &provider)?;
     ensure!(
@@ -159,9 +169,8 @@ fn a_seed_written_under_a_since_edited_workspace_config_is_refused() -> Result<(
 
 #[test]
 fn a_seed_written_under_a_since_deleted_workspace_config_is_refused() -> Result<()> {
-    let tmp = copy_fixture(FIXTURE)?;
+    let (tmp, provider) = fixture_with_provider()?;
     let root = tmp.path();
-    let provider: Arc<dyn EmbeddingProvider> = Arc::new(StubProvider::new());
     fs::write(root.join(DEFAULT_CONFIG_FILENAME), EXCLUDING_CONFIG)?;
     let configured = warm_start(root, &provider)?;
     ensure!(
@@ -189,17 +198,9 @@ fn saved_report(root: &Path) -> Result<Report> {
 /// lands (#610). An ordinary edit still leaves the file alone.
 #[test]
 fn a_workspace_config_reload_rewrites_the_saved_report_agents_read() -> Result<()> {
-    let tmp = copy_fixture(FIXTURE)?;
+    let (tmp, provider) = fixture_with_provider()?;
     let root = tmp.path();
-    let provider: Arc<dyn EmbeddingProvider> = Arc::new(StubProvider::new());
-    let mut session = AnalysisSession::new(
-        root.to_path_buf(),
-        DEFAULT_LIVE_MIN_NODES,
-        false,
-        None,
-        Arc::clone(&provider),
-    )
-    .context("full pass")?;
+    let mut session = full_session(root, &provider)?;
     session.persist_seed_cache();
     ensure!(
         excluded_occurrences(&saved_report(root)?) > 0,

@@ -4,8 +4,9 @@
 use deslop_core::{cluster::Cluster, state::FileRegistry};
 
 use super::{
-    in_rank_order, occurrences, published_across, published_views, published_weighted,
-    ranked_with_sources, spans, HEAVY_NODES, LIGHTEST_NODES, LIGHT_NODES, MEMBER_NODES,
+    alpha_beta_registry, in_rank_order, occurrences, published_across, published_views,
+    published_weighted, ranked_with_sources, spans, HEAVY_NODES, LIGHTEST_NODES, LIGHT_NODES,
+    MEMBER_NODES,
 };
 
 const SAME_FILE_SOURCE: &str = "HtmlOperations.fs";
@@ -141,9 +142,7 @@ fn two_windows_straddling_one_nested_view_publish_that_view() {
 /// releases whatever the dropped views absorbed.
 #[test]
 fn a_view_that_yielded_to_a_straddler_is_released_when_it_dies() {
-    let mut registry = FileRegistry::new();
-    let alpha = registry.register("alpha.ts".into());
-    let beta = registry.register("beta.ts".into());
+    let (_registry, alpha, beta) = alpha_beta_registry();
     let pair = |span: (usize, usize)| vec![(alpha, span), (beta, span)];
     let decoy = (HEAVY_NODES, pair((0, 100)));
     let left_padded = (MEMBER_NODES, pair((0, 200)));

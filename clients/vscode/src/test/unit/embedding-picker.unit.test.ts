@@ -1,5 +1,4 @@
 import { observeStoreChanges } from "../storeChanges";
-import { FIXTURE_ROUTING } from "../cluster.helpers";
 // Unit: pure helper logic inside embeddingPicker. Runs under vscode-test so
 // the transitive `vscode` import resolves against the real host.
 
@@ -17,8 +16,8 @@ import {
   turnEmbeddingsOff,
 } from "../../commands/embeddingPicker";
 import { ReportStore } from "../../reportStore";
-import { EmbeddingModelInfo, ReportDelta } from "../../types/report";
-import { emptyReport, repoMetrics } from "./report.helpers";
+import { EmbeddingModelInfo } from "../../types/report";
+import { delta, emptyReport, repoMetrics } from "./report.helpers";
 
 const OLLAMA_PROVIDER_ID = "ollama";
 const NOMIC_MODEL_ID = "nomic-embed-text";
@@ -452,23 +451,6 @@ suite("embeddingPicker helpers", () => {
   });
 });
 
-function emptyDelta(toGeneration: number): ReportDelta {
-  return {
-      routing: FIXTURE_ROUTING,
-    from_generation: 0,
-    to_generation: toGeneration,
-    clusters_added: [],
-    clusters_removed: [],
-    clusters_updated: [],
-    literal_findings_added: [],
-    literal_findings_removed: [],
-    literal_findings_updated: [],
-    metrics: repoMetrics(),
-    cache_stats: { hits: 0, misses: 0 },
-    tool_version: "x",
-  };
-}
-
 suite("turn embeddings off", () => {
   teardown(async () => {
     await vscode.workspace
@@ -479,7 +461,9 @@ suite("turn embeddings off", () => {
   test("turnEmbeddingsOff sends the off request, persists mode=off, and applies the returned delta", async () => {
     const store = newStore();
     const { calls, client } = recordingClient((method) =>
-      method === REPORT_DELTA_METHOD ? emptyDelta(7) : null,
+      method === REPORT_DELTA_METHOD
+        ? delta({ from_generation: 0, to_generation: 7, tool_version: "x" })
+        : null,
     );
 
     await turnEmbeddingsOff(client, store);

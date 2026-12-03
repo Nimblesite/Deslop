@@ -13,6 +13,7 @@ use deslop_core::{
     refactor::{self, merge},
     wire_generated::{MergePlan, MergeVerdict},
 };
+use deslop_test_support::lsp_position::byte_offset;
 use serde_json::Value;
 
 use crate::common::{
@@ -60,6 +61,31 @@ pub(crate) fn synthetic_merge_plan(
     let parser = refactor::parser_for_path(&absolute).context("parser")?;
     merge::compute_merge_plan(&cluster, &source, &file_root, &absolute, parser.as_ref())
         .map_err(|error| anyhow!("merge failed: {error}"))
+}
+
+/// Locates a statement span around `anchor`, from the preceding
+/// `start_marker` through the next complete `end_marker`.
+pub(crate) fn statement_span(
+    text: &str,
+    anchor: &str,
+    start_marker: &str,
+    end_marker: &str,
+) -> Result<(usize, usize)> {
+    let position = text.find(anchor).context("anchor present")?;
+    let start = text
+        .get(..position)
+        .and_then(|head| head.rfind(start_marker))
+        .context("body start")?;
+    let end = span_end(text, position, end_marker)?;
+    Ok((start, end))
+}
+
+/// Returns the end of the first complete `marker` at or after `position`.
+fn span_end(text: &str, position: usize, marker: &str) -> Result<usize> {
+    text.get(position..)
+        .and_then(|tail| tail.find(marker))
+        .map(|offset| position.saturating_add(offset).saturating_add(marker.len()))
+        .context("body end")
 }
 
 /// One report occurrence per anchor, located by the caller's span rule.
@@ -194,29 +220,6 @@ pub(crate) fn apply_workspace_edit(source: &str, edit: &Value) -> Result<String>
         buffer.replace_range(start..end, &text);
     }
     Ok(buffer)
-}
-
-/// The byte offset of an LSP `{line, character}` position in an ASCII
-/// buffer.
-fn byte_offset(source: &str, position: &Value) -> Result<usize> {
-    let line = position
-        .get("line")
-        .and_then(Value::as_u64)
-        .context("position line")?;
-    let character = position
-        .get("character")
-        .and_then(Value::as_u64)
-        .context("position character")?;
-    let line_start = source
-        .split_inclusive('\n')
-        .scan(0_usize, |offset, text| {
-            let start = *offset;
-            *offset = offset.saturating_add(text.len());
-            Some(start)
-        })
-        .nth(usize::try_from(line).context("line fits")?)
-        .context("line exists")?;
-    Ok(line_start.saturating_add(usize::try_from(character).context("char fits")?))
 }
 
 /// Compares a rendered buffer against the shared golden, honouring

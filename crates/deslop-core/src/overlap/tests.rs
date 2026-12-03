@@ -32,7 +32,7 @@ pub(super) struct Parsed {
 
 /// Parses `source` as Rust and fingerprints its root.
 fn parse(source: &str, file_id: FileId) -> Result<Parsed, String> {
-    let tree = crate::lang::rust_lang::RustParser
+    let tree = crate::lang::rust_lang::PARSER
         .parse_and_normalize(source.as_bytes(), file_id)
         .map_err(|error| format!("the Rust fixture must parse: {error}"))?;
     let node_count = tree.subtree_node_count();

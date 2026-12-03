@@ -25,6 +25,7 @@ use deslop_lsp::{
     backend::{path_to_uri, LspBackend, LspEmbeddingConfig},
     server::{connect, Session},
 };
+use deslop_test_support::memory_fixture::{class_source, write_class};
 use lspkit_server::{Message, RequestId};
 use peak_alloc::PeakAlloc;
 use serde_json::{json, Value};
@@ -56,19 +57,6 @@ const MAX_GROWTH_BYTES: usize = 16_384;
 const SETTLED: &str = "total = total + amount * 2;";
 /// Edited method body applied during a round.
 const EDITED: &str = "total = total - amount * 3;";
-
-/// A class named after its file whose loop holds `body`.
-fn class_source(stem: &str, body: &str) -> String {
-    format!(
-        "namespace Books\n{{\n    public class {stem}\n    {{\n        public int Settle(int[] amounts)\n        {{\n            var total = 0;\n            foreach (var amount in amounts)\n            {{\n                {body}\n                if (total > 1000)\n                {{\n                    total = total / 2;\n                }}\n            }}\n            return total;\n        }}\n    }}\n}}\n"
-    )
-}
-
-/// Writes `name` holding `body`.
-fn write_class(root: &Path, name: &str, body: &str) -> Result<()> {
-    let stem = name.trim_end_matches(".cs");
-    fs::write(root.join(name), class_source(stem, body)).with_context(|| format!("write {name}"))
-}
 
 /// Converts a path to an LSP URI string.
 fn uri_string(path: &Path) -> Result<String> {

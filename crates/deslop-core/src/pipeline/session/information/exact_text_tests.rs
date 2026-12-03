@@ -6,6 +6,7 @@ use super::*;
 use crate::{
     ast::ByteRange,
     buckets::CONTENT_SUPPORT_FLOOR,
+    cluster_fixtures,
     config::RoutingTuning,
     content::{ContentMeasurer, PairScope},
     fingerprint::{subtree_hash, HashScratch},
@@ -80,11 +81,7 @@ fn fixture(right_source: &[u8], right_language: &'static str, divide: usize) -> 
 }
 
 fn family() -> FusedCluster {
-    FusedCluster {
-        members: FAMILY_MEMBERS.to_vec(),
-        edges: Vec::new(),
-        shape_family: None,
-    }
+    cluster_fixtures::family(FAMILY_MEMBERS, &[])
 }
 
 fn eligible(text: &TextFixture) -> Vec<FusedCluster> {

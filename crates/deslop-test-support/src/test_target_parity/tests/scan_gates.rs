@@ -12,6 +12,12 @@ use super::{assert_built, assert_gated, assert_says_nothing, scan, REGRESSION_FI
 /// A `#[path]` module declaration for the regression file.
 const WIRED_MODULE: &str = "#[path = \"regression.rs\"]\nmod regression;\n";
 
+fn assert_gated_module(attribute: &str, why: &str) -> Result<()> {
+    let reached = scan(&format!("{attribute}{WIRED_MODULE}"))?;
+    assert_gated(&reached, why);
+    Ok(())
+}
+
 /// A `cfg`-gated suite module mentions its file and never compiles it.
 ///
 /// `#[cfg(any())]` is the sharpest form — it is false in every
@@ -20,9 +26,10 @@ const WIRED_MODULE: &str = "#[path = \"regression.rs\"]\nmod regression;\n";
 /// deleted-in-effect test survives review.
 #[test]
 fn a_cfg_gated_suite_module_is_not_counted_as_built() -> Result<()> {
-    let reached = scan(&format!("#[cfg(any())]\n{WIRED_MODULE}"))?;
-    assert_gated(&reached, "a `cfg`-gated module compiles on no ordinary run");
-    Ok(())
+    assert_gated_module(
+        "#[cfg(any())]\n",
+        "a `cfg`-gated module compiles on no ordinary run",
+    )
 }
 
 /// A `#![cfg(..)]` at the top of `suite.rs` switches the whole crate off.
@@ -32,9 +39,10 @@ fn a_cfg_gated_suite_module_is_not_counted_as_built() -> Result<()> {
 /// the attributes attached to each `mod` alone never sees it.
 #[test]
 fn a_crate_root_cfg_gates_every_module_in_the_suite() -> Result<()> {
-    let reached = scan(&format!("#![cfg(any())]\n{WIRED_MODULE}"))?;
-    assert_gated(&reached, "a crate-root `cfg` compiles nothing below it");
-    Ok(())
+    assert_gated_module(
+        "#![cfg(any())]\n",
+        "a crate-root `cfg` compiles nothing below it",
+    )
 }
 
 /// The same module with no gate at all is counted — proof the two

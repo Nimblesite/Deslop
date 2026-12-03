@@ -23,9 +23,9 @@ use deslop_core::{
         live_exclusion, AnalysisSession, Clock, Debouncer, FindSimilarInput, FindSimilarRequest,
         LiveApi, LiveError, LiveService, LiveWatcher, Scheduler,
     },
-    pipeline::{run, EmbeddingSettings, PipelineConfig},
     EmbeddingProvider, EmbeddingSpec, ExclusionConfig, ProviderError,
 };
+use deslop_test_support::pipeline::run_pipeline;
 use tokio::sync::{Semaphore, SemaphorePermit};
 
 use crate::common::*;
@@ -232,6 +232,21 @@ fn assert_phases_seen(
     }
 }
 
+/// Builds a snippet query with an optional result cap.
+fn snippet_request(
+    snippet: &str,
+    language: &str,
+    max_results: Option<usize>,
+) -> FindSimilarRequest {
+    FindSimilarRequest {
+        input: FindSimilarInput::Snippet {
+            snippet: snippet.to_owned(),
+            language: language.to_owned(),
+        },
+        max_results,
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn live_session_first_report_matches_batch_run() -> Result<()> {
     let _slot = live_slot().await;
@@ -241,18 +256,12 @@ async fn live_session_first_report_matches_batch_run() -> Result<()> {
         .context("session")?;
     let live_report = session.report();
     let batch_provider = StubProvider::new();
-    let batch_report = run(&PipelineConfig {
-        root: tmp.path().to_path_buf(),
-        min_nodes: 15,
-        config_path: None,
-        embedding: EmbeddingSettings {
-            mode: EmbeddingMode::Off,
-            provider: Some(&batch_provider),
-            batch_yield: None,
-            progress: None,
-        },
-        incremental: false,
-    })
+    let batch_report = run_pipeline(
+        tmp.path(),
+        DEFAULT_LIVE_MIN_NODES,
+        EmbeddingMode::Off,
+        Some(&batch_provider),
+    )
     .context("batch run")?;
     let live_ids: Vec<&str> = live_report.clusters.iter().map(|c| c.id.as_str()).collect();
     let batch_ids: Vec<&str> = batch_report
@@ -545,13 +554,7 @@ async fn find_similar_on_known_range_returns_expected_cluster() -> Result<()> {
 async fn find_similar_on_unparseable_snippet_returns_unparseable_error() -> Result<()> {
     let _slot = live_slot().await;
     let (_tmp, session) = csharp_small_session()?;
-    let request = FindSimilarRequest {
-        input: FindSimilarInput::Snippet {
-            snippet: "this is not C# {{ unbalanced".to_owned(),
-            language: "csharp".to_owned(),
-        },
-        max_results: None,
-    };
+    let request = snippet_request("this is not C# {{ unbalanced", "csharp", None);
     let outcome = session.find_similar(&request);
     // The C# parser is permissive, so we accept either an error or an
     // empty result with `below_min_nodes: true`. The contract we test
@@ -574,13 +577,7 @@ async fn find_similar_on_below_min_nodes_snippet_returns_below_min_nodes_flag() 
     let _slot = live_slot().await;
     let tmp = copy_fixture("csharp-small")?;
     let session = live_session_at(tmp.path(), 1_000)?;
-    let request = FindSimilarRequest {
-        input: FindSimilarInput::Snippet {
-            snippet: "class A { void M() {} }".to_owned(),
-            language: "csharp".to_owned(),
-        },
-        max_results: None,
-    };
+    let request = snippet_request("class A { void M() {} }", "csharp", None);
     let result = session.find_similar(&request).context("find_similar")?;
     assert!(
         result.below_min_nodes,
@@ -642,30 +639,28 @@ async fn watcher_emits_event_for_every_modification_of_the_same_path() -> Result
 
     let (_watcher_keep_alive, mut rx) = watch_root(&root, &["cs"]).await?;
 
-    fs::write(&target, b"class A { int x; }\n").context("first edit")?;
-    let first = wait_for_event(&mut rx, &target, Duration::from_secs(10)).await?;
-    assert_eq!(
-        first.file_name(),
-        target.file_name(),
-        "first edit must reach the channel",
-    );
-
-    fs::write(&target, b"class A { int x; int y; }\n").context("second edit")?;
-    let second = wait_for_event(&mut rx, &target, Duration::from_secs(10)).await?;
-    assert_eq!(
-        second.file_name(),
-        target.file_name(),
-        "second edit on the same path must also reach the channel — \
-         the dedup guard only applies within one notify callback batch",
-    );
-
-    fs::write(&target, b"class A { int x; int y; int z; }\n").context("third edit")?;
-    let third = wait_for_event(&mut rx, &target, Duration::from_secs(10)).await?;
-    assert_eq!(
-        third.file_name(),
-        target.file_name(),
-        "third edit on the same path must also reach the channel",
-    );
+    let edits: [(&[u8], &str, &str); 3] = [
+        (
+            b"class A { int x; }\n",
+            "first edit",
+            "first edit must reach",
+        ),
+        (
+            b"class A { int x; int y; }\n",
+            "second edit",
+            "second edit must also reach; the dedup guard is per callback batch",
+        ),
+        (
+            b"class A { int x; int y; int z; }\n",
+            "third edit",
+            "third edit must also reach",
+        ),
+    ];
+    for (source, action, message) in edits {
+        fs::write(&target, source).context(action)?;
+        let event = wait_for_event(&mut rx, &target, Duration::from_secs(10)).await?;
+        assert_eq!(event.file_name(), target.file_name(), "{message}");
+    }
     Ok(())
 }
 
@@ -834,19 +829,10 @@ async fn exercise_session_config(
     let config = service.session_config().await;
     assert_eq!(config.workspace_root, root);
     assert_ne!(config.languages, Vec::<String>::new());
-    let request = FindSimilarRequest {
-        input: FindSimilarInput::Snippet {
-            // The corpus's own `Alpha.cs` — a snippet whose subtree
-            // digests exist in the workspace. Pins the content join:
-            // cluster ids are not derivable from pathless digests
-            // (gh #430), so any regression of the hash→occurrence→
-            // report join returns empty clusters here while the
-            // Windows TCP twin fails `mcp_tools_work_over_tcp_transport`.
-            snippet: fs::read_to_string(root.join("Alpha.cs")).context("read corpus Alpha.cs")?,
-            language: "csharp".to_owned(),
-        },
-        max_results: Some(5),
-    };
+    // The corpus's own `Alpha.cs` pins the hash→occurrence→report join:
+    // cluster ids are not derivable from pathless digests (gh #430).
+    let source = fs::read_to_string(root.join("Alpha.cs")).context("read corpus Alpha.cs")?;
+    let request = snippet_request(&source, "csharp", Some(5));
     let result = service.find_similar(&request).await?;
     assert!(
         !result.clusters.is_empty(),
@@ -887,16 +873,9 @@ async fn exercise_error_paths(service: &LiveService, _first_id: &str) {
     ));
     let miss = service.cluster_by_id("deadbeefcafebabe").await;
     assert!(matches!(miss, Err(LiveError::UnknownCluster { .. })));
-    let unsupported = FindSimilarRequest {
-        input: FindSimilarInput::Snippet {
-            snippet: "fun main() {}".to_owned(),
-            // Kotlin is deferred indefinitely ([LANG-CAND-KOTLIN] grammar
-            // blockers), so it stays a genuinely unsupported probe now
-            // that Go ships ([LANG-CAND-GO]).
-            language: "kotlin".to_owned(),
-        },
-        max_results: None,
-    };
+    // Kotlin is deferred indefinitely ([LANG-CAND-KOTLIN] grammar blockers),
+    // so it stays a genuinely unsupported probe now that Go ships ([LANG-CAND-GO]).
+    let unsupported = snippet_request("fun main() {}", "kotlin", None);
     let unsupported_outcome = service.find_similar(&unsupported).await;
     assert!(matches!(
         unsupported_outcome,
@@ -1037,10 +1016,12 @@ async fn embedding_refresh_keeps_latest_report_readable_while_provider_is_blocke
         "stale structural/token report should remain visible while embeddings run"
     );
     // [LIVE-OPEN-BUFFERS] Change the editor text after the job captured its inputs.
-    assert!(initial.clusters.iter().any(|cluster| cluster
-        .occurrences
-        .iter()
-        .any(|occurrence| occurrence.path.ends_with(EDITED_FILE))));
+    assert!(initial.clusters.iter().any(|cluster| {
+        cluster
+            .occurrences
+            .iter()
+            .any(|occurrence| occurrence.path.ends_with(EDITED_FILE))
+    }));
     let current = {
         let session = service.session();
         let mut guard = session.lock().await;
@@ -1259,10 +1240,7 @@ async fn live_session_initial_report_does_not_run_embeddings() -> Result<()> {
     let _slot = live_slot().await;
     // [LIVE-EMBEDDING-CONSENT] Live startup must be deterministic-only
     // until a user-selected model crosses `embedding/setModel`.
-    let tmp = copy_fixture("csharp-small")?;
-    let original = Arc::new(StubProvider::new());
-    let session = AnalysisSession::new(tmp.path().to_path_buf(), 15, false, None, original.clone())
-        .context("session")?;
+    let (_tmp, session) = csharp_small_session()?;
     let service = LiveService::new(Arc::new(tokio::sync::Mutex::new(session)));
 
     let initial = service.report_get().await;
@@ -1270,18 +1248,7 @@ async fn live_session_initial_report_does_not_run_embeddings() -> Result<()> {
         initial.embedding_provenance.is_none(),
         "live startup must wait for explicit embedding model selection"
     );
-    let completed = Arc::new(tokio::sync::Notify::new());
-    let completed_clone = Arc::clone(&completed);
-    let reporter: deslop_core::live::EmbeddingProgressReporter = Arc::new(move |event| {
-        if event.phase == deslop_core::live::EmbeddingPhase::Complete {
-            completed_clone.notify_one();
-        }
-    });
-    {
-        let session = service.session();
-        let mut guard = session.lock().await;
-        guard.set_embedding_progress_reporter(Some(reporter));
-    }
+    let (_events, completed) = record_embedding_progress(&service).await;
     let counting = Arc::new(CountingProvider::new("counting-test", "counting-model"));
     let queued = service
         .embedding_set_provider(counting.clone())
@@ -1421,6 +1388,20 @@ async fn deeply_nested_dart_change_is_skipped_without_crashing_the_session() -> 
     Ok(())
 }
 
+/// Writes `One.cs` and `Two.cs` copies of Alpha under each directory.
+fn write_nested_copies(root: &Path, directories: &[&str]) -> Result<()> {
+    const COPY_NAMES: [&str; 2] = ["One.cs", "Two.cs"];
+    let body = fs::read(root.join("Alpha.cs")).context("read Alpha")?;
+    for directory in directories {
+        let path = root.join(directory);
+        fs::create_dir_all(&path).with_context(|| format!("mkdir {directory}"))?;
+        for name in COPY_NAMES {
+            fs::write(path.join(name), &body).with_context(|| format!("write {name}"))?;
+        }
+    }
+    Ok(())
+}
+
 /// #223: removing a whole directory must drive the live loop and evict
 /// every occurrence under that subtree, exactly like a single-file
 /// deletion. A directory `Remove` event carries the directory path
@@ -1429,18 +1410,11 @@ async fn deeply_nested_dart_change_is_skipped_without_crashing_the_session() -> 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn removing_a_directory_evicts_every_occurrence_under_it() -> Result<()> {
     let _slot = live_slot().await;
-    let tmp = copy_fixture("csharp-small")?;
-    let provider = Arc::new(StubProvider::new());
+    let (tmp, mut session) = csharp_small_session()?;
     // Two byte-identical copies under a nested subtree form a guaranteed
     // `identical` cluster whose occurrences live entirely under `nested/`.
     let nested = tmp.path().join("nested");
-    fs::create_dir_all(&nested).context("mkdir nested")?;
-    let body = fs::read(tmp.path().join("Alpha.cs")).context("read Alpha")?;
-    fs::write(nested.join("One.cs"), &body).context("write One")?;
-    fs::write(nested.join("Two.cs"), &body).context("write Two")?;
-
-    let mut session = AnalysisSession::new(tmp.path().to_path_buf(), 15, false, None, provider)
-        .context("session")?;
+    write_nested_copies(tmp.path(), &["nested"])?;
 
     let before = session.report();
     assert!(
@@ -1511,18 +1485,8 @@ async fn removing_a_single_file_evicts_its_occurrence() -> Result<()> {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn removing_a_directory_spares_a_sibling_with_a_shared_name_prefix() -> Result<()> {
     let _slot = live_slot().await;
-    let tmp = copy_fixture("csharp-small")?;
-    let provider = Arc::new(StubProvider::new());
-    let body = fs::read(tmp.path().join("Alpha.cs")).context("read Alpha")?;
-    for dir in ["pkg", "pkg_twin"] {
-        let path = tmp.path().join(dir);
-        fs::create_dir_all(&path).with_context(|| format!("mkdir {dir}"))?;
-        fs::write(path.join("One.cs"), &body).context("write One")?;
-        fs::write(path.join("Two.cs"), &body).context("write Two")?;
-    }
-
-    let mut session = AnalysisSession::new(tmp.path().to_path_buf(), 15, false, None, provider)
-        .context("session")?;
+    let (tmp, mut session) = csharp_small_session()?;
+    write_nested_copies(tmp.path(), &["pkg", "pkg_twin"])?;
     let before = session.report();
     assert!(
         occurrences_with_component(&before, "pkg") >= 2

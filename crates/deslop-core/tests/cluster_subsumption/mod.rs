@@ -24,13 +24,9 @@ mod straddle;
 
 use std::collections::{BTreeMap, HashMap};
 
+use crate::common::ranked::{alpha_beta_registry, materialise};
 use deslop_core::{
-    ast::ByteRange,
-    cluster::{build_ranked_fused_clusters, Cluster, ClusterBuildInputs},
-    fingerprint::Fingerprint,
-    pair::FusedCluster,
-    report_fixtures::{UniformKind, FIXTURE_KIND},
-    state::{FileId, FileRegistry},
+    ast::ByteRange, cluster::Cluster, fingerprint::Fingerprint, pair::FusedCluster, state::FileId,
 };
 
 /// Normalised nodes every member holds, so equal-size views carry equal
@@ -149,15 +145,7 @@ fn ranked_with_sources(views: &[WeightedView], sources: &HashMap<FileId, Vec<u8>
             }
         })
         .collect();
-    build_ranked_fused_clusters(&ClusterBuildInputs {
-        fingerprints: &members,
-        fused_clusters: &fused,
-        trees: &[],
-        sources,
-        file_languages: &std::collections::HashMap::new(),
-        file_paths: &std::collections::HashMap::new(),
-        kinds: &UniformKind(FIXTURE_KIND),
-    })
+    materialise(&members, &fused, sources)
 }
 
 /// The published clusters' occurrences as `(file, span)` pairs, in rank
@@ -377,9 +365,7 @@ fn published(left: [(usize, usize); 2], right: [(usize, usize); 2]) -> Vec<Clust
 /// [`published`] for any number of same-shape views over the same two
 /// files; view `n` carries digest `n + 1`.
 fn published_views(views: &[[(usize, usize); 2]]) -> Vec<Cluster> {
-    let mut registry = FileRegistry::new();
-    let alpha = registry.register("alpha.ts".into());
-    let beta = registry.register("beta.ts".into());
+    let (_registry, alpha, beta) = alpha_beta_registry();
     let over_both: Vec<View> = views
         .iter()
         .map(|view| vec![(alpha, view[0]), (beta, view[1])])

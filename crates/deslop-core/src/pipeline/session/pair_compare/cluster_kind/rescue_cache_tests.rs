@@ -9,7 +9,7 @@ use crate::{
     ast::{ByteRange, NormalizedNode},
     embedding::EmbeddingMode,
     fingerprint::Fingerprint,
-    lang::{python::PythonParser, LanguageParser},
+    lang::{python, LanguageParser},
     overlap::OverlapMeasurer,
     pair::{CandidatePair, PairScore, FUSED_THRESHOLD, SHARED_SUBTREE_MIN_OVERLAP},
     pipeline::{EmbeddingSettings, PipelineSession},
@@ -85,7 +85,7 @@ fn parsed_trees(
                 .sources
                 .get(file_id)
                 .ok_or("held fixture source missing")?;
-            PythonParser
+            python::PARSER
                 .parse_and_normalize(source, *file_id)
                 .map_err(|error| error.to_string())
         })

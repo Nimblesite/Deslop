@@ -20,6 +20,14 @@ fn information() -> Result<Value> {
     Ok(cluster)
 }
 
+fn assert_invalid_information(field: ReportField, value: Value, check: &str) -> Result<()> {
+    let mut cluster = information()?;
+    set_field(&mut cluster, field, value)?;
+    let failures = judge(&[cluster]);
+    assert_eq!(only_check(&failures), Some(check), "{failures:?}");
+    Ok(())
+}
+
 #[test]
 fn informational_family_carries_zero_duplicate_mass_and_no_clone_rank() -> Result<()> {
     let clone = spanning(CLONE_ID, INFO_NODES, FIRST_CLONE_RANK, &CLONE_FILES);
@@ -30,18 +38,10 @@ fn informational_family_carries_zero_duplicate_mass_and_no_clone_rank() -> Resul
 
 #[test]
 fn informational_family_cannot_claim_positive_duplicate_mass() -> Result<()> {
-    let mut cluster = information()?;
-    set_field(&mut cluster, ReportField::Mass, json!(INFO_NODES))?;
-    let failures = judge(&[cluster]);
-    assert_eq!(only_check(&failures), Some(MASS_CHECK), "{failures:?}");
-    Ok(())
+    assert_invalid_information(ReportField::Mass, json!(INFO_NODES), MASS_CHECK)
 }
 
 #[test]
 fn informational_family_cannot_claim_a_clone_rank() -> Result<()> {
-    let mut cluster = information()?;
-    set_field(&mut cluster, ReportField::Rank, json!(CLAIMED_RANK))?;
-    let failures = judge(&[cluster]);
-    assert_eq!(only_check(&failures), Some(RANK_CHECK), "{failures:?}");
-    Ok(())
+    assert_invalid_information(ReportField::Rank, json!(CLAIMED_RANK), RANK_CHECK)
 }

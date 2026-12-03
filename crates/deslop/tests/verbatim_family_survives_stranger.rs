@@ -2,7 +2,6 @@
 //! [CLONE-BUCKETS-STRUCTURAL-ONLY] The informational stranger carries no clone weight.
 
 use anyhow::Result;
-use serde_json::Value;
 
 use crate::common::{
     signals::{
@@ -24,18 +23,13 @@ const EXPECTED_CLUSTER_RANK: u64 = 1;
 /// A rejected stranger contributes no duplicated lines.
 const EXPECTED_STRANGER_DUPLICATED_LOC: u64 = 0;
 
-/// Runs the fixture with embeddings disabled, making pair content the independent admission guard.
-fn run_family_report() -> Result<Value> {
-    run_report_args(
-        &fixture("verbatim-plus-stranger"),
-        &["--min-nodes", "15", "--embeddings", "off"],
-    )
-}
+/// `--min-nodes` low enough for the copy family to fingerprint.
+const FAMILY_MIN_NODES: u32 = 15;
 
 #[test]
 fn verbatim_copies_survive_and_content_rejected_stranger_never_closes() -> Result<()> {
     let scan_root = fixture("verbatim-plus-stranger");
-    let report = run_family_report()?;
+    let report = run_report(&scan_root, FAMILY_MIN_NODES)?;
     assert_eq!(
         clone_findings(&report).len(),
         EXPECTED_CLUSTER_COUNT,

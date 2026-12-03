@@ -4,6 +4,8 @@
 //! spell a percentage, a duration or an absent measurement differently. Nothing
 //! here derives a number: each function formats one that was already computed.
 
+use crate::corpus_score::RunCost;
+
 /// Milliseconds in a second, so the wall-time column reads in seconds.
 const MS_PER_SECOND: f64 = 1000.0;
 /// What an absent or unmeasured figure prints as. Never zero: a run nobody
@@ -57,6 +59,17 @@ pub(super) fn cpu(value: Option<f64>) -> String {
 /// a precision the window does not have.
 pub(super) fn cpu_rate(value: Option<f64>) -> String {
     or_absent(value, |percent| format!("{percent:.0}%"))
+}
+
+/// Appends one run's wall, CPU, peak-CPU and memory cells to a repository row.
+pub(super) fn cost_row(mut cells: Vec<String>, cost: Option<&RunCost>) -> String {
+    cells.extend([
+        or_absent(cost.map(|cost| cost.elapsed_ms), seconds),
+        cpu(cost.and_then(|cost| cost.cpu_seconds)),
+        cpu_rate(cost.and_then(|cost| cost.peak_cpu_percent)),
+        megabytes(cost.and_then(|cost| cost.peak_rss_mb)),
+    ]);
+    row(&cells)
 }
 
 /// Widening that keeps the lossy cast in one reviewed place.

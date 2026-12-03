@@ -72,7 +72,7 @@ pub(super) fn parse(
     source: &str,
     file_id: FileId,
 ) -> Result<(NormalizedNode, Fingerprint), String> {
-    let tree = crate::lang::rust_lang::RustParser
+    let tree = crate::lang::rust_lang::PARSER
         .parse_and_normalize(source.as_bytes(), file_id)
         .map_err(|error| format!("the Rust fixture must parse: {error}"))?;
     let whole = Fingerprint {

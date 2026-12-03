@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use anyhow::{anyhow, Result};
 use common::{
+    at_pointer,
     mcp_calls::{assert_error_code, finish_after_tools_list},
     mcp_child::{init_session, spawn_and_init, McpChild},
     mcp_wire::{ERROR_FIELD, ID_POINTER, MCP_PROGRAM_NAME},
@@ -29,29 +30,47 @@ const INVALID_REQUEST_CODE: i64 = -32_600;
 /// JSON-RPC method-not-found code.
 const METHOD_NOT_FOUND_CODE: i64 = -32_601;
 
+/// Starts an initialised child and sends `method` with empty params,
+/// returning the live child and the response frame.
+fn request_from_fresh(method: &str) -> Result<(McpChild, serde_json::Value)> {
+    let mut child = spawn_and_init()?;
+    let response = child.request(method, &json!({}))?;
+    Ok((child, response))
+}
+
+/// Sends `line` raw and asserts the frame read back is the error `code`.
+fn assert_raw_line_error(line: &str, code: i64) -> Result<()> {
+    let mut child = spawn_and_init()?;
+    child.send_raw_line(line)?;
+    let response = child.read_frame()?;
+    assert_error_code(&response, code)?;
+    let _ = child.finish();
+    Ok(())
+}
+
 #[test]
 fn initialize_returns_server_info_and_capabilities() -> Result<()> {
     let mut child = McpChild::spawn(common::fixture_root(), &[])?;
     let response = init_session(&mut child)?;
-    assert_eq!(value_get(&response, "/jsonrpc")?, json!(JSONRPC_VERSION));
+    assert_eq!(at_pointer(&response, "/jsonrpc"), JSONRPC_VERSION);
     assert_eq!(
-        value_get(&response, "/result/protocolVersion")?,
-        json!(MCP_PROTOCOL_VERSION)
+        at_pointer(&response, "/result/protocolVersion"),
+        MCP_PROTOCOL_VERSION
     );
     assert_eq!(
-        value_get(&response, SERVER_INFO_NAME_POINTER)?,
-        json!(MCP_PROGRAM_NAME)
+        at_pointer(&response, SERVER_INFO_NAME_POINTER),
+        MCP_PROGRAM_NAME
     );
     assert_eq!(
-        value_get(&response, "/result/serverInfo/version")?,
-        json!(common::mcp_calls::expected_version())
+        at_pointer(&response, "/result/serverInfo/version"),
+        common::mcp_calls::expected_version()
     );
     assert!(
-        value_get(&response, "/result/capabilities/tools")?.is_object(),
+        at_pointer(&response, "/result/capabilities/tools").is_object(),
         "tools capability missing: {response}"
     );
     assert!(
-        value_get(&response, "/result/capabilities/resources")?.is_object(),
+        at_pointer(&response, "/result/capabilities/resources").is_object(),
         "resources capability missing: {response}"
     );
     let _ = child.finish();
@@ -68,11 +87,11 @@ fn exits_within_five_seconds_after_stdio_stdin_closes() -> Result<()> {
     );
     let response = init_session(&mut child)?;
     assert_eq!(
-        value_get(&response, SERVER_INFO_NAME_POINTER)?,
-        json!(MCP_PROGRAM_NAME)
+        at_pointer(&response, SERVER_INFO_NAME_POINTER),
+        MCP_PROGRAM_NAME
     );
     assert!(
-        value_get(&response, "/result/capabilities/resources")?.is_object(),
+        at_pointer(&response, "/result/capabilities/resources").is_object(),
         "resources capability missing: {response}"
     );
     let started = std::time::Instant::now();
@@ -123,8 +142,7 @@ fn mcp_sends_empty_line_and_server_keeps_going() -> Result<()> {
 
 #[test]
 fn unknown_method_returns_method_not_found() -> Result<()> {
-    let mut child = spawn_and_init()?;
-    let response = child.request("completely/made-up", &json!({}))?;
+    let (child, response) = request_from_fresh("completely/made-up")?;
     assert_error_code(&response, METHOD_NOT_FOUND_CODE)?;
     let _ = child.finish();
     Ok(())
@@ -132,28 +150,20 @@ fn unknown_method_returns_method_not_found() -> Result<()> {
 
 #[test]
 fn malformed_frame_returns_parse_error() -> Result<()> {
-    let mut child = spawn_and_init()?;
-    child.send_raw_line("{this is not valid json")?;
-    let response = child.read_frame()?;
-    assert_error_code(&response, PARSE_ERROR_CODE)?;
-    let _ = child.finish();
-    Ok(())
+    assert_raw_line_error("{this is not valid json", PARSE_ERROR_CODE)
 }
 
 #[test]
 fn invalid_jsonrpc_version_returns_invalid_request() -> Result<()> {
-    let mut child = spawn_and_init()?;
-    child.send_raw_line(r#"{"jsonrpc":"1.5","id":99,"method":"ping"}"#)?;
-    let response = child.read_frame()?;
-    assert_error_code(&response, INVALID_REQUEST_CODE)?;
-    let _ = child.finish();
-    Ok(())
+    assert_raw_line_error(
+        r#"{"jsonrpc":"1.5","id":99,"method":"ping"}"#,
+        INVALID_REQUEST_CODE,
+    )
 }
 
 #[test]
 fn ping_method_returns_empty_object() -> Result<()> {
-    let mut child = spawn_and_init()?;
-    let response = child.request("ping", &json!({}))?;
+    let (child, response) = request_from_fresh("ping")?;
     assert!(response.get(ERROR_FIELD).is_none());
     let _ = child.finish();
     Ok(())
@@ -161,9 +171,8 @@ fn ping_method_returns_empty_object() -> Result<()> {
 
 #[test]
 fn shutdown_method_returns_null_result() -> Result<()> {
-    let mut child = spawn_and_init()?;
-    let response = child.request("shutdown", &json!({}))?;
-    assert_eq!(value_get(&response, "/result")?, json!(null));
+    let (child, response) = request_from_fresh("shutdown")?;
+    assert_eq!(at_pointer(&response, "/result"), &serde_json::Value::Null);
     let _ = child.finish();
     Ok(())
 }
@@ -176,7 +185,7 @@ fn string_request_id_round_trips_through_dispatch() -> Result<()> {
     let frame = r#"{"jsonrpc":"2.0","id":"alpha","method":"tools/list"}"#;
     child.send_raw_line(frame)?;
     let response = child.read_frame()?;
-    assert_eq!(value_get(&response, ID_POINTER)?, json!("alpha"));
+    assert_eq!(at_pointer(&response, ID_POINTER), "alpha");
     let _ = child.finish();
     Ok(())
 }

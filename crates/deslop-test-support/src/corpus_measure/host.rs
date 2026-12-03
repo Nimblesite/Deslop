@@ -96,7 +96,7 @@ impl MeasureLock {
                     thread::sleep(LOCK_POLL);
                 }
                 Err(error) => {
-                    return Err(error).with_context(|| format!("creating {}", path.display()))
+                    return Err(error).with_context(|| format!("creating {}", path.display()));
                 }
             }
         }

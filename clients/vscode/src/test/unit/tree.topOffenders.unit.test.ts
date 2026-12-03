@@ -5,7 +5,7 @@ import * as vscode from "vscode";
 import { openOccurrence } from "../../commands/register";
 import { ReportStore } from "../../reportStore";
 import { INFORMATIONAL_FINDING, kindTitle, ReportOccurrence } from "../../types/report";
-import { cluster, iconColorId, labelText, report, storeWith, tooltipText, topOffenders } from "./tree.helpers";
+import { cluster, iconColorId, labelText, report, storeWith, tooltipText, topOffenders, useClusterGrouping } from "./tree.helpers";
 import { FIXTURE_KIND } from "../cluster.helpers";
 import { KIND_COLOR, KIND_ICON, KIND_THEME_COLOR } from "../../design";
 import { DEFAULT_OCCURRENCE_END_BYTE, FIXTURE_KIND_TITLE, IDENTICAL_KIND, STRUCTURAL_ONLY_KIND, HIGHEST_CLUSTER_MASS, HIGH_CLUSTER_MASS, MEDIUM_CLUSTER_MASS, MISSING_LABEL, ALPHA_FILE_PATH, BETA_FILE_PATH, FIRST_FIXTURE_PATH, CLUSTER_ROOT_REQUIRED, CANONICAL_OCCURRENCE_CONTEXT, THIRD_ITEM_INDEX, FOURTH_ITEM_INDEX, PAIR_COUNT, ZERO_BASED_FOURTH_LINE, LOW_CLUSTER_WEIGHT, reportOccurrence, withOccurrences } from "./tree.topOffenders.fixtures";
@@ -14,17 +14,7 @@ const TYPE_I_TAG = "[Type I]";
 const TYPE_II_III_TAG = "[Type II / III]";
 
 suite("TopOffendersProvider", () => {
-  suiteSetup(async () => {
-    await vscode.workspace
-      .getConfiguration("deslop")
-      .update("topOffenders.groupBy", "cluster", vscode.ConfigurationTarget.Global);
-  });
-
-  suiteTeardown(async () => {
-    await vscode.workspace
-      .getConfiguration("deslop")
-      .update("topOffenders.groupBy", undefined, vscode.ConfigurationTarget.Global);
-  });
+  useClusterGrouping();
 
   test("cluster mode lists clusters worst-first with global ranks", () => {
     // [VSIX-TOP-OFFENDERS-CLUSTER-MODE] No file-keyed reordering.

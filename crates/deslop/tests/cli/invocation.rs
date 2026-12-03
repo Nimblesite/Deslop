@@ -232,8 +232,11 @@ fn long_clone_html_caps_inline_preview_and_folds_rest() -> Result<()> {
         wrap_clone_in_class("Beta", &body),
     )?;
     let out = outputs_under(tmp.path());
-    let mut cmd = deslop_command(&scan_root, &tmp.path().join("report"))?;
-    let _assertion = cmd.args(["--min-nodes", "8"]).assert().success();
+    run_scan(
+        &scan_root,
+        &tmp.path().join(REPORT_OUTPUT_STEM),
+        &[MIN_NODES_FLAG, MIN_NODES_VALUE],
+    )?;
     let html = fs::read_to_string(&out.html)?;
     assert_contains(
         &html,

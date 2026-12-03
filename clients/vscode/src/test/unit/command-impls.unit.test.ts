@@ -2,7 +2,6 @@
 // store + active editor so the full branch coverage lands without colliding
 // with the real extension's command registrations.
 
-import { languageForPath } from "../../types/languages";
 import * as assert from "node:assert/strict";
 import * as vscode from "vscode";
 import * as fs from "node:fs";
@@ -45,6 +44,7 @@ import { ClusterNode, OccurrenceNode } from "../../tree/providers";
 import { kindTaxonomy, kindTitle, Report, ReportCluster, ReportOccurrence } from "../../types/report";
 import { FIXTURE_KIND, occurrence, wireCluster } from "../cluster.helpers";
 import { respondingClient } from "./client.helpers";
+import { extensionRoot, fakeExtensionContext as fakeCtx } from "./package.helpers";
 
 const UTF8_ENCODING = "utf8";
 // [VSIX-PAIR-COMPARE] Without a language client the diff still opens; the
@@ -121,6 +121,18 @@ async function closeAllDiffs(): Promise<void> {
   await vscode.commands.executeCommand("workbench.action.closeAllEditors");
 }
 
+type CompareEndpoint = Parameters<typeof comparePairEndpoints>[1];
+
+async function openCompareDiff(message: string, left: CompareEndpoint, right: CompareEndpoint) {
+  await closeAllDiffs();
+  await comparePairEndpoints(NO_CLIENT, left, right);
+  const diff = await findDiffTab();
+  assert.notEqual(diff.original.toString(), diff.modified.toString(), message);
+  const leftDocument = await vscode.workspace.openTextDocument(diff.original);
+  const rightDocument = await vscode.workspace.openTextDocument(diff.modified);
+  return { diff, left: leftDocument, right: rightDocument };
+}
+
 async function commandsEventuallyInclude(...ids: string[]): Promise<string[]> {
   for (let i = 0; i < 30; i += 1) {
     const commands = await vscode.commands.getCommands(true);
@@ -170,22 +182,12 @@ function report(clusters: ReportCluster[]): Report {
   );
 }
 
-function extensionRoot(): string {
-  return path.resolve(__dirname, "../../..");
+function storeForCluster(candidate: ReportCluster): ReportStore {
+  return storeWith(report([candidate]));
 }
 
 function packagedSchemaDocPath(): string {
   return path.join(extensionRoot(), "dist", "schema_doc.md");
-}
-
-function fakeCtx(): vscode.ExtensionContext {
-  const root = extensionRoot();
-  return {
-    subscriptions: { push: () => {} },
-    extensionPath: root,
-    extensionUri: vscode.Uri.file(root),
-    extension: { packageJSON: { version: "0.0.0" } },
-  } as unknown as vscode.ExtensionContext;
 }
 
 suite("register command implementations", () => {
@@ -258,7 +260,7 @@ suite("register command implementations", () => {
       new vscode.Position(0, TWO_CHARACTER_OFFSET),
       new vscode.Position(0, TWO_CHARACTER_OFFSET),
     );
-    const store = storeWith(report([cluster("c-1", [doc.uri.fsPath, "/tmp/cdd-sibling.cs"])]));
+    const store = storeForCluster(cluster("c-1", [doc.uri.fsPath, "/tmp/cdd-sibling.cs"]));
     await jumpToNextOccurrence(store);
   });
 
@@ -270,15 +272,11 @@ suite("register command implementations", () => {
     fs.writeFileSync(fileA, "public class A { int x = 1; }\n", UTF8_ENCODING);
     fs.writeFileSync(fileB, "public class B { int y = 2; }\n", UTF8_ENCODING);
     fs.writeFileSync(fileC, "public class C { int z = 3; }\n", UTF8_ENCODING);
-    const store = storeWith(
-      report([
-        clusterWithRanges(CYCLE_CLUSTER_ID, [
-          { path: fileA, start_byte: 0, end_byte: CYCLE_OCCURRENCE_END_BYTE },
-          { path: fileB, start_byte: 0, end_byte: CYCLE_OCCURRENCE_END_BYTE },
-          { path: fileC, start_byte: 0, end_byte: CYCLE_OCCURRENCE_END_BYTE },
-        ]),
-      ]),
-    );
+    const store = storeForCluster(clusterWithRanges(CYCLE_CLUSTER_ID, [
+      { path: fileA, start_byte: 0, end_byte: CYCLE_OCCURRENCE_END_BYTE },
+      { path: fileB, start_byte: 0, end_byte: CYCLE_OCCURRENCE_END_BYTE },
+      { path: fileC, start_byte: 0, end_byte: CYCLE_OCCURRENCE_END_BYTE },
+    ]));
 
     await jumpToNextOccurrence(store, CYCLE_CLUSTER_ID, 0);
     let editor = vscode.window.activeTextEditor;
@@ -302,13 +300,13 @@ suite("register command implementations", () => {
       language: "plaintext",
     });
     await vscode.window.showTextDocument(doc);
-    const store = storeWith(report([cluster("c", ["/other"])]));
+    const store = storeForCluster(cluster("c", ["/other"]));
     await jumpToNextOccurrence(store);
   });
 
   test("jumpToNextOccurrence bails when there is no active editor", async () => {
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
-    const store = storeWith(report([cluster("c", ["/p"])]));
+    const store = storeForCluster(cluster("c", ["/p"]));
     await jumpToNextOccurrence(store);
   });
 
@@ -322,23 +320,13 @@ suite("register command implementations", () => {
     fs.writeFileSync(fileA, "public class A { int x = 1; }\n", UTF8_ENCODING);
     fs.writeFileSync(fileB, "public class B { int y = 2; }\n", UTF8_ENCODING);
 
-    await closeAllDiffs();
     // [VSIX-PAIR-COMPARE] Both endpoints are explicit; the host never
     // invents a canonical side.
-    await comparePairEndpoints(NO_CLIENT, 
+    const { left, right } = await openCompareDiff(
+      "compare diff must reference two distinct resources — the bug was pointing both sides at the same URI",
       { path: fileA, start_byte: 0, end_byte: CYCLE_OCCURRENCE_END_BYTE },
       { path: fileB, start_byte: 0, end_byte: CYCLE_OCCURRENCE_END_BYTE },
     );
-    const diff = await findDiffTab();
-
-    assert.notEqual(
-      diff.original.toString(),
-      diff.modified.toString(),
-      "compare diff must reference two distinct resources — the bug was pointing both sides at the same URI",
-    );
-
-    const left = await vscode.workspace.openTextDocument(diff.original);
-    const right = await vscode.workspace.openTextDocument(diff.modified);
     assert.equal(left.getText(), "public class A {");
     assert.equal(right.getText(), "public class B {");
     // [VSIX-PAIR-COMPARE] With no engine to ask, the title names the two
@@ -364,21 +352,11 @@ suite("register command implementations", () => {
     const thirdLineStart = source.indexOf("OCCURRENCE_B");
     const thirdLineEnd = source.indexOf("\n", thirdLineStart);
 
-    await closeAllDiffs();
-    await comparePairEndpoints(NO_CLIENT, 
+    const { left, right } = await openCompareDiff(
+      "same-file cluster must NOT produce a diff that points both sides at the file itself",
       { path: file, start_byte: 0, end_byte: firstLineEnd },
       { path: file, start_byte: thirdLineStart, end_byte: thirdLineEnd },
     );
-    const diff = await findDiffTab();
-
-    assert.notEqual(
-      diff.original.toString(),
-      diff.modified.toString(),
-      "same-file cluster must NOT produce a diff that points both sides at the file itself",
-    );
-
-    const left = await vscode.workspace.openTextDocument(diff.original);
-    const right = await vscode.workspace.openTextDocument(diff.modified);
     assert.notEqual(
       left.getText(),
       right.getText(),
@@ -501,16 +479,7 @@ suite("register command implementations", () => {
 });
 
 function fixtureOccurrence(overrides: Partial<ReportOccurrence> = {}): ReportOccurrence {
-  return {
-    path: TEST_SOURCE_PATH,
-    language: languageForPath(TEST_SOURCE_PATH),
-    start_byte: 0,
-    end_byte: DEFAULT_OCCURRENCE_END_BYTE,
-    start_line: 1,
-    end_line: 2,
-    hidden: false,
-    ...overrides,
-  };
+  return { ...occurrence(TEST_SOURCE_PATH, 0, DEFAULT_OCCURRENCE_END_BYTE), ...overrides };
 }
 
 function clusterNodeFor(c: ReportCluster): ClusterNode {
@@ -609,7 +578,7 @@ suite("tree menu renderers", () => {
       );
     }
 
-    const store = storeWith(report([c]));
+    const store = storeForCluster(c);
     const first = c.occurrences[0];
     assert.ok(first);
     const occurrenceText = aiPayloadForOccurrence(first, store);
@@ -668,7 +637,7 @@ suite("tree menu renderers", () => {
       { path: "src/bar.cs", start_byte: 5, end_byte: 80 },
     ]);
 
-    const store = storeWith(report([c]));
+    const store = storeForCluster(c);
 
     const first = c.occurrences[0];
     assert.ok(first);
@@ -743,7 +712,7 @@ suite("tree menu renderers", () => {
 
   test("clusterIdForTreeNode returns cluster id for cluster nodes", () => {
     const c = clusterWithRanges("c-id", [{ path: "a", start_byte: 0, end_byte: 1 }]);
-    const store = storeWith(report([c]));
+    const store = storeForCluster(c);
     assert.equal(clusterIdForTreeNode(clusterNodeFor(c), store), "c-id");
   });
 
@@ -751,7 +720,7 @@ suite("tree menu renderers", () => {
     const c = clusterWithRanges("c-parent", [
       { path: TEST_SOURCE_PATH, start_byte: 100, end_byte: 120 },
     ]);
-    const store = storeWith(report([c]));
+    const store = storeForCluster(c);
     const occ = c.occurrences[0];
     assert.ok(occ);
     assert.equal(
@@ -816,7 +785,7 @@ suite("tree menu handlers", () => {
       [{ path: TEST_SOURCE_PATH, start_byte: 0, end_byte: DEFAULT_OCCURRENCE_END_BYTE }],
       THIRD_RANK,
     );
-    const store = storeWith(report([c]));
+    const store = storeForCluster(c);
 
     await copyContextForAI(clusterNodeFor(c), store);
     const clipboard = await vscode.env.clipboard.readText();
@@ -829,7 +798,7 @@ suite("tree menu handlers", () => {
     const c = clusterWithRanges("c-occ-ctx", [
       { path: TEST_SOURCE_PATH, start_byte: 0, end_byte: 9 },
     ]);
-    const store = storeWith(report([c]));
+    const store = storeForCluster(c);
 
     const occ = c.occurrences[0];
     assert.ok(occ);

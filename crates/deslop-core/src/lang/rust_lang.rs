@@ -5,20 +5,20 @@
 //! Type-2-invariance principle as the C# plug-in ([CLONE-TYPE-TAXONOMY]):
 //! every identifier flavour collapses to `__ident__`, every literal
 //! flavour collapses to `__literal__`, line and block comments are
-//! dropped. Shared walking / interning plumbing lives in
-//! [`super::shared`].
+//! dropped. The plugin also carries the Rust refactor tables, the
+//! verbatim extract emitter ([AUTOFIX-EXTRACT-EMITTER-RUST]) and the
+//! mechanical merge ([AUTOFIX-MERGE-SAFETY]). Shared walking / interning
+//! plumbing lives in [`super::shared`].
 
 use tree_sitter::Node;
 
 use crate::{
-    ast::named_children,
     lang::{
         merge_emit::{
-            emit_merge_helper, plain_call, BraceStyle, HelperDialect, HelperPlacement,
-            InsertionPoint,
+            declared_type_in, declared_type_when, emit_merge_above_line, plain_call, BraceStyle,
+            HelperDialect, ParameterStyle,
         },
-        shared::normalise_kind_with,
-        LanguageParser, LanguageSpec,
+        LanguageSpec, MergeSupport, RefactorTables, SpecParser,
     },
     refactor::{
         emit::{
@@ -31,71 +31,51 @@ use crate::{
             WriteKind,
         },
     },
-    wire_generated::MergeParameter,
 };
 
-/// Stable language identifier reported by [`RustParser::id`].
-const LANGUAGE_ID: &str = "rust";
-
-/// Rust implementation of [`LanguageParser`].
-#[derive(Debug, Default)]
-pub struct RustParser;
-
-impl RustParser {
-    /// Creates a new parser. Stateless — safe to share across threads.
-    #[must_use]
-    pub const fn new() -> Self {
-        Self
-    }
-}
-
-/// What the `RustParser` grammar is made of ([PIPELINE-LANG-TRAIT]).
+/// What the Rust plugin is made of ([PIPELINE-LANG-TRAIT]): the grammar,
+/// the identifier / literal / trivia families of `tree-sitter-rust`
+/// 0.24.x, and the refactor tables below. Every other named kind passes
+/// through interned so the hash stays stable across runs.
 static SPEC: LanguageSpec = LanguageSpec {
-    id: LANGUAGE_ID,
+    id: "rust",
     file_extensions: &["rs"],
     grammar: || tree_sitter_rust::LANGUAGE.into(),
-    is_comment_kind,
-    normalise_kind,
+    comment_kinds: &["line_comment", "block_comment"],
+    identifier_kinds: &[
+        "identifier",
+        "type_identifier",
+        "field_identifier",
+        "shorthand_field_identifier",
+        "primitive_type",
+        "scoped_identifier",
+        "scoped_type_identifier",
+        "metavariable",
+    ],
+    literal_kinds: &[
+        "string_literal",
+        "raw_string_literal",
+        "char_literal",
+        "integer_literal",
+        "float_literal",
+        "boolean_literal",
+    ],
+    prologue_kinds: &[],
+    refactor: Some(RefactorTables {
+        bindings: BINDING_KINDS,
+        references: REFERENCE_TABLE,
+        scope_kinds: SCOPE_KINDS,
+        emit_extract: Some(emit_extract),
+        merge: Some(MergeSupport {
+            tables: MERGE_TABLES,
+            declared_type_of,
+            emit_merge,
+        }),
+    }),
 };
 
-impl LanguageParser for RustParser {
-    fn spec(&self) -> &'static LanguageSpec {
-        &SPEC
-    }
-
-    fn binding_node_kinds(&self) -> &'static [BindingKind] {
-        BINDING_KINDS
-    }
-
-    fn identifier_reference_kinds(&self) -> &'static ReferenceTable {
-        &REFERENCE_TABLE
-    }
-
-    fn extract_scope_kinds(&self) -> Option<&'static ScopeKinds> {
-        Some(&SCOPE_KINDS)
-    }
-
-    fn emit_extract_method(&self, request: &EmitRequest<'_, '_>) -> Option<EmitOutcome> {
-        emit_extract(request)
-    }
-
-    fn merge_tables(&self) -> Option<&'static MergeTables> {
-        Some(&MERGE_TABLES)
-    }
-
-    fn declared_type_of(
-        &self,
-        function: tree_sitter::Node<'_>,
-        name: &str,
-        source: &[u8],
-    ) -> Option<String> {
-        declared_type_of(function, name, source)
-    }
-
-    fn emit_merge_method(&self, request: &MergeEmitRequest<'_, '_>) -> Option<MergeEmitOutcome> {
-        emit_merge(request)
-    }
-}
+/// The Rust implementation of [`LanguageParser`](crate::lang::LanguageParser).
+pub static PARSER: SpecParser = SpecParser(&SPEC);
 
 /// Rust merge tables ([AUTOFIX-MERGE-SAFETY] B and D). Rust has no
 /// default parameter values ([AUTOFIX-MERGE-DEFAULTS]).
@@ -128,17 +108,11 @@ const MERGE_TABLES: MergeTables = MergeTables {
 /// explicit type text of `name`'s parameter or `let` declaration
 /// inside `function`. Inferred `let`s yield `None` (which refuses).
 fn declared_type_of(function: tree_sitter::Node<'_>, name: &str, source: &[u8]) -> Option<String> {
-    let mut stack = vec![function];
-    while let Some(node) = stack.pop() {
-        let is_typed_binding = matches!(node.kind(), "parameter" | "let_declaration");
-        if is_typed_binding && pattern_text(node, source).as_deref() == Some(name) {
-            return node
-                .child_by_field_name("type")
-                .and_then(|child| node_text(child, source));
-        }
-        stack.extend(named_children(node));
-    }
-    None
+    declared_type_in(function, name, source, |node, name, source| {
+        let typed_binding = matches!(node.kind(), "parameter" | "let_declaration")
+            && pattern_text(node, source).as_deref() == Some(name);
+        declared_type_when(typed_binding, node, source)
+    })
 }
 
 /// Text of a binding's `pattern` field when it is a plain identifier.
@@ -158,12 +132,7 @@ fn emit_merge(request: &MergeEmitRequest<'_, '_>) -> Option<MergeEmitOutcome> {
         return None;
     }
     let anchor = attribute_chain_start(first.function?).start_byte();
-    let placement = HelperPlacement {
-        insertion_offset: line_start_at(request.source, anchor),
-        indent: line_indent_at(request.source, anchor),
-        point: InsertionPoint::LineStart,
-    };
-    Some(emit_merge_helper(request, &placement, &MERGE_DIALECT))
+    Some(emit_merge_above_line(request, anchor, &MERGE_DIALECT))
 }
 
 /// How Rust spells a merged helper: a `snake_case` free function whose
@@ -172,20 +141,10 @@ const MERGE_DIALECT: HelperDialect = HelperDialect {
     name_prefix: "merged_from_cluster_",
     indent_step: INDENT_STEP,
     brace: BraceStyle::SameLine,
-    parameter: merge_parameter_text,
-    signature: merge_signature_text,
+    parameter: ParameterStyle::NameColonType,
+    declaration_prefix: "fn ",
     call: plain_call,
 };
-
-/// Renders one Rust parameter as `name: Type`.
-fn merge_parameter_text(parameter: &MergeParameter) -> String {
-    format!("{}: {}", parameter.name, parameter.type_name)
-}
-
-/// Renders the Rust helper declaration line.
-fn merge_signature_text(helper_name: &str, parameters: &str) -> String {
-    format!("fn {helper_name}({parameters})")
-}
 
 /// Binding-introducing Rust nodes for [AUTOFIX-EXTRACT-FREE-VARS]:
 /// `let` patterns, parameters, loop/`if let`/match patterns, and
@@ -332,47 +291,5 @@ fn function_text(request: &EmitRequest<'_, '_>, indent: &str, method_name: &str)
          {statement_indent}{body}\n\
          {indent}}}\n\
          \n"
-    )
-}
-
-/// Maps a tree-sitter Rust node kind to its normalised form. Covers the
-/// identifier / literal / trivia families emitted by `tree-sitter-rust`
-/// 0.24.x. Every other named kind passes through interned so the hash
-/// stays stable across runs.
-fn normalise_kind(raw: &str) -> Option<&'static str> {
-    normalise_kind_with(raw, is_comment_kind, is_identifier_kind, is_literal_kind)
-}
-
-/// Rust trivia.
-fn is_comment_kind(raw: &str) -> bool {
-    matches!(raw, "line_comment" | "block_comment")
-}
-
-/// Rust identifier leaves, collapsed for Type-2 renamed-clone detection.
-fn is_identifier_kind(raw: &str) -> bool {
-    matches!(
-        raw,
-        "identifier"
-            | "type_identifier"
-            | "field_identifier"
-            | "shorthand_field_identifier"
-            | "primitive_type"
-            | "scoped_identifier"
-            | "scoped_type_identifier"
-            | "metavariable"
-    )
-}
-
-/// Rust literal leaves, collapsed so constant edits do not perturb
-/// fingerprints.
-fn is_literal_kind(raw: &str) -> bool {
-    matches!(
-        raw,
-        "string_literal"
-            | "raw_string_literal"
-            | "char_literal"
-            | "integer_literal"
-            | "float_literal"
-            | "boolean_literal"
     )
 }

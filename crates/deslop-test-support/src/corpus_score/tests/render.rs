@@ -76,8 +76,7 @@ const SECOND_LANGUAGE: &str = "Python";
 /// The scope the renderer must state, counted over those repositories.
 const WIDE_SCOPE_LINE: &str = "Scope: **3 repositories** across **2 languages** — Python, Rust.";
 const SINGLE_SCOPE_LINE: &str = "Scope: **1 repository** across **1 language** — Rust.";
-const COST_ROW: &str =
-    "| fixture (Rust) | 1 | 1 | 2.00 s | 2.50 s | 1.50 s | 1.50 s | 250% | 380% | 100 MB | 140 MB |";
+const COST_ROW: &str = "| fixture (Rust) | 1 | 1 | 2.00 s | 2.50 s | 1.50 s | 1.50 s | 250% | 380% | 100 MB | 140 MB |";
 const COVERAGE_ROW: &str =
     "| fixture | IN | `src/one.rs:10-20` + `src/two.rs:30-40` | 22/22 (100.0%) | 7/22 (31.8%) |";
 const AGGREGATE_COVERAGE_ROW: &str = "| matched IN coverage | 22/22 (100.0%) | 7/22 (31.8%) | — |";
@@ -92,6 +91,10 @@ const JUDGED_LINES: u64 = 22;
 fn field<'a>(document: &'a Value, path: &[&str]) -> Option<&'a Value> {
     path.iter()
         .try_fold(document, |current, key| current.get(*key))
+}
+
+fn assert_rendered_contains(rendered: &str, expected: &str, why: &str) {
+    assert!(rendered.contains(expected), "{why}: {rendered}");
 }
 
 /// Two judged repositories isolate incomplete aggregate measurements.
@@ -113,50 +116,42 @@ fn the_scorecard_reports_cost_beside_the_score_and_never_folds_it_in() -> Result
     let (found, missed) = found_and_missed()?;
     let rendered = scorecard(&card(&found, &missed));
 
-    assert!(
-        rendered.contains(SCORE_ROW),
-        "the score change is stated beside both engines' scores: {rendered}"
-    );
-    assert!(
-        rendered.contains(CORRECT_ROW),
-        "correct-of-judged is stated for both engines: {rendered}"
-    );
-    assert!(
-        rendered.contains(WALL_ROW),
-        "wall time and its change are reported: {rendered}"
-    );
-    assert!(
-        rendered.contains(CPU_TIME_ROW),
-        "CPU seconds are reported per engine: {rendered}"
-    );
-    assert!(
-        rendered.contains(PEAK_CPU_ROW),
-        "peak CPU and its change are reported per engine: {rendered}"
-    );
-    assert!(
-        rendered.contains(UNCHECKED_STANDING_ROW),
-        "a run no corpus test checked says it passed nothing of nothing: {rendered}"
-    );
-    assert!(
-        rendered.contains(UNCHECKED_REPO_ROW),
-        "each engine's curated checks read as absent, never as passing: {rendered}"
-    );
-    assert!(
-        rendered.contains(PEAK_ROW),
-        "peak memory and its change are reported: {rendered}"
-    );
-    assert!(
-        rendered.contains("never folded into it"),
-        "the document says cost is description, not score"
-    );
-    assert!(
-        rendered.contains("**FALSE NEGATIVE** fixture"),
-        "the pair the engine got wrong is named: {rendered}"
-    );
-    assert!(
-        rendered.contains("src/one.rs:10-20` + `src/two.rs:30-40"),
-        "the defect names the code, not just a count"
-    );
+    for (expected, why) in [
+        (
+            SCORE_ROW,
+            "the score change is stated beside both engines' scores",
+        ),
+        (CORRECT_ROW, "correct-of-judged is stated for both engines"),
+        (WALL_ROW, "wall time and its change are reported"),
+        (CPU_TIME_ROW, "CPU seconds are reported per engine"),
+        (
+            PEAK_CPU_ROW,
+            "peak CPU and its change are reported per engine",
+        ),
+        (
+            UNCHECKED_STANDING_ROW,
+            "a run no corpus test checked says it passed nothing of nothing",
+        ),
+        (
+            UNCHECKED_REPO_ROW,
+            "each engine's curated checks read as absent, never as passing",
+        ),
+        (PEAK_ROW, "peak memory and its change are reported"),
+        (
+            "never folded into it",
+            "the document says cost is description, not score",
+        ),
+        (
+            "**FALSE NEGATIVE** fixture",
+            "the pair the engine got wrong is named",
+        ),
+        (
+            "src/one.rs:10-20` + `src/two.rs:30-40",
+            "the defect names the code, not just a count",
+        ),
+    ] {
+        assert_rendered_contains(&rendered, expected, why);
+    }
     Ok(())
 }
 
@@ -190,13 +185,15 @@ fn the_scorecard_describes_how_much_of_each_pair_was_reported() -> Result<()> {
         "the aggregate denominator is the judged extent of reported positive pairs"
     );
     let rendered = scorecard(&compared);
-    assert!(
-        rendered.contains(COVERAGE_ROW),
-        "coverage is description beside both engines for the same judged pair: {rendered}"
+    assert_rendered_contains(
+        &rendered,
+        COVERAGE_ROW,
+        "coverage is description beside both engines for the same judged pair",
     );
-    assert!(
-        rendered.contains(AGGREGATE_COVERAGE_ROW),
-        "the corpus standing must expose a mechanical aggregate of judged-line coverage: {rendered}"
+    assert_rendered_contains(
+        &rendered,
+        AGGREGATE_COVERAGE_ROW,
+        "the corpus standing must expose a mechanical aggregate of judged-line coverage",
     );
     Ok(())
 }
@@ -227,18 +224,22 @@ fn an_unmeasured_run_renders_as_absent_rather_than_as_zero() -> Result<()> {
         !rendered.contains("0 MB"),
         "an unmeasured peak must never print as zero memory: {rendered}"
     );
-    assert!(
-        rendered.contains(UNMEASURED_WALL_ROW),
-        "missing wall timing must read as absent: {rendered}"
-    );
-    assert!(
-        rendered.contains(UNMEASURED_PEAK_ROW),
-        "an unmeasured peak reads as absent in every column, change included: {rendered}"
-    );
-    assert!(
-        rendered.contains(UNMEASURED_PEAK_CPU_ROW),
-        "an unmeasured peak CPU reads as absent, never as an idle scan: {rendered}"
-    );
+    for (expected, why) in [
+        (
+            UNMEASURED_WALL_ROW,
+            "missing wall timing must read as absent",
+        ),
+        (
+            UNMEASURED_PEAK_ROW,
+            "an unmeasured peak reads as absent in every column, change included",
+        ),
+        (
+            UNMEASURED_PEAK_CPU_ROW,
+            "an unmeasured peak CPU reads as absent, never as an idle scan",
+        ),
+    ] {
+        assert_rendered_contains(&rendered, expected, why);
+    }
     let serialized = serde_json::to_value(&unmeasured)?;
     assert_eq!(
         field(&serialized, &[TOTALS_FIELD, OLD_ENGINE, ELAPSED_FIELD]),
@@ -272,48 +273,55 @@ fn missing_repository_timing_does_not_publish_partial_aggregate_costs() -> Resul
     Ok(())
 }
 
-#[test]
-fn partial_cpu_timing_keeps_complete_wall_and_peak_without_inventing_cpu() -> Result<()> {
+enum IncompleteCost {
+    Cpu,
+    Peak,
+}
+
+impl IncompleteCost {
+    fn clear(&self, cost: &mut RunCost) {
+        match self {
+            Self::Cpu => cost.cpu_seconds = None,
+            Self::Peak => cost.peak_rss_mb = None,
+        }
+    }
+
+    fn fields(self) -> (&'static str, Value, &'static str) {
+        match self {
+            Self::Cpu => (PEAK_FIELD, Value::from(NEW_PEAK_MB), CPU_FIELD),
+            Self::Peak => (CPU_FIELD, Value::from(BOTH_CPU_SECONDS), PEAK_FIELD),
+        }
+    }
+}
+
+fn assert_partial_cost(incomplete: IncompleteCost) -> Result<()> {
     let mut standing = paired_totals()?;
     let mut costs = paired_costs();
-    costs
-        .get_mut(SECOND_REPO)
-        .ok_or_else(|| anyhow!("second run absent"))?
-        .cpu_seconds = None;
+    incomplete.clear(
+        costs
+            .get_mut(SECOND_REPO)
+            .ok_or_else(|| anyhow!("second run absent"))?,
+    );
     add_costs(&mut standing, &costs, TWO_REPOS);
     let serialized = serde_json::to_value(&standing)?;
+    let (retained_field, retained_value, missing_field) = incomplete.fields();
     assert_eq!(
         field(&serialized, &[ELAPSED_FIELD]),
         Some(&Value::from(BOTH_ELAPSED_MS))
     );
-    assert_eq!(
-        field(&serialized, &[PEAK_FIELD]),
-        Some(&Value::from(NEW_PEAK_MB))
-    );
-    assert_eq!(field(&serialized, &[CPU_FIELD]), Some(&Value::Null));
+    assert_eq!(field(&serialized, &[retained_field]), Some(&retained_value));
+    assert_eq!(field(&serialized, &[missing_field]), Some(&Value::Null));
     Ok(())
 }
 
 #[test]
+fn partial_cpu_timing_keeps_complete_wall_and_peak_without_inventing_cpu() -> Result<()> {
+    assert_partial_cost(IncompleteCost::Cpu)
+}
+
+#[test]
 fn partial_peak_timing_keeps_complete_wall_and_cpu_without_inventing_peak() -> Result<()> {
-    let mut standing = paired_totals()?;
-    let mut costs = paired_costs();
-    costs
-        .get_mut(SECOND_REPO)
-        .ok_or_else(|| anyhow!("second run absent"))?
-        .peak_rss_mb = None;
-    add_costs(&mut standing, &costs, TWO_REPOS);
-    let serialized = serde_json::to_value(&standing)?;
-    assert_eq!(
-        field(&serialized, &[ELAPSED_FIELD]),
-        Some(&Value::from(BOTH_ELAPSED_MS))
-    );
-    assert_eq!(
-        field(&serialized, &[CPU_FIELD]),
-        Some(&Value::from(BOTH_CPU_SECONDS))
-    );
-    assert_eq!(field(&serialized, &[PEAK_FIELD]), Some(&Value::Null));
-    Ok(())
+    assert_partial_cost(IncompleteCost::Peak)
 }
 
 #[test]
@@ -326,24 +334,26 @@ fn the_engines_sit_side_by_side_so_one_row_carries_the_whole_comparison() -> Res
         REPO_TABLES,
         "one row per repository in each table, never one row per engine: {rendered}"
     );
-    assert!(
-        rendered.contains(&format!("score `{OLD_ENGINE}` | score `{NEW_ENGINE}`")),
-        "each engine heads its own column, in run order: {rendered}"
-    );
-    assert!(
-        rendered.contains(ACCURACY_ROW),
-        "the repository's whole accuracy comparison reads across one row: {rendered}"
-    );
-    assert!(
-        rendered.contains(COST_ROW),
-        "the repository's whole cost comparison reads across one row: {rendered}"
-    );
-    assert!(
-        rendered.contains(&format!(
-            "| measure | `{OLD_LABEL}` | `{NEW_LABEL}` | change |"
-        )),
-        "the corpus standing gives each engine a column and states the change: {rendered}"
-    );
+    for (expected, why) in [
+        (
+            format!("score `{OLD_ENGINE}` | score `{NEW_ENGINE}`"),
+            "each engine heads its own column, in run order",
+        ),
+        (
+            ACCURACY_ROW.to_owned(),
+            "the repository's whole accuracy comparison reads across one row",
+        ),
+        (
+            COST_ROW.to_owned(),
+            "the repository's whole cost comparison reads across one row",
+        ),
+        (
+            format!("| measure | `{OLD_LABEL}` | `{NEW_LABEL}` | change |"),
+            "the corpus standing gives each engine a column and states the change",
+        ),
+    ] {
+        assert_rendered_contains(&rendered, &expected, why);
+    }
     Ok(())
 }
 
@@ -370,14 +380,16 @@ fn an_unaccepted_pair_renders_as_a_blocking_failure_that_names_the_pair() -> Res
         rendered.contains(CAUTION_BLOCK) && rendered.contains(UNRECORDED_LINE),
         "the caution block names the failing pair before any table: {rendered}"
     );
-    assert!(
-        rendered.contains(UNRECORDED_DEFECT),
-        "the defect names the pair, its ranges and how it stands against the record: {rendered}"
+    assert_rendered_contains(
+        &rendered,
+        UNRECORDED_DEFECT,
+        "the defect names the pair, its ranges and how it stands against the record",
     );
     for claim in [FAIL_CLAIM, CAUTION, FAILED_HEADING] {
-        assert!(
-            rendered.contains(claim),
-            "an unaccepted failure is rendered as blocking (`{claim}`): {rendered}"
+        assert_rendered_contains(
+            &rendered,
+            claim,
+            &format!("an unaccepted failure is rendered as blocking (`{claim}`)"),
         );
     }
     Ok(())
@@ -396,12 +408,17 @@ fn a_clean_scorecard_says_pass_and_names_no_defect() -> Result<()> {
         !rendered.contains(CAUTION) && !rendered.contains(FAILED_HEADING),
         "a clean run carries no failure banner: {rendered}"
     );
-    assert!(rendered.contains(PASS_CLAIM));
-    assert!(rendered.contains("None. Every judged pair is answered correctly."));
+    assert_rendered_contains(&rendered, PASS_CLAIM, "a clean run says PASS");
+    assert_rendered_contains(
+        &rendered,
+        "None. Every judged pair is answered correctly.",
+        "a clean run explicitly names no unanswered pairs",
+    );
     assert!(!rendered.contains("FALSE NEGATIVE"));
-    assert!(
-        rendered.contains("— correct"),
-        "no change in correct answers is stated as no change"
+    assert_rendered_contains(
+        &rendered,
+        "— correct",
+        "no change in correct answers is stated as no change",
     );
     Ok(())
 }
@@ -435,9 +452,10 @@ fn the_scorecard_states_how_many_repositories_and_languages_it_covers() -> Resul
     let (found, missed) = found_and_missed()?;
 
     let wide = scorecard(&wide_card(&found, &missed)?);
-    assert!(
-        wide.contains(WIDE_SCOPE_LINE),
-        "the scope counts repositories and DISTINCT languages, and names them: {wide}"
+    assert_rendered_contains(
+        &wide,
+        WIDE_SCOPE_LINE,
+        "the scope counts repositories and DISTINCT languages, and names them",
     );
     assert_eq!(
         wide.matches(REPO_ROW).count(),
@@ -445,16 +463,18 @@ fn the_scorecard_states_how_many_repositories_and_languages_it_covers() -> Resul
         "the fixture repository still occupies exactly one row per table: {wide}"
     );
     for repo in [SECOND_REPO, THIRD_REPO] {
-        assert!(
-            wide.contains(repo),
-            "every counted repository is also a row in the tables: {wide}"
+        assert_rendered_contains(
+            &wide,
+            repo,
+            "every counted repository is also a row in the tables",
         );
     }
 
     let single = scorecard(&card(&found, &missed));
-    assert!(
-        single.contains(SINGLE_SCOPE_LINE),
-        "one repository reads as a singular, never as `1 repositories`: {single}"
+    assert_rendered_contains(
+        &single,
+        SINGLE_SCOPE_LINE,
+        "one repository reads as a singular, never as `1 repositories`",
     );
     assert!(
         !single.contains(SECOND_LANGUAGE),

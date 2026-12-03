@@ -53,19 +53,23 @@ fn a_bsd_peak_is_read_as_bytes() -> Result<()> {
     Ok(())
 }
 
+fn assert_missing_measurement<T: std::fmt::Debug>(outcome: &Result<T>, expected: &str, why: &str) {
+    let message = outcome.as_ref().err().map_or_default(ToString::to_string);
+    assert!(outcome.is_err(), "{why}, got: {outcome:?}");
+    assert!(
+        message.contains(expected),
+        "the error must name what it could not find, got: {message}"
+    );
+}
+
 /// A measurement that never appeared is an error, never a zero: a silent
 /// zero would clear every memory ceiling in the corpus at once.
 #[test]
 fn a_missing_peak_is_an_error_rather_than_zero() {
-    let outcome = peak_rss_mb("nothing useful here\n");
-    let message = outcome.as_ref().err().map_or_default(ToString::to_string);
-    assert!(
-        outcome.is_err(),
-        "a stderr with no peak line must not yield a number, got: {outcome:?}"
-    );
-    assert!(
-        message.contains("maximum resident set size"),
-        "the error must name what it could not find, got: {message}"
+    assert_missing_measurement(
+        &peak_rss_mb("nothing useful here\n"),
+        "maximum resident set size",
+        "a stderr with no peak line must not yield a number",
     );
 }
 
@@ -108,15 +112,10 @@ fn gnu_and_windows_cpu_time_is_user_plus_system() -> Result<()> {
 #[test]
 fn a_missing_cpu_time_is_an_error_rather_than_zero() {
     let stderr = format!("Maximum resident set size (kbytes): {PEAK_KBYTES}\n");
-    let outcome = cpu_seconds(&stderr);
-    let message = outcome.as_ref().err().map_or_default(ToString::to_string);
-    assert!(
-        outcome.is_err(),
-        "no CPU line must not yield a number, got {outcome:?}"
-    );
-    assert!(
-        message.contains("CPU time"),
-        "the error must name what it could not find, got: {message}"
+    assert_missing_measurement(
+        &cpu_seconds(&stderr),
+        "CPU time",
+        "no CPU line must not yield a number",
     );
 }
 

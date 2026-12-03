@@ -28,7 +28,10 @@
 //! Distinct one-line banners keep the clone copies byte-distinct while
 //! the function they share stays byte-identical.
 
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use serde_json::Value;
 
@@ -44,6 +47,18 @@ fn seeded_warm_root() -> Result<(tempfile::TempDir, PathBuf, Value, Value)> {
     let warm = run(&root, true)?;
     assert_cache_stats(&warm, 5, 0, "baseline warm");
     Ok((guard, root, cold, warm))
+}
+
+/// Rewrites `dup_c.rs` in `root` to [`REPLACEMENT_FN`] and reruns warm:
+/// exactly that file is re-parsed (hits 4, misses 1) and the report has
+/// moved off `baseline` — the shared opening of the edit and the revert
+/// scenarios. Returns the post-edit report.
+fn rewrite_dup_c_and_rerun(root: &Path, baseline: &Value, label: &str, why: &str) -> Result<Value> {
+    fs::write(root.join("dup_c.rs"), REPLACEMENT_FN)?;
+    let edited = run(root, true)?;
+    assert_cache_stats(&edited, 4, 1, label);
+    assert_report_moved(&edited, baseline, why);
+    Ok(edited)
 }
 
 // [PIPELINE-INCREMENTAL-ANALYSIS-EQUIVALENCE] Cold-store and warm-store
@@ -75,19 +90,19 @@ fn cold_and_warm_cached_runs_match_the_uncached_cold_report() -> Result<()> {
 #[test]
 fn editing_one_file_matches_the_cold_report_of_the_post_edit_tree() -> Result<()> {
     let (_guard, root, cold, _warm) = seeded_warm_root()?;
-    fs::write(root.join("dup_c.rs"), REPLACEMENT_FN)?;
-    let incremental = run(&root, true)?;
-    assert_cache_stats(&incremental, 4, 1, "post-edit incremental");
-    assert_ne!(
-        without_cache_stats(&incremental),
-        without_cache_stats(&cold),
-        "rewriting dup_c.rs must change the report — otherwise this scenario compares nothing"
-    );
-    let truth = cold_truth(&corpus_with_dup_c("dup_c.rs", REPLACEMENT_FN))?;
-    assert_report_shape(&incremental, 5, &DUPLICATE_PAIR, "post-edit incremental")?;
-    assert_report_shape(&truth, 5, &DUPLICATE_PAIR, "post-edit ground truth")?;
-    assert_reports_equal(&incremental, &truth, "one-file edit");
-    Ok(())
+    let incremental = rewrite_dup_c_and_rerun(
+        &root,
+        &cold,
+        "post-edit incremental",
+        "rewriting dup_c.rs must change the report — otherwise this scenario compares nothing",
+    )?;
+    assert_owes_cold_report(
+        &incremental,
+        &cold_truth(&corpus_with_dup_c("dup_c.rs", REPLACEMENT_FN))?,
+        5,
+        &DUPLICATE_PAIR,
+        "one-file edit",
+    )
 }
 
 // [PIPELINE-INCREMENTAL-ANALYSIS-EQUIVALENCE] Adding a byte-distinct
@@ -100,11 +115,13 @@ fn adding_a_duplicate_file_matches_the_cold_report_of_the_grown_tree() -> Result
     fs::write(root.join("dup_d.rs"), dup_source(DELTA_BANNER))?;
     let incremental = run(&root, true)?;
     assert_cache_stats(&incremental, 5, 1, "post-add incremental");
-    let truth = cold_truth(&corpus_with_dup_d())?;
-    assert_report_shape(&incremental, 6, &DUPLICATE_QUAD, "post-add incremental")?;
-    assert_report_shape(&truth, 6, &DUPLICATE_QUAD, "post-add ground truth")?;
-    assert_reports_equal(&incremental, &truth, "file add");
-    Ok(())
+    assert_owes_cold_report(
+        &incremental,
+        &cold_truth(&corpus_with_dup_d())?,
+        6,
+        &DUPLICATE_QUAD,
+        "file add",
+    )
 }
 
 // [PIPELINE-INCREMENTAL-ANALYSIS-EQUIVALENCE] Deleting one clone
@@ -118,11 +135,13 @@ fn deleting_a_file_matches_the_cold_report_of_the_shrunk_tree() -> Result<()> {
     fs::remove_file(root.join("dup_c.rs"))?;
     let incremental = run(&root, true)?;
     assert_cache_stats(&incremental, 4, 0, "post-delete incremental");
-    let truth = cold_truth(&corpus_without_dup_c())?;
-    assert_report_shape(&incremental, 4, &DUPLICATE_PAIR, "post-delete incremental")?;
-    assert_report_shape(&truth, 4, &DUPLICATE_PAIR, "post-delete ground truth")?;
-    assert_reports_equal(&incremental, &truth, "file delete");
-    Ok(())
+    assert_owes_cold_report(
+        &incremental,
+        &cold_truth(&corpus_without_dup_c())?,
+        4,
+        &DUPLICATE_PAIR,
+        "file delete",
+    )
 }
 
 // [PIPELINE-INCREMENTAL-ANALYSIS-EQUIVALENCE] Renaming a file without
@@ -141,8 +160,6 @@ fn renaming_a_file_hits_the_content_addressed_store_and_matches_cold() -> Result
         &dup_source(GAMMA_BANNER),
     ))?;
     let renamed_trio = ["dup_a.rs", "dup_b.rs", "dup_moved.rs"];
-    assert_report_shape(&incremental, 5, &renamed_trio, "post-rename incremental")?;
-    assert_report_shape(&truth, 5, &renamed_trio, "post-rename ground truth")?;
     assert_reported_path_count(
         &incremental,
         "dup_moved.rs",
@@ -155,8 +172,7 @@ fn renaming_a_file_hits_the_content_addressed_store_and_matches_cold() -> Result
         0,
         "the old name must vanish from every reported path",
     );
-    assert_reports_equal(&incremental, &truth, "same-bytes rename");
-    Ok(())
+    assert_owes_cold_report(&incremental, &truth, 5, &renamed_trio, "same-bytes rename")
 }
 
 // [PIPELINE-INCREMENTAL-ANALYSIS-EQUIVALENCE] Editing a file and then
@@ -168,14 +184,12 @@ fn renaming_a_file_hits_the_content_addressed_store_and_matches_cold() -> Result
 fn reverting_an_edit_restores_the_original_cold_report_with_full_hits() -> Result<()> {
     let (_guard, root, cold, _warm) = seeded_warm_root()?;
     let original_bytes = fs::read(root.join("dup_c.rs"))?;
-    fs::write(root.join("dup_c.rs"), REPLACEMENT_FN)?;
-    let edited = run(&root, true)?;
-    assert_cache_stats(&edited, 4, 1, "mid-edit incremental");
-    assert_ne!(
-        without_cache_stats(&edited),
-        without_cache_stats(&cold),
-        "the edit must actually change the report, or the revert below proves nothing"
-    );
+    let _edited = rewrite_dup_c_and_rerun(
+        &root,
+        &cold,
+        "mid-edit incremental",
+        "the edit must actually change the report, or the revert below proves nothing",
+    )?;
     fs::write(root.join("dup_c.rs"), &original_bytes)?;
     let reverted = run(&root, true)?;
     assert_cache_stats(&reverted, 5, 0, "post-revert incremental");

@@ -5,7 +5,7 @@ use std::{collections::HashMap, path::PathBuf};
 use super::*;
 use crate::{
     fingerprint::collect_fingerprints,
-    lang::{rust_lang::RustParser, LanguageParser},
+    lang::{rust_lang::PARSER, LanguageParser},
     state::FileRegistry,
 };
 
@@ -36,7 +36,7 @@ type GateCorpus = (
 );
 
 fn parsed_root(file_id: FileId, source: &str) -> Result<(NormalizedNode, Fingerprint), String> {
-    let tree = RustParser
+    let tree = PARSER
         .parse_and_normalize(source.as_bytes(), file_id)
         .map_err(|error| error.to_string())?;
     let found = collect_fingerprints(&tree, EVERY_SUBTREE)

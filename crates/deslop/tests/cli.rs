@@ -13,6 +13,8 @@ mod cache_and_debug;
 mod category_members;
 #[path = "cli/config.rs"]
 mod config;
+#[path = "cli/debug_ast.rs"]
+mod debug_ast;
 #[path = "cli/detection.rs"]
 mod detection;
 #[path = "cli/embedding_ollama.rs"]

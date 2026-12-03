@@ -132,16 +132,31 @@ pub(crate) struct RenderedReports {
     pub(crate) html: String,
 }
 
+/// The exit code of a successful run.
+pub(crate) const SUCCESS_EXIT_CODE: i32 = 0;
+
+/// Runs `cmd` with `args`, asserting exit `code`, and reads the three
+/// renderings under `out` ([OUTPUT-SCHEMA-JSON], [CLI-TEXT],
+/// [OUTPUT-HUMAN-HTML]) into memory before the temp workspace drops.
+pub(crate) fn render_outputs(
+    out: &RunOutputs,
+    cmd: &mut Command,
+    args: &[&str],
+    code: i32,
+) -> Result<RenderedReports> {
+    let _assertion = cmd.args(args).assert().code(code);
+    Ok(RenderedReports {
+        json: fs::read_to_string(&out.json)?,
+        txt: fs::read_to_string(&out.txt)?,
+        html: fs::read_to_string(&out.html)?,
+    })
+}
+
 /// Runs the CLI over fixture `name` with `args` and returns all three
 /// renderings, asserting the process succeeded.
 pub(crate) fn fixture_run_reports(name: &str, args: &[&str]) -> Result<RenderedReports> {
     let (_tmp, out, mut cmd) = fixture_run(name)?;
-    let _assertion = cmd.args(args).assert().success();
-    Ok(RenderedReports {
-        json: std::fs::read_to_string(&out.json)?,
-        txt: std::fs::read_to_string(&out.txt)?,
-        html: std::fs::read_to_string(&out.html)?,
-    })
+    render_outputs(&out, &mut cmd, args, SUCCESS_EXIT_CODE)
 }
 
 /// The JSON rendering alone, for suites that assert on nothing else.
@@ -232,6 +247,31 @@ pub(crate) fn find_timestamped_logs(report_dir: &Path) -> Result<Vec<PathBuf>> {
 }
 
 // Implements [CLI-INVOCATION-VERSION]: `deslop --version` prints the
+
+/// A private `csharp-small` copy under `<tmp>/src` with its three output
+/// paths — the workspace every suite that scans the canonical C# pair
+/// with a mutable scan root (the store, a live embedding provider)
+/// starts from.
+pub(crate) fn seeded_csharp_small() -> Result<(TempDir, PathBuf, RunOutputs)> {
+    seeded_scan("src", |root| {
+        seed_scan_root(&fixture(CSHARP_SMALL_FIXTURE), root)
+    })
+}
+
+/// Implements the help-text contract: `deslop --help` succeeds and
+/// documents `flag`.
+pub(crate) fn assert_help_documents(flag: &str) -> Result<()> {
+    let mut cmd = Command::cargo_bin("deslop")?;
+    let _assertion = cmd.arg("--help").assert().success().stdout(contains(flag));
+    Ok(())
+}
+
+/// [METRICS-REPO] An empty corpus reports zero analysed and duplicated
+/// lines — the floor every other metric figure is read against.
+pub(crate) fn assert_zero_loc_metrics(json: &Value) {
+    assert_eq!(metric_field(json, "analysed_loc").as_u64(), Some(0));
+    assert_eq!(metric_field(json, "duplicated_loc").as_u64(), Some(0));
+}
 
 pub(crate) fn write_clone_pair(dir: &Path) -> Result<u64> {
     fs::create_dir_all(dir)?;

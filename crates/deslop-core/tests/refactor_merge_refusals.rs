@@ -6,12 +6,12 @@
 //! partial plan, because a partial merge silently changes behaviour
 //! while looking like a successful refactor.
 
-use anyhow::{anyhow, ensure, Context, Result};
+use anyhow::{anyhow, ensure, Result};
 use deslop_core::wire_generated::MergeVerdict;
 
 use crate::common::{
     fixture,
-    merge::{assert_all_refused_with, merge_plans, synthetic_merge_plan},
+    merge::{assert_all_refused_with, merge_plans, statement_span, synthetic_merge_plan},
 };
 
 /// Control-flow drift routes to `ai_or_human` with a structural reason
@@ -165,19 +165,5 @@ fn too_many_holes_refuse() -> Result<()> {
 
 /// The statement span of one `Sprawl.cs` method body.
 fn sprawl_body_span(text: &str, anchor: &str) -> Result<(usize, usize)> {
-    let position = text.find(anchor).context("anchor present")?;
-    let start = text
-        .get(..position)
-        .and_then(|head| head.rfind("policy.Set("))
-        .context("body start")?;
-    let end = text
-        .get(position..)
-        .and_then(|tail| tail.find("policy.Commit();"))
-        .map(|offset| {
-            position
-                .saturating_add(offset)
-                .saturating_add("policy.Commit();".len())
-        })
-        .context("body end")?;
-    Ok((start, end))
+    statement_span(text, anchor, "policy.Set(", "policy.Commit();")
 }

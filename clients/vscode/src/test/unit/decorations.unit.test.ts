@@ -56,10 +56,7 @@ suite("decorations helpers", () => {
       content: "abc\ndef\n",
       language: "plaintext",
     });
-    const targetOccurrence: ReportOccurrence = {path: "/x", language: "plaintext",
-      start_byte: 0,
-      end_byte: 9999,
-      hidden: false, start_line: 1, end_line: 2};
+    const targetOccurrence: ReportOccurrence = { ...occurrence("/x", 0, 9999), language: "plaintext" };
     assert.equal(byteRangeToRange(doc, targetOccurrence), null);
   });
 
@@ -68,10 +65,7 @@ suite("decorations helpers", () => {
       content: "hello\nworld\n",
       language: "plaintext",
     });
-    const targetOccurrence: ReportOccurrence = {path: "/x", language: "plaintext",
-      start_byte: 0,
-      end_byte: 5,
-      hidden: false, start_line: 1, end_line: 2};
+    const targetOccurrence: ReportOccurrence = { ...occurrence("/x", 0, 5), language: "plaintext" };
     const range = byteRangeToRange(doc, targetOccurrence);
     assert.ok(range);
     assert.equal(range.start.line, 0);

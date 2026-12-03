@@ -17,10 +17,13 @@ import { ClusterNode, OccurrenceNode } from "../../tree/nodes";
 import type { ReportCluster, ReportOccurrence } from "../../types/report";
 import {
   assertDiffEndpoints,
+  canonicalOf,
   CLOSE_ALL_EDITORS,
   COMPARE_PAIR,
   COMPARE_WITH_CANONICAL,
   diffDocuments,
+  FIRST_PEER_INDEX,
+  firstPeerOf,
   waitForDiff,
 } from "../compare.helpers";
 import { diffOpenedWhileVerdictPending, holdPairVerdicts, openDiffTabs, ONE_VERDICT } from "../verdict-hold.helpers";
@@ -30,28 +33,12 @@ import { waitForClusterHolding, waitForReport } from "./helpers";
 const FIXTURE_FILES = ["Alpha.cs", "Gamma.cs"] as const;
 /** Cluster ids no report holds: what the panel captured before the report moved on. */
 const SUPERSEDED_CLUSTER_IDS = ["0000000000000000", "ffffffffffffffff", "stale-id"] as const;
-const CANONICAL_INDEX = 0;
-const FIRST_PEER_INDEX = 1;
 const ONE_DIFF_TAB = 1;
 const REPEATED_CLICKS = 3;
 
 /** Every peer of `cluster`, by position. */
 function peersOf(cluster: ReportCluster): Array<{ index: number; peer: ReportOccurrence }> {
   return cluster.occurrences.slice(FIRST_PEER_INDEX).map((peer, offset) => ({ index: offset + FIRST_PEER_INDEX, peer }));
-}
-
-/** The canonical of `cluster`, asserted present. */
-function canonicalOf(cluster: ReportCluster): ReportOccurrence {
-  const canonical = cluster.occurrences[CANONICAL_INDEX];
-  assert.ok(canonical, `cluster ${cluster.id} has a canonical occurrence`);
-  return canonical;
-}
-
-/** The first peer of `cluster`, asserted present. */
-function firstPeerOf(cluster: ReportCluster): ReportOccurrence {
-  const peer = cluster.occurrences[FIRST_PEER_INDEX];
-  assert.ok(peer, `cluster ${cluster.id} has a peer`);
-  return peer;
 }
 
 /** Both sides of the diff hold the source text of their endpoints, not blanks. */

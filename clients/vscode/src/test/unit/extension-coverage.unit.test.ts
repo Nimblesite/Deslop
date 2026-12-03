@@ -14,7 +14,7 @@ import { wireNotifications } from "../../notifications";
 import { LifecyclePhase, ReportStore } from "../../reportStore";
 import { AnalysisState, Report } from "../../types/report";
 import { emptyReport, repoMetrics } from "./report.helpers";
-import { notifyingClient, rejectingClient, throwingClient } from "./client.helpers";
+import { notifyingClient, rejectingClient, setEmbeddingConfig, throwingClient } from "./client.helpers";
 import { storeWith } from "./report-store.helpers";
 
 const OLLAMA_PROVIDER_ID = "ollama";
@@ -30,23 +30,6 @@ function reportWithEmbedding(
     metrics: repoMetrics(),
     embedding_provenance: embedding,
   });
-}
-
-async function setEmbeddingConfig(values: {
-  mode: string;
-  provider?: string;
-  model?: string;
-  endpoint?: string;
-}): Promise<void> {
-  const cfg = vscode.workspace.getConfiguration("deslop");
-  await cfg.update("embedding.mode", values.mode, vscode.ConfigurationTarget.Global);
-  await cfg.update("embedding.provider", values.provider ?? OLLAMA_PROVIDER_ID, vscode.ConfigurationTarget.Global);
-  await cfg.update("embedding.model", values.model ?? DEFAULT_EMBEDDING_MODEL, vscode.ConfigurationTarget.Global);
-  await cfg.update(
-    "embedding.endpoint",
-    values.endpoint ?? "http://127.0.0.1:11434",
-    vscode.ConfigurationTarget.Global,
-  );
 }
 
 async function resetDeslopConfig(): Promise<void> {

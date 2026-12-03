@@ -13,82 +13,60 @@
 //! - All other named node kinds pass through with their grammar name
 //!   preserved.
 //!
+//! The plugin also carries the C# refactor tables: the free-variable and
+//! scope kinds, the verbatim extract emitter ([AUTOFIX-EXTRACT-EMITTER-CSHARP])
+//! and, in [`super::csharp_merge`], the mechanical merge
+//! ([AUTOFIX-MERGE-SAFETY]).
+//!
 //! Shared walking / interning plumbing lives in [`super::shared`].
 
 use crate::{
-    lang::{shared::normalise_kind_with, LanguageParser, LanguageSpec},
+    lang::{LanguageSpec, MergeSupport, RefactorTables, SpecParser},
     refactor::{
         emit::{
             cluster_id_prefix, line_indent_at, run_text, runs_produce_value, EmitOutcome,
             EmitRequest,
         },
-        merge::{MergeEmitOutcome, MergeEmitRequest},
-        tables::{BindingKind, FrameKind, MergeTables, ReferenceTable, ScopeKinds, WriteKind},
+        tables::{BindingKind, FrameKind, ReferenceTable, ScopeKinds, WriteKind},
     },
 };
 
-/// Stable language identifier reported by [`CSharpParser::id`].
-const LANGUAGE_ID: &str = "csharp";
-
-/// C# implementation of [`LanguageParser`].
-#[derive(Debug, Default)]
-pub struct CSharpParser;
-
-impl CSharpParser {
-    /// Creates a new parser. Stateless — safe to share across threads.
-    #[must_use]
-    pub const fn new() -> Self {
-        Self
-    }
-}
-
-/// What the `CSharpParser` grammar is made of ([PIPELINE-LANG-TRAIT]).
+/// What the C# plugin is made of ([PIPELINE-LANG-TRAIT]): the grammar,
+/// the identifier / literal / trivia families of `tree-sitter-c-sharp`,
+/// and the refactor tables below.
 static SPEC: LanguageSpec = LanguageSpec {
-    id: LANGUAGE_ID,
+    id: "csharp",
     file_extensions: &["cs"],
     grammar: || tree_sitter_c_sharp::LANGUAGE.into(),
-    is_comment_kind,
-    normalise_kind,
+    comment_kinds: &["comment"],
+    identifier_kinds: &["identifier", "predefined_type", "type_parameter"],
+    literal_kinds: &[
+        "string_literal",
+        "verbatim_string_literal",
+        "raw_string_literal",
+        "interpolated_string_text",
+        "integer_literal",
+        "real_literal",
+        "character_literal",
+        "boolean_literal",
+        "null_literal",
+    ],
+    prologue_kinds: &[],
+    refactor: Some(RefactorTables {
+        bindings: BINDING_KINDS,
+        references: REFERENCE_TABLE,
+        scope_kinds: SCOPE_KINDS,
+        emit_extract: Some(emit_extract),
+        merge: Some(MergeSupport {
+            tables: super::csharp_merge::MERGE_TABLES,
+            declared_type_of: super::csharp_merge::declared_type_of,
+            emit_merge: super::csharp_merge::emit_merge,
+        }),
+    }),
 };
 
-impl LanguageParser for CSharpParser {
-    fn spec(&self) -> &'static LanguageSpec {
-        &SPEC
-    }
-
-    fn binding_node_kinds(&self) -> &'static [BindingKind] {
-        BINDING_KINDS
-    }
-
-    fn identifier_reference_kinds(&self) -> &'static ReferenceTable {
-        &REFERENCE_TABLE
-    }
-
-    fn extract_scope_kinds(&self) -> Option<&'static ScopeKinds> {
-        Some(&SCOPE_KINDS)
-    }
-
-    fn emit_extract_method(&self, request: &EmitRequest<'_, '_>) -> Option<EmitOutcome> {
-        emit_extract(request)
-    }
-
-    fn merge_tables(&self) -> Option<&'static MergeTables> {
-        Some(&super::csharp_merge::MERGE_TABLES)
-    }
-
-    fn declared_type_of(
-        &self,
-        function: tree_sitter::Node<'_>,
-        name: &str,
-        source: &[u8],
-    ) -> Option<String> {
-        super::csharp_merge::declared_type_of(function, name, source)
-    }
-
-    fn emit_merge_method(&self, request: &MergeEmitRequest<'_, '_>) -> Option<MergeEmitOutcome> {
-        super::csharp_merge::emit_merge(request)
-    }
-}
+/// The C# implementation of [`LanguageParser`](crate::lang::LanguageParser).
+pub static PARSER: SpecParser = SpecParser(&SPEC);
 
 /// Binding-introducing C# nodes for [AUTOFIX-EXTRACT-FREE-VARS]:
 /// declarators, parameters, `foreach`/`catch`/out-var declarations.
@@ -239,39 +217,4 @@ fn method_signature(request: &EmitRequest<'_, '_>, method_name: &str) -> String 
         .collect::<Vec<_>>()
         .join(", ");
     format!("private static {return_type} {method_name}({parameters}){return_todo}")
-}
-
-/// Maps a tree-sitter C# node kind to its normalised form. Returns `None`
-/// when the node should be dropped entirely (pure trivia). The returned
-/// `&'static str` comes from a fixed placeholder set or is interned on
-/// first sight so downstream hashing is cheap and stable.
-fn normalise_kind(raw: &str) -> Option<&'static str> {
-    normalise_kind_with(raw, is_comment_kind, is_identifier_kind, is_literal_kind)
-}
-
-/// C# trivia.
-fn is_comment_kind(raw: &str) -> bool {
-    matches!(raw, "comment")
-}
-
-/// C# identifier leaves, collapsed for Type-2 renamed-clone detection.
-fn is_identifier_kind(raw: &str) -> bool {
-    matches!(raw, "identifier" | "predefined_type" | "type_parameter")
-}
-
-/// Returns true when `raw` is a C# literal node collapsed by normalisation.
-#[must_use]
-pub(crate) fn is_literal_kind(raw: &str) -> bool {
-    matches!(
-        raw,
-        "string_literal"
-            | "verbatim_string_literal"
-            | "raw_string_literal"
-            | "interpolated_string_text"
-            | "integer_literal"
-            | "real_literal"
-            | "character_literal"
-            | "boolean_literal"
-            | "null_literal"
-    )
 }

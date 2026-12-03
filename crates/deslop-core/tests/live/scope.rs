@@ -5,7 +5,7 @@
 use std::fs;
 
 use anyhow::Result;
-use deslop_core::live::LiveError;
+use deslop_core::{live::LiveError, Report};
 
 use crate::common::{copy_fixture, live_session};
 
@@ -16,11 +16,28 @@ const WORKSPACE_FILE_COUNT: usize = 2;
 const WORKSPACE_WITH_UNSAVED_FILE: usize = 3;
 const REMOVED_DIRECTORY: &str = "removed";
 
+/// A fixture and its live session for one editor-scope scenario.
+fn fixture_session() -> Result<(tempfile::TempDir, deslop_core::live::AnalysisSession)> {
+    let workspace = copy_fixture(FIXTURE)?;
+    let session = live_session(workspace.path())?;
+    Ok((workspace, session))
+}
+
+/// Requires closing or rejecting a buffer to restore the complete baseline.
+fn assert_restored(session: &deslop_core::live::AnalysisSession, before: &Report) -> Result<()> {
+    assert_eq!(session.report().files_analysed, before.files_analysed);
+    assert_eq!(session.report().clusters, before.clusters);
+    assert_eq!(
+        serde_json::to_value(&session.report().metrics)?,
+        serde_json::to_value(&before.metrics)?
+    );
+    Ok(())
+}
+
 /// [LIVE-WORKSPACE-SCOPE] Closing a deleted directory's buffer must discard its source.
 #[test]
 fn closing_a_buffer_after_its_parent_directory_is_removed_restores_the_baseline() -> Result<()> {
-    let workspace = copy_fixture(FIXTURE)?;
-    let mut session = live_session(workspace.path())?;
+    let (workspace, mut session) = fixture_session()?;
     let before = session.report();
     let text = fs::read_to_string(workspace.path().join(INSIDE_FILE))?;
     let directory = workspace.path().join(REMOVED_DIRECTORY);
@@ -32,22 +49,15 @@ fn closing_a_buffer_after_its_parent_directory_is_removed_restores_the_baseline(
     fs::remove_file(&file)?;
     fs::remove_dir(&directory)?;
     let _closed = session.close_buffer(&file)?;
-    assert_eq!(session.report().files_analysed, before.files_analysed);
-    assert_eq!(session.report().clusters, before.clusters);
-    assert_eq!(
-        serde_json::to_value(&session.report().metrics)?,
-        serde_json::to_value(&before.metrics)?
-    );
-    Ok(())
+    assert_restored(&session, &before)
 }
 
 /// [LIVE-WORKSPACE-SCOPE] Opening external source must preserve the entire rendered report.
 #[test]
 fn external_editor_buffer_is_rejected_without_changing_workspace_metrics_or_clusters() -> Result<()>
 {
-    let workspace = copy_fixture(FIXTURE)?;
+    let (workspace, mut session) = fixture_session()?;
     let outside = tempfile::tempdir()?;
-    let mut session = live_session(workspace.path())?;
     let before = session.report();
     assert_eq!(before.files_analysed, WORKSPACE_FILE_COUNT);
     assert!(
@@ -62,21 +72,14 @@ fn external_editor_buffer_is_rejected_without_changing_workspace_metrics_or_clus
         result,
         Err(LiveError::PathOutsideWorkspace { .. })
     ));
-    assert_eq!(session.report().files_analysed, before.files_analysed);
-    assert_eq!(session.report().clusters, before.clusters);
-    assert_eq!(
-        serde_json::to_value(&session.report().metrics)?,
-        serde_json::to_value(&before.metrics)?
-    );
-    Ok(())
+    assert_restored(&session, &before)
 }
 
 /// [LIVE-WORKSPACE-SCOPE] A new editor document under the root is valid before save.
 #[test]
 fn unsaved_workspace_source_survives_path_validation_and_closes_back_to_the_baseline() -> Result<()>
 {
-    let workspace = copy_fixture(FIXTURE)?;
-    let mut session = live_session(workspace.path())?;
+    let (workspace, mut session) = fixture_session()?;
     let before = session.report();
     let text = fs::read_to_string(workspace.path().join(INSIDE_FILE))?;
     let unsaved = workspace.path().join(SCRATCH_FILE);
@@ -89,11 +92,5 @@ fn unsaved_workspace_source_survives_path_validation_and_closes_back_to_the_base
         .flat_map(|cluster| &cluster.occurrences)
         .any(|occurrence| occurrence.path.ends_with(SCRATCH_FILE)));
     let _closed = session.close_buffer(&unsaved)?;
-    assert_eq!(session.report().files_analysed, before.files_analysed);
-    assert_eq!(session.report().clusters, before.clusters);
-    assert_eq!(
-        serde_json::to_value(&session.report().metrics)?,
-        serde_json::to_value(&before.metrics)?
-    );
-    Ok(())
+    assert_restored(&session, &before)
 }

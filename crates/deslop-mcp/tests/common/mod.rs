@@ -151,6 +151,21 @@ impl Drop for McpHandle {
 /// Workspace-relative path of the live-report state file the LSP publishes.
 pub const LIVE_REPORT_STATE_FILE: &str = ".deslop/cache/live-report.json";
 
+/// A copied fixture with a live LSP (its IPC endpoint bound) and an
+/// initialised MCP child bound to it: the live-chain preamble the
+/// MCP-over-LSP suites share. Keep the workspace and the LSP guard bound
+/// for the whole conversation.
+pub fn live_mcp_on_fixture() -> Result<(TempDir, ChildKillOnDrop, McpHandle)> {
+    let (workspace, lsp, _socket) = lsp_child::lsp_workspace_with_socket()?;
+    let mcp = initialized_mcp(workspace.path())?;
+    Ok((workspace, lsp, mcp))
+}
+
+/// Serialises `value` and measures its wire size in bytes.
+pub fn serialised_size(value: &Value) -> Result<usize> {
+    Ok(serde_json::to_vec(value)?.len())
+}
+
 /// Waits for the LSP to publish its live-report state file under `workspace`,
 /// then returns an initialized MCP handle — the standard preamble shared by
 /// every MCP-over-live-LSP test.
@@ -239,30 +254,55 @@ pub fn rescan_call(mcp: &mut McpHandle, paths: &[String]) -> Result<Value> {
     structured_content(&response, "rescan")
 }
 
-/// Reads `field` off `value` as an unsigned integer. The error names
-/// the payload that lacked it, so a missing field is diagnosable
+/// Reads the value at `pointer` through `read`. The error names the kind of
+/// field and the payload that lacked it, so a missing field is diagnosable
 /// without the caller re-formatting the response.
-pub fn u64_field(value: &Value, field: &str) -> Result<u64> {
+fn required<'a, T>(
+    value: &'a Value,
+    pointer: &str,
+    kind: &str,
+    read: impl FnOnce(&'a Value) -> Option<T>,
+) -> Result<T> {
     value
-        .get(field)
-        .and_then(Value::as_u64)
-        .ok_or_else(|| anyhow!("{field} missing or not a number in {value}"))
+        .pointer(pointer)
+        .and_then(read)
+        .ok_or_else(|| anyhow!("{pointer} missing or not {kind} in {value}"))
+}
+
+/// Reads `field` off `value` as an unsigned integer.
+pub fn u64_field(value: &Value, field: &str) -> Result<u64> {
+    value_u64(value, &format!("/{field}"))
 }
 
 /// Reads `field` off `value` as a string.
 pub fn str_field<'a>(value: &'a Value, field: &str) -> Result<&'a str> {
-    value
-        .get(field)
-        .and_then(Value::as_str)
-        .ok_or_else(|| anyhow!("{field} missing or not a string in {value}"))
+    value_str(value, &format!("/{field}"))
 }
 
 /// Reads `field` off `value` as an array.
 pub fn array_field<'a>(value: &'a Value, field: &str) -> Result<&'a Vec<Value>> {
-    value
-        .get(field)
-        .and_then(Value::as_array)
-        .ok_or_else(|| anyhow!("{field} missing or not an array in {value}"))
+    required(value, &format!("/{field}"), "an array", Value::as_array)
+}
+
+/// Reads the value at `pointer` as an unsigned integer.
+pub fn value_u64(value: &Value, pointer: &str) -> Result<u64> {
+    required(value, pointer, "a number", Value::as_u64)
+}
+
+/// Reads the value at `pointer` as a string.
+pub fn value_str<'a>(value: &'a Value, pointer: &str) -> Result<&'a str> {
+    required(value, pointer, "a string", Value::as_str)
+}
+
+/// Reads the value at `pointer` as a boolean.
+pub fn value_bool(value: &Value, pointer: &str) -> Result<bool> {
+    required(value, pointer, "a boolean", Value::as_bool)
+}
+
+/// Resolves `pointer` to the value it names, or `Null` when the path is
+/// absent, so an `assert_eq!` against a missing field fails loudly.
+pub fn at_pointer<'a>(value: &'a Value, pointer: &str) -> &'a Value {
+    value.pointer(pointer).unwrap_or(&Value::Null)
 }
 
 /// `name` key, carried by both tool descriptors and model rows.
@@ -319,10 +359,7 @@ pub fn value_get(value: &Value, pointer: &str) -> Result<Value> {
 /// Resolves a JSON pointer in `value` and clones the array it points at,
 /// erroring when the pointer is absent or does not name an array.
 pub fn value_array(value: &Value, pointer: &str) -> Result<Vec<Value>> {
-    value_get(value, pointer)?
-        .as_array()
-        .cloned()
-        .ok_or_else(|| anyhow!("pointer {pointer} is not an array in {value}"))
+    Ok(required(value, pointer, "an array", Value::as_array)?.clone())
 }
 
 /// Extracts the `/error` frame and its string `message` from a JSON-RPC

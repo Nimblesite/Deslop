@@ -311,6 +311,29 @@ pub(crate) fn assert_report_shape(
     assert_identical_cluster(report, files, label)
 }
 
+/// The equivalence verdict for one scenario ([PIPELINE-INCREMENTAL-ANALYSIS-EQUIVALENCE]):
+/// `actual` — the incremental or spliced pass — and the cold ground
+/// truth for the same corpus state both carry the expected report shape,
+/// and are equal field for field. `scenario` labels `actual`; the truth
+/// is labelled `"<scenario> ground truth"`.
+pub(crate) fn assert_owes_cold_report(
+    actual: &Value,
+    truth: &Value,
+    files_analysed: u64,
+    files: &[&str],
+    scenario: &str,
+) -> Result<()> {
+    assert_report_shape(actual, files_analysed, files, scenario)?;
+    assert_report_shape(
+        truth,
+        files_analysed,
+        files,
+        &format!("{scenario} ground truth"),
+    )?;
+    assert_reports_equal(actual, truth, scenario);
+    Ok(())
+}
+
 /// Asserts `path` is named exactly `expected` times across every
 /// reported path — cluster occurrences and `metrics.per_file` rows
 /// together. A renamed or removed file must vanish from *both*, and a

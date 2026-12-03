@@ -7,9 +7,13 @@
 use std::{fs, path::Path};
 
 use anyhow::{anyhow, Context, Result};
-use deslop_core::{live::AnalysisSession, report::Report};
+use deslop_core::live::AnalysisSession;
 
-use crate::common::{copy_fixture, live_session, CaptureSubscriber, CapturedEvents};
+use crate::common::{
+    copy_fixture,
+    live_edits::{assert_clustered_files, observed as observe, save_edit as save_source},
+    live_session, CapturedEvents,
+};
 
 const FIXTURE: &str = "csharp-small";
 /// The file the test edits; it shares no structure with the fixture's clone pair.
@@ -49,9 +53,7 @@ fn measured_inputs(captured: &CapturedEvents) -> Result<[u64; 3]> {
 
 /// Runs `pass` under a capturing subscriber; returns its value and the measuring stages' inputs.
 fn observed<T>(pass: impl FnOnce() -> Result<T>) -> Result<(T, [u64; 3])> {
-    let captured = CapturedEvents::default();
-    let subscriber = CaptureSubscriber::new(captured.clone());
-    let value = tracing::subscriber::with_default(subscriber, pass)?;
+    let (value, captured) = observe(pass)?;
     Ok((value, measured_inputs(&captured)?))
 }
 
@@ -63,30 +65,13 @@ fn cold_cost_of(source: &str) -> Result<[u64; 3]> {
 }
 
 /// Asserts the report still carries the fixture's clone pair, whole.
-fn assert_clone_pair_reported(report: &Report, when: &str) {
-    let pair = report.clusters.iter().find(|cluster| {
-        CLONE_FILES.iter().all(|name| {
-            cluster
-                .occurrences
-                .iter()
-                .any(|occurrence| occurrence.path.ends_with(name))
-        })
-    });
-    assert_eq!(
-        pair.map(|cluster| cluster.occurrences.len()),
-        Some(CLONE_FILES.len()),
-        "{when}: Alpha/Beta pair, two occurrences"
-    );
+fn assert_clone_pair_reported(report: &deslop_core::report::Report, when: &str) {
+    assert_clustered_files(report, &CLONE_FILES, when);
 }
 
 /// Saves a structural edit to the unrelated file and feeds it through one pass.
 fn save_edit(session: &mut AnalysisSession, root: &Path, round: u8) -> Result<()> {
-    let path = root.join(EDITED_FILE);
-    fs::write(&path, inventory_source(round)).with_context(|| format!("save round {round}"))?;
-    session
-        .apply_changes(&[path])
-        .map(drop)
-        .context("apply edit")
+    save_source(session, root, EDITED_FILE, &inventory_source(round), round)
 }
 
 #[test]
@@ -153,9 +138,7 @@ fn recovery_input(captured: &CapturedEvents) -> Result<u64> {
 
 /// Runs `pass` under a capturing subscriber; returns its value and the recovery stage's input.
 fn observed_recovery<T>(pass: impl FnOnce() -> Result<T>) -> Result<(T, u64)> {
-    let captured = CapturedEvents::default();
-    let subscriber = CaptureSubscriber::new(captured.clone());
-    let value = tracing::subscriber::with_default(subscriber, pass)?;
+    let (value, captured) = observe(pass)?;
     Ok((value, recovery_input(&captured)?))
 }
 
@@ -184,19 +167,7 @@ fn an_edit_to_one_file_walks_only_the_copy_families_it_touches() -> Result<()> {
             "round {round}: recovery walked {edited} families for an edit to a file that holds {lone} alone; the cold workspace walked {cold}"
         );
         let report = session.report();
-        let copies = report.clusters.iter().find(|cluster| {
-            COPY_FILES.iter().all(|name| {
-                cluster
-                    .occurrences
-                    .iter()
-                    .any(|occurrence| occurrence.path.ends_with(name))
-            })
-        });
-        assert_eq!(
-            copies.map(|cluster| cluster.occurrences.len()),
-            Some(COPY_FILES.len()),
-            "round {round}: the three copies stay one cluster of three"
-        );
+        assert_clustered_files(&report, &COPY_FILES, &format!("round {round}"));
     }
     Ok(())
 }

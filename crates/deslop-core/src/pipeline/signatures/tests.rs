@@ -75,7 +75,7 @@ let combine (values: int list) (ceiling: int) =
 
 /// Parses `source` as F# and returns its normalised root.
 fn fsharp_tree(source: &str, file_id: FileId) -> Result<NormalizedNode, String> {
-    crate::lang::fsharp::FSharpParser
+    crate::lang::fsharp::PARSER
         .parse_and_normalize(source.as_bytes(), file_id)
         .map_err(|error| format!("the F# fixture must parse: {error}"))
 }

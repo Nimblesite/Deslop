@@ -25,6 +25,12 @@ fn scored(root: &Path, scoring: Scoring) -> Result<WrittenScorecard> {
     write_scorecard(&root.join(RUN), root, root, STEM, scoring)
 }
 
+fn judged_root(scanned: &serde_json::Value) -> Result<tempfile::TempDir> {
+    let root = tempfile::tempdir()?;
+    judged_run(root.path(), scanned)?;
+    Ok(root)
+}
+
 /// The gate refuses the run under `root`, which scanned `scanned`
 /// repositories, naming why — and leaves no scorecard that could read as a
 /// pass.
@@ -64,14 +70,12 @@ fn a_gate_that_judged_no_pair_fails_instead_of_passing() -> Result<()> {
     );
     assert!(reported.path.exists(), "and writes its scorecard");
 
-    let undecided = tempfile::tempdir()?;
-    judged_run(undecided.path(), &report(&the_pair()))?;
+    let undecided = judged_root(&report(&the_pair()))?;
     let undecided_register = register(NOT_CLEAR, &[FIRST_RANGE, SECOND_RANGE]);
     write(undecided.path(), REGISTER, &undecided_register)?;
     assert_refused(undecided.path(), 1)?;
 
-    let judged = tempfile::tempdir()?;
-    judged_run(judged.path(), &report(&the_pair()))?;
+    let judged = judged_root(&report(&the_pair()))?;
     let passed = scored(judged.path(), STRICT)?;
     assert_eq!(passed.markdown.lines().next(), Some(PASSED_HEADING));
     assert_eq!(

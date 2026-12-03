@@ -3,10 +3,8 @@
 //!
 //! GH #119 added a role-compatibility gate: an embedding-dominant pair
 //! must be role/context compatible (all classes, or all functions) before
-//! closure. Two suites assert that gate — the
-//! Dart and Python `issue_119_embedding_role_mismatch` binaries — and
-//! both of their suppression tests are written as "no offending cluster
-//! is visible".
+//! closure. The `embedding_role_mismatch` suite asserts that gate, and
+//! its suppression test is written as "no offending cluster is visible".
 //!
 //! That shape passes for two different reasons, and only one of them is
 //! the gate working:
@@ -23,13 +21,11 @@
 //! behaviour-equivalence group, lifting their cosine above the floor
 //! while every other pair keeps its honest shingle cosine.
 
-use std::path::Path;
-
 use anyhow::Result;
-use serde_json::Value;
 
 use crate::{
     common::{
+        clone_findings,
         embeddings::scan_fixture_copy_with_mock,
         role_gate::*,
         signals::{assert_no_pair_surface_on_cluster, assert_structural_only_contract},
@@ -38,90 +34,26 @@ use crate::{
     mock_ollama::MockOllama,
 };
 
-const NO_HIDDEN_COMPONENTS: u64 = 0;
-const MINIMUM_INDEXED_EMBEDDINGS: u64 = 1;
-
-/// Scans a private copy of `fixture_root` with `--embeddings off`, the
-/// baseline the embedding pass must measurably move.
-fn report_without_embeddings(fixture_root: &Path) -> Result<Value> {
-    let tmp = tempfile::tempdir()?;
-    let scan_root = &tmp.path().join("src");
-    seed(fixture_root, scan_root)?;
-    run_report(scan_root, 5)
-}
-
-/// Embeddings must not manufacture a visible or hidden component for a
-/// cross-role fixture. Role incompatibility is a pair-admission rejection,
-/// not post-closure suppression.
-fn assert_cross_role_fixture_stays_preclosure_rejected(
-    fixture_name: &str,
-    language: &str,
-) -> Result<()> {
-    let root = fixture(fixture_name);
-    let without = report_without_embeddings(&root)?;
-    let server = MockOllama::spawn()?;
-    let with = scan_fixture_copy_with_mock(&root, "5", server.endpoint())?;
-    for (mode, report) in [("embeddings off", &without), ("embeddings on", &with)] {
-        assert!(
-            clusters(report).is_empty(),
-            "{language} `{fixture_name}` must have no {mode} cross-role component: {report:#}"
-        );
-        assert_eq!(
-            clusters_hidden(report),
-            NO_HIDDEN_COMPONENTS,
-            "{language} `{fixture_name}` rejects cross-role pairs before suppression: {report:#}"
-        );
+// The role-mismatch fixtures must actually build the class/function pairs
+// the gate exists to suppress, and the gate must reject each pair before
+// closure — with and without the embedding pass running.
+#[test]
+fn role_mismatch_pair_is_rejected_before_closure() -> Result<()> {
+    for case in ROLE_GATE_CASES {
+        assert_role_mismatch_rejected_before_closure(case)?;
     }
-    assert!(
-        field(field(&with, "embedding_provenance"), "indexed_subtrees")
-            .as_u64()
-            .unwrap_or_default()
-            >= MINIMUM_INDEXED_EMBEDDINGS,
-        "{language} `{fixture_name}` must run embedding discovery before pair admission: {with:#}"
-    );
     Ok(())
 }
 
-// The Dart role-mismatch fixture must actually build the class/function
-// pair the gate exists to suppress.
-#[test]
-fn dart_role_mismatch_pair_is_rejected_before_closure() -> Result<()> {
-    assert_cross_role_fixture_stays_preclosure_rejected("dart-issue-119-role-mismatch", "Dart")
-}
-
-// The Python role-mismatch fixture must actually build the class/function
-// pair the gate exists to suppress.
-#[test]
-fn python_role_mismatch_pair_is_rejected_before_closure() -> Result<()> {
-    assert_cross_role_fixture_stays_preclosure_rejected("python-issue-119-role-mismatch", "Python")
-}
-
-// Over-suppression guard, Dart: same-role behaviour-equivalent functions
-// must survive the gate with measured embedding support.
-#[test]
-fn dart_same_role_pair_surfaces_with_measured_embedding_support() -> Result<()> {
-    let server = MockOllama::spawn_semantic(&[&["totalRecursive", "totalIterative"]])?;
-    assert_same_role_pair_surfaces(
-        "dart-issue-119-same-role",
-        "Dart",
-        server.endpoint(),
-        "totalRecursive",
-        "while (index",
-    )
-}
-
-// Over-suppression guard, Python: same-role behaviour-equivalent
+// Over-suppression guard, per language: same-role behaviour-equivalent
 // functions must survive the gate with measured embedding support.
 #[test]
-fn python_same_role_pair_surfaces_with_measured_embedding_support() -> Result<()> {
-    let server = MockOllama::spawn_semantic(&[&["total_recursive", "total_iterative"]])?;
-    assert_same_role_pair_surfaces(
-        "python-issue-119-same-role",
-        "Python",
-        server.endpoint(),
-        "total_recursive",
-        "while index",
-    )
+fn same_role_pair_surfaces_with_measured_embedding_support() -> Result<()> {
+    for case in ROLE_GATE_CASES {
+        let server = MockOllama::spawn_semantic(&[case.semantic_group])?;
+        assert_same_role_pair_surfaces(case, server.endpoint())?;
+    }
+    Ok(())
 }
 
 // Control: a same-role pair that genuinely clears the embedding floor
@@ -141,8 +73,9 @@ fn python_same_role_pair_surfaces_with_measured_embedding_support() -> Result<()
 //
 // `same_behavior` reachability is still asserted end-to-end, on the two
 // fixtures that are genuinely Type-4 — recursion against iteration —
-// by `dart_same_role_pair_surfaces_with_measured_embedding_support` and
-// its Python twin above. Both call `assert_same_role_pair_surfaces`,
+// by `same_role_pair_surfaces_with_measured_embedding_support` above and
+// its twin in `embedding_role_mismatch`. Both call
+// `assert_same_role_pair_surfaces`,
 // which requires a surviving `same_behavior` cluster. No coverage of
 // that property is lost here.
 //

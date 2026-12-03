@@ -17,13 +17,14 @@ use serde_json::{json, Value};
 
 use super::{
     harness::{
-        advertised_commands, assert_json_bool, assert_json_str, drain_client_frames,
-        execute_in_process, execute_raw_in_process, only_show_request, response_error,
-        show_external, show_take_focus, show_uri,
+        advertised_commands, assert_production_model_rows, assert_show_document,
+        drain_client_frames, execute_in_process, execute_raw_in_process, only_show_request,
+        response_error,
     },
     BETA_FILE, CLUSTERS_REMOVED_POINTER, COMMAND_FIELD, NOTIFIED_GENERATION_POINTER,
-    NOTIFIED_REMOVED_POINTER, PROVIDER_ID_FIELD,
+    NOTIFIED_REMOVED_POINTER,
 };
+use crate::common::{at, at_pointer, json_array, json_u64};
 
 pub(super) fn assert_advertised_commands(init: &Value) -> Result<()> {
     let commands = advertised_commands(init)?;
@@ -45,11 +46,8 @@ pub(super) async fn assert_open_report_command(
     let (response, shows) =
         execute_in_process(service, socket, json!({ (COMMAND_FIELD): OPEN_REPORT })).await?;
     assert_eq!(shows.len(), 1, "expected one showDocument");
-    let show = only_show_request(&shows)?;
-    assert_eq!(show_uri(show)?, "deslop://report");
-    assert_eq!(show_take_focus(show), Some(true));
-    assert_eq!(show_external(show), Some(false));
-    assert_json_str(&response, "/command", OPEN_REPORT);
+    assert_show_document(only_show_request(&shows)?, "deslop://report");
+    assert_eq!(at_pointer(&response, "/command"), OPEN_REPORT);
     Ok(())
 }
 
@@ -97,11 +95,7 @@ pub(super) async fn assert_report_json_command(
 
 /// Asserts the native-tree wire contract on a parsed `reportJson` payload.
 pub(super) fn assert_report_json_shape(report: &Value) -> Result<()> {
-    let clusters = report
-        .get("clusters")
-        .and_then(Value::as_array)
-        .ok_or_else(|| anyhow!("reportJson needs a clusters array: {report}"))?;
-    let first = clusters
+    let first = json_array(report, "/clusters")?
         .first()
         .ok_or_else(|| anyhow!("csharp-small must yield clusters: {report}"))?;
     // Mass-only cutover: clusters carry rank and mass, never a retired
@@ -193,11 +187,8 @@ pub(super) async fn assert_open_cluster_command(
     )
     .await?;
     assert_eq!(shows.len(), 1, "expected one cluster open");
-    assert_eq!(
-        show_uri(only_show_request(&shows)?)?,
-        "deslop://cluster/abc123"
-    );
-    assert_json_bool(&response, "/shown", true);
+    assert_show_document(only_show_request(&shows)?, "deslop://cluster/abc123");
+    assert_eq!(at_pointer(&response, "/shown"), true);
     Ok(())
 }
 
@@ -212,7 +203,7 @@ pub(super) async fn assert_toggle_incremental_command(
     )
     .await?;
     assert!(shows.is_empty(), "toggle must not open documents");
-    assert_json_bool(&response, "/incremental", false);
+    assert_eq!(at_pointer(&response, "/incremental"), false);
     Ok(())
 }
 
@@ -227,25 +218,7 @@ pub(super) async fn assert_pick_embedding_model_command(
     )
     .await?;
     assert!(shows.is_empty(), "model picker must not open documents");
-    // [REMOVE-STUB] When Ollama is unreachable in CI the models list
-    // is empty; when Ollama is reachable every row reports `provider_id
-    // == "ollama"`. The deterministic stub must never appear.
-    let models = response
-        .pointer("/models")
-        .and_then(Value::as_array)
-        .ok_or_else(|| anyhow!("/models field missing: {response}"))?;
-    for entry in models {
-        assert_ne!(
-            entry.get(PROVIDER_ID_FIELD).and_then(Value::as_str),
-            Some("stub"),
-            "pickEmbeddingModel response must not include the stub: {entry}",
-        );
-        assert_eq!(
-            entry.get(PROVIDER_ID_FIELD).and_then(Value::as_str),
-            Some("ollama"),
-            "pickEmbeddingModel response must only expose ollama rows: {entry}",
-        );
-    }
+    assert_production_model_rows(json_array(&response, "/models")?);
     Ok(())
 }
 
@@ -299,7 +272,7 @@ pub(super) async fn assert_refresh_report_command(
     let (response, shows) =
         execute_in_process(service, socket, json!({ (COMMAND_FIELD): REFRESH_REPORT })).await?;
     assert!(shows.is_empty(), "refresh must not open documents");
-    assert_json_str(&response, "/command", REFRESH_REPORT);
+    assert_eq!(at_pointer(&response, "/command"), REFRESH_REPORT);
     assert!(response.pointer("/generation").is_some());
     assert!(response.pointer("/clustersAdded").is_some());
     Ok(())
@@ -322,32 +295,24 @@ pub(super) async fn assert_refresh_after_edit_notifies_report_changed(
         execute_in_process(service, socket, json!({ (COMMAND_FIELD): REFRESH_REPORT })).await?;
     let mut client_frames = during_call;
     client_frames.extend(drain_client_frames(socket));
-    let removed = response
-        .pointer(CLUSTERS_REMOVED_POINTER)
-        .and_then(Value::as_u64)
-        .ok_or_else(|| anyhow!("refresh reported no removal count: {response}"))?;
+    let removed = json_u64(&response, CLUSTERS_REMOVED_POINTER)?;
     assert!(
         removed > 0,
         "deleting {BETA_FILE} must retire the fixture's cluster: {response}"
     );
     let changed = client_frames
         .iter()
-        .find(|frame| frame.get("method").and_then(Value::as_str) == Some(REPORT_CHANGED))
+        .find(|frame| at(frame, "method") == REPORT_CHANGED)
         .ok_or_else(|| {
             anyhow!("a refresh that removed {removed} cluster(s) pushed no {REPORT_CHANGED}: {client_frames:?}")
         })?;
     assert!(
-        changed
-            .pointer(NOTIFIED_GENERATION_POINTER)
-            .and_then(Value::as_u64)
-            .is_some_and(|generation| generation > 0),
+        json_u64(changed, NOTIFIED_GENERATION_POINTER)? > 0,
         "{REPORT_CHANGED} must name the generation it advanced to: {changed}"
     );
     assert_eq!(
-        changed
-            .pointer(NOTIFIED_REMOVED_POINTER)
-            .and_then(Value::as_u64),
-        Some(removed),
+        at_pointer(changed, NOTIFIED_REMOVED_POINTER),
+        removed,
         "{REPORT_CHANGED} summary must agree with the command result: {changed}"
     );
     Ok(())

@@ -7,17 +7,14 @@
 //! `WorkspaceEdit` client-side, and asserts the resulting buffer
 //! matches the shared golden snapshot.
 
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    time::Instant,
-};
+use std::{fs, path::PathBuf, time::Instant};
 
 use anyhow::{anyhow, ensure, Context, Result};
 use common::{
     session::{FixtureSession, CONSOLIDATE_OFFER_TITLE, MERGE_OFFER_TITLE},
     ANALYSIS_TIMEOUT, POLL_INTERVAL,
 };
+use deslop_test_support::lsp_position::byte_offset;
 use serde_json::{json, Value};
 
 use crate::common;
@@ -28,11 +25,7 @@ const UNSAVED_LINE_COUNT: u32 = 2;
 
 /// Golden files live beside this test per [AUTOFIX-EXTRACT-TESTING].
 fn golden(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests")
-        .join("fixtures")
-        .join("code_action")
-        .join(name)
+    deslop_test_support::fixtures::code_action_golden(name)
 }
 
 /// Applies LSP `TextEdit`s (descending start order) to an ASCII source
@@ -54,29 +47,6 @@ fn apply_text_edits(source: &str, edits: &[Value]) -> Result<String> {
         buffer.replace_range(start..end, new_text);
     }
     Ok(buffer)
-}
-
-/// ASCII line/character → byte offset against the ORIGINAL buffer (the
-/// edits are descending, so untouched offsets stay valid during apply).
-fn byte_offset(source: &str, position: &Value) -> Result<usize> {
-    let line = position
-        .pointer("/line")
-        .and_then(Value::as_u64)
-        .context("position line")?;
-    let character = position
-        .pointer("/character")
-        .and_then(Value::as_u64)
-        .context("position character")?;
-    let line_start = source
-        .split_inclusive('\n')
-        .scan(0_usize, |offset, text| {
-            let start = *offset;
-            *offset = offset.saturating_add(text.len());
-            Some(start)
-        })
-        .nth(usize::try_from(line).context("line fits usize")?)
-        .context("line exists in fixture")?;
-    Ok(line_start.saturating_add(usize::try_from(character).context("character fits usize")?))
 }
 
 /// [AUTOFIX-EXTRACT-TESTING] case 1: a C# fixture with two

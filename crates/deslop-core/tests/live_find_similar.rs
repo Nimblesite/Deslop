@@ -11,13 +11,14 @@ use std::{fs, path::Path};
 
 use anyhow::{anyhow, ensure, Result};
 use deslop_core::live::{AnalysisSession, FindSimilarInput, FindSimilarRequest, FindSimilarResult};
+use deslop_test_support::find_similar_fixture::{
+    COPY_OF_SETTLE, LEDGER_FILE as LEDGER, LEDGER_SOURCE,
+};
 
 use crate::common::live_session;
 
 /// The language every snippet here is written in.
 const LANGUAGE: &str = "csharp";
-/// The file holding the one method that exists once.
-const LEDGER: &str = "Ledger.cs";
 /// A file with nothing in common with the snippet.
 const OTHER: &str = "Other.cs";
 /// A second ledger, so `Settle` is duplicated and clusters.
@@ -28,22 +29,9 @@ const LEDGER_COPY: &str = "LedgerCopy.cs";
 /// the class, not only the method inside it.
 const LEDGER_CLASS_ROWS: (i64, i64) = (3, 21);
 
-/// A workspace file whose `Settle` method exists nowhere else.
-const LEDGER_SOURCE: &str = "namespace Books\n{\n    public static class Ledger\n    {\n        \
-public static int Settle(int[] entries, int opening)\n        {\n            var balance = opening;\n            \
-foreach (var entry in entries)\n            {\n                if (entry < 0)\n                {\n                    \
-balance = balance + entry * 2;\n                }\n                else\n                {\n                    \
-balance = balance + entry;\n                }\n            }\n            return balance;\n        }\n    }\n}\n";
-
 /// A second file, so the workspace is not a single file.
 const OTHER_SOURCE: &str = "namespace Books\n{\n    public class Other\n    {\n        \
 public string Name { get; set; }\n    }\n}\n";
-
-/// What an agent is about to write: `Settle`, copied into a new class.
-const COPY_OF_SETTLE: &str = "class Draft\n{\n    public static int Settle(int[] entries, int opening)\n    {\n        \
-var balance = opening;\n        foreach (var entry in entries)\n        {\n            if (entry < 0)\n            {\n                \
-balance = balance + entry * 2;\n            }\n            else\n            {\n                balance = balance + entry;\n            }\n        }\n        \
-return balance;\n    }\n}\n";
 
 /// Code with nothing in common with the workspace, above the node floor.
 const UNRELATED: &str = "class Draft\n{\n    public static string Describe(string name, int count)\n    {\n        \

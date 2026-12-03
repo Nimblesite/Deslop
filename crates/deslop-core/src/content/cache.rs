@@ -235,7 +235,7 @@ mod tests {
 
     fn fixture() -> Result<(NormalizedNode, Vec<Fingerprint>), String> {
         let file_id = rust_pair_ids().0;
-        let tree = crate::lang::rust_lang::RustParser
+        let tree = crate::lang::rust_lang::PARSER
             .parse_and_normalize(SOURCE.as_bytes(), file_id)
             .map_err(|error| error.to_string())?;
         let fingerprints = collect_fingerprints(&tree, EVERY_SUBTREE);

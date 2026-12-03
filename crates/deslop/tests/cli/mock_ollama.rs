@@ -111,7 +111,7 @@ impl MockOllama {
     /// real semantic model would report for behaviour-equivalent
     /// implementations — content shingles cannot express "same
     /// behaviour, different text", which is the entire Type-4 category
-    /// (`dart_issue_119_embedding_role_mismatch`). Unmarked snippets
+    /// (`embedding_role_mismatch`). Unmarked snippets
     /// keep the honest shingle vector (#369).
     pub(crate) fn spawn_semantic(groups: &[&[&str]]) -> Result<Self> {
         let owned = groups

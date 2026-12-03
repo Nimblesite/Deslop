@@ -59,16 +59,16 @@ fn spliced_session(scan_root: &Path, ops: &[(&str, OsString)]) -> Result<Value> 
     Ok(report)
 }
 
-/// Asserts the spliced report is not the baseline it started from. Every
-/// scenario below mutates the corpus, so a report that did not move
-/// means the splice never happened and the equivalence comparison would
-/// be proving nothing.
+/// Asserts the spliced report is not the baseline it started from, under
+/// the live-session wording of the shared guard.
 fn assert_splice_moved_the_report(spliced: &Value, baseline: &Value, scenario: &str) {
-    assert_ne!(
-        without_cache_stats(spliced),
-        without_cache_stats(baseline),
-        "{scenario}: the live change must actually move the report, or this \
-         scenario compares a session against itself"
+    assert_report_moved(
+        spliced,
+        baseline,
+        &format!(
+            "{scenario}: the live change must actually move the report, or this \
+             scenario compares a session against itself"
+        ),
     );
 }
 
@@ -91,12 +91,13 @@ fn assert_added_carrier_matches_cold(
         &root.join(file_name),
     )?;
     let spliced = spliced_session(root, &[("--rerun-add", spec)])?;
-    let truth = cold_truth(&corpus_with_carrier(file_name, banner))?;
-    let label = format!("live session: {file_name} added mid-session");
-    assert_report_shape(&spliced, 6, expected_files, &label)?;
-    assert_report_shape(&truth, 6, expected_files, &format!("{label} ground truth"))?;
-    assert_reports_equal(&spliced, &truth, &label);
-    Ok(())
+    assert_owes_cold_report(
+        &spliced,
+        &cold_truth(&corpus_with_carrier(file_name, banner))?,
+        6,
+        expected_files,
+        &format!("live session: {file_name} added mid-session"),
+    )
 }
 
 // [PIPELINE-INCREMENTAL-ANALYSIS-EQUIVALENCE] A file that appears
@@ -148,11 +149,13 @@ fn a_file_edited_mid_session_matches_the_cold_report_of_the_edited_tree() -> Res
     let baseline = run(&root, true)?;
     let spliced = spliced_session(&root, &[("--rerun-add", spec)])?;
     assert_splice_moved_the_report(&spliced, &baseline, "live session: file edit");
-    let truth = cold_truth(&corpus_with_dup_c("dup_c.rs", REPLACEMENT_FN))?;
-    assert_report_shape(&spliced, 5, &DUPLICATE_PAIR, "spliced edit")?;
-    assert_report_shape(&truth, 5, &DUPLICATE_PAIR, "edited ground truth")?;
-    assert_reports_equal(&spliced, &truth, "live session: file edit");
-    Ok(())
+    assert_owes_cold_report(
+        &spliced,
+        &cold_truth(&corpus_with_dup_c("dup_c.rs", REPLACEMENT_FN))?,
+        5,
+        &DUPLICATE_PAIR,
+        "live session: file edit",
+    )
 }
 
 // [PIPELINE-INCREMENTAL-ANALYSIS-EQUIVALENCE] A file deleted mid-session
@@ -165,17 +168,19 @@ fn a_file_removed_mid_session_matches_the_cold_report_of_the_shrunk_tree() -> Re
     let (_guard, root) = seeded_scan_root(&corpus())?;
     let removed = root.join("dup_c.rs");
     let spliced = spliced_session(&root, &[("--rerun-remove", OsString::from(&removed))])?;
-    let truth = cold_truth(&corpus_without_dup_c())?;
-    assert_report_shape(&spliced, 4, &DUPLICATE_PAIR, "spliced remove")?;
-    assert_report_shape(&truth, 4, &DUPLICATE_PAIR, "shrunk ground truth")?;
     assert_reported_path_count(
         &spliced,
         "dup_c.rs",
         0,
         "a file removed mid-session must vanish from every reported path",
     );
-    assert_reports_equal(&spliced, &truth, "live session: file remove");
-    Ok(())
+    assert_owes_cold_report(
+        &spliced,
+        &cold_truth(&corpus_without_dup_c())?,
+        4,
+        &DUPLICATE_PAIR,
+        "live session: file remove",
+    )
 }
 
 // [PIPELINE-INCREMENTAL-ANALYSIS-EQUIVALENCE] The composition, in one
@@ -216,12 +221,14 @@ fn add_edit_and_remove_in_one_pass_match_the_cold_report_of_the_result() -> Resu
         .filter(|(name, _)| name != "filler_bounds.rs")
         .collect();
     expected.push(("dup_d.rs".to_owned(), dup_source(DELTA_BANNER)));
-    let truth = cold_truth(&expected)?;
     let survivors = ["dup_a.rs", "dup_b.rs", "dup_d.rs"];
-    assert_report_shape(&spliced, 5, &survivors, "spliced compound change")?;
-    assert_report_shape(&truth, 5, &survivors, "compound ground truth")?;
-    assert_reports_equal(&spliced, &truth, "live session: add + edit + remove");
-    Ok(())
+    assert_owes_cold_report(
+        &spliced,
+        &cold_truth(&expected)?,
+        5,
+        &survivors,
+        "live session: add + edit + remove",
+    )
 }
 
 // [PIPELINE-INCREMENTAL-ANALYSIS-EQUIVALENCE] Reverting inside one

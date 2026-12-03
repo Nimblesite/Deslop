@@ -112,14 +112,13 @@ fn exit_after_shutdown_ends_the_process_successfully() -> Result<()> {
     let _init = handshake(&mut stdin, &mut stdout)?;
     let _shutdown = call(&mut stdin, &mut stdout, SHUTDOWN, &Value::Null)?;
 
-    write_frame(&mut stdin, &notification(EXIT, &Value::Null)?)?;
+    send_exit(&mut stdin)?;
 
-    let status = ended_within(&mut child, stdout, EXIT_WINDOW)?;
     assert_eq!(
-        status.code(),
+        exit_code_within(&mut child, stdout)?,
         Some(EXIT_CODE_AFTER_SHUTDOWN),
         "`exit` after `shutdown` is a clean end: the base protocol fixes the code at \
-         {EXIT_CODE_AFTER_SHUTDOWN}, got {status:?}"
+         {EXIT_CODE_AFTER_SHUTDOWN}"
     );
     Ok(())
 }
@@ -132,14 +131,12 @@ fn exit_without_shutdown_ends_the_process_with_a_failure_code() -> Result<()> {
     let (_workspace, mut child, mut stdin, mut stdout, _stderr) = spawn_lsp_on_fixture(FIXTURE)?;
     let _init = handshake(&mut stdin, &mut stdout)?;
 
-    write_frame(&mut stdin, &notification(EXIT, &Value::Null)?)?;
+    send_exit(&mut stdin)?;
 
-    let status = ended_within(&mut child, stdout, EXIT_WINDOW)?;
     assert_eq!(
-        status.code(),
+        exit_code_within(&mut child, stdout)?,
         Some(EXIT_CODE_WITHOUT_SHUTDOWN),
-        "`exit` with no preceding `shutdown` must end with {EXIT_CODE_WITHOUT_SHUTDOWN}, \
-         got {status:?}"
+        "`exit` with no preceding `shutdown` must end with {EXIT_CODE_WITHOUT_SHUTDOWN}"
     );
     Ok(())
 }
@@ -154,14 +151,26 @@ fn closing_stdin_ends_the_process_successfully() -> Result<()> {
 
     drop(stdin);
 
-    let status = ended_within(&mut child, stdout, EXIT_WINDOW)?;
     assert_eq!(
-        status.code(),
+        exit_code_within(&mut child, stdout)?,
         Some(EXIT_CODE_AFTER_SHUTDOWN),
-        "a client that vanished is not a server fault — stdin EOF must end the process \
-         cleanly, got {status:?}"
+        "a client that vanished is not a server fault — stdin EOF must end the process cleanly"
     );
     Ok(())
+}
+
+/// Sends the `exit` notification that ends the process.
+fn send_exit(stdin: &mut std::process::ChildStdin) -> Result<()> {
+    write_frame(stdin, &notification(EXIT, &Value::Null)?)
+}
+
+/// The process's exit code once it has ended within [`EXIT_WINDOW`], or why
+/// it did not.
+fn exit_code_within(
+    child: &mut std::process::Child,
+    stdout: BufReader<ChildStdout>,
+) -> Result<Option<i32>> {
+    Ok(ended_within(child, stdout, EXIT_WINDOW)?.code())
 }
 
 /// Asserts `child` is still running at every poll across `window`.

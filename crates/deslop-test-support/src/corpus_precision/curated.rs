@@ -61,7 +61,9 @@ fn non_duplicate_paths(entry: &Value, failures: &mut Vec<Failure>) -> Option<Vec
 /// Explain the invalid assertion with its human curation evidence.
 fn malformed_entry(entry: &Value, count: usize) -> String {
     let why = reason(entry);
-    format!("`must_not_cluster` entry names {count} file(s); a non-duplication claim needs at least two paths or it asserts nothing. Curated: {why}")
+    format!(
+        "`must_not_cluster` entry names {count} file(s); a non-duplication claim needs at least two paths or it asserts nothing. Curated: {why}"
+    )
 }
 
 /// The breaching cluster, its classification and its visible extent.
@@ -70,7 +72,9 @@ fn breach_detail(breach: &Value, files: &[String], why: &str) -> String {
     let kind = classification(breach).unwrap_or_else(|| UNCLASSIFIED.to_owned());
     let mass = ReportField::Mass.count(breach);
     let size = ReportField::OccurrenceCount.count(breach);
-    format!("cluster {id} ({kind}, mass {mass}, {size} occurrences) is shown spanning {files:?}, which a human verified is not duplication. Curated: {why}")
+    format!(
+        "cluster {id} ({kind}, mass {mass}, {size} occurrences) is shown spanning {files:?}, which a human verified is not duplication. Curated: {why}"
+    )
 }
 
 /// The entry's human-readable reason, as supplied by the corpus manifest.

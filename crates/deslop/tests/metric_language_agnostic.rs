@@ -11,7 +11,7 @@
 
 use serde_json::Value;
 
-use crate::common::*;
+use crate::common::{verdict::*, *};
 
 /// One language's minimal fully-duplicated corpus: a file extension and a
 /// source body written byte-identically into `a.<ext>` and `b.<ext>`.
@@ -89,11 +89,9 @@ fn duplication_metric_is_language_agnostic() -> Result<()> {
 /// real (not hidden noise), and the repo `duplicated_loc` equals the lines
 /// the visible clusters cover.
 fn assert_fully_duplicated(report: &Value, language: &str) {
-    let analysed = metric_field(report, "analysed_loc").as_u64().unwrap_or(0);
-    let duplicated = metric_field(report, "duplicated_loc").as_u64().unwrap_or(0);
-    let percent = metric_field(report, "duplication_percent")
-        .as_f64()
-        .unwrap_or(-1.0);
+    let analysed = analysed_loc(report);
+    let duplicated = duplicated_loc(report);
+    let percent = duplication_percent(report);
     let hidden = field(report, "clusters_hidden")
         .as_u64()
         .unwrap_or(u64::MAX);

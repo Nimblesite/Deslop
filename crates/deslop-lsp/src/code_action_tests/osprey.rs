@@ -57,7 +57,7 @@ fn assert_osprey_action(actions: &[CodeActionOrCommand]) -> Result<()> {
 
 /// Select whole body nodes from the real CST, never source text patterns.
 fn python_body_spans(source: &str) -> Result<OccurrenceSpans> {
-    let parser = deslop_core::lang::python::PythonParser::new();
+    let parser = deslop_core::lang::python::PARSER;
     let tree =
         deslop_core::lang::shared::parse_source(parser.id(), &parser.grammar(), source.as_bytes())?;
     let mut cursor = tree.root_node().walk();

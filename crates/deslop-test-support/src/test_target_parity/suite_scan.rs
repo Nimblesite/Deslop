@@ -9,7 +9,7 @@
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use deslop_core::lang::{rust_lang::RustParser, shared::parse_source, LanguageParser};
+use deslop_core::lang::{rust_lang, shared::parse_source, LanguageParser};
 use tree_sitter::Node;
 
 use super::{
@@ -57,7 +57,7 @@ const DIRECTORY_MODULE: &str = "mod.rs";
 ///
 /// Returns an error when the suite root does not parse.
 pub(super) fn scan(source: &str, tests: &Path) -> Result<Reached> {
-    let grammar = RustParser::new().grammar();
+    let grammar = rust_lang::PARSER.grammar();
     let tree = parse_source(RUST_LANGUAGE_ID, &grammar, source.as_bytes())
         .context("the suite root must parse, or its modules cannot be read")?;
     let root = tree.root_node();

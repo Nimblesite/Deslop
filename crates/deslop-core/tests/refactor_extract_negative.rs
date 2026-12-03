@@ -8,7 +8,7 @@ use std::fs;
 
 use anyhow::{anyhow, ensure, Context, Result};
 use deslop_core::{
-    lang::{csharp::CSharpParser, LanguageParser},
+    lang::{csharp, LanguageParser},
     refactor,
     report::ReportCluster,
 };
@@ -89,7 +89,7 @@ fn positive_fixture() -> Result<(Vec<u8>, Span, Span)> {
 
 /// Runs `compute_plan` on a synthetic cluster and asserts refusal.
 fn assert_refused(cluster: &ReportCluster, source: &[u8], label: &str) -> Result<()> {
-    let parser = CSharpParser::new();
+    let parser = csharp::PARSER;
     let plan = refactor::compute_plan(cluster, source, &parser)
         .map_err(|error| anyhow!("{label}: unexpected error {error}"))?;
     ensure!(plan.is_none(), "{label}: cluster must be refused");
@@ -203,7 +203,7 @@ fn language_without_tables_refused() -> Result<()> {
         ],
         IDENTICAL_BUCKET,
     );
-    let parser = deslop_core::lang::fsharp::FSharpParser::new();
+    let parser = deslop_core::lang::fsharp::PARSER;
     ensure!(
         parser.extract_scope_kinds().is_none(),
         "F# has no refactor tables yet"
@@ -243,7 +243,7 @@ fn block_without_enclosing_function_refused() -> Result<()> {
         ],
         IDENTICAL_BUCKET,
     );
-    let parser = deslop_core::lang::rust_lang::RustParser::new();
+    let parser = deslop_core::lang::rust_lang::PARSER;
     let plan = refactor::compute_plan(&cluster, source, &parser)
         .map_err(|error| anyhow!("unexpected error {error}"))?;
     ensure!(
@@ -380,7 +380,7 @@ fn python_attribute_and_kwarg_names_after_span_extract() -> Result<()> {
 /// merges nothing — so no action is ever offered for it.
 #[test]
 fn trait_defaults_refuse_everything() -> Result<()> {
-    let parser = deslop_core::lang::fsharp::FSharpParser::new();
+    let parser = deslop_core::lang::fsharp::PARSER;
     ensure!(
         parser.binding_node_kinds().is_empty(),
         "default binding table is empty"

@@ -17,6 +17,19 @@ const DELTA_METRICS = metrics({
   duplication_percent: 11.2,
 });
 const EMBEDDING_MODEL_ID = "nomic-embed-text";
+const OLLAMA_PROVIDER_ID = "ollama";
+
+function embeddingProgress(phase: "starting" | "complete", done: number, total: number, percent: number) {
+  return {
+    phase,
+    provider_id: OLLAMA_PROVIDER_ID,
+    model_id: EMBEDDING_MODEL_ID,
+    done,
+    total,
+    percent,
+    message: undefined,
+  };
+}
 
 /**
  * Applies one delta and returns the resulting report. Every applyDelta
@@ -68,20 +81,12 @@ suite("ReportStore", () => {
     assert.equal(store.current.generation, 3, "the generation label reads 3 again");
     assert.equal(store.current.report?.clusters[0]?.id, "b");
 
-    const applied = store.applyDelta({
-      routing: FIXTURE_ROUTING,
+    const applied = store.applyDelta(delta({
       from_generation: 3,
       to_generation: 4,
       clusters_added: [cluster("c", 2)],
-      clusters_removed: [],
-      clusters_updated: [],
-    literal_findings_added: [],
-    literal_findings_removed: [],
-    literal_findings_updated: [],
-      metrics: metrics(),
-      cache_stats: { hits: 0, misses: 0 },
       tool_version: "tool-v2",
-    });
+    }));
     assert.equal(applied, true);
     assert.equal(store.current.revision, 3, "an applied delta bumps the revision");
     assert.equal(store.current.generation, 4);
@@ -250,25 +255,10 @@ suite("ReportStore", () => {
     observeStoreChanges(store, () => {
       fired += 1;
     });
-    store.setEmbeddingProgress({
-      phase: "starting",
-      provider_id: "ollama",
-      model_id: EMBEDDING_MODEL_ID,
-      done: 0,
-      total: 200,
-      percent: 0,
-      message: undefined,
-    });
+    const progress = embeddingProgress("starting", 0, 200, 0);
+    store.setEmbeddingProgress(progress);
     assert.equal(fired, 1);
-    assert.deepEqual(store.current.embeddingProgress, {
-      phase: "starting",
-      provider_id: "ollama",
-      model_id: EMBEDDING_MODEL_ID,
-      done: 0,
-      total: 200,
-      percent: 0,
-      message: undefined,
-    });
+    assert.deepEqual(store.current.embeddingProgress, progress);
   });
 
   // A healthy long-lived session may never receive a full snapshot — deltas
@@ -280,8 +270,7 @@ suite("ReportStore", () => {
 
     const churn = 2_000;
     for (let index = 0; index < churn; index += 1) {
-      store.applyDelta({
-      routing: FIXTURE_ROUTING,
+      store.applyDelta(delta({
         from_generation: index + 1,
         to_generation: index + 2,
         clusters_added: [cluster(`c-${index}`, 1)],
@@ -289,14 +278,8 @@ suite("ReportStore", () => {
         // delta adds would un-retract it in the same pass — an add is the
         // server saying it found the cluster again.
         clusters_removed: index === 0 ? [] : [`c-${index - 1}`],
-        clusters_updated: [],
-    literal_findings_added: [],
-    literal_findings_removed: [],
-    literal_findings_updated: [],
-        metrics: metrics(),
-        cache_stats: { hits: 0, misses: 0 },
         tool_version: "v",
-      });
+      }));
     }
 
     const retracted = store.current.retractedClusters;
@@ -322,15 +305,7 @@ suite("ReportStore", () => {
 
   test("setEmbeddingProgress(null) clears the active progress state", () => {
     const store = new ReportStore();
-    store.setEmbeddingProgress({
-      phase: "complete",
-      provider_id: "ollama",
-      model_id: EMBEDDING_MODEL_ID,
-      done: 64,
-      total: 64,
-      percent: 100,
-      message: undefined,
-    });
+    store.setEmbeddingProgress(embeddingProgress("complete", 64, 64, 100));
     store.setEmbeddingProgress(null);
     assert.equal(store.current.embeddingProgress, null);
   });

@@ -5,7 +5,9 @@
 
 pub(crate) mod census;
 pub(crate) mod clusters;
+pub(crate) mod live_edits;
 pub(crate) mod merge;
+pub(crate) mod ranked;
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
@@ -33,12 +35,7 @@ use tracing::{
 
 /// Returns the absolute fixture path used by the CLI tests.
 pub(crate) fn fixture(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("deslop")
-        .join("tests")
-        .join("fixtures")
-        .join(name)
+    deslop_test_support::fixtures::cli_fixture(name)
 }
 
 /// Counts live cluster occurrences whose path contains `component` as a
@@ -186,37 +183,15 @@ fn observes_core_target(metadata: &Metadata<'_>) -> bool {
 /// least one enabled dispatcher, so the poisoned state is unreachable.
 /// Threads without a scoped capture dispatch here and the event is
 /// discarded, exactly as `NoSubscriber` discarded it before.
-#[derive(Debug)]
-struct CallsiteInterestAnchor;
-
-impl Subscriber for CallsiteInterestAnchor {
-    fn enabled(&self, metadata: &Metadata<'_>) -> bool {
-        observes_core_target(metadata)
-    }
-
-    fn new_span(&self, _span: &Attributes<'_>) -> Id {
-        Id::from_u64(1)
-    }
-
-    fn record(&self, _span: &Id, _values: &Record<'_>) {}
-
-    fn record_follows_from(&self, _span: &Id, _follows: &Id) {}
-
-    fn event(&self, _event: &Event<'_>) {}
-
-    fn enter(&self, _span: &Id) {}
-
-    fn exit(&self, _span: &Id) {}
-}
-
-/// Installs [`CallsiteInterestAnchor`] as the process-global default
+/// Installs a non-recording [`CaptureSubscriber`] as the process-global default
 /// exactly once. A later `set_global_default` from another harness
 /// would be refused by `tracing`, and that is fine — any enabled global
 /// keeps the interest cache honest; this one is only the guarantee.
 fn anchor_callsite_interest() {
     static ANCHOR: std::sync::Once = std::sync::Once::new();
     ANCHOR.call_once(|| {
-        let _already_set = tracing::subscriber::set_global_default(CallsiteInterestAnchor);
+        let _already_set =
+            tracing::subscriber::set_global_default(CaptureSubscriber::interest_anchor());
     });
 }
 
@@ -224,13 +199,25 @@ fn anchor_callsite_interest() {
 #[derive(Debug)]
 pub(crate) struct CaptureSubscriber {
     pub(crate) captured: CapturedEvents,
+    record_events: bool,
 }
 
 impl CaptureSubscriber {
     /// Builds a subscriber that pushes into the shared `captured` buffer.
     pub(crate) fn new(captured: CapturedEvents) -> Self {
         anchor_callsite_interest();
-        Self { captured }
+        Self {
+            captured,
+            record_events: true,
+        }
+    }
+
+    /// Keeps callsites enabled without retaining events from other tests.
+    fn interest_anchor() -> Self {
+        Self {
+            captured: CapturedEvents::default(),
+            record_events: false,
+        }
     }
 }
 
@@ -248,6 +235,9 @@ impl Subscriber for CaptureSubscriber {
     fn record_follows_from(&self, _span: &Id, _follows: &Id) {}
 
     fn event(&self, event: &Event<'_>) {
+        if !self.record_events {
+            return;
+        }
         let mut visitor = FieldCollector::default();
         event.record(&mut visitor);
         self.captured.push(CapturedEvent {
@@ -500,9 +490,7 @@ pub(crate) const REFACTOR_MIN_NODES: u32 = 30;
 /// ([AUTOFIX-EXTRACT-TESTING] golden location), shared with the LSP
 /// E2E suite.
 pub(crate) fn refactor_golden(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../deslop-lsp/tests/fixtures/code_action")
-        .join(name)
+    deslop_test_support::fixtures::code_action_golden(name)
 }
 
 /// Runs the full analysis pipeline over a fixture workspace with the

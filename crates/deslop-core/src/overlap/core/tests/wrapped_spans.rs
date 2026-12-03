@@ -16,7 +16,7 @@ use crate::{
     ast::NormalizedNode,
     content::{measure_aligned_core, tree_index_of, PairScope},
     fingerprint::{collect_fingerprints, Fingerprint},
-    lang::{python::PythonParser, LanguageParser},
+    lang::{python, LanguageParser},
     overlap::{judge_core, OverlapMeasurer},
     registry_fixtures::python_pair_ids,
     state::FileId,
@@ -338,7 +338,7 @@ fn parse_whole(source: &str, file_id: FileId) -> Result<Parsed, String> {
 
 /// Parses `source` through the real Python plug-in.
 fn parse_python(source: &str, file_id: FileId) -> Result<NormalizedNode, String> {
-    PythonParser
+    python::PARSER
         .parse_and_normalize(source.as_bytes(), file_id)
         .map_err(|error| format!("the Python fixture must parse: {error}"))
 }

@@ -21,6 +21,22 @@ const LINE_BREAK = "\n";
 // TabInputTextDiff after closeAllEditors; 100 × 100ms absorbs that variance.
 const DIFF_POLL_ATTEMPTS = 100;
 const DIFF_POLL_INTERVAL_MS = 100;
+const CANONICAL_INDEX = 0;
+export const FIRST_PEER_INDEX = 1;
+
+/** The canonical of `cluster`, asserted present. */
+export function canonicalOf(cluster: ReportCluster): ReportOccurrence {
+  const canonical = cluster.occurrences[CANONICAL_INDEX];
+  assert.ok(canonical, `cluster ${cluster.id} has a canonical occurrence`);
+  return canonical;
+}
+
+/** The first peer of `cluster`, asserted present. */
+export function firstPeerOf(cluster: ReportCluster): ReportOccurrence {
+  const peer = cluster.occurrences[FIRST_PEER_INDEX];
+  assert.ok(peer, `cluster ${cluster.id} has a peer`);
+  return peer;
+}
 
 /** The diff tab a compare command opened: its title and both URIs. */
 export interface OpenedDiff {

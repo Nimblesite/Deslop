@@ -21,7 +21,7 @@ use std::{
 };
 
 use anyhow::{bail, Context, Result};
-use deslop_core::lang::{rust_lang::RustParser, shared::parse_source, LanguageParser};
+use deslop_core::lang::{rust_lang, shared::parse_source, LanguageParser};
 use tree_sitter::Node;
 
 use crate::{
@@ -139,9 +139,21 @@ fn scan_workspace_sources<Found: Ord>(
 /// Parses one Rust source with the engine's grammar, naming `file` when
 /// it does not parse.
 fn parse_rust_source(source: &str, file: &str) -> Result<tree_sitter::Tree> {
-    let grammar = RustParser::new().grammar();
+    let grammar = rust_lang::PARSER.grammar();
     parse_source(RUST_LANGUAGE_ID, &grammar, source.as_bytes())
         .with_context(|| format!("unparsable Rust source: {file}"))
+}
+
+/// Parses one Rust source and collects everything `visit` records.
+fn collect_rust_findings<T>(
+    source: &str,
+    file: &str,
+    visit: fn(Node<'_>, &str, &str, &mut Vec<T>),
+) -> Result<Vec<T>> {
+    let tree = parse_rust_source(source, file)?;
+    let mut found = Vec::new();
+    visit(tree.root_node(), source, file, &mut found);
+    Ok(found)
 }
 
 /// Walks every named node, recording the skips each `attribute_item` implies.
@@ -203,10 +215,7 @@ pub fn conditional_tests() -> Result<Vec<(String, String, String)>> {
 ///
 /// Returns an error when `source` does not parse.
 pub fn conditional_tests_in(source: &str, file: &str) -> Result<Vec<(String, String, String)>> {
-    let tree = parse_rust_source(source, file)?;
-    let mut found = Vec::new();
-    visit_conditionals(tree.root_node(), source, file, &mut found);
-    Ok(found)
+    collect_rust_findings(source, file, visit_conditionals)
 }
 
 /// Records every `cfg` attribute that decorates a test function.
@@ -313,29 +322,26 @@ fn nested_predicates<'tree>(tree: Node<'tree>) -> Vec<(Node<'tree>, Option<Node<
 /// `any(..)`: true once one operand is, false only when every operand is
 /// definitely false — which `any()` over no operands at all vacuously is.
 fn any_of(values: &mut dyn Iterator<Item = Option<bool>>) -> Option<bool> {
-    let mut depends_on_configuration = false;
-    for value in values {
-        match value {
-            Some(true) => return Some(true),
-            None => depends_on_configuration = true,
-            Some(false) => {}
-        }
-    }
-    (!depends_on_configuration).then_some(false)
+    cfg_fold(values, true)
 }
 
 /// `all(..)`: false once one operand is, true only when every operand is
 /// definitely true — which `all()` over no operands vacuously is.
 fn all_of(values: &mut dyn Iterator<Item = Option<bool>>) -> Option<bool> {
+    cfg_fold(values, false)
+}
+
+/// Folds a three-valued conjunction or disjunction to its decisive operand.
+fn cfg_fold(values: &mut dyn Iterator<Item = Option<bool>>, decisive: bool) -> Option<bool> {
     let mut depends_on_configuration = false;
     for value in values {
         match value {
-            Some(false) => return Some(false),
+            Some(value) if value == decisive => return Some(decisive),
             None => depends_on_configuration = true,
-            Some(true) => {}
+            Some(_) => {}
         }
     }
-    (!depends_on_configuration).then_some(true)
+    (!depends_on_configuration).then_some(!decisive)
 }
 
 /// Builds the record for one confirmed `#[ignore]`.

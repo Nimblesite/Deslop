@@ -4,11 +4,7 @@
 //! round. Whatever a session, a pipeline or a refresh job retained must leave
 //! with it.
 
-use std::{
-    path::Path,
-    sync::{Arc, PoisonError},
-    time::Duration,
-};
+use std::{path::Path, sync::Arc, time::Duration};
 
 use anyhow::{Context, Result};
 use deslop_core::{
@@ -19,8 +15,8 @@ use deslop_core::{
 
 use super::{
     super::{
-        growth_after_warmup, seeded_service, seeded_session, write, ALLOCATOR, EDITED_FILE,
-        MEASURED_ROUNDS, MEASURING, MIN_NODES, RESIDENT_FILES, SETTLED,
+        growth_after_warmup, seeded_service, seeded_session, write, MeasuredWorkspace, ALLOCATOR,
+        EDITED_FILE, MEASURED_ROUNDS, MIN_NODES, RESIDENT_FILES, SETTLED,
     },
     assert_steady,
 };
@@ -55,25 +51,23 @@ fn fresh_session(root: &Path, provider: &Arc<dyn EmbeddingProvider>) -> Result<A
     .context("session")
 }
 
-/// A workspace holding the resident duplicates and `Register.cs`.
-fn resident_root() -> Result<tempfile::TempDir> {
-    let workspace = tempfile::tempdir().context("tempdir")?;
+/// Writes the resident duplicates and `Register.cs` under `root`.
+fn seed_resident(root: &Path) -> Result<()> {
     RESIDENT_FILES
         .iter()
         .chain(&["Register.cs"])
-        .try_for_each(|name| write(workspace.path(), name, SETTLED))?;
-    Ok(workspace)
+        .try_for_each(|name| write(root, name, SETTLED))
 }
 
 /// Sessions constructed and dropped in turn: a session's own heap, including
 /// its grammars and caches, must leave with it.
 #[test]
 fn sessions_built_and_dropped_in_turn_return_the_heap_to_where_it_was() -> Result<()> {
-    let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
-    let workspace = resident_root()?;
+    let workspace = MeasuredWorkspace::new()?;
+    seed_resident(workspace.root())?;
     let provider: Arc<dyn EmbeddingProvider> = Arc::new(StubProvider::new());
     let grown = growth_after_warmup(super::STANDARD_ROUNDS, |_| {
-        fresh_session(workspace.path(), &provider).map(drop)
+        fresh_session(workspace.root(), &provider).map(drop)
     })?;
     assert_steady(grown, "construct and drop a whole session", MEASURED_ROUNDS);
     Ok(())
@@ -128,9 +122,8 @@ fn seeded_startup(root: &Path, provider: &Arc<dyn EmbeddingProvider>) -> Result<
 /// the session that installed them.
 #[test]
 fn cache_seeded_startups_in_turn_return_the_heap_to_where_it_was() -> Result<()> {
-    let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
-    let workspace = tempfile::tempdir().context("tempdir")?;
-    let root = workspace.path();
+    let workspace = MeasuredWorkspace::new()?;
+    let root = workspace.root();
     let provider: Arc<dyn EmbeddingProvider> = Arc::new(StubProvider::new());
     drop(seeded_session(root)?);
     let grown = growth_after_warmup(super::STANDARD_ROUNDS, |_| seeded_startup(root, &provider))?;
@@ -213,9 +206,8 @@ async fn refresh_growth(
 
 #[test]
 fn embedding_refresh_jobs_return_the_heap_to_where_it_was() -> Result<()> {
-    let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
-    let workspace = tempfile::tempdir().context("tempdir")?;
-    let root = workspace.path();
+    let workspace = MeasuredWorkspace::new()?;
+    let root = workspace.root();
     let service = seeded_service(root)?;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()

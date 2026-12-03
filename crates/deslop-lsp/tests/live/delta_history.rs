@@ -10,17 +10,15 @@
 //! generation), a delta from a released one is a restatement
 //! (`from_generation` = 0, [LIVE-DELTA]).
 
-use std::{fs, process::ChildStdin, sync::mpsc::Receiver, time::Duration};
+use std::fs;
 
 use anyhow::{anyhow, ensure, Result};
 use deslop_core::live::api::DELTA_HISTORY_GENERATIONS;
 use serde_json::Value;
 
-use crate::common::{
-    copy_fixture, did_open, json_array_len, json_u64, whole_buffer_change, write_frame,
-};
-use crate::notifications::{
-    recv_method, request_response, spawn_lsp_with_initial_report, FrameResult,
+use crate::{
+    common::{copy_fixture, did_open, json_array_len, json_u64, whole_buffer_change, write_frame},
+    notifications::{request_response, FrameResult, LiveFixture},
 };
 
 const FIXTURE: &str = "csharp-small";
@@ -31,13 +29,10 @@ const RESTATEMENT_GENERATION: u64 = 0;
 const EXTRA_EDITS: usize = 3;
 /// Edits alternate two bodies; an even count ends on the duplicated original.
 const BODY_CYCLE: usize = 2;
-const CHANGE_TIMEOUT: Duration = Duration::from_secs(10);
 const LANGUAGE: &str = "csharp";
 const OPENED_VERSION: i64 = 1;
-const CHANGED_METHOD: &str = "deslop/reportChanged";
 const DELTA_METHOD: &str = "deslop/reportDelta";
 const REPORT_GET_METHOD: &str = "deslop/reportGet";
-const NOTIFIED_GENERATION: &str = "/params/generation";
 const DELTA_FROM: &str = "/result/from_generation";
 const DELTA_TO: &str = "/result/to_generation";
 const DELTA_ADDED: &str = "/result/clusters_added";
@@ -49,9 +44,6 @@ const NO_CLUSTERS: usize = 0;
 const UNIQUE_BODY: &str =
     "public class Beta {\n    public string Name() {\n        return \"unique\";\n    }\n}\n";
 
-/// A running server's stdin and the channel its frames arrive on.
-type Client<'a> = (&'a mut ChildStdin, &'a Receiver<FrameResult>);
-
 /// Many edits in one session: generations older than the window restate
 /// the live report exactly, the oldest one still held and every newer one
 /// diff, and each edit advances the generation by exactly one.
@@ -62,9 +54,9 @@ fn live_session_releases_reports_older_than_the_delta_history_window() -> Result
     let original = fs::read_to_string(&edited)?;
     let uri = deslop_lsp::backend::path_to_uri(&edited)
         .ok_or_else(|| anyhow!("path is not absolute: {}", edited.display()))?;
-    let (_guard, mut stdin, frames, _initial) = spawn_lsp_with_initial_report(workspace.path())?;
+    let mut live = LiveFixture::on_workspace(workspace)?;
     write_frame(
-        &mut stdin,
+        &mut live.stdin,
         &did_open(uri.as_str(), LANGUAGE, OPENED_VERSION, &original)?,
     )?;
 
@@ -73,10 +65,10 @@ fn live_session_releases_reports_older_than_the_delta_history_window() -> Result
     let mut latest = FIRST_GENERATION;
     for (version, body) in (OPENED_VERSION + 1..).zip(bodies.iter().cycle().take(edits)) {
         write_frame(
-            &mut stdin,
+            &mut live.stdin,
             &whole_buffer_change(uri.as_str(), version, body)?,
         )?;
-        latest = generation_after(&frames, latest)?;
+        latest = live.changed_after(latest)?;
     }
     ensure!(
         latest == FIRST_GENERATION + u64::try_from(edits)?,
@@ -88,7 +80,7 @@ fn live_session_releases_reports_older_than_the_delta_history_window() -> Result
         oldest_held > FIRST_GENERATION,
         "the session must run past the window so at least one generation is released"
     );
-    let mut client: Client<'_> = (&mut stdin, &frames);
+    let mut client: Client<'_> = (&mut live.stdin, &live.frames);
     for since in oldest_held..latest {
         let _diff = expect_delta(&mut client, since, since, latest)?;
     }
@@ -97,6 +89,12 @@ fn live_session_releases_reports_older_than_the_delta_history_window() -> Result
     }
     Ok(())
 }
+
+/// A running server's stdin and the channel its frames arrive on.
+type Client<'a> = (
+    &'a mut std::process::ChildStdin,
+    &'a std::sync::mpsc::Receiver<FrameResult>,
+);
 
 /// A delta from released generation `since` restates exactly the live
 /// report: every live cluster added, nothing removed.
@@ -129,17 +127,4 @@ fn expect_delta(client: &mut Client<'_>, since: u64, from: u64, latest: u64) -> 
          {latest}, a delta from {since} must run {from} -> {latest}: {delta}"
     );
     Ok(delta)
-}
-
-/// Waits for the first `reportChanged` announcing a generation newer than
-/// `announced`; buffer acknowledgements (the `didOpen` included) re-announce
-/// the current one.
-fn generation_after(frames: &Receiver<FrameResult>, announced: u64) -> Result<u64> {
-    loop {
-        let changed = recv_method(frames, CHANGED_METHOD, CHANGE_TIMEOUT)?;
-        let generation = json_u64(&changed, NOTIFIED_GENERATION)?;
-        if generation > announced {
-            return Ok(generation);
-        }
-    }
 }

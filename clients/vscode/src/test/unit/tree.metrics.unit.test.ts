@@ -63,6 +63,22 @@ function fixtureRoot(): string {
   return root;
 }
 
+function thresholdHeadline(percent: number, duplicatedLoc: number, thresholdPercent: number, breached: boolean, value: number): MetricsHeadlineNode {
+  const provider = metricsPanel(treeStore([], {
+    duplication_percent: percent,
+    duplicated_loc: duplicatedLoc,
+    threshold: { percent: thresholdPercent, breached, source: CONFIG_THRESHOLD_SOURCE },
+    per_file: [fileMetric(PRIMARY_FILE_METRIC_PATH, STANDARD_ANALYSED_LOC, value, value)],
+    folders: [
+      fileMetric(SOURCE_A_FOLDER, STANDARD_ANALYSED_LOC, value, value),
+      fileMetric(SOURCE_ROOT_FOLDER, STANDARD_ANALYSED_LOC, value, value),
+    ],
+  }));
+  const [headline] = provider.getChildren();
+  assert.ok(headline instanceof MetricsHeadlineNode);
+  return headline;
+}
+
 suite("MetricsProvider", () => {
   // [METRICS-TOTAL-INCLUDE] Excluding all kinds does not erase findings or failed limits.
   test("a zero included total still exposes excluded findings and their breached gate", () => {
@@ -138,62 +154,19 @@ suite("MetricsProvider", () => {
   });
 
   test("headline flags a breached threshold", () => {
-    const provider = metricsPanel(
-      treeStore([], {
-        duplication_percent: HEADLINE_DUPLICATION_PERCENT,
-        duplicated_loc: HEADLINE_DUPLICATED_LOC,
-        threshold: {
-          percent: LOW_DUPLICATION_VALUE,
-          breached: true,
-          source: CONFIG_THRESHOLD_SOURCE,
-        },
-        per_file: [
-          fileMetric(
-            PRIMARY_FILE_METRIC_PATH,
-            STANDARD_ANALYSED_LOC,
-            PRIMARY_DUPLICATION_VALUE,
-            PRIMARY_DUPLICATION_VALUE,
-          ),
-        ],
-        folders: [
-          fileMetric(
-            SOURCE_A_FOLDER,
-            STANDARD_ANALYSED_LOC,
-            PRIMARY_DUPLICATION_VALUE,
-            PRIMARY_DUPLICATION_VALUE,
-          ),
-          fileMetric(
-            SOURCE_ROOT_FOLDER,
-            STANDARD_ANALYSED_LOC,
-            PRIMARY_DUPLICATION_VALUE,
-            PRIMARY_DUPLICATION_VALUE,
-          ),
-        ],
-      }),
+    const headline = thresholdHeadline(
+      HEADLINE_DUPLICATION_PERCENT,
+      HEADLINE_DUPLICATED_LOC,
+      LOW_DUPLICATION_VALUE,
+      true,
+      PRIMARY_DUPLICATION_VALUE,
     );
-    const [headline] = provider.getChildren();
-    assert.match(String(headline?.description ?? ""), /over 10\.0% gate/);
+    assert.match(String(headline.description ?? ""), /over 10\.0% gate/);
   });
 
   test("headline shows the configured gate when within budget", () => {
-    const provider = metricsPanel(
-      treeStore([], {
-        duplication_percent: EIGHT_DUPLICATION_VALUE,
-        duplicated_loc: 800,
-        threshold: {
-          percent: BETA_DUPLICATION_VALUE,
-          breached: false,
-          source: CONFIG_THRESHOLD_SOURCE,
-        },
-        per_file: [fileMetric(PRIMARY_FILE_METRIC_PATH, STANDARD_ANALYSED_LOC, EIGHT_DUPLICATION_VALUE, EIGHT_DUPLICATION_VALUE)],
-        folders: [
-          fileMetric(SOURCE_A_FOLDER, STANDARD_ANALYSED_LOC, EIGHT_DUPLICATION_VALUE, EIGHT_DUPLICATION_VALUE),
-          fileMetric(SOURCE_ROOT_FOLDER, STANDARD_ANALYSED_LOC, EIGHT_DUPLICATION_VALUE, EIGHT_DUPLICATION_VALUE),
-        ],
-      }),
-    );
-    const [headline] = provider.getChildren();
-    assert.match(String(headline?.description ?? ""), /within 20\.0% gate/);
+    const headline = thresholdHeadline(EIGHT_DUPLICATION_VALUE, 800, BETA_DUPLICATION_VALUE, false, EIGHT_DUPLICATION_VALUE);
+    assert.match(String(headline.description ?? ""), /within 20\.0% gate/);
   });
 
   test("rolls per_file into a folder tree, worst-first, expanding to files", () => {

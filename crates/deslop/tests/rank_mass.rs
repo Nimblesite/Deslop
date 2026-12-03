@@ -39,12 +39,24 @@ const MID_FILES: [&str; 5] = ["mid_0.ts", "mid_1.ts", "mid_2.ts", "mid_3.ts", "m
 /// The two files of the byte-identical pair.
 const BIG_FILES: [&str; 2] = ["big_a.ts", "big_b.ts"];
 
-/// Runs the `rank-mass` fixture with embeddings off, like the issue.
-fn run_rank_mass_report() -> Result<Value> {
-    run_report_args(
-        &fixture("rank-mass"),
-        &["--min-nodes", "15", "--embeddings", "off"],
-    )
+/// `--min-nodes` low enough for both fixture families to fingerprint, as
+/// in gh #458.
+const RANK_MASS_MIN_NODES: u32 = 15;
+
+/// Asserts `cluster` holds exactly `files.len()` occurrences covering
+/// exactly `files`, with a clean cluster surface.
+fn assert_membership(cluster: &Value, files: &[&str], what: &str) {
+    assert_eq!(
+        occurrences(cluster).len(),
+        files.len(),
+        "{what}: occurrence count: {cluster:#}"
+    );
+    assert_eq!(
+        cluster_file_set(cluster),
+        files.iter().map(|path| (*path).to_owned()).collect(),
+        "{what}: every file must be reported: {cluster:#}"
+    );
+    assert_no_pair_surface_on_cluster(cluster, "rank-mass");
 }
 
 /// [RANK-MASS-SUM] gh #458 — mass outranks confidence: the five-member
@@ -55,7 +67,7 @@ fn run_rank_mass_report() -> Result<Value> {
 /// fourteen per cent more mass to fix, pushed below a smaller clone.
 #[test]
 fn mass_outranks_confidence_when_mass_is_larger() -> Result<()> {
-    let report = run_rank_mass_report()?;
+    let report = run_report(&fixture("rank-mass"), RANK_MASS_MIN_NODES)?;
 
     let mid = cluster_by_id(&report, MID_CLUSTER_ID).ok_or_else(|| {
         anyhow::anyhow!("the five-member cluster {MID_CLUSTER_ID} must exist: {report:#}")
@@ -64,24 +76,8 @@ fn mass_outranks_confidence_when_mass_is_larger() -> Result<()> {
         .ok_or_else(|| anyhow::anyhow!("the pair cluster {BIG_CLUSTER_ID} must exist"))?;
 
     // Both clusters, exact membership, exact buckets.
-    assert_eq!(
-        occurrences(mid).len(),
-        5,
-        "the mid cluster holds five occurrences"
-    );
-    assert_eq!(
-        cluster_file_set(mid),
-        MID_FILES.iter().map(|path| (*path).to_owned()).collect(),
-        "the five near-miss files must all be reported"
-    );
-    assert_no_pair_surface_on_cluster(mid, "rank-mass");
-    assert_eq!(occurrences(big).len(), 2, "the pair cluster holds one pair");
-    assert_eq!(
-        cluster_file_set(big),
-        BIG_FILES.iter().map(|path| (*path).to_owned()).collect(),
-        "the byte-identical pair must be reported"
-    );
-    assert_no_pair_surface_on_cluster(big, "rank-mass");
+    assert_membership(mid, &MID_FILES, "the five-member near-miss cluster");
+    assert_membership(big, &BIG_FILES, "the byte-identical pair");
 
     // The mass arithmetic, asserted as numbers — no calcs outside Rust.
     let mid_nodes = field(mid, "canonical_node_count").as_u64().unwrap_or(0);

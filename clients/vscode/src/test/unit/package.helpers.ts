@@ -7,6 +7,23 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import * as vscode from "vscode";
+
+/** The extension root from compiled or source unit tests. */
+export function extensionRoot(): string {
+  return path.resolve(__dirname, "../../..");
+}
+
+/** A minimal extension context for direct command tests. */
+export function fakeExtensionContext(): vscode.ExtensionContext {
+  const root = extensionRoot();
+  return {
+    subscriptions: { push: () => {} },
+    extensionPath: root,
+    extensionUri: vscode.Uri.file(root),
+    extension: { packageJSON: { version: "0.0.0" } },
+  } as unknown as vscode.ExtensionContext;
+}
 
 /** A `contributes.commands` entry. */
 export interface CommandContribution {
@@ -60,6 +77,6 @@ export interface PackageContribution {
 
 /** Parses the extension's `package.json` as structured data. */
 export function extensionPackage(): PackageContribution {
-  const packagePath = path.resolve(__dirname, "../../..", "package.json");
+  const packagePath = path.join(extensionRoot(), "package.json");
   return JSON.parse(fs.readFileSync(packagePath, "utf8")) as PackageContribution;
 }

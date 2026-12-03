@@ -13,12 +13,12 @@
 //! *chosen representative* loses that bridge the moment the bridge is
 //! not the representative, and reports one region as two.
 
+use crate::common::ranked::materialise;
 use deslop_core::{
     ast::ByteRange,
-    cluster::{build_ranked_fused_clusters, Cluster, ClusterBuildInputs},
+    cluster::Cluster,
     fingerprint::Fingerprint,
     pair::{FusedCluster, FusedEdge},
-    report_fixtures::{UniformKind, FIXTURE_KIND},
     state::{FileId, FileRegistry},
 };
 
@@ -49,15 +49,7 @@ fn ranked_with_edges(members: &[Fingerprint], edges: Vec<FusedEdge>) -> Vec<Clus
         edges,
         shape_family: None,
     }];
-    build_ranked_fused_clusters(&ClusterBuildInputs {
-        fingerprints: members,
-        fused_clusters: &fused,
-        trees: &[],
-        sources: &std::collections::HashMap::new(),
-        file_languages: &std::collections::HashMap::new(),
-        file_paths: &std::collections::HashMap::new(),
-        kinds: &UniformKind(FIXTURE_KIND),
-    })
+    materialise(members, &fused, &std::collections::HashMap::new())
 }
 
 /// Runs the clustering stage with no surviving discovery edge, which is

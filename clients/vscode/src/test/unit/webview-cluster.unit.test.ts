@@ -72,24 +72,14 @@ function hasHumanLocationRendering(node: ts.Node): boolean {
     hasDescendant(node, hasHumanLocationText);
 }
 
-function findOccurrenceLocationRenderings(root: ts.SourceFile): string[] {
+function findJsxRenderings(
+  root: ts.SourceFile,
+  matches: (node: ts.JsxElement) => boolean,
+  label: string,
+): string[] {
   const renderings = new Set<string>();
   function visit(node: ts.Node): void {
-    if (ts.isJsxElement(node) && hasHumanLocationRendering(node)) {
-      renderings.add("file + human line/column");
-    }
-    node.forEachChild(visit);
-  }
-  visit(root);
-  return [...renderings];
-}
-
-function findRenderedByteLocations(root: ts.SourceFile): string[] {
-  const renderings = new Set<string>();
-  function visit(node: ts.Node): void {
-    if (ts.isJsxElement(node) && hasRenderedByteLocation(node)) {
-      renderings.add("visible byte offset");
-    }
+    if (ts.isJsxElement(node) && matches(node)) renderings.add(label);
     node.forEachChild(visit);
   }
   visit(root);
@@ -194,7 +184,7 @@ suite("cluster webview occurrence locations", () => {
     // [VSIX-WEBVIEW] / issue #8: cluster detail occurrence rows must
     // show the same human editor target the Open button navigates to.
     assert.deepEqual(
-      findOccurrenceLocationRenderings(parseOccurrenceList()),
+      findJsxRenderings(parseOccurrenceList(), hasHumanLocationRendering, "file + human line/column"),
       ["file + human line/column"],
       "cluster detail webview must show occurrence file plus human line and column",
     );
@@ -202,7 +192,7 @@ suite("cluster webview occurrence locations", () => {
 
   test("does not render byte offsets as the visible occurrence location", () => {
     assert.deepEqual(
-      findRenderedByteLocations(parseOccurrenceList()),
+      findJsxRenderings(parseOccurrenceList(), hasRenderedByteLocation, "visible byte offset"),
       [],
       "cluster detail webview must not show start_byte/end_byte as user-facing location text",
     );

@@ -2,12 +2,11 @@
 
 use std::collections::HashMap;
 
+use crate::common::ranked::materialise;
 use deslop_core::{
     ast::ByteRange,
-    cluster::{build_ranked_fused_clusters, ClusterBuildInputs},
     fingerprint::Fingerprint,
     pair::FusedCluster,
-    report_fixtures::{UniformKind, FIXTURE_KIND},
     state::{FileId, FileRegistry},
 };
 
@@ -39,15 +38,7 @@ fn rank_mass_orders_by_extent_times_additional_occurrences() -> Result<(), &'sta
             shape_family: None,
         },
     ];
-    let clusters = build_ranked_fused_clusters(&ClusterBuildInputs {
-        fingerprints: &fingerprints,
-        fused_clusters: &fused,
-        trees: &[],
-        sources: &std::collections::HashMap::new(),
-        file_languages: &HashMap::new(),
-        file_paths: &HashMap::new(),
-        kinds: &UniformKind(FIXTURE_KIND),
-    });
+    let clusters = materialise(&fingerprints, &fused, &HashMap::new());
     assert_eq!(clusters.len(), 2);
     let larger = clusters.first().ok_or("larger cluster must rank first")?;
     let smaller = clusters.get(1).ok_or("smaller cluster must rank second")?;

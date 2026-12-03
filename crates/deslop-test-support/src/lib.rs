@@ -22,6 +22,11 @@ pub mod corpus_record;
 pub mod corpus_scope;
 pub mod corpus_score;
 pub mod enclosure;
+pub mod find_similar_fixture;
+pub mod fixtures;
+pub mod lsp_position;
+pub mod memory_fixture;
+pub mod pipeline;
 #[cfg(test)]
 #[path = "protocol/tests.rs"]
 mod protocol_tests;
@@ -42,7 +47,7 @@ use std::{
 };
 
 use anyhow::{anyhow, Context, Result};
-use serde::de::DeserializeOwned;
+use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
 
 /// Recursively copies the tree at `src` into `dst`, creating directories
@@ -80,6 +85,16 @@ pub fn read_text(path: &Path) -> Result<String> {
 /// Returns an error naming `path` when it is unreadable or not valid JSON.
 pub fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {
     serde_json::from_str(&read_text(path)?).with_context(|| format!("not JSON: {}", path.display()))
+}
+
+/// Writes pretty JSON with a trailing newline, naming `path` on failure.
+///
+/// # Errors
+///
+/// Returns an error when serialization fails or `path` cannot be written.
+pub fn write_json_pretty(path: &Path, value: &impl Serialize) -> Result<()> {
+    let rendered = serde_json::to_string_pretty(value)?;
+    fs::write(path, rendered + "\n").with_context(|| format!("cannot write {}", path.display()))
 }
 
 /// Appends `.<ext>` to the file name of `base`, returning the new path.

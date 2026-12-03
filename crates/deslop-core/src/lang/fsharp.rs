@@ -35,70 +35,33 @@
 //!
 //! Shared walking / interning plumbing lives in [`super::shared`].
 
-use crate::lang::{shared::normalise_kind_with, LanguageParser, LanguageSpec};
+use crate::lang::{LanguageSpec, SpecParser};
 
-/// Stable language identifier reported by [`FSharpParser::id`].
-const LANGUAGE_ID: &str = "fsharp";
-
-/// F# implementation of [`LanguageParser`].
-#[derive(Debug, Default)]
-pub struct FSharpParser;
-
-impl FSharpParser {
-    /// Creates a new parser. Stateless — safe to share across threads.
-    #[must_use]
-    pub const fn new() -> Self {
-        Self
-    }
-}
-
-/// What the `FSharpParser` grammar is made of ([PIPELINE-LANG-TRAIT]).
+/// What the F# plugin is made of ([PIPELINE-LANG-TRAIT]): the grammar and
+/// the identifier / literal / trivia families emitted by `tree-sitter-fsharp`
+/// 0.3.x ([PARSE-FSHARP-NORMALIZE]).
 static SPEC: LanguageSpec = LanguageSpec {
-    id: LANGUAGE_ID,
+    id: "fsharp",
     file_extensions: &["fs", "fsx"],
     grammar: || tree_sitter_fsharp::LANGUAGE_FSHARP.into(),
-    is_comment_kind,
-    normalise_kind,
+    comment_kinds: &["line_comment", "block_comment", "xml_doc"],
+    identifier_kinds: &["identifier", "op_identifier"],
+    literal_kinds: &[
+        "int",
+        "xint",
+        "float",
+        "char",
+        "bool",
+        "unit",
+        "string",
+        "format_string",
+        "triple_quoted_string",
+        "format_triple_quoted_string",
+        "verbatim_string",
+    ],
+    prologue_kinds: &[],
+    refactor: None,
 };
 
-impl LanguageParser for FSharpParser {
-    fn spec(&self) -> &'static LanguageSpec {
-        &SPEC
-    }
-}
-
-/// Maps a tree-sitter F# node kind to its normalised form. Covers the
-/// identifier / literal / trivia families emitted by `tree-sitter-fsharp`
-/// 0.3.x ([PARSE-FSHARP-NORMALIZE]).
-fn normalise_kind(raw: &str) -> Option<&'static str> {
-    normalise_kind_with(raw, is_comment_kind, is_identifier_kind, is_literal_kind)
-}
-
-/// F# trivia.
-fn is_comment_kind(raw: &str) -> bool {
-    matches!(raw, "line_comment" | "block_comment" | "xml_doc")
-}
-
-/// F# identifier leaves, collapsed for Type-2 renamed-clone detection.
-fn is_identifier_kind(raw: &str) -> bool {
-    matches!(raw, "identifier" | "op_identifier")
-}
-
-/// F# literal leaves, collapsed so constant edits do not perturb
-/// fingerprints.
-fn is_literal_kind(raw: &str) -> bool {
-    matches!(
-        raw,
-        "int"
-            | "xint"
-            | "float"
-            | "char"
-            | "bool"
-            | "unit"
-            | "string"
-            | "format_string"
-            | "triple_quoted_string"
-            | "format_triple_quoted_string"
-            | "verbatim_string"
-    )
-}
+/// The F# implementation of [`LanguageParser`](crate::lang::LanguageParser).
+pub static PARSER: SpecParser = SpecParser(&SPEC);

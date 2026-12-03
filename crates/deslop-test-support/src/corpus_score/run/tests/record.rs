@@ -181,6 +181,34 @@ struct Step<'a> {
     why: &'a str,
 }
 
+impl<'a> Step<'a> {
+    fn strict(
+        at: &'a str,
+        reported: bool,
+        standing: Standing,
+        heading: &'a str,
+        carries: &'a [&'a str],
+        record: Value,
+        why: &'a str,
+    ) -> Self {
+        Self {
+            at,
+            reported,
+            scoring: STRICT,
+            standing,
+            heading,
+            carries,
+            record,
+            why,
+        }
+    }
+
+    fn accepting(mut self) -> Self {
+        self.scoring = ACCEPTING;
+        self
+    }
+}
+
 /// Runs every step in one checkout, asserting each as it goes.
 fn run_steps(steps: &[Step<'_>]) -> Result<()> {
     let root = tempfile::tempdir()?;
@@ -215,104 +243,97 @@ fn run_step(root: &Path, step: &Step<'_>) -> Result<()> {
 #[test]
 fn a_passing_pair_goes_on_record_and_a_regression_never_overwrites_it() -> Result<()> {
     run_steps(&[
-        Step {
-            at: FIRST_RUN,
-            reported: true,
-            scoring: STRICT,
-            standing: Standing::Passing,
-            heading: PASSED_HEADING,
-            carries: &[RECORD_PASS],
-            record: holding("pass", FIRST_RUN),
-            why: "a newly judged pair that passes goes on record, stamped with the run and engine",
-        },
-        Step {
-            at: SECOND_RUN,
-            reported: false,
-            scoring: STRICT,
-            standing: Standing::Regressed,
-            heading: FAILED_HEADING,
-            carries: &[REGRESSED_LINE, RECORD_FAIL],
-            record: holding("pass", FIRST_RUN),
-            why: "a regression is named with how long the pair had passed, and is never written \
+        Step::strict(
+            FIRST_RUN,
+            true,
+            Standing::Passing,
+            PASSED_HEADING,
+            &[RECORD_PASS],
+            holding("pass", FIRST_RUN),
+            "a newly judged pair that passes goes on record, stamped with the run and engine",
+        ),
+        Step::strict(
+            SECOND_RUN,
+            false,
+            Standing::Regressed,
+            FAILED_HEADING,
+            &[REGRESSED_LINE, RECORD_FAIL],
+            holding("pass", FIRST_RUN),
+            "a regression is named with how long the pair had passed, and is never written \
                   over the pass it broke",
-        },
-        Step {
-            at: THIRD_RUN,
-            reported: false,
-            scoring: ACCEPTING,
-            standing: Standing::Regressed,
-            heading: FAILED_HEADING,
-            carries: &[REGRESSED_LINE],
-            record: holding("pass", FIRST_RUN),
-            why: "accepting failures never moves a pass to a fail",
-        },
-        Step {
-            at: FOURTH_RUN,
-            reported: true,
-            scoring: STRICT,
-            standing: Standing::Passing,
-            heading: PASSED_HEADING,
-            carries: &[RECORD_PASS],
-            record: holding("pass", FIRST_RUN),
-            why: "a pair passing again keeps the date it first passed",
-        },
+        ),
+        Step::strict(
+            THIRD_RUN,
+            false,
+            Standing::Regressed,
+            FAILED_HEADING,
+            &[REGRESSED_LINE],
+            holding("pass", FIRST_RUN),
+            "accepting failures never moves a pass to a fail",
+        )
+        .accepting(),
+        Step::strict(
+            FOURTH_RUN,
+            true,
+            Standing::Passing,
+            PASSED_HEADING,
+            &[RECORD_PASS],
+            holding("pass", FIRST_RUN),
+            "a pair passing again keeps the date it first passed",
+        ),
     ])
 }
 
 #[test]
 fn an_unaccepted_failure_blocks_the_run_and_a_fix_is_recorded_for_good() -> Result<()> {
     run_steps(&[
-        Step {
-            at: FIRST_RUN,
-            reported: false,
-            scoring: STRICT,
-            standing: Standing::Unrecorded,
-            heading: FAILED_HEADING,
-            carries: &[UNRECORDED_LINE, RECORD_FAIL],
-            record: json!([]),
-            why: "an unrecorded failure blocks an ordinary run and is not silently accepted",
-        },
-        Step {
-            at: SECOND_RUN,
-            reported: false,
-            scoring: ACCEPTING,
-            standing: Standing::Unrecorded,
-            heading: FAILED_HEADING,
-            carries: &[UNRECORDED_LINE],
-            record: holding("fail", SECOND_RUN),
-            why: "an accepting run puts the failure on record, from the run that accepted it",
-        },
-        Step {
-            at: THIRD_RUN,
-            reported: false,
-            scoring: STRICT,
-            standing: Standing::StillFailing,
-            heading: PASSED_HEADING,
-            carries: &[TRACKED_PAIR_LINE, RECORD_PASS],
-            record: holding("fail", SECOND_RUN),
-            why: "a defect on record is no regression: the scorecard passes, names it as a known \
+        Step::strict(
+            FIRST_RUN,
+            false,
+            Standing::Unrecorded,
+            FAILED_HEADING,
+            &[UNRECORDED_LINE, RECORD_FAIL],
+            json!([]),
+            "an unrecorded failure blocks an ordinary run and is not silently accepted",
+        ),
+        Step::strict(
+            SECOND_RUN,
+            false,
+            Standing::Unrecorded,
+            FAILED_HEADING,
+            &[UNRECORDED_LINE],
+            holding("fail", SECOND_RUN),
+            "an accepting run puts the failure on record, from the run that accepted it",
+        )
+        .accepting(),
+        Step::strict(
+            THIRD_RUN,
+            false,
+            Standing::StillFailing,
+            PASSED_HEADING,
+            &[TRACKED_PAIR_LINE, RECORD_PASS],
+            holding("fail", SECOND_RUN),
+            "a defect on record is no regression: the scorecard passes, names it as a known \
                   defect, and keeps the date it started failing",
-        },
-        Step {
-            at: FOURTH_RUN,
-            reported: true,
-            scoring: STRICT,
-            standing: Standing::Fixed,
-            heading: PASSED_HEADING,
-            carries: &[FIXED_LINE, RECORD_PASS],
-            record: holding("pass", FOURTH_RUN),
-            why: "a fixed pair goes on record as passing, from the run that fixed it",
-        },
-        Step {
-            at: FIFTH_RUN,
-            reported: false,
-            scoring: STRICT,
-            standing: Standing::Regressed,
-            heading: FAILED_HEADING,
-            carries: &[RECORD_FAIL],
-            record: holding("pass", FOURTH_RUN),
-            why: "once fixed, failing again is a regression, not the old tolerated defect",
-        },
+        ),
+        Step::strict(
+            FOURTH_RUN,
+            true,
+            Standing::Fixed,
+            PASSED_HEADING,
+            &[FIXED_LINE, RECORD_PASS],
+            holding("pass", FOURTH_RUN),
+            "a fixed pair goes on record as passing, from the run that fixed it",
+        ),
+        Step::strict(
+            FIFTH_RUN,
+            false,
+            Standing::Regressed,
+            FAILED_HEADING,
+            &[RECORD_FAIL],
+            holding("pass", FOURTH_RUN),
+            "once fixed, failing again is a regression, not the old tolerated defect",
+        ),
     ])
 }
 

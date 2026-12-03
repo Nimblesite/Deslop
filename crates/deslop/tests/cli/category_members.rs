@@ -87,13 +87,27 @@ fn function_source(source: &str, name: &str) -> Result<String> {
     ))
 }
 
-fn message_source(name: &str) -> Result<String> {
-    let tree = parse_source(INCREMENTAL_SOURCE)?;
-    let function = named_function(&tree, INCREMENTAL_SOURCE, name)?;
+/// Parses `source`, locates its top-level function `name`, and hands
+/// that function's body block to `use_body` while the tree still lives.
+fn with_function_body<T>(
+    source: &str,
+    name: &str,
+    use_body: impl FnOnce(Node<'_>) -> Result<T>,
+) -> Result<T> {
+    let tree = parse_source(source)?;
+    let function = named_function(&tree, source, name)?;
     let body = function
         .child_by_field_name(BODY_FIELD)
         .ok_or_else(|| anyhow::anyhow!("missing fixture body"))?;
-    let source = statement_suffix(body, INCREMENTAL_SOURCE)?;
+    use_body(body)
+}
+
+/// The last four statements of the named test in `incremental_equivalence.rs`
+/// — its assertion sequence — wrapped as the body of a candidate function.
+fn message_source(name: &str) -> Result<String> {
+    let source = with_function_body(INCREMENTAL_SOURCE, name, |body| {
+        statement_suffix(body, INCREMENTAL_SOURCE)
+    })?;
     Ok(format!("fn candidate() {{\n{source}\n}}\n"))
 }
 
@@ -131,17 +145,16 @@ fn scan_sources(sources: &[(&str, &str)]) -> Result<Value> {
     Ok(report)
 }
 
+/// `source` with a whitespace gap inserted before the first statement of
+/// its named function: a formatting-only change.
 fn change_spacing(source: &str, name: &str) -> Result<String> {
-    let tree = parse_source(source)?;
-    let function = named_function(&tree, source, name)?;
-    let body = function
-        .child_by_field_name(BODY_FIELD)
-        .ok_or_else(|| anyhow::anyhow!("missing fixture body"))?;
-    let first = body
-        .named_child(FIRST_STATEMENT_INDEX)
-        .ok_or_else(|| anyhow::anyhow!("missing fixture statement"))?
-        .start_byte();
-    insert_gap(source, first)
+    with_function_body(source, name, |body| {
+        let first = body
+            .named_child(FIRST_STATEMENT_INDEX)
+            .ok_or_else(|| anyhow::anyhow!("missing fixture statement"))?
+            .start_byte();
+        insert_gap(source, first)
+    })
 }
 
 fn insert_gap(source: &str, index: usize) -> Result<String> {
@@ -225,6 +238,41 @@ fn assert_metrics(report: &Value, analysed: u64, percent: f64) {
     assert_eq!(metric_field(report, PERCENT_FIELD).as_f64(), Some(percent));
 }
 
+/// Scans `original` and `changed` as the canonical `b-original.rs` /
+/// `c-copy.rs` pair — the two-file corpus every category test scans.
+fn scan_pair(original: &str, changed: &str) -> Result<Value> {
+    scan_sources(&[(ORIGINAL_PATH, original), (COPY_PATH, changed)])
+}
+/// The single-clone shape every two-file category test asserts: exactly
+/// one visible group, of `kind`, whose members are `paths` at `span`,
+/// ranked first with positive mass.
+fn assert_sole_group(report: &Value, kind: &str, paths: &[&str], span: (u64, u64)) -> Result<()> {
+    assert_eq!(clusters(report).len(), ONE_GROUP, "{report:#}");
+    let group = group_of_kind(report, kind)?;
+    assert_members(group, paths, span)?;
+    assert_mass_rank(group, FIRST_RANK);
+    Ok(())
+}
+
+/// [`assert_sole_group`] for a whole-function clone, with the metrics a
+/// fully duplicated two-file corpus reports: one cluster, both files,
+/// every line counted.
+fn assert_sole_function_clone(report: &Value, kind: &str) -> Result<()> {
+    assert_sole_group(report, kind, &[ORIGINAL_PATH, COPY_PATH], FUNCTION_SPAN)?;
+    assert_metrics(report, CLONE_LINES, FULL_PERCENT);
+    Ok(())
+}
+
+/// Scans a fixture pair whose bytes must differ and asserts it reports
+/// exactly one `kind` clone of the whole function.
+fn assert_changed_pair_reports(kind: &str, original: &str, changed: &str) -> Result<()> {
+    assert_ne!(
+        original, changed,
+        "the fixture must actually change source bytes"
+    );
+    assert_sole_function_clone(&scan_pair(original, changed)?, kind)
+}
+
 fn assert_mixed_groups(report: &Value) -> Result<()> {
     assert_eq!(clusters(report).len(), TWO_GROUPS, "{report:#}");
     let kinds: Vec<_> = clusters(report).iter().map(cluster_kind).collect();
@@ -248,12 +296,7 @@ fn assert_mixed_groups(report: &Value) -> Result<()> {
 fn unrelated_reference_keeps_the_copied_subset_and_lists_information_last() -> Result<()> {
     let original = function_source(SHAPE_ONLY_DISJOINT, ORIGINAL_FUNCTION)?;
     let unrelated = function_source(SHAPE_ONLY_DISJOINT, UNRELATED_FUNCTION)?;
-    let baseline = scan_sources(&[(ORIGINAL_PATH, &original), (COPY_PATH, &original)])?;
-    assert_eq!(clusters(&baseline).len(), ONE_GROUP, "{baseline:#}");
-    let copied = group_of_kind(&baseline, IDENTICAL_KIND)?;
-    assert_members(copied, &[ORIGINAL_PATH, COPY_PATH], FUNCTION_SPAN)?;
-    assert_mass_rank(copied, FIRST_RANK);
-    assert_metrics(&baseline, CLONE_LINES, FULL_PERCENT);
+    assert_sole_function_clone(&scan_pair(&original, &original)?, IDENTICAL_KIND)?;
     let mixed = scan_sources(&[
         (UNRELATED_PATH, &unrelated),
         (ORIGINAL_PATH, &original),
@@ -268,10 +311,12 @@ fn changed_arguments_and_messages_keep_the_screenshot_pair_nearly_identical() ->
     let edited = message_source(EDIT_FUNCTION)?;
     let added = message_source(ADD_FUNCTION)?;
     let report = scan_sources(&[(EDIT_PATH, &edited), (ADD_PATH, &added)])?;
-    assert_eq!(clusters(&report).len(), ONE_GROUP, "{report:#}");
-    let group = group_of_kind(&report, NEARLY_IDENTICAL_KIND)?;
-    assert_members(group, &[EDIT_PATH, ADD_PATH], MESSAGE_SPAN)?;
-    assert_mass_rank(group, FIRST_RANK);
+    assert_sole_group(
+        &report,
+        NEARLY_IDENTICAL_KIND,
+        &[EDIT_PATH, ADD_PATH],
+        MESSAGE_SPAN,
+    )?;
     assert_eq!(
         metric_field(&report, CLONE_COUNT_FIELD).as_u64(),
         Some(FIRST_RANK)
@@ -284,17 +329,7 @@ fn changed_arguments_and_messages_keep_the_screenshot_pair_nearly_identical() ->
 fn whitespace_changes_within_a_function_remain_identical_code() -> Result<()> {
     let original = function_source(SHAPE_ONLY_DISJOINT, ORIGINAL_FUNCTION)?;
     let spaced = change_spacing(&original, ORIGINAL_FUNCTION)?;
-    assert_ne!(
-        original, spaced,
-        "the fixture must actually change source bytes"
-    );
-    let report = scan_sources(&[(ORIGINAL_PATH, &original), (COPY_PATH, &spaced)])?;
-    assert_eq!(clusters(&report).len(), ONE_GROUP, "{report:#}");
-    let group = group_of_kind(&report, IDENTICAL_KIND)?;
-    assert_members(group, &[ORIGINAL_PATH, COPY_PATH], FUNCTION_SPAN)?;
-    assert_mass_rank(group, FIRST_RANK);
-    assert_metrics(&report, CLONE_LINES, FULL_PERCENT);
-    Ok(())
+    assert_changed_pair_reports(IDENTICAL_KIND, &original, &spaced)
 }
 
 // [CLONE-BUCKETS-IDENTICAL] Whitespace inside a literal changes content, not formatting.
@@ -303,17 +338,7 @@ fn whitespace_inside_a_string_literal_is_a_near_copy_content_change() -> Result<
     let original =
         change_literal_spacing(&function_source(SHAPE_ONLY_DISJOINT, ORIGINAL_FUNCTION)?)?;
     let changed = change_literal_spacing(&original)?;
-    assert_ne!(
-        original, changed,
-        "the fixture must change literal source bytes"
-    );
-    let report = scan_sources(&[(ORIGINAL_PATH, &original), (COPY_PATH, &changed)])?;
-    assert_eq!(clusters(&report).len(), ONE_GROUP, "{report:#}");
-    let group = group_of_kind(&report, NEARLY_IDENTICAL_KIND)?;
-    assert_members(group, &[ORIGINAL_PATH, COPY_PATH], FUNCTION_SPAN)?;
-    assert_mass_rank(group, FIRST_RANK);
-    assert_metrics(&report, CLONE_LINES, FULL_PERCENT);
-    Ok(())
+    assert_changed_pair_reports(NEARLY_IDENTICAL_KIND, &original, &changed)
 }
 
 // [CLONE-BUCKETS-IDENTICAL] A long literal whose text is a near-copy is
@@ -330,16 +355,12 @@ fn whitespace_inside_a_long_string_literal_is_never_identical() -> Result<()> {
     let spaced_twice = change_literal_spacing(&spaced_once)?;
     for (original, changed) in [(&long, &spaced_once), (&spaced_once, &spaced_twice)] {
         assert_ne!(original, changed, "the fixture must change literal bytes");
-        let report = scan_sources(&[(ORIGINAL_PATH, original), (COPY_PATH, changed)])?;
-        assert_eq!(clusters(&report).len(), ONE_GROUP, "{report:#}");
+        let report = scan_pair(original, changed)?;
         assert!(
             group_of_kind(&report, IDENTICAL_KIND).is_err(),
             "literal whitespace is content, never Identical: {report:#}"
         );
-        let group = group_of_kind(&report, NEARLY_IDENTICAL_KIND)?;
-        assert_members(group, &[ORIGINAL_PATH, COPY_PATH], FUNCTION_SPAN)?;
-        assert_mass_rank(group, FIRST_RANK);
-        assert_metrics(&report, CLONE_LINES, FULL_PERCENT);
+        assert_sole_function_clone(&report, NEARLY_IDENTICAL_KIND)?;
     }
     Ok(())
 }

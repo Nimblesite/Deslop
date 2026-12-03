@@ -99,17 +99,27 @@ fn measured() -> RunCost {
     }
 }
 
+fn check_outcome(evaluated: &[&str], failures: &[(&str, &str, bool)]) -> CheckOutcome {
+    CheckOutcome {
+        evaluated: evaluated.iter().map(|check| (*check).to_owned()).collect(),
+        accuracy_curated: true,
+        failures: failures
+            .iter()
+            .map(|(check, detail, known)| CheckFailure {
+                check: (*check).to_owned(),
+                detail: (*detail).to_owned(),
+                known: *known,
+            })
+            .collect(),
+    }
+}
+
 /// The fixture's curated checks: one passed, one failed and untracked.
 fn checked() -> CheckOutcome {
-    CheckOutcome {
-        evaluated: vec![PASSING_CHECK.to_owned(), FAILING_CHECK.to_owned()],
-        accuracy_curated: true,
-        failures: vec![CheckFailure {
-            check: FAILING_CHECK.to_owned(),
-            detail: FAILURE_DETAIL.to_owned(),
-            known: false,
-        }],
-    }
+    check_outcome(
+        &[PASSING_CHECK, FAILING_CHECK],
+        &[(FAILING_CHECK, FAILURE_DETAIL, false)],
+    )
 }
 
 /// Writes `value` as JSON under `root`.
@@ -247,14 +257,18 @@ fn context(root: &Path, require_timing: bool) -> RunContext<'_> {
     }
 }
 
+fn empty_register_run(root: &Path, run: &Value, require_timing: bool) -> Result<super::EngineRun> {
+    let register = json!({ "clearly_in": [], "clearly_out": [] });
+    engine_run(run, Some(&register), context(root, require_timing))
+}
+
 /// [CORPUS-SCORE-COST-COMPLETE] Missing required cost fails the strict gate.
 #[test]
 fn registered_run_with_missing_timing_fails_scoring() -> Result<()> {
     let root = tempfile::tempdir()?;
     write(root.path(), REPORT, &json!({ "clusters": [] }))?;
     let run = json!({ "report": REPORT, "timing": ABSENT_TIMING });
-    let register = json!({ "clearly_in": [], "clearly_out": [] });
-    let result = engine_run(&run, Some(&register), context(root.path(), true));
+    let result = empty_register_run(root.path(), &run, true);
     assert!(
         result.is_err(),
         "a missing timing file must never yield a green scorecard"
@@ -268,8 +282,7 @@ fn unmeasured_run_keeps_accuracy_score_without_a_timing_field() -> Result<()> {
     let root = tempfile::tempdir()?;
     write(root.path(), REPORT, &json!({ "clusters": [] }))?;
     let run = json!({ "report": REPORT });
-    let register = json!({ "clearly_in": [], "clearly_out": [] });
-    let result = engine_run(&run, Some(&register), context(root.path(), false))?;
+    let result = empty_register_run(root.path(), &run, false)?;
     assert_eq!(
         result.score.map(|score| score.correct),
         Some(0),
@@ -306,15 +319,7 @@ const FALSE_CLEAN: &str = "Every judged pair is answered correctly";
 fn a_crashed_scan_is_reported_with_its_cost_and_its_reason() -> Result<()> {
     let root = tempfile::tempdir()?;
     write(root.path(), TIMING, &measured())?;
-    let crashed = CheckOutcome {
-        evaluated: vec![SCAN_CHECK.to_owned()],
-        accuracy_curated: true,
-        failures: vec![CheckFailure {
-            check: SCAN_CHECK.to_owned(),
-            detail: CRASH_REASON.to_owned(),
-            known: false,
-        }],
-    };
+    let crashed = check_outcome(&[SCAN_CHECK], &[(SCAN_CHECK, CRASH_REASON, false)]);
     write(root.path(), CHECKS, &crashed)?;
     let run = json!({ "report": null, "timing": TIMING, "checks": CHECKS });
     write(root.path(), RUN, &manifest(SHA, None, &run))?;
@@ -377,13 +382,12 @@ fn a_judged_run_with_no_report_fails_the_strict_gate() -> Result<()> {
     let root = tempfile::tempdir()?;
     write(root.path(), TIMING, &measured())?;
     let run = json!({ "timing": TIMING });
-    let register = json!({ "clearly_in": [], "clearly_out": [] });
-    let result = engine_run(&run, Some(&register), context(root.path(), true));
+    let result = empty_register_run(root.path(), &run, true);
     assert!(
         result.is_err(),
         "a judged run without a report must fail the strict gate"
     );
-    let relaxed = engine_run(&run, Some(&register), context(root.path(), false))?;
+    let relaxed = empty_register_run(root.path(), &run, false)?;
     assert!(
         relaxed.score.is_none() && relaxed.clusters.is_none(),
         "outside the strict gate it is reported unscored, never as a clean score"

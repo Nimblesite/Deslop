@@ -28,6 +28,20 @@ pub(super) struct TableGrammar {
     pub(super) logic: &'static [&'static str],
 }
 
+/// Collection nodes shared by TypeScript and JavaScript.
+const SCRIPT_COLLECTIONS: &[&str] = &["array", "object"];
+/// Literal nodes shared by TypeScript and JavaScript.
+const SCRIPT_LITERALS: &[&str] = &[
+    "string",
+    "template_string",
+    "number",
+    "true",
+    "false",
+    "null",
+];
+/// Logic nodes shared by TypeScript and JavaScript.
+const SCRIPT_LOGIC: &[&str] = &["call_expression", "new_expression"];
+
 /// Every corpus language, keyed by the engine's parser id. A language
 /// absent here makes the check error rather than pass without judging
 /// anything, the stance gh #401 took for the heritage grammar.
@@ -61,32 +75,18 @@ pub(super) const TABLE_GRAMMARS: &[(&str, TableGrammar)] = &[
         "typescript",
         TableGrammar {
             declarations: &["variable_declarator", "public_field_definition"],
-            collections: &["array", "object"],
-            literals: &[
-                "string",
-                "template_string",
-                "number",
-                "true",
-                "false",
-                "null",
-            ],
-            logic: &["call_expression", "new_expression"],
+            collections: SCRIPT_COLLECTIONS,
+            literals: SCRIPT_LITERALS,
+            logic: SCRIPT_LOGIC,
         },
     ),
     (
         "javascript",
         TableGrammar {
             declarations: &["variable_declarator", "field_definition"],
-            collections: &["array", "object"],
-            literals: &[
-                "string",
-                "template_string",
-                "number",
-                "true",
-                "false",
-                "null",
-            ],
-            logic: &["call_expression", "new_expression"],
+            collections: SCRIPT_COLLECTIONS,
+            literals: SCRIPT_LITERALS,
+            logic: SCRIPT_LOGIC,
         },
     ),
     (

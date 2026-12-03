@@ -19,76 +19,32 @@
 //!
 //! Shared walking / interning plumbing lives in [`super::shared`].
 
-use crate::lang::{shared::normalise_kind_with, LanguageParser, LanguageSpec};
+use crate::lang::{LanguageSpec, SpecParser};
 
-/// Stable language identifier reported by [`PhpParser::id`].
-const LANGUAGE_ID: &str = "php";
-
-/// The `<?php` tag every PHP file opens with. It holds no code, so a
-/// generator's banner may follow it ([EXCLUSION-GENERATED-BANNER]).
-const OPENING_TAG_KIND: &str = "php_tag";
-
-/// PHP implementation of [`LanguageParser`].
-#[derive(Debug, Default)]
-pub struct PhpParser;
-
-impl PhpParser {
-    /// Creates a new parser. Stateless — safe to share across threads.
-    #[must_use]
-    pub const fn new() -> Self {
-        Self
-    }
-}
-
-/// What the `PhpParser` grammar is made of ([PIPELINE-LANG-TRAIT]).
+/// What the PHP plugin is made of ([PIPELINE-LANG-TRAIT]): the grammar and
+/// the identifier / literal / trivia families emitted by `tree-sitter-php`
+/// 0.24.x ([PARSE-PHP-NORMALIZE]). The `<?php` tag every PHP file opens
+/// with holds no code, so a generator's banner may follow it
+/// ([EXCLUSION-GENERATED-BANNER]).
 static SPEC: LanguageSpec = LanguageSpec {
-    id: LANGUAGE_ID,
+    id: "php",
     file_extensions: &["php"],
     grammar: || tree_sitter_php::LANGUAGE_PHP.into(),
-    is_comment_kind,
-    normalise_kind,
+    comment_kinds: &["comment", "doc_comment"],
+    identifier_kinds: &["name"],
+    literal_kinds: &[
+        "integer",
+        "float",
+        "boolean",
+        "null",
+        "string",
+        "encapsed_string",
+        "heredoc",
+        "nowdoc",
+    ],
+    prologue_kinds: &["php_tag"],
+    refactor: None,
 };
 
-impl LanguageParser for PhpParser {
-    fn spec(&self) -> &'static LanguageSpec {
-        &SPEC
-    }
-
-    fn is_prologue_kind(&self, kind: &str) -> bool {
-        kind == OPENING_TAG_KIND
-    }
-}
-
-/// Maps a tree-sitter PHP node kind to its normalised form. Covers the
-/// identifier / literal / trivia families emitted by `tree-sitter-php`
-/// 0.24.x ([PARSE-PHP-NORMALIZE]).
-fn normalise_kind(raw: &str) -> Option<&'static str> {
-    normalise_kind_with(raw, is_comment_kind, is_identifier_kind, is_literal_kind)
-}
-
-/// PHP trivia.
-fn is_comment_kind(raw: &str) -> bool {
-    matches!(raw, "comment" | "doc_comment")
-}
-
-/// PHP identifier-like tokens, collapsed for Type-2 renamed-clone
-/// detection.
-fn is_identifier_kind(raw: &str) -> bool {
-    matches!(raw, "name")
-}
-
-/// PHP literal leaves, collapsed so constant edits do not perturb
-/// fingerprints.
-fn is_literal_kind(raw: &str) -> bool {
-    matches!(
-        raw,
-        "integer"
-            | "float"
-            | "boolean"
-            | "null"
-            | "string"
-            | "encapsed_string"
-            | "heredoc"
-            | "nowdoc"
-    )
-}
+/// The PHP implementation of [`LanguageParser`](crate::lang::LanguageParser).
+pub static PARSER: SpecParser = SpecParser(&SPEC);

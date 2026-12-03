@@ -47,7 +47,7 @@ pub(super) const MAGIC: u32 = 0xC0DE_D180;
 /// comparison stale together. What catches a forgotten bump is the set
 /// of goldens that pin the pre-change analysis and go red on any change
 /// to its meaning — the per-language `Sample.expected.ast` dumps
-/// ([PIPELINE-NORMALIZE-AST], `deslop/tests/cli/cache_and_debug.rs`) for
+/// ([PIPELINE-NORMALIZE-AST], `deslop/tests/cli/debug_ast.rs`) for
 /// parsing and normalisation, and the two committed report goldens
 /// (`report_golden.rs`, `incremental_multilang_golden.rs`) for
 /// fingerprinting and signature construction. Each names this constant

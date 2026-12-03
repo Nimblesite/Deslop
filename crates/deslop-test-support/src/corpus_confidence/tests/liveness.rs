@@ -12,6 +12,16 @@ fn judge(clusters: &[Value]) -> Vec<Failure> {
     failures
 }
 
+fn assert_invalid_cluster(cluster: Value, check: &str, message: &str, detail: &str, why: &str) {
+    assert_only_failure(&judge(&[cluster]), check, message, detail, why);
+}
+
+fn set_cluster_field(cluster: &mut Value, field: &str, value: Value) {
+    let _old = cluster
+        .as_object_mut()
+        .and_then(|fields| fields.insert(field.to_owned(), value));
+}
+
 #[test]
 fn valid_mass_only_cluster_passes() {
     let cluster = spanning("valid", 40, 1, &["a.rs", "b.rs", "c.rs"]);
@@ -21,11 +31,9 @@ fn valid_mass_only_cluster_passes() {
 #[test]
 fn pair_evidence_on_a_cluster_fails() {
     let mut cluster = spanning("leak", 40, 1, &["a.rs", "b.rs"]);
-    let _old = cluster
-        .as_object_mut()
-        .and_then(|fields| fields.insert("signals".to_owned(), json!({"structural": 1.0})));
-    assert_only_failure(
-        &judge(&[cluster]),
+    set_cluster_field(&mut cluster, "signals", json!({"structural": 1.0}));
+    assert_invalid_cluster(
+        cluster,
         "cluster_contract",
         "pair evidence must never leak onto a cluster",
         "signals",
@@ -36,11 +44,9 @@ fn pair_evidence_on_a_cluster_fails() {
 #[test]
 fn cluster_weight_alias_fails() {
     let mut cluster = spanning("leak", 40, 1, &["a.rs", "b.rs"]);
-    let _old = cluster
-        .as_object_mut()
-        .and_then(|fields| fields.insert("weight".to_owned(), json!(40)));
-    assert_only_failure(
-        &judge(&[cluster]),
+    set_cluster_field(&mut cluster, "weight", json!(40));
+    assert_invalid_cluster(
+        cluster,
         "cluster_contract",
         "mass has no weight alias",
         "weight",
@@ -51,11 +57,9 @@ fn cluster_weight_alias_fails() {
 #[test]
 fn classification_on_a_cluster_fails() {
     let mut cluster = spanning("leak", 40, 1, &["a.rs", "b.rs"]);
-    let _old = cluster
-        .as_object_mut()
-        .and_then(|fields| fields.insert("classification".to_owned(), json!("identical")));
-    assert_only_failure(
-        &judge(&[cluster]),
+    set_cluster_field(&mut cluster, "classification", json!("identical"));
+    assert_invalid_cluster(
+        cluster,
         "cluster_contract",
         "classification belongs only to an exact pair",
         "classification",
@@ -66,11 +70,9 @@ fn classification_on_a_cluster_fails() {
 #[test]
 fn incorrect_mass_fails() {
     let mut cluster = spanning("bad-mass", 40, 1, &["a.rs", "b.rs", "c.rs"]);
-    let _old = cluster
-        .as_object_mut()
-        .and_then(|fields| fields.insert("mass".to_owned(), json!(79)));
-    assert_only_failure(
-        &judge(&[cluster]),
+    set_cluster_field(&mut cluster, "mass", json!(79));
+    assert_invalid_cluster(
+        cluster,
         "cluster_mass",
         "mass must equal extent times additional occurrences",
         "expected 40 × max(3 - 1, 0) = 80",
@@ -81,8 +83,8 @@ fn incorrect_mass_fails() {
 #[test]
 fn single_occurrence_cluster_fails() {
     let cluster = spanning("singleton", 40, 1, &["a.rs"]);
-    assert_only_failure(
-        &judge(&[cluster]),
+    assert_invalid_cluster(
+        cluster,
         "cluster_mass",
         "a duplicate cluster needs at least two occurrences",
         "max(1 - 1, 0)",
@@ -112,8 +114,8 @@ fn a_mixed_cluster_with_one_visible_occurrence_passes() {
 #[test]
 fn a_cluster_carrying_one_occurrence_fails_even_when_it_is_visible() {
     let cluster = mixed("lonely", 58, &["lib/tally.dart"], &[]);
-    assert_only_failure(
-        &judge(&[cluster]),
+    assert_invalid_cluster(
+        cluster,
         "cluster_mass",
         "a single carried occurrence is not a duplicate",
         "1 carried and 1 visible occurrences",
@@ -126,11 +128,9 @@ fn a_cluster_carrying_one_occurrence_fails_even_when_it_is_visible() {
 #[test]
 fn a_mixed_cluster_may_not_claim_mass_for_hidden_copies() {
     let mut cluster = mixed("greedy", 58, &["lib/tally.dart"], &["lib/tally.g.dart"]);
-    let _old = cluster
-        .as_object_mut()
-        .and_then(|fields| fields.insert("mass".to_owned(), json!(58)));
-    assert_only_failure(
-        &judge(&[cluster]),
+    set_cluster_field(&mut cluster, "mass", json!(58));
+    assert_invalid_cluster(
+        cluster,
         "cluster_mass",
         "mass counts visible occurrences only",
         "58 × max(1 - 1, 0) = 0",
@@ -141,8 +141,8 @@ fn a_mixed_cluster_may_not_claim_mass_for_hidden_copies() {
 #[test]
 fn nonsequential_rank_fails() {
     let cluster = spanning("bad-rank", 40, 2, &["a.rs", "b.rs"]);
-    assert_only_failure(
-        &judge(&[cluster]),
+    assert_invalid_cluster(
+        cluster,
         "cluster_rank",
         "rank must equal report position",
         "position 1 carries rank 2",

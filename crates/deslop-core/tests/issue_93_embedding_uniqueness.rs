@@ -13,10 +13,9 @@
 
 use std::{collections::HashMap, path::PathBuf};
 
+use crate::common::ranked::{indexed_fingerprint, materialise};
 use anyhow::{Context, Result};
 use deslop_core::{
-    ast::ByteRange,
-    cluster::{build_ranked_fused_clusters, ClusterBuildInputs},
     embedding::EmbeddingPair,
     fingerprint::Fingerprint,
     lsh::{Signature, SignatureIndex, SIGNATURE_LEN},
@@ -25,9 +24,13 @@ use deslop_core::{
         LSH_ONLY_MIN_NODE_COUNT,
     },
     registry_fixtures::{registry_pair, LSH_LEFT_PY, LSH_RIGHT_PY},
-    report_fixtures::{UniformKind, FIXTURE_KIND},
     state::FileId,
 };
+
+/// Distance between fixture members' start offsets.
+const INDEX_STRIDE: usize = 100;
+/// Length of each fixture member's byte range.
+const SPAN_LENGTH: usize = 50;
 
 #[test]
 fn issue_93_embedding_pass_recalls_lsh_missed_clusters_and_credits_every_cosine() -> Result<()> {
@@ -133,15 +136,7 @@ fn assert_materialised_clusters_are_mass_only(
     fingerprints: &[Fingerprint],
     clusters: &[FusedCluster],
 ) -> Result<()> {
-    let rendered = build_ranked_fused_clusters(&ClusterBuildInputs {
-        fingerprints,
-        fused_clusters: clusters,
-        trees: &[],
-        sources: &std::collections::HashMap::new(),
-        file_languages: &HashMap::new(),
-        file_paths: &HashMap::new(),
-        kinds: &UniformKind(FIXTURE_KIND),
-    });
+    let rendered = materialise(fingerprints, clusters, &HashMap::new());
     assert_eq!(
         rendered.len(),
         2,
@@ -181,13 +176,11 @@ fn embedding_roi_fixture() -> (Vec<Fingerprint>, Vec<Signature>) {
 }
 
 fn fingerprint(file_id: FileId, index: usize) -> Fingerprint {
-    Fingerprint {
-        hash: [u8::try_from(index).unwrap_or_default(); 32],
+    indexed_fingerprint(
         file_id,
-        byte_range: ByteRange {
-            start: index.saturating_mul(100),
-            end: index.saturating_mul(100).saturating_add(50),
-        },
-        node_count: LSH_ONLY_MIN_NODE_COUNT,
-    }
+        index,
+        LSH_ONLY_MIN_NODE_COUNT,
+        INDEX_STRIDE,
+        SPAN_LENGTH,
+    )
 }

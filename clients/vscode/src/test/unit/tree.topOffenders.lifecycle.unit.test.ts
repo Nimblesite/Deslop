@@ -1,23 +1,13 @@
-import { FIXTURE_ROUTING } from "../cluster.helpers";
 import * as assert from "node:assert/strict";
 import * as vscode from "vscode";
 import { StatusTicker, TopOffendersProvider } from "../../tree/providers";
 import { ReportStore } from "../../reportStore";
-import { cluster, labelText, metrics, report, storeWith, topOffenders, withGroupBy } from "./tree.helpers";
+import { cluster, labelText, report, storeWith, topOffenders, useClusterGrouping, withGroupBy } from "./tree.helpers";
+import { delta } from "./report-store.helpers";
 import { HIGHEST_CLUSTER_MASS, HIGH_CLUSTER_MASS, TIED_CLUSTER_MASS, MIXED_FILE_PATH, REPO_A_PATH, REPO_B_PATH, ANALYSING_PHASE, FIRST_CLUSTER_ID, SECOND_CLUSTER_ID, FIRST_FIXTURE_PATH, PAIR_COUNT, SECOND_GENERATION, CACHE_HIT_COUNT, EXPECTED_TREE_REFRESH_COUNT, MIN_VISIBLE_NODE_COUNT, LOW_CLUSTER_WEIGHT, DIRTY_OCCURRENCE_START_BYTE, DIRTY_FILE_PATH, reportOccurrence, withOccurrences } from "./tree.topOffenders.fixtures";
 
 suite("TopOffendersProvider lifecycle", () => {
-  suiteSetup(async () => {
-    await vscode.workspace
-      .getConfiguration("deslop")
-      .update("topOffenders.groupBy", "cluster", vscode.ConfigurationTarget.Global);
-  });
-
-  suiteTeardown(async () => {
-    await vscode.workspace
-      .getConfiguration("deslop")
-      .update("topOffenders.groupBy", undefined, vscode.ConfigurationTarget.Global);
-  });
+  useClusterGrouping();
 
   test("renders an Analysing… placeholder before the first report arrives", () => {
     const store = new ReportStore();
@@ -120,20 +110,14 @@ suite("TopOffendersProvider lifecycle", () => {
         "description must show rank then copy count after snapshot",
       );
 
-      store.applyDelta({
-      routing: FIXTURE_ROUTING,
+      store.applyDelta(delta({
         from_generation: 1,
         to_generation: SECOND_GENERATION,
         clusters_added: [cluster("fresh", TIED_CLUSTER_MASS, "/fresh.cs")],
         clusters_removed: ["stale"],
-        clusters_updated: [],
-    literal_findings_added: [],
-    literal_findings_removed: [],
-    literal_findings_updated: [],
-        metrics: metrics(),
         cache_stats: { hits: CACHE_HIT_COUNT, misses: 0 },
         tool_version: "v2",
-      });
+      }));
 
       assert.equal(treeRefreshes, EXPECTED_TREE_REFRESH_COUNT, "delta must refresh the tree");
       assert.match(
@@ -159,20 +143,13 @@ suite("TopOffendersProvider lifecycle", () => {
     );
     const provider = topOffenders(store);
 
-    store.applyDelta({
-      routing: FIXTURE_ROUTING,
+    store.applyDelta(delta({
       from_generation: 1,
       to_generation: SECOND_GENERATION,
-      clusters_added: [],
       clusters_removed: ["fixed"],
-      clusters_updated: [],
-    literal_findings_added: [],
-    literal_findings_removed: [],
-    literal_findings_updated: [],
-      metrics: metrics(),
       cache_stats: { hits: CACHE_HIT_COUNT, misses: 0 },
       tool_version: "v2",
-    });
+    }));
 
     const nodes = provider.getChildren();
     const labels = nodes.map(labelText);

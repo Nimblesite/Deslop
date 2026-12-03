@@ -15,7 +15,7 @@ import {
 } from "../../types/report";
 import { buildKindMode, buildLanguageMode, getGroupNodeChildren } from "../../tree/grouping";
 import { ClusterNode, GroupNode, KindGroupNode } from "../../tree/nodes";
-import { cluster, labelText, report, storeWith, topOffenders, withSetting } from "./tree.helpers";
+import { cluster, labelText, report, storeWith, topOffenders, useClusterGrouping, withSetting } from "./tree.helpers";
 import { stampRanks } from "../cluster.helpers";
 
 const WORST_SEVERITY = "error";
@@ -155,17 +155,7 @@ suite("clone-kind grouping mode ([FACET-GROUP-BY-KIND])", () => {
 // produces — the same function the report webview and status bar use —
 // with global rank gaps preserved and the filtered status row leading.
 suite("facet filter cross-surface consistency", () => {
-  suiteSetup(async () => {
-    await vscode.workspace
-      .getConfiguration("deslop")
-      .update("topOffenders.groupBy", "cluster", vscode.ConfigurationTarget.Global);
-  });
-
-  suiteTeardown(async () => {
-    await vscode.workspace
-      .getConfiguration("deslop")
-      .update("topOffenders.groupBy", undefined, vscode.ConfigurationTarget.Global);
-  });
+  useClusterGrouping();
 
   test("filtered tree = shared slice, rank gaps kept, status row leads with clear action", async () => {
     const worstSetting = "topOffenders.filterSeverities";

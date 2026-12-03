@@ -8,23 +8,10 @@ import * as vscode from "vscode";
 import { openSchemaDoc } from "../../commands/register";
 import { ReportStore } from "../../reportStore";
 import { activateExtension, sleep } from "./helpers";
-
-function extensionRoot(): string {
-  return path.resolve(__dirname, "../../..");
-}
+import { extensionRoot, fakeExtensionContext as fakeCtx } from "../unit/package.helpers";
 
 function packagedSchemaDoc(): string {
   return fs.readFileSync(path.join(extensionRoot(), "dist", "schema_doc.md"), "utf8");
-}
-
-function fakeCtx(): vscode.ExtensionContext {
-  const root = extensionRoot();
-  return {
-    subscriptions: { push: () => {} },
-    extensionPath: root,
-    extensionUri: vscode.Uri.file(root),
-    extension: { packageJSON: { version: "0.0.0" } },
-  } as unknown as vscode.ExtensionContext;
 }
 
 suite("webviews", () => {

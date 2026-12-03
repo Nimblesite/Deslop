@@ -7,7 +7,7 @@ import {
   projectDiagnosticSeverity,
 } from "../../types/report";
 import { occurrence, wireCluster } from "../cluster.helpers";
-import type { ClusterKind, Report, Severity } from "../../types/report";
+import type { ClusterKind, Report, ReportCluster, Severity } from "../../types/report";
 import { extensionPackage } from "./package.helpers";
 
 const CLONE_ID = "clone";
@@ -26,6 +26,27 @@ const ANALYSED_LOC = 240;
 /** A level the engine never defaults shape-only to, so an override is proven. */
 const OVERRIDE_LEVEL: Severity = "information";
 
+function rankedClone(paths: string[]): ReportCluster {
+  return wireCluster({
+    id: CLONE_ID,
+    occurrences: paths.map((path) => occurrence(path)),
+    severity: CLONE_LEVEL,
+    mass: MASS,
+    rank: RANK,
+  });
+}
+
+function shapeOnlyFinding(paths: string[]): ReportCluster {
+  return wireCluster({
+    id: INFORMATION_ID,
+    occurrences: paths.map((path) => occurrence(path)),
+    kind: SHAPE_ONLY_KIND,
+    severity: SILENT_LEVEL,
+    mass: 0,
+    rank: 0,
+  });
+}
+
 /** The two settings [SEVERITY-CONFIG] defines, and the scope it requires
  * of them: `window`, so a workspace folder cannot silence its siblings. */
 const DIAGNOSTICS_ENABLED_SETTING = "deslop.diagnostics.enabled";
@@ -34,14 +55,14 @@ const WINDOW_SCOPE = "window";
 
 suite("diagnostic severity presentation", () => {
   test("zero-rank information sorts after ranked clones", () => {
-    const clone = wireCluster({ id: CLONE_ID, occurrences: [], severity: CLONE_LEVEL, mass: MASS, rank: RANK });
-    const information = wireCluster({ id: INFORMATION_ID, occurrences: [], kind: SHAPE_ONLY_KIND, severity: SILENT_LEVEL, mass: 0, rank: 0 });
+    const clone = rankedClone([]);
+    const information = shapeOnlyFinding([]);
     assert.deepEqual([information, clone].sort(compareClusterRank), [clone, information]);
   });
   // [SEVERITY-MODEL] Overrides change presentation only, even with diagnostics off.
   test("explicit levels preserve engine defaults, mass, ranking and source report", () => {
-    const clone = wireCluster({ id: CLONE_ID, occurrences: [occurrence(FIXTURE_PATH)], severity: CLONE_LEVEL, mass: MASS, rank: RANK });
-    const information = wireCluster({ id: INFORMATION_ID, occurrences: [], kind: SHAPE_ONLY_KIND, severity: SILENT_LEVEL, mass: 0, rank: 0 });
+    const clone = rankedClone([FIXTURE_PATH]);
+    const information = shapeOnlyFinding([]);
     const report = { clusters: [clone, information] } as Report;
     const projected = projectDiagnosticSeverity(report, { [SHAPE_ONLY_KIND]: OVERRIDE_LEVEL });
     assert.deepEqual(projected?.clusters, [clone, { ...information, severity: OVERRIDE_LEVEL }]);
@@ -57,21 +78,8 @@ suite("diagnostic severity presentation", () => {
   // presentation choice; it must not promote an informational finding to a
   // clone, nor move one duplication number the engine calculated.
   test("raising shape-only to the loudest level leaves it a non-clone and every metric untouched", () => {
-    const clone = wireCluster({
-      id: CLONE_ID,
-      occurrences: [occurrence(FIXTURE_PATH)],
-      severity: CLONE_LEVEL,
-      mass: MASS,
-      rank: RANK,
-    });
-    const information = wireCluster({
-      id: INFORMATION_ID,
-      occurrences: [occurrence(FIXTURE_PATH)],
-      kind: SHAPE_ONLY_KIND,
-      severity: SILENT_LEVEL,
-      mass: 0,
-      rank: 0,
-    });
+    const clone = rankedClone([FIXTURE_PATH]);
+    const information = shapeOnlyFinding([FIXTURE_PATH]);
     const metrics = { duplicated_loc: DUPLICATED_LOC, analysed_loc: ANALYSED_LOC };
     const report = { clusters: [clone, information], metrics } as unknown as Report;
 

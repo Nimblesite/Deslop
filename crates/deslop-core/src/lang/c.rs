@@ -24,74 +24,36 @@
 //!
 //! Shared walking / interning plumbing lives in [`super::shared`].
 
-use crate::lang::{shared::normalise_kind_with, LanguageParser, LanguageSpec};
+use crate::lang::{LanguageSpec, SpecParser};
 
-/// Stable language identifier reported by [`CParser::id`].
-pub const LANGUAGE_ID: &str = "c";
-
-/// C implementation of [`LanguageParser`].
-#[derive(Debug, Default)]
-pub struct CParser;
-
-impl CParser {
-    /// Creates a new parser. Stateless — safe to share across threads.
-    #[must_use]
-    pub const fn new() -> Self {
-        Self
-    }
-}
-
-/// What the `CParser` grammar is made of ([PIPELINE-LANG-TRAIT]).
+/// What the C plugin is made of ([PIPELINE-LANG-TRAIT]): the grammar and
+/// the identifier / literal / trivia families emitted by `tree-sitter-c`
+/// 0.24.x ([LANG-CAND-C]).
 static SPEC: LanguageSpec = LanguageSpec {
-    id: LANGUAGE_ID,
+    id: "c",
     file_extensions: &["c", "h"],
     grammar: || tree_sitter_c::LANGUAGE.into(),
-    is_comment_kind,
-    normalise_kind,
+    comment_kinds: &["comment"],
+    identifier_kinds: &[
+        "identifier",
+        "field_identifier",
+        "type_identifier",
+        "statement_identifier",
+        "primitive_type",
+    ],
+    literal_kinds: &[
+        "number_literal",
+        "character",
+        "string_content",
+        "escape_sequence",
+        "system_lib_string",
+        "true",
+        "false",
+        "null",
+    ],
+    prologue_kinds: &[],
+    refactor: None,
 };
 
-impl LanguageParser for CParser {
-    fn spec(&self) -> &'static LanguageSpec {
-        &SPEC
-    }
-}
-
-/// Maps a tree-sitter C node kind to its normalised form. Covers the
-/// identifier / literal / trivia families emitted by `tree-sitter-c`
-/// 0.24.x ([LANG-CAND-C]).
-fn normalise_kind(raw: &str) -> Option<&'static str> {
-    normalise_kind_with(raw, is_comment_kind, is_identifier_kind, is_literal_kind)
-}
-
-/// C trivia.
-fn is_comment_kind(raw: &str) -> bool {
-    matches!(raw, "comment")
-}
-
-/// C identifier leaves, collapsed for Type-2 renamed-clone detection.
-fn is_identifier_kind(raw: &str) -> bool {
-    matches!(
-        raw,
-        "identifier"
-            | "field_identifier"
-            | "type_identifier"
-            | "statement_identifier"
-            | "primitive_type"
-    )
-}
-
-/// C literal leaves, collapsed so constant edits do not perturb
-/// fingerprints.
-fn is_literal_kind(raw: &str) -> bool {
-    matches!(
-        raw,
-        "number_literal"
-            | "character"
-            | "string_content"
-            | "escape_sequence"
-            | "system_lib_string"
-            | "true"
-            | "false"
-            | "null"
-    )
-}
+/// The C implementation of [`LanguageParser`](crate::lang::LanguageParser).
+pub static PARSER: SpecParser = SpecParser(&SPEC);

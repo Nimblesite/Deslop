@@ -20,7 +20,7 @@ const TOP_K: usize = 5;
 /// neighbour truncation from dropping the only declaration-level Type-4
 /// pair. Deleted once (commit `31d5efd18`) and restored:
 /// `embedding_pairs_keeps_an_admissible_pair_that_top_k_neighbours_crowd_out`
-/// and `dart_issue_119_embedding_role_mismatch` pin the recall it
+/// and `embedding_role_mismatch` pin the recall it
 /// guards.
 const EXACT_PAIR_LIMIT: usize = 256;
 /// Minimum cosine similarity required for a pair to count as an

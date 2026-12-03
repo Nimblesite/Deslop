@@ -170,6 +170,16 @@ export async function withSetting<T>(
   }
 }
 
+/** Runs a Top Offenders suite in ungrouped cluster mode and restores the user's setting. */
+export function useClusterGrouping(): void {
+  suiteSetup(async () => {
+    await vscode.workspace.getConfiguration("deslop").update("topOffenders.groupBy", "cluster", vscode.ConfigurationTarget.Global);
+  });
+  suiteTeardown(async () => {
+    await vscode.workspace.getConfiguration("deslop").update("topOffenders.groupBy", undefined, vscode.ConfigurationTarget.Global);
+  });
+}
+
 export function withGroupBy(
   value: "cluster" | "file" | "folder" | "kind" | "language",
   body: () => Promise<void> | void,

@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use super::*;
 use crate::{
     ast::ByteRange,
-    pair::FusedEdge,
+    cluster_fixtures::{family, fully_connected, member_lists},
     state::{FileId, FileRegistry},
 };
 
@@ -71,36 +71,6 @@ fn corpus(hashes: &[u8]) -> Vec<Fingerprint> {
         .collect()
 }
 
-/// One fully connected component over member indices `0..size`.
-fn component(size: usize) -> FusedCluster {
-    let members: Vec<usize> = (0..size).collect();
-    let edges: Vec<FusedEdge> = members
-        .iter()
-        .flat_map(|left| {
-            members
-                .iter()
-                .filter(move |right| *right > left)
-                .map(move |right| FusedEdge {
-                    left: *left,
-                    right: *right,
-                })
-        })
-        .collect();
-    FusedCluster {
-        members,
-        edges,
-        shape_family: None,
-    }
-}
-
-/// The member index lists of `clusters`, for direct comparison.
-fn member_lists(clusters: &[FusedCluster]) -> Vec<Vec<usize>> {
-    clusters
-        .iter()
-        .map(|cluster| cluster.members.clone())
-        .collect()
-}
-
 /// Builds one fingerprint per entry of `(hash, file, start, end)`, so a test
 /// can place two families inside one file at overlapping ranges.
 fn placed_corpus(members: &[(u8, usize, usize, usize)]) -> Vec<Fingerprint> {
@@ -145,7 +115,7 @@ fn elect(fused_clusters: Vec<FusedCluster>, fingerprints: &[Fingerprint]) -> Vec
 /// Splits one fully connected component over `hashes`.
 fn split(hashes: &[u8]) -> Vec<FusedCluster> {
     let fingerprints = corpus(hashes);
-    elect(vec![component(hashes.len())], &fingerprints)
+    elect(vec![fully_connected(hashes.len())], &fingerprints)
 }
 
 // The defect this module exists for: `csharp-mcp` in miniature — a
@@ -237,15 +207,11 @@ fn a_component_of_strangers_is_left_whole() {
 #[test]
 fn every_component_in_the_batch_is_considered() {
     let fingerprints = corpus(&[SUM_HASH, SUM_HASH, PRODUCT_HASH, PRODUCT_HASH]);
-    let untouched = FusedCluster {
-        members: vec![0, 1],
-        edges: Vec::new(),
-        shape_family: None,
-    };
+    let untouched = family(&[0, 1], &[]);
 
     assert_eq!(
         member_lists(&elect(
-            vec![untouched, component(fingerprints.len())],
+            vec![untouched, fully_connected(fingerprints.len())],
             &fingerprints
         )),
         vec![vec![0, 1], vec![0, 1], vec![2, 3]],
@@ -270,7 +236,7 @@ fn families_covering_the_same_bytes_at_different_depths_are_left_whole() {
     ]);
 
     assert_eq!(
-        member_lists(&elect(vec![component(4)], &fingerprints)),
+        member_lists(&elect(vec![fully_connected(4)], &fingerprints)),
         vec![vec![0, 1, 2, 3]],
         "the nested run lies inside the enclosing view, so these are one \
          duplication seen at two depths — subsumption elects between them, \
@@ -289,7 +255,7 @@ fn families_in_one_file_that_do_not_touch_are_still_split() {
     ]);
 
     assert_eq!(
-        member_lists(&elect(vec![component(4)], &fingerprints)),
+        member_lists(&elect(vec![fully_connected(4)], &fingerprints)),
         vec![vec![0, 1], vec![2, 3]],
         "sharing a file is not sharing bytes; two disjoint runs welded by a \
          token edge are still two clusters"
@@ -314,7 +280,7 @@ fn a_bridge_family_enclosing_two_disjoint_clones_does_not_merge_them() {
     ]);
 
     assert_eq!(
-        member_lists(&elect(vec![component(8)], &fingerprints)),
+        member_lists(&elect(vec![fully_connected(8)], &fingerprints)),
         vec![vec![0, 1], vec![2, 3], vec![4, 5, 6, 7]],
         "one-way enclosure is not a nesting: the summing clone, the \
          multiplying clone and the four-file shape are three findings, and \
@@ -340,7 +306,7 @@ fn an_enclosing_view_reaching_fewer_files_than_its_nested_run_is_not_a_weld() {
     ]);
 
     assert_eq!(
-        member_lists(&elect(vec![component(5)], &fingerprints)),
+        member_lists(&elect(vec![fully_connected(5)], &fingerprints)),
         vec![vec![0, 1, 2, 3, 4]],
         "the enclosing pair and the nested run overlap in both files they \
          share, so the component holds one piece of code at two depths; \
@@ -364,7 +330,7 @@ fn a_bridge_touching_both_clones_does_not_hide_the_weld_between_them() {
         (QUOTIENT_HASH, 2, 50, 100),
         (QUOTIENT_HASH, 3, 50, 100),
     ]);
-    let elected = elect(vec![component(8)], &fingerprints);
+    let elected = elect(vec![fully_connected(8)], &fingerprints);
 
     assert_eq!(
         member_lists(&elected),
@@ -402,7 +368,7 @@ fn a_component_spanning_two_languages_is_left_whole() {
 
     assert_eq!(
         member_lists(&split_structural_families(
-            vec![component(fingerprints.len())],
+            vec![fully_connected(fingerprints.len())],
             &fingerprints,
             &languages,
         )),
@@ -426,7 +392,7 @@ fn a_component_with_an_unresolved_language_is_left_whole() {
 
     assert_eq!(
         member_lists(&split_structural_families(
-            vec![component(fingerprints.len())],
+            vec![fully_connected(fingerprints.len())],
             &fingerprints,
             &languages,
         )),

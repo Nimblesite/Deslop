@@ -18,8 +18,9 @@ use anyhow::Result;
 use tree_sitter::Node;
 
 use super::{
-    attribute_path, parse_rust_source, scan_workspace_sources, text, ATTRIBUTE_ITEM, BLOCK_COMMENT,
-    CFG_ATTRIBUTE, FUNCTION_ITEM, IDENTIFIER, LINE_COMMENT, TEST_ATTRIBUTE, TOKEN_TREE,
+    attribute_path, child_of_kind, collect_rust_findings, scan_workspace_sources, text,
+    ATTRIBUTE_ITEM, BLOCK_COMMENT, CFG_ATTRIBUTE, FUNCTION_ITEM, IDENTIFIER, LINE_COMMENT,
+    TEST_ATTRIBUTE, TOKEN_TREE,
 };
 
 /// The `cfg!` macro: the only form that reports a feature's state at run
@@ -52,10 +53,7 @@ pub fn feature_liveness_pins() -> Result<Vec<(String, String)>> {
 ///
 /// Returns an error when `source` does not parse.
 pub fn feature_liveness_pins_in(source: &str, file: &str) -> Result<Vec<(String, String)>> {
-    let tree = parse_rust_source(source, file)?;
-    let mut found = Vec::new();
-    visit(tree.root_node(), source, file, &mut found);
-    Ok(found)
+    collect_rust_findings(source, file, visit)
 }
 
 /// Records the features pinned by every unconditional test function.
@@ -168,11 +166,7 @@ fn feature_operands(tree: Node<'_>, source: &str) -> Vec<String> {
 
 /// The bytes inside a string literal, without its quotes.
 fn string_content(literal: Node<'_>, source: &str) -> Option<String> {
-    let mut cursor = literal.walk();
-    let content = literal
-        .named_children(&mut cursor)
-        .find(|node| node.kind() == STRING_CONTENT);
-    content.map(|node| text(node, source))
+    child_of_kind(literal, STRING_CONTENT).map(|node| text(node, source))
 }
 
 #[cfg(test)]

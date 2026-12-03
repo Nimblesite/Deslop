@@ -2,7 +2,7 @@
 //! Genuine copies keep their mass and rank; unrelated tables and widget shapes
 //! have zero weight, no diagnostic by default, and appear after clones.
 
-use deslop_core::lang::{dart::DartParser, LanguageParser};
+use deslop_core::lang::{dart, LanguageParser};
 use serde_json::Value;
 
 use crate::common::{
@@ -306,7 +306,7 @@ fn assert_copied_body_bytes(root: &std::path::Path, clone: &Value, expected: &st
 
 fn dart_body_sources(source: &str) -> Result<Vec<Vec<u8>>> {
     let mut parser = tree_sitter::Parser::new();
-    parser.set_language(&DartParser::new().grammar())?;
+    parser.set_language(&dart::PARSER.grammar())?;
     let tree = parser
         .parse(source, None)
         .ok_or_else(|| anyhow::anyhow!("Dart parser returned no tree"))?;

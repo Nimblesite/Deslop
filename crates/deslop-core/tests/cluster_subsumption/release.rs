@@ -6,8 +6,8 @@
 use deslop_core::state::{FileId, FileRegistry};
 
 use super::{
-    in_rank_order, occurrences, published_across, published_weighted, View, HEAVY_MASS,
-    HEAVY_NODES, LIGHTEST_MASS, LIGHTEST_NODES, LIGHT_NODES, MEMBER_NODES,
+    alpha_beta_registry, in_rank_order, occurrences, published_across, published_weighted, View,
+    HEAVY_MASS, HEAVY_NODES, LIGHTEST_MASS, LIGHTEST_NODES, LIGHT_NODES, MEMBER_NODES,
 };
 
 /// [PIPELINE-CLUSTER-SUBSUME-FILESET] Every verdict needs both views to name
@@ -24,9 +24,7 @@ use super::{
 /// not, yet a view over a different file set is never its re-description.
 #[test]
 fn each_file_set_is_judged_on_its_own() {
-    let mut registry = FileRegistry::new();
-    let alpha = registry.register("alpha.ts".into());
-    let beta = registry.register("beta.ts".into());
+    let (mut registry, alpha, beta) = alpha_beta_registry();
     let gamma = registry.register("gamma.ts".into());
     let delta = registry.register("delta.ts".into());
     let pair =
@@ -117,9 +115,7 @@ fn disjoint_file_sets_are_never_compared() {
 /// [RANK-MASS-SUM] gives it, after the heavier survivor.
 #[test]
 fn a_view_released_by_its_absorber_is_judged_against_the_views_that_remain() {
-    let mut registry = FileRegistry::new();
-    let alpha = registry.register("alpha.ts".into());
-    let beta = registry.register("beta.ts".into());
+    let (_registry, alpha, beta) = alpha_beta_registry();
     let small = (LIGHTEST_NODES, vec![(alpha, (20, 40)), (beta, (20, 40))]);
     let medium = (LIGHT_NODES, vec![(alpha, (0, 100)), (beta, (0, 100))]);
     let heavy = (HEAVY_NODES, vec![(alpha, (0, 200)), (beta, (50, 80))]);
@@ -152,9 +148,7 @@ fn a_view_released_by_its_absorber_is_judged_against_the_views_that_remain() {
 /// absorbed by it. The region is reported exactly once.
 #[test]
 fn three_views_that_outrank_each_other_in_a_cycle_publish_the_leader() {
-    let mut registry = FileRegistry::new();
-    let alpha = registry.register("alpha.ts".into());
-    let beta = registry.register("beta.ts".into());
+    let (_registry, alpha, beta) = alpha_beta_registry();
     let enclosing = (LIGHTEST_NODES, vec![(alpha, (10, 90)), (beta, (0, 100))]);
     let leader = (HEAVY_NODES, vec![(alpha, (20, 80)), (beta, (10, 90))]);
     let crossed = (MEMBER_NODES, vec![(alpha, (0, 100)), (beta, (20, 80))]);

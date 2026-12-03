@@ -1,21 +1,28 @@
 use super::support::*;
+use crate::common::{per_file_metrics, verdict::assert_percent_matches_lines};
 
-/// Writes the cross-file clone-pair fixture into a fresh temp dir, runs
-/// `deslop` with the given `--min-nodes` value, asserts the run
-/// succeeded, and returns the fixture's analysed-line count alongside the
-/// parsed JSON report. The temp dir is dropped on return — the report is
-/// already fully materialised in the returned `Value`.
-fn run_clone_pair(min_nodes: &str) -> Result<(u64, Value)> {
+/// Config body hiding one clone carrier from the report.
+const HIDE_ALPHA_CONFIG: &str = "[defaults]\nreport_hide = [\"**/Alpha.cs\"]\n";
+
+/// Writes the cross-file clone-pair fixture into a fresh temp dir, with
+/// `config` (when given) as its `.deslop.toml`, runs `deslop` with the
+/// given `--min-nodes` value, asserts the run succeeded, and returns the
+/// fixture's analysed-line count alongside the parsed JSON report. The
+/// temp dir is dropped on return — the report is already fully
+/// materialised in the returned `Value`.
+fn run_clone_pair(min_nodes: &str, config: Option<&str>) -> Result<(u64, Value)> {
     let (tmp, scan_root) = temp_scan_dir("src")?;
     let analysed = write_clone_pair(&scan_root)?;
+    if let Some(body) = config {
+        fs::write(scan_root.join(".deslop.toml"), body)?;
+    }
     let out = outputs_under(tmp.path());
     run_scan(
         &scan_root,
         &tmp.path().join("report"),
         &[MIN_NODES_FLAG, min_nodes],
     )?;
-    let json = read_json_report(&out.json)?;
-    Ok((analysed, json))
+    Ok((analysed, read_json_report(&out.json)?))
 }
 
 #[test]
@@ -24,8 +31,7 @@ fn metrics_zero_on_empty_corpus() -> Result<()> {
     let out = outputs_under(tmp.path());
     run_scan(&scan_root, &tmp.path().join("report"), &[])?;
     let json = read_json_report(&out.json)?;
-    assert_eq!(metric_field(&json, "analysed_loc").as_u64(), Some(0));
-    assert_eq!(metric_field(&json, "duplicated_loc").as_u64(), Some(0));
+    assert_zero_loc_metrics(&json);
     assert_eq!(metric_field(&json, "clusters_total").as_u64(), Some(0));
     assert_eq!(metric_field(&json, "duplicated_files").as_u64(), Some(0));
     let pct = metric_field(&json, "duplication_percent")
@@ -47,11 +53,8 @@ fn metrics_zero_on_empty_corpus() -> Result<()> {
 // sorted worst-first on the wire.
 #[test]
 fn metrics_per_file_breakdown_matches_repo_totals() -> Result<()> {
-    let (analysed, json) = run_clone_pair("8")?;
-    let per_file = metric_field(&json, "per_file")
-        .as_array()
-        .cloned()
-        .unwrap_or_default();
+    let (analysed, json) = run_clone_pair("8", None)?;
+    let per_file = per_file_metrics(&json);
     assert_eq!(
         per_file.len(),
         2,
@@ -74,23 +77,13 @@ fn metrics_per_file_breakdown_matches_repo_totals() -> Result<()> {
         dup_sum, repo_dup,
         "per_file duplicated_loc must sum to the repo total: {per_file:?}"
     );
-    for entry in &per_file {
-        assert_per_file_entry(entry);
+    for entry in per_file {
+        assert_per_file_entry(entry)?;
     }
-    let first = field(
-        per_file.first().unwrap_or(&Value::Null),
-        "duplication_percent",
-    )
-    .as_f64()
-    .unwrap_or(0.0);
-    let last = field(
-        per_file.last().unwrap_or(&Value::Null),
-        "duplication_percent",
-    )
-    .as_f64()
-    .unwrap_or(0.0);
+    let percent = |entry: &Value| field(entry, "duplication_percent").as_f64().unwrap_or(0.0);
     assert!(
-        first >= last,
+        percent(per_file.first().unwrap_or(&Value::Null))
+            >= percent(per_file.last().unwrap_or(&Value::Null)),
         "per_file must be sorted worst-first: {per_file:?}"
     );
     Ok(())
@@ -103,11 +96,8 @@ fn metrics_per_file_breakdown_matches_repo_totals() -> Result<()> {
 /// directory into a file agents copy between machines.
 #[test]
 fn metrics_per_file_paths_are_scan_root_relative() -> Result<()> {
-    let (_analysed, json) = run_clone_pair("8")?;
-    let mut paths: Vec<String> = metric_field(&json, "per_file")
-        .as_array()
-        .cloned()
-        .unwrap_or_default()
+    let (_analysed, json) = run_clone_pair("8", None)?;
+    let mut paths: Vec<String> = per_file_metrics(&json)
         .iter()
         .filter_map(|entry| field(entry, "path").as_str().map(str::to_owned))
         .collect();
@@ -123,9 +113,8 @@ fn metrics_per_file_paths_are_scan_root_relative() -> Result<()> {
 /// Asserts one `per_file` row: a `.cs` path, non-zero duplication for
 /// this cross-file clone fixture, and a percentage computed against the
 /// file's own analysed-line denominator.
-fn assert_per_file_entry(entry: &Value) {
+fn assert_per_file_entry(entry: &Value) -> Result<()> {
     let dup = field(entry, "duplicated_loc").as_u64().unwrap_or(0);
-    let file_analysed = field(entry, "analysed_loc").as_u64().unwrap_or(0);
     assert!(dup > 0, "both clone files must duplicate: {entry:?}");
     assert!(
         field(entry, "path")
@@ -133,26 +122,15 @@ fn assert_per_file_entry(entry: &Value) {
             .is_some_and(|path| path.contains(".cs")),
         "every FileMetric carries a source path: {entry:?}"
     );
-    let dup32 = u32::try_from(dup).unwrap_or(u32::MAX);
-    let analysed32 = u32::try_from(file_analysed).unwrap_or(u32::MAX);
-    let expected = if analysed32 == 0 {
-        0.0
-    } else {
-        f64::from(dup32) / f64::from(analysed32) * 100.0
-    };
-    let pct = field(entry, "duplication_percent").as_f64().unwrap_or(-1.0);
-    assert!(
-        (pct - expected).abs() < 0.01,
-        "per-file percent uses the file's own denominator: got {pct}, want {expected}: {entry:?}"
-    );
+    assert_percent_matches_lines(entry, "per-file")
 }
 
 // Implements [METRICS-REPO]: duplicated_loc on a hand-counted fixture
 // matches the lines covered by at least two non-hidden occurrences.
 #[test]
 fn metrics_match_hand_counted_fixture() -> Result<()> {
-    let (analysed, json) = run_clone_pair("8")?;
-    let metrics = field(&json, "metrics").clone();
+    let (analysed, json) = run_clone_pair("8", None)?;
+    let metrics = field(&json, "metrics");
     assert_eq!(
         metric_field(&json, "analysed_loc").as_u64(),
         Some(analysed),
@@ -171,7 +149,7 @@ fn metrics_match_hand_counted_fixture() -> Result<()> {
         dup_files >= 2,
         "both fixture files should contribute: {metrics}"
     );
-    let clusters = field(&metrics, "clusters_total").as_u64().unwrap_or(0);
+    let clusters = field(metrics, "clusters_total").as_u64().unwrap_or(0);
     assert!(clusters >= 1, "at least one cluster expected: {metrics}");
     Ok(())
 }
@@ -183,19 +161,10 @@ fn metrics_match_hand_counted_fixture() -> Result<()> {
 #[test]
 fn metrics_exclude_hidden_occurrences() -> Result<()> {
     // Baseline without any hide policy.
-    let (tmp_plain, plain_root) = temp_scan_dir("src")?;
-    let _analysed = write_clone_pair(&plain_root)?;
-    let plain_out = outputs_under(tmp_plain.path());
-    run_scan(
-        &plain_root,
-        &tmp_plain.path().join("report"),
-        &[MIN_NODES_FLAG, MIN_NODES_VALUE],
-    )?;
-    let plain_metrics = field(&read_json_report(&plain_out.json)?, "metrics").clone();
-    let plain_dup = field(&plain_metrics, "duplicated_loc")
-        .as_u64()
-        .unwrap_or(0);
-    let plain_files = field(&plain_metrics, "duplicated_files")
+    let (_analysed, plain) = run_clone_pair(MIN_NODES_VALUE, None)?;
+    let plain_metrics = field(&plain, "metrics");
+    let plain_dup = field(plain_metrics, "duplicated_loc").as_u64().unwrap_or(0);
+    let plain_files = field(plain_metrics, "duplicated_files")
         .as_u64()
         .unwrap_or(0);
     assert!(
@@ -205,21 +174,10 @@ fn metrics_exclude_hidden_occurrences() -> Result<()> {
 
     // With Alpha.cs report_hidden: metric shrinks, hidden file drops
     // out of `duplicated_files`.
-    let (tmp, scan_root) = temp_scan_dir("src")?;
-    let _analysed = write_clone_pair(&scan_root)?;
-    fs::write(
-        scan_root.join(".deslop.toml"),
-        "[defaults]\nreport_hide = [\"**/Alpha.cs\"]\n",
-    )?;
-    let out = outputs_under(tmp.path());
-    run_scan(
-        &scan_root,
-        &tmp.path().join("report"),
-        &[MIN_NODES_FLAG, MIN_NODES_VALUE],
-    )?;
-    let metrics = field(&read_json_report(&out.json)?, "metrics").clone();
-    let hidden_dup = field(&metrics, "duplicated_loc").as_u64().unwrap_or(0);
-    let hidden_files = field(&metrics, "duplicated_files").as_u64().unwrap_or(0);
+    let (_analysed, hidden) = run_clone_pair(MIN_NODES_VALUE, Some(HIDE_ALPHA_CONFIG))?;
+    let metrics = field(&hidden, "metrics");
+    let hidden_dup = field(metrics, "duplicated_loc").as_u64().unwrap_or(0);
+    let hidden_files = field(metrics, "duplicated_files").as_u64().unwrap_or(0);
     assert!(
         hidden_dup < plain_dup,
         "hiding Alpha.cs must shrink duplicated_loc: plain={plain_dup} hidden={hidden_dup}: {metrics}",
@@ -236,9 +194,9 @@ fn metrics_exclude_hidden_occurrences() -> Result<()> {
 // produce duplicated_loc <= lines in the files, never 2x that.
 #[test]
 fn metrics_deduplicate_overlapping_sibling_ranges() -> Result<()> {
-    let (analysed, json) = run_clone_pair("4")?;
-    let metrics = field(&json, "metrics").clone();
-    let dup = field(&metrics, "duplicated_loc").as_u64().unwrap_or(0);
+    let (analysed, json) = run_clone_pair("4", None)?;
+    let metrics = field(&json, "metrics");
+    let dup = field(metrics, "duplicated_loc").as_u64().unwrap_or(0);
     assert!(
         dup <= analysed,
         "duplicated_loc {dup} must never exceed analysed {analysed} — \

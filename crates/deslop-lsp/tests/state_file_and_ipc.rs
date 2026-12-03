@@ -17,14 +17,12 @@
 
 #![cfg(unix)]
 
-use std::{
-    fs,
-    time::{Duration, Instant},
-};
+use std::{fs, path::Path, process::ChildStdin, time::Duration};
 
 use anyhow::{anyhow, ensure, Result};
 use common::{
-    cluster_count, handshake, spawn_lsp_on_fixture_guarded, watched_file_changed, write_frame,
+    at, at_pointer, cluster_count, handshake, json_array, spawn_lsp_on_fixture_guarded,
+    watched_file_changed, write_frame,
 };
 use harness::{
     cached_report_bytes, cluster_spans_files, fixture_socket_ready, ipc_command, ipc_request,
@@ -32,7 +30,7 @@ use harness::{
     wait_for_cluster_count_change, wait_for_file, wait_for_state_file_change,
 };
 
-use crate::common;
+use crate::common::{self, poll::poll_until};
 
 #[path = "state_file_and_ipc/harness.rs"]
 mod harness;
@@ -47,19 +45,105 @@ const STATE_FILE: &str = ".deslop/cache/live-report.json";
 /// describe the run asking for it.
 const SEED_KEY_FILE: &str = ".deslop/cache/live-report.key";
 const ANALYSIS_TIMEOUT: Duration = Duration::from_secs(15);
-const POLL_INTERVAL: Duration = Duration::from_millis(50);
 
 /// The `Beta.cs` body the incremental tests write to break the
 /// `csharp-small` fixture's only clone pair with `Alpha.cs`.
 const UNIQUE_BETA_SOURCE: &[u8] =
     b"public class Beta {\n    public string Name() {\n        return \"unique\";\n    }\n}\n";
 
+const CSHARP_FIXTURE: &str = "csharp-small";
+/// Id of every single-shot IPC request: the socket serves one per connection.
+const IPC_ID: u64 = 1;
+/// Sentinel cluster id the synthetic seed carries ([LIVE-CACHE-SEED]).
+const SEEDED_CLUSTER_ID: &str = "cached-gh73";
+/// `files_analysed` and `cache_stats.hits` the synthetic seed carries.
+const SEEDED_FILES_ANALYSED: u64 = 73;
+const SEEDED_CACHE_HITS: u64 = 7;
+/// Markers of the incompatible persisted state the wipe test stages.
+const STALE_TOOL_VERSION: &str = "stale";
+const STALE_FILES_ANALYSED: u64 = 999;
+/// The `refreshReport` LSP command the IPC endpoint also serves.
+const REFRESH_COMMAND: &str = "deslop.lsp.refreshReport";
+/// Lowest generation a refresh after the cold pass can publish.
+const REFRESH_MIN_GENERATION: u64 = 2;
+const NO_CLUSTERS: usize = 0;
+/// Count fields every refresh reply exposes.
+const REFRESH_COUNT_FIELDS: [&str; 7] = [
+    "clustersAdded",
+    "clustersRemoved",
+    "clustersUpdated",
+    "literalFindingsAdded",
+    "literalFindingsRemoved",
+    "literalFindingsUpdated",
+    "worstMass",
+];
+/// Counts a pure-removal edit must leave at zero.
+const UNTOUCHED_COUNT_FIELDS: [&str; 2] = ["clustersAdded", "clustersUpdated"];
+/// The only provider a production model listing reports ([REMOVE-STUB]).
+const OLLAMA_PROVIDER: &str = "ollama";
+/// JSON-RPC method-not-found error code.
+const METHOD_NOT_FOUND: i64 = -32601;
+
+/// Breaks the fixture's only clone by rewriting `Beta.cs` in `workspace`
+/// and telling the LSP the file changed.
+fn break_beta_clone(stdin: &mut ChildStdin, workspace: &Path) -> Result<()> {
+    let beta = workspace.join("Beta.cs");
+    fs::write(&beta, UNIQUE_BETA_SOURCE)?;
+    write_frame(stdin, &watched_file_changed(&beta)?)
+}
+
+/// Reads the live report over IPC and requires it to hold clusters.
+fn ipc_report_with_clusters(socket_path: &Path) -> Result<(serde_json::Value, usize)> {
+    let report = ipc_command(socket_path, IPC_ID, "report/get")?;
+    let count = cluster_count(&report);
+    ensure!(count > 0, "live IPC report must have clusters: {report}");
+    Ok((report, count))
+}
+
+/// Asserts the live `reportGet` over stdio holds exactly `expected`
+/// clusters; `what` names the view they must agree with.
+fn assert_stdio_cluster_count(
+    stdin: &mut ChildStdin,
+    stdout: &mut std::io::BufReader<std::process::ChildStdout>,
+    expected: usize,
+    what: &str,
+) -> Result<()> {
+    let live = stdio_report_get(stdin, stdout)?;
+    ensure!(
+        cluster_count(&live) == expected,
+        "live reportGet must hold the {expected} clusters of {what}: {live}"
+    );
+    Ok(())
+}
+
+/// Asserts `report` is the synthetic seed served verbatim: its sentinel
+/// cluster first, with its recorded metadata.
+fn assert_served_seed(report: &serde_json::Value) -> Result<()> {
+    ensure!(
+        at_pointer(report, "/result/clusters/0/id") == SEEDED_CLUSTER_ID,
+        "valid cached state must be served before the background scan lands: {report}"
+    );
+    ensure!(
+        at_pointer(report, "/result/files_analysed") == SEEDED_FILES_ANALYSED,
+        "valid cached state metadata must be preserved at startup: {report}"
+    );
+    Ok(())
+}
+
+/// Asserts an IPC response carries no JSON-RPC error.
+fn assert_ipc_success(response: &serde_json::Value, request: &str) -> Result<()> {
+    ensure!(
+        response.get("error").is_none(),
+        "{request} IPC request must not return a JSON-RPC error: {response}"
+    );
+    Ok(())
+}
+
 /// [LIVE-STATE-FILE] The LSP must write the state file during
 /// initialization so the MCP has something to read immediately.
 #[test]
 fn state_file_exists_after_initialize() -> Result<()> {
-    let (workspace, _guard, mut stdin, mut stdout) = spawn_lsp_on_fixture_guarded("csharp-small")?;
-
+    let (workspace, _guard, mut stdin, mut stdout) = spawn_lsp_on_fixture_guarded(CSHARP_FIXTURE)?;
     let _init = handshake(&mut stdin, &mut stdout)?;
 
     let state_path = workspace.path().join(STATE_FILE);
@@ -79,12 +163,7 @@ fn state_file_exists_after_initialize() -> Result<()> {
     );
 
     // Verify the live API cluster count matches the state file content.
-    let live = stdio_report_get(&mut stdin, &mut stdout)?;
-    let live_count = cluster_count(&live);
-    ensure!(
-        live_count == count,
-        "state file cluster count ({count}) must match live reportGet count ({live_count})"
-    );
+    assert_stdio_cluster_count(&mut stdin, &mut stdout, count, "the state file")?;
     Ok(())
 }
 
@@ -95,7 +174,7 @@ fn state_file_exists_after_initialize() -> Result<()> {
 fn issue_73_lsp_report_get_uses_prestaged_live_report_cache() -> Result<()> {
     let (_workspace, _state_path, _guard, mut stdin, mut stdout) =
         seeded_workspace_ready(&cached_report_bytes()?)?;
-    let start = Instant::now();
+    let start = std::time::Instant::now();
     let live = stdio_report_get(&mut stdin, &mut stdout)?;
     let elapsed = start.elapsed();
 
@@ -103,27 +182,20 @@ fn issue_73_lsp_report_get_uses_prestaged_live_report_cache() -> Result<()> {
         elapsed < Duration::from_millis(500),
         "cached startup reportGet must complete under 500ms, took {elapsed:?}"
     );
-    let clusters = live
-        .pointer("/result/clusters")
-        .and_then(serde_json::Value::as_array)
-        .ok_or_else(|| anyhow!("reportGet must return clusters: {live}"))?;
     ensure!(
-        clusters.len() == 1,
+        json_array(&live, "/result/clusters")?.len() == 1,
         "cached report must have one cluster: {live}"
     );
-    let first = clusters
-        .first()
-        .ok_or_else(|| anyhow!("cached report must contain at least one cluster: {live}"))?;
     ensure!(
-        first.pointer("/id") == Some(&serde_json::json!("cached-gh73")),
+        at_pointer(&live, "/result/clusters/0/id") == SEEDED_CLUSTER_ID,
         "reportGet must return the staged cached cluster before a cold pass: {live}"
     );
     ensure!(
-        live.pointer("/result/files_analysed") == Some(&serde_json::json!(73)),
+        at_pointer(&live, "/result/files_analysed") == SEEDED_FILES_ANALYSED,
         "reportGet must preserve cached report metadata: {live}"
     );
     ensure!(
-        live.pointer("/result/cache_stats/hits") == Some(&serde_json::json!(7)),
+        at_pointer(&live, "/result/cache_stats/hits") == SEEDED_CACHE_HITS,
         "reportGet must preserve cached cache stats: {live}"
     );
     Ok(())
@@ -142,39 +214,21 @@ fn current_state_file_loads_and_incremental_updates_continue() -> Result<()> {
     let cached_bytes = cached_report_bytes()?;
     let (workspace, state_path, _guard, mut stdin, mut stdout) =
         seeded_workspace_ready(&cached_bytes)?;
-    let seeded = stdio_report_get(&mut stdin, &mut stdout)?;
-    ensure!(
-        seeded.pointer("/result/clusters/0/id") == Some(&serde_json::json!("cached-gh73")),
-        "valid cached state must be served before the background scan lands: {seeded}"
-    );
-    ensure!(
-        seeded.pointer("/result/files_analysed") == Some(&serde_json::json!(73)),
-        "valid cached state metadata must be preserved at startup: {seeded}"
-    );
+    assert_served_seed(&stdio_report_get(&mut stdin, &mut stdout)?)?;
 
     // Cold-pass install rewrites the seed cache exactly once.
     wait_for_state_file_change(&state_path, &cached_bytes, ANALYSIS_TIMEOUT)?;
     let socket_path = socket_path_for(workspace.path());
     wait_for_file(&socket_path, ANALYSIS_TIMEOUT)?;
-    let post_install = ipc_command(&socket_path, 1, "report/get")?;
-    let refreshed_count = cluster_count(&post_install);
+    let (post_install, refreshed_count) = ipc_report_with_clusters(&socket_path)?;
     ensure!(
-        refreshed_count > 0,
-        "background full scan must produce real clusters in the live IPC report: {post_install}"
-    );
-    ensure!(
-        post_install
-            .pointer("/result/clusters")
-            .and_then(serde_json::Value::as_array)
-            .is_some_and(|clusters| clusters
-                .iter()
-                .all(|cluster| cluster.get("id") != Some(&serde_json::json!("cached-gh73")))),
+        json_array(&post_install, "/result/clusters")?
+            .iter()
+            .all(|cluster| at(cluster, "id") != SEEDED_CLUSTER_ID),
         "background full scan must replace the staged cache marker in the live report: {post_install}"
     );
 
-    let beta = workspace.path().join("Beta.cs");
-    fs::write(&beta, UNIQUE_BETA_SOURCE)?;
-    write_frame(&mut stdin, &watched_file_changed(&beta)?)?;
+    break_beta_clone(&mut stdin, workspace.path())?;
 
     let updated_count =
         wait_for_cluster_count_change(&socket_path, refreshed_count, ANALYSIS_TIMEOUT)?;
@@ -183,12 +237,12 @@ fn current_state_file_loads_and_incremental_updates_continue() -> Result<()> {
         "incremental update after cache load must reduce cluster count: {refreshed_count} -> {updated_count}"
     );
 
-    let live = stdio_report_get(&mut stdin, &mut stdout)?;
-    let live_count = cluster_count(&live);
-    ensure!(
-        live_count == updated_count,
-        "live reportGet over stdio must match the IPC view of the incremental update: {live}"
-    );
+    assert_stdio_cluster_count(
+        &mut stdin,
+        &mut stdout,
+        updated_count,
+        "the IPC view of the incremental update",
+    )?;
     Ok(())
 }
 
@@ -208,11 +262,11 @@ fn incompatible_state_file_is_wiped_and_startup_scans_from_scratch() -> Result<(
     );
     let fresh: serde_json::Value = serde_json::from_slice(&fresh_bytes)?;
     ensure!(
-        fresh.pointer("/tool_version") != Some(&serde_json::json!("stale")),
+        at_pointer(&fresh, "/tool_version") != STALE_TOOL_VERSION,
         "fresh scan must not preserve the incompatible tool marker: {fresh}"
     );
     ensure!(
-        fresh.pointer("/files_analysed") != Some(&serde_json::json!(999)),
+        at_pointer(&fresh, "/files_analysed") != STALE_FILES_ANALYSED,
         "fresh scan must not preserve incompatible cached metadata: {fresh}"
     );
     ensure!(
@@ -220,12 +274,12 @@ fn incompatible_state_file_is_wiped_and_startup_scans_from_scratch() -> Result<(
         "fresh scan must analyse the workspace and write real clusters: {fresh}"
     );
 
-    let live = stdio_report_get(&mut stdin, &mut stdout)?;
-    let live_count = cluster_count(&live);
-    ensure!(
-        live_count == state_file_cluster_count(&fresh),
-        "live reportGet must match the fresh scan written to state: {live}"
-    );
+    assert_stdio_cluster_count(
+        &mut stdin,
+        &mut stdout,
+        state_file_cluster_count(&fresh),
+        "the fresh scan written to state",
+    )?;
     Ok(())
 }
 
@@ -238,18 +292,10 @@ fn incompatible_state_file_is_wiped_and_startup_scans_from_scratch() -> Result<(
 #[test]
 fn state_file_updated_after_file_change() -> Result<()> {
     let (workspace, _guard, mut stdin, _stdout, socket_path) =
-        fixture_socket_ready("csharp-small")?;
-    let beta = workspace.path().join("Beta.cs");
+        fixture_socket_ready(CSHARP_FIXTURE)?;
+    let (_initial, initial_count) = ipc_report_with_clusters(&socket_path)?;
 
-    let initial = ipc_command(&socket_path, 1, "report/get")?;
-    let initial_count = cluster_count(&initial);
-    ensure!(
-        initial_count > 0,
-        "initial live IPC report must have clusters: {initial}"
-    );
-
-    fs::write(&beta, UNIQUE_BETA_SOURCE)?;
-    write_frame(&mut stdin, &watched_file_changed(&beta)?)?;
+    break_beta_clone(&mut stdin, workspace.path())?;
 
     let updated_count =
         wait_for_cluster_count_change(&socket_path, initial_count, ANALYSIS_TIMEOUT)?;
@@ -266,11 +312,11 @@ fn state_file_updated_after_file_change() -> Result<()> {
 #[cfg(unix)]
 #[test]
 fn ipc_socket_handles_find_similar_request() -> Result<()> {
-    let (_workspace, _guard, _stdin, _stdout, socket_path) = fixture_socket_ready("csharp-small")?;
+    let (_workspace, _guard, _stdin, _stdout, socket_path) = fixture_socket_ready(CSHARP_FIXTURE)?;
 
     let response = ipc_request(
         &socket_path,
-        1,
+        IPC_ID,
         "duplicates/findSimilar",
         &serde_json::json!({
             "input": {
@@ -281,10 +327,7 @@ fn ipc_socket_handles_find_similar_request() -> Result<()> {
             "max_results": 5
         }),
     )?;
-    ensure!(
-        response.get("error").is_none(),
-        "findSimilar IPC request must not return a JSON-RPC error: {response}"
-    );
+    assert_ipc_success(&response, "findSimilar")?;
     ensure!(
         response.get("result").is_some(),
         "findSimilar IPC response must contain a result field: {response}"
@@ -301,26 +344,18 @@ fn ipc_socket_handles_find_similar_request() -> Result<()> {
 #[cfg(unix)]
 #[test]
 fn ipc_socket_handles_list_models_request() -> Result<()> {
-    let (_workspace, _guard, _stdin, _stdout, socket_path) = fixture_socket_ready("csharp-small")?;
+    let (_workspace, _guard, _stdin, _stdout, socket_path) = fixture_socket_ready(CSHARP_FIXTURE)?;
 
-    let response = ipc_command(&socket_path, 2, "embedding/listModels")?;
-    ensure!(
-        response.get("error").is_none(),
-        "listModels IPC request must not return a JSON-RPC error: {response}"
-    );
-    let models = response
-        .pointer("/result")
-        .and_then(serde_json::Value::as_array)
-        .ok_or_else(|| anyhow!("listModels result must be an array: {response}"))?;
-    for entry in models {
+    let response = ipc_command(&socket_path, IPC_ID, "embedding/listModels")?;
+    assert_ipc_success(&response, "listModels")?;
+    for entry in json_array(&response, "/result")? {
         ensure!(
-            entry.get("provider_id").and_then(serde_json::Value::as_str) == Some("ollama"),
+            at(entry, "provider_id") == OLLAMA_PROVIDER,
             "every listed model must carry provider_id=ollama (stub removed): {entry}"
         );
         ensure!(
-            entry
-                .get("model_id")
-                .and_then(serde_json::Value::as_str)
+            at(entry, "model_id")
+                .as_str()
                 .is_some_and(|id| !id.is_empty()),
             "every listed model must carry a non-empty model_id: {entry}"
         );
@@ -349,61 +384,40 @@ fn ipc_socket_handles_list_models_request() -> Result<()> {
 #[cfg(unix)]
 #[test]
 fn ipc_socket_handles_refresh_report_request() -> Result<()> {
-    let (workspace, _guard, _stdin, _stdout, socket_path) = fixture_socket_ready("csharp-small")?;
-    let beta = workspace.path().join("Beta.cs");
+    let (workspace, _guard, _stdin, _stdout, socket_path) = fixture_socket_ready(CSHARP_FIXTURE)?;
 
-    let initial = ipc_command(&socket_path, 1, "report/get")?;
-    let initial_count = cluster_count(&initial);
-    ensure!(
-        initial_count > 0,
-        "initial live IPC report must have clusters: {initial}"
-    );
+    let (initial, initial_count) = ipc_report_with_clusters(&socket_path)?;
     ensure!(
         cluster_spans_files(&initial, "Alpha.cs", "Beta.cs"),
         "the csharp-small fixture must open with a cluster spanning \
          Alpha.cs and Beta.cs: {initial}"
     );
 
-    fs::write(&beta, UNIQUE_BETA_SOURCE)?;
+    fs::write(workspace.path().join("Beta.cs"), UNIQUE_BETA_SOURCE)?;
 
-    let response = ipc_command(&socket_path, 3, "deslop.lsp.refreshReport")?;
+    let response = ipc_command(&socket_path, IPC_ID, REFRESH_COMMAND)?;
+    assert_ipc_success(&response, "refreshReport")?;
     ensure!(
-        response.get("error").is_none(),
-        "refreshReport IPC request must not return a JSON-RPC error: {response}"
-    );
-    ensure!(
-        response.pointer("/result/command") == Some(&serde_json::json!("deslop.lsp.refreshReport")),
+        at_pointer(&response, "/result/command") == REFRESH_COMMAND,
         "refreshReport result must echo the LSP command id: {response}"
     );
     ensure!(
-        response
-            .pointer("/result/generation")
-            .and_then(serde_json::Value::as_u64)
-            .is_some_and(|generation| generation >= 2),
+        at_pointer(&response, "/result/generation")
+            .as_u64()
+            .is_some_and(|generation| generation >= REFRESH_MIN_GENERATION),
         "refreshReport result must advance or expose a live generation: {response}"
     );
-    for delta_field in [
-        "clustersAdded",
-        "clustersRemoved",
-        "clustersUpdated",
-        "literalFindingsAdded",
-        "literalFindingsRemoved",
-        "literalFindingsUpdated",
-        "worstMass",
-    ] {
+    for count_field in REFRESH_COUNT_FIELDS {
         ensure!(
-            response
-                .pointer(&format!("/result/{delta_field}"))
-                .and_then(serde_json::Value::as_u64)
-                .is_some(),
-            "refreshReport must expose {delta_field} as a count: {response}"
+            at_pointer(&response, &format!("/result/{count_field}")).is_u64(),
+            "refreshReport must expose {count_field} as a count: {response}"
         );
     }
     // The Beta.cs rewrite only breaks the one clone pair; no schedule can
     // honestly create or reshape a cluster from it.
-    for untouched_field in ["clustersAdded", "clustersUpdated"] {
+    for untouched_field in UNTOUCHED_COUNT_FIELDS {
         ensure!(
-            response.pointer(&format!("/result/{untouched_field}")) == Some(&serde_json::json!(0)),
+            at_pointer(&response, &format!("/result/{untouched_field}")) == 0,
             "a pure-removal edit must not report {untouched_field}: {response}"
         );
     }
@@ -413,12 +427,11 @@ fn ipc_socket_handles_refresh_report_request() -> Result<()> {
     // only clone pair is broken, so nothing may remain. A refresh that
     // skipped the rescan would still show the stale Alpha/Beta cluster and
     // fail here.
-    let updated = ipc_command(&socket_path, 4, "report/get")?;
-    let updated_count = cluster_count(&updated);
+    let updated = ipc_command(&socket_path, IPC_ID, "report/get")?;
     ensure!(
-        updated_count == 0,
+        cluster_count(&updated) == NO_CLUSTERS,
         "breaking the fixture's only clone pair must empty the live report: \
-         {initial_count} -> {updated_count}: {updated}"
+         {initial_count} -> 0: {updated}"
     );
     Ok(())
 }
@@ -428,16 +441,13 @@ fn ipc_socket_handles_refresh_report_request() -> Result<()> {
 #[cfg(unix)]
 #[test]
 fn ipc_socket_returns_method_not_found_for_unknown_method() -> Result<()> {
-    let (_workspace, _guard, _stdin, _stdout, socket_path) = fixture_socket_ready("csharp-small")?;
+    let (_workspace, _guard, _stdin, _stdout, socket_path) = fixture_socket_ready(CSHARP_FIXTURE)?;
 
-    let response = ipc_command(&socket_path, 3, "nonexistent/method")?;
-    let code = response
-        .pointer("/error/code")
-        .and_then(serde_json::Value::as_i64)
-        .ok_or_else(|| anyhow!("unknown method must return error.code: {response}"))?;
+    let response = ipc_command(&socket_path, IPC_ID, "nonexistent/method")?;
     ensure!(
-        code == -32601,
-        "unknown method must return JSON-RPC -32601 method-not-found, got {code}: {response}"
+        at_pointer(&response, "/error/code") == METHOD_NOT_FOUND,
+        "unknown method must return JSON-RPC {METHOD_NOT_FOUND} method-not-found, got {}: {response}",
+        at_pointer(&response, "/error/code")
     );
     Ok(())
 }
@@ -453,29 +463,16 @@ fn issue_73_cold_pass_commits_and_replaces_the_seed_after_seeded_startup() -> Re
         seeded_workspace_ready(&cached_report_bytes()?)?;
 
     // The first read is served straight from the synthetic seed cache.
-    let seeded = stdio_report_get(&mut stdin, &mut stdout)?;
-    ensure!(
-        seeded.pointer("/result/clusters/0/id") == Some(&serde_json::json!("cached-gh73")),
-        "seeded startup must serve the cached cluster first: {seeded}"
-    );
+    assert_served_seed(&stdio_report_get(&mut stdin, &mut stdout)?)?;
 
     // Poll until the background cold pass commits the real report — the
     // synthetic `cached-gh73` cluster is replaced by genuine cluster ids.
-    let deadline = Instant::now() + ANALYSIS_TIMEOUT;
-    let mut replaced = false;
-    while Instant::now() < deadline {
-        let live = stdio_report_get(&mut stdin, &mut stdout)?;
-        let first_id = live
-            .pointer("/result/clusters/0/id")
-            .and_then(serde_json::Value::as_str);
-        if matches!(first_id, Some(id) if id != "cached-gh73") {
-            replaced = true;
-            break;
-        }
-        std::thread::sleep(POLL_INTERVAL);
-    }
+    let replaced = poll_until(ANALYSIS_TIMEOUT, || {
+        let live = stdio_report_get(&mut stdin, &mut stdout).ok()?;
+        (at_pointer(&live, "/result/clusters/0/id") != SEEDED_CLUSTER_ID).then_some(())
+    });
     ensure!(
-        replaced,
+        replaced.is_some(),
         "the deferred cold pass must commit the real report, replacing the seed cache"
     );
     Ok(())

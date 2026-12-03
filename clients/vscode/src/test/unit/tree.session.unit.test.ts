@@ -15,6 +15,12 @@ const NO_CLIENT = (): LanguageClient | undefined => undefined;
 /** A resolved client: the panel only checks presence, never its methods. */
 const RUNNING_CLIENT = (): LanguageClient => ({}) as never;
 
+function rowDescription(store: ReportStore, label: string): string {
+  const row = rowNamed(sessionPanel(store, RUNNING_CLIENT).getChildren(), label);
+  assert.ok(row, `${label} row must be rendered`);
+  return String(row.description ?? "");
+}
+
 /** The one session row carrying `label`, or undefined when absent. */
 function rowNamed(nodes: vscode.TreeItem[], label: string): vscode.TreeItem | undefined {
   return nodes.find((node) => typeof node.label === STRING_TYPE_NAME && node.label === label);
@@ -61,10 +67,8 @@ suite("SessionProvider", () => {
       percent: 0,
       message: undefined,
     });
-    const progress = rowNamed(sessionPanel(store, RUNNING_CLIENT).getChildren(), "Embedding");
-    assert.ok(progress, "Embedding progress row must be present");
     assert.match(
-      String(progress.description ?? ""),
+      rowDescription(store, "Embedding"),
       /0\s*\/\s*23[,.]?797/,
       "progress description must carry done / total",
     );
@@ -74,11 +78,8 @@ suite("SessionProvider", () => {
     // [VSIX-SESSION-PROGRESS]
     const store = treeStore();
     store.setPendingEmbeddingModel("nomic-embed-text");
-    const nodes = sessionPanel(store, RUNNING_CLIENT).getChildren();
-    const embeddingRow = rowNamed(nodes, EMBEDDING_MODEL_LABEL);
-    assert.ok(embeddingRow, "Embedding model row must be rendered");
     assert.match(
-      String(embeddingRow.description ?? ""),
+      rowDescription(store, EMBEDDING_MODEL_LABEL),
       /nomic-embed-text.*loading/i,
       "pending model id must be visible with a loading hint",
     );
@@ -89,11 +90,8 @@ suite("SessionProvider", () => {
     const snapshot = report([]);
     snapshot.embedding_provenance = undefined;
     const store = storeWith(snapshot);
-    const nodes = sessionPanel(store, RUNNING_CLIENT).getChildren();
-    const embeddingRow = rowNamed(nodes, EMBEDDING_MODEL_LABEL);
-    assert.ok(embeddingRow, "Embedding model row must be rendered");
     assert.match(
-      String(embeddingRow.description ?? ""),
+      rowDescription(store, EMBEDDING_MODEL_LABEL),
       /select model/i,
       "session panel must make model selection discoverable",
     );

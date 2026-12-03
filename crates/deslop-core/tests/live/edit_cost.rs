@@ -11,7 +11,11 @@ use std::{fs, path::Path};
 use anyhow::{anyhow, Context, Result};
 use deslop_core::{live::AnalysisSession, report::Report};
 
-use crate::common::{copy_fixture, live_session, CaptureSubscriber, CapturedEvents};
+use crate::common::{
+    copy_fixture,
+    live_edits::{assert_clustered_files, observed as observe, save_edit as save_source},
+    live_session, CapturedEvents,
+};
 
 const FIXTURE: &str = "csharp-small";
 /// The file the test edits; it shares no structure with the fixture's clone pair.
@@ -72,9 +76,7 @@ fn number(values: &std::collections::BTreeMap<String, String>, name: &str) -> Re
 
 /// Runs `pass` under a capturing subscriber and returns its result with the pairing work it logged.
 fn observed<T>(pass: impl FnOnce() -> Result<T>) -> Result<(T, PairingWork)> {
-    let captured = CapturedEvents::default();
-    let subscriber = CaptureSubscriber::new(captured.clone());
-    let value = tracing::subscriber::with_default(subscriber, pass)?;
+    let (value, captured) = observe(pass)?;
     Ok((value, pairing_work(&captured)?))
 }
 
@@ -91,30 +93,12 @@ fn assert_clone_pair_reported(report: &Report, when: &str) {
         report.files_analysed, WORKSPACE_FILE_COUNT,
         "{when}: files analysed"
     );
-    let pair = report.clusters.iter().find(|cluster| {
-        CLONE_FILES.iter().all(|name| {
-            cluster
-                .occurrences
-                .iter()
-                .any(|occurrence| occurrence.path.ends_with(name))
-        })
-    });
-    let occurrences = pair.map(|cluster| cluster.occurrences.len());
-    assert_eq!(
-        occurrences,
-        Some(CLONE_FILES.len()),
-        "{when}: Alpha/Beta pair, two occurrences"
-    );
+    assert_clustered_files(report, &CLONE_FILES, when);
 }
 
 /// Saves a structural edit to the lone unrelated file and feeds it through one pass.
 fn save_edit(session: &mut AnalysisSession, root: &Path, round: u8) -> Result<()> {
-    let path = root.join(EDITED_FILE);
-    fs::write(&path, ledger_source(round)).with_context(|| format!("save round {round}"))?;
-    session
-        .apply_changes(&[path])
-        .map(drop)
-        .context("apply edit")
+    save_source(session, root, EDITED_FILE, &ledger_source(round), round)
 }
 
 #[test]
@@ -144,12 +128,16 @@ fn an_edit_to_one_file_pairs_only_that_file() -> Result<()> {
         assert!(
             edit.fingerprints <= alone.fingerprints,
             "round {round}: pairing was fed {} fingerprints for an edit to a file that holds {}; the cold workspace pass was fed {}",
-            edit.fingerprints, alone.fingerprints, cold.fingerprints,
+            edit.fingerprints,
+            alone.fingerprints,
+            cold.fingerprints,
         );
         assert!(
             edit.lsh_scanned <= alone.lsh_scanned,
             "round {round}: {} LSH pair visits for an edit whose file alone costs {}; the untouched Alpha/Beta pair was rescanned (cold pass: {})",
-            edit.lsh_scanned, alone.lsh_scanned, cold.lsh_scanned,
+            edit.lsh_scanned,
+            alone.lsh_scanned,
+            cold.lsh_scanned,
         );
     }
     Ok(())

@@ -51,7 +51,7 @@ fn a_container_concatenating_a_larger_family_is_elected_out() {
     ]);
 
     assert_eq!(
-        member_lists(&elect(vec![component(11)], &fingerprints)),
+        member_lists(&elect(vec![fully_connected(11)], &fingerprints)),
         vec![vec![0, 1, 2, 3, 4, 5, 6]],
         "the seven methods are the duplication; the singleton class views \
          and the two-method windows concatenate them and must not glue \
@@ -77,7 +77,7 @@ fn an_encloser_with_code_of_its_own_is_not_a_container() {
     ]);
 
     assert_eq!(
-        member_lists(&elect(vec![component(6)], &fingerprints)),
+        member_lists(&elect(vec![fully_connected(6)], &fingerprints)),
         vec![vec![0, 1, 2, 3, 4, 5]],
         "the statement family covers a third of each method, so the \
          methods carry code of their own and the component is a \
@@ -103,7 +103,7 @@ fn a_padded_window_over_the_same_files_is_a_container() {
     ]);
 
     assert_eq!(
-        member_lists(&elect(vec![component(6)], &fingerprints)),
+        member_lists(&elect(vec![fully_connected(6)], &fingerprints)),
         vec![vec![0, 1, 2, 3]],
         "the padded window covers the same two files as the four-member \
          family, encloses one of its occurrences with the family \
@@ -132,7 +132,7 @@ fn an_idiom_sized_family_does_not_unseat_its_umbrella() {
     ]);
 
     assert_eq!(
-        member_lists(&elect(vec![component(8)], &fingerprints)),
+        member_lists(&elect(vec![fully_connected(8)], &fingerprints)),
         vec![vec![0, 1, 2, 3, 4, 5, 6, 7]],
         "six sub-block idiom lines cover seventy percent of each helper, \
          but idiom mass has no standing to delete the umbrella that \
@@ -157,7 +157,7 @@ fn a_window_wholly_containing_the_enclosed_family_is_kept() {
     ]);
 
     assert_eq!(
-        member_lists(&elect(vec![component(6)], &fingerprints)),
+        member_lists(&elect(vec![fully_connected(6)], &fingerprints)),
         vec![vec![0, 1, 2, 3, 4, 5]],
         "every occurrence of the nested shape sits inside a window \
          occurrence, so the window is the duplication and the shapes \
@@ -193,7 +193,7 @@ fn an_encloser_is_not_a_container_of_a_family_that_overlaps_itself() {
         (PRODUCT_HASH, 1, 400, 700),
     ]);
 
-    let elected = elect(vec![component(6)], &fingerprints);
+    let elected = elect(vec![fully_connected(6)], &fingerprints);
 
     assert_eq!(
         member_lists(&elected),

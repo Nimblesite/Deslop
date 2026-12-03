@@ -17,7 +17,8 @@ use serde_json::Value;
 use crate::common::{
     fixture,
     merge::{
-        assert_merge_golden, first_mechanical, merge_plans, merge_plans_under, synthetic_merge_plan,
+        assert_merge_golden, first_mechanical, merge_plans, merge_plans_under, statement_span,
+        synthetic_merge_plan,
     },
 };
 
@@ -458,19 +459,5 @@ fn assert_trailing_default(plan: &MergePlan) -> Result<()> {
 /// The statement span of one `Tiers.cs` method body, from its label
 /// declaration through `policy.Commit();`.
 fn span_for_body(text: &str, label: &str) -> Result<(usize, usize)> {
-    let anchor = text.find(label).context("label present")?;
-    let start = text
-        .get(..anchor)
-        .and_then(|head| head.rfind("var label"))
-        .context("body start")?;
-    let end = text
-        .get(anchor..)
-        .and_then(|tail| tail.find("policy.Commit();"))
-        .map(|offset| {
-            anchor
-                .saturating_add(offset)
-                .saturating_add("policy.Commit();".len())
-        })
-        .context("body end")?;
-    Ok((start, end))
+    statement_span(text, label, "var label", "policy.Commit();")
 }

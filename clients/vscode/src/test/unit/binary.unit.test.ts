@@ -47,6 +47,17 @@ function writeVersionScript(filePath: string, name: string, version: string): vo
   chmodSync(filePath, EXECUTABLE_MODE);
 }
 
+function assertVersionScriptRejected(tmpDir: string, fixtureName: string, scriptName: string, version: string, expected: RegExp): void {
+  const extension = resolve(tmpDir, fixtureName);
+  const binaryDirectory = resolve(extension, BINARY_DIRECTORY, platformId());
+  mkdirSync(binaryDirectory, { recursive: true });
+  writeVersionScript(resolve(binaryDirectory, LSP_BINARY_NAME), scriptName, version);
+  assert.throws(
+    () => resolveBinary(extension, LSP_KIND, manifest(), {}, { [PATH_ENV_VAR]: EMPTY_PATH_ENV_VALUE }),
+    expected,
+  );
+}
+
 // A binary whose FIRST exec stalls past the warm probe budget and whose
 // second answers instantly — macOS Gatekeeper validating a freshly installed
 // unsigned binary, reproduced with a marker file instead of wall-clock luck.
@@ -217,31 +228,11 @@ suite("binary resolver", () => {
   });
 
   test("binary name mismatch blocks activation", () => {
-    const mismatchExt = resolve(tmp, "mismatch-ext");
-    const mismatchBin = resolve(mismatchExt, BINARY_DIRECTORY, platformId());
-    mkdirSync(mismatchBin, { recursive: true });
-    writeVersionScript(resolve(mismatchBin, LSP_BINARY_NAME), PRODUCT_ID, EXPECTED_VERSION);
-    assert.throws(
-      () =>
-        resolveBinary(mismatchExt, LSP_KIND, manifest(), {}, {
-          [PATH_ENV_VAR]: EMPTY_PATH_ENV_VALUE,
-        }),
-      /Found deslop 0\.1\.0/,
-    );
+    assertVersionScriptRejected(tmp, "mismatch-ext", PRODUCT_ID, EXPECTED_VERSION, /Found deslop 0\.1\.0/);
   });
 
   test("bundled version mismatch blocks activation", () => {
-    const staleExt = resolve(tmp, "stale-ext");
-    const staleBin = resolve(staleExt, BINARY_DIRECTORY, platformId());
-    mkdirSync(staleBin, { recursive: true });
-    writeVersionScript(resolve(staleBin, LSP_BINARY_NAME), LSP_BINARY_NAME, MISMATCH_VERSION);
-    assert.throws(
-      () =>
-        resolveBinary(staleExt, LSP_KIND, manifest(), {}, {
-          [PATH_ENV_VAR]: EMPTY_PATH_ENV_VALUE,
-        }),
-      /Expected 0\.1\.0/,
-    );
+    assertVersionScriptRejected(tmp, "stale-ext", LSP_BINARY_NAME, MISMATCH_VERSION, /Expected 0\.1\.0/);
   });
 
   test("UnsupportedPlatformError has expected shape", () => {

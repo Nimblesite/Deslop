@@ -35,11 +35,13 @@ const NO_FAIL_OVER_FLAG: &str = "--no-fail-over";
 /// Output stem for the `--from-report` replay, kept apart from the
 /// original so the replay cannot clobber its own source.
 const REPLAY_OUTPUT_STEM: &str = "replay";
+/// The `.deslop.toml` file name, as the CLI reads it from the scan root.
+const CONFIG_FILE: &str = ".deslop.toml";
 
 /// One prepared threshold scenario: the scan root, the paths the run
 /// writes, and the command aimed at both.
 struct ThresholdRun {
-    /// Temp dir holding the scan root. Bound so it outlives the run —
+    /// Temp dir holding the scan root. Bind so it outlives the run —
     /// dropping it deletes the tree the command reads.
     tmp: TempDir,
     /// The `src` scan root seeded with the canonical clone pair.
@@ -76,6 +78,13 @@ fn fail_over_args(percent: &str) -> [&str; 5] {
 
 /// The argument list for a run carrying no `--fail-over` flag.
 const UNGATED_ARGS: [&str; 3] = [MIN_NODES_FLAG, MIN_NODES_VALUE, NO_COLOR_FLAG];
+/// The argument list for a run clearing any configured gate.
+const NO_FAIL_OVER_ARGS: [&str; 4] = [
+    MIN_NODES_FLAG,
+    MIN_NODES_VALUE,
+    NO_FAIL_OVER_FLAG,
+    NO_COLOR_FLAG,
+];
 
 /// Asserts the report's `threshold` block names `source`.
 fn assert_threshold_source(json: &Value, source: &str) {
@@ -100,21 +109,25 @@ fn clone_pair_scan_root() -> Result<(tempfile::TempDir, PathBuf)> {
     Ok((tmp, scan_root))
 }
 
-/// Creates a `tempdir` with an empty `src` scan root, returning both so
-/// the `tempdir` guard stays alive.
-fn empty_scan_root() -> Result<(tempfile::TempDir, PathBuf)> {
-    let (tmp, scan_root) = temp_scan_dir("src")?;
-    Ok((tmp, scan_root))
-}
-
 /// Writes a `.deslop.toml` into `scan_root` whose `[threshold]` block
 /// pins `max_duplication_percent` to `percent`.
 fn write_threshold_config(scan_root: &Path, percent: &str) -> Result<()> {
     fs::write(
-        scan_root.join(".deslop.toml"),
+        scan_root.join(CONFIG_FILE),
         format!("[threshold]\nmax_duplication_percent = {percent}\n"),
     )?;
     Ok(())
+}
+
+/// Runs the clone pair with a `[threshold]` config of `config` (when
+/// given) and `args`, asserting exit `code`, and returns the report.
+fn gated_report(config: Option<&str>, args: &[&str], code: i32) -> Result<Value> {
+    let mut run = clone_pair_run()?;
+    if let Some(percent) = config {
+        write_threshold_config(&run.scan_root, percent)?;
+    }
+    let rendered = render_outputs(&run.out, &mut run.cmd, args, code)?;
+    Ok(serde_json::from_str(&rendered.json)?)
 }
 
 /// Runs `deslop --fail-over <value>` against an empty scan root and
@@ -131,13 +144,12 @@ fn assert_fail_over_value_exits_two(value: &str) -> Result<()> {
 
 #[test]
 fn fail_over_cli_passes_under_threshold() -> Result<()> {
-    let mut run = clone_pair_run()?;
-    let _assertion = run
-        .cmd
-        .args(fail_over_args(PERMISSIVE_THRESHOLD))
-        .assert()
-        .success();
-    assert_threshold(&read_json_report(&run.out.json)?, CLI_SOURCE, false);
+    let json = gated_report(
+        None,
+        &fail_over_args(PERMISSIVE_THRESHOLD),
+        SUCCESS_EXIT_CODE,
+    )?;
+    assert_threshold(&json, CLI_SOURCE, false);
     Ok(())
 }
 
@@ -145,14 +157,12 @@ fn fail_over_cli_passes_under_threshold() -> Result<()> {
 // loaded when `--fail-over` is absent, and an exceeded value exits 3.
 #[test]
 fn fail_over_config_file_loaded_when_flag_absent() -> Result<()> {
-    let mut run = clone_pair_run()?;
-    write_threshold_config(&run.scan_root, ZERO_THRESHOLD)?;
-    let _assertion = run
-        .cmd
-        .args(UNGATED_ARGS)
-        .assert()
-        .code(THRESHOLD_BREACH_EXIT_CODE);
-    assert_threshold(&read_json_report(&run.out.json)?, CONFIG_SOURCE, true);
+    let json = gated_report(
+        Some(ZERO_THRESHOLD),
+        &UNGATED_ARGS,
+        THRESHOLD_BREACH_EXIT_CODE,
+    )?;
+    assert_threshold(&json, CONFIG_SOURCE, true);
     Ok(())
 }
 
@@ -160,14 +170,12 @@ fn fail_over_config_file_loaded_when_flag_absent() -> Result<()> {
 // A permissive CLI value turns a breaching config into a passing run.
 #[test]
 fn fail_over_cli_overrides_config_file() -> Result<()> {
-    let mut run = clone_pair_run()?;
-    write_threshold_config(&run.scan_root, ZERO_THRESHOLD)?;
-    let _assertion = run
-        .cmd
-        .args(fail_over_args(PERMISSIVE_THRESHOLD))
-        .assert()
-        .success();
-    assert_threshold(&read_json_report(&run.out.json)?, CLI_SOURCE, false);
+    let json = gated_report(
+        Some(ZERO_THRESHOLD),
+        &fail_over_args(PERMISSIVE_THRESHOLD),
+        SUCCESS_EXIT_CODE,
+    )?;
+    assert_threshold(&json, CLI_SOURCE, false);
     Ok(())
 }
 
@@ -175,19 +183,8 @@ fn fail_over_cli_overrides_config_file() -> Result<()> {
 // so the run is ungated locally.
 #[test]
 fn no_fail_over_overrides_config_file_threshold() -> Result<()> {
-    let mut run = clone_pair_run()?;
-    write_threshold_config(&run.scan_root, ZERO_THRESHOLD)?;
-    let _assertion = run
-        .cmd
-        .args([
-            MIN_NODES_FLAG,
-            MIN_NODES_VALUE,
-            NO_FAIL_OVER_FLAG,
-            NO_COLOR_FLAG,
-        ])
-        .assert()
-        .success();
-    assert_threshold_source(&read_json_report(&run.out.json)?, NO_SOURCE);
+    let json = gated_report(Some(ZERO_THRESHOLD), &NO_FAIL_OVER_ARGS, SUCCESS_EXIT_CODE)?;
+    assert_threshold_source(&json, NO_SOURCE);
     Ok(())
 }
 
@@ -231,13 +228,11 @@ fn from_report_replays_metrics_without_reanalysing() -> Result<()> {
 // repo duplication header.
 #[test]
 fn text_renderer_shows_repo_duplication_header() -> Result<()> {
-    let mut run = clone_pair_run()?;
-    let _assertion = run
-        .cmd
-        .args(fail_over_args(BREACHING_THRESHOLD))
-        .assert()
-        .code(THRESHOLD_BREACH_EXIT_CODE);
-    let txt = fs::read_to_string(&run.out.txt)?;
+    let rendered = rendered_clone_pair(
+        &fail_over_args(BREACHING_THRESHOLD),
+        THRESHOLD_BREACH_EXIT_CODE,
+    )?;
+    let txt = &rendered.txt;
     assert!(
         txt.contains("repo:") && txt.contains("% duplicated"),
         "text renderer must print repo metric: {txt}"
@@ -255,29 +250,37 @@ fn text_renderer_shows_repo_duplication_header() -> Result<()> {
 #[test]
 fn html_renderer_colour_codes_threshold_state() -> Result<()> {
     // Breached variant.
-    let mut breached = clone_pair_run()?;
-    let _assertion = breached
-        .cmd
-        .args(fail_over_args(BREACHING_THRESHOLD))
-        .assert()
-        .code(THRESHOLD_BREACH_EXIT_CODE);
-    let html_breached = fs::read_to_string(&breached.out.html)?;
+    let breached = rendered_clone_pair(
+        &fail_over_args(BREACHING_THRESHOLD),
+        THRESHOLD_BREACH_EXIT_CODE,
+    )?;
     assert_contains(
-        &html_breached,
+        &breached.html,
         "metrics-banner--breached",
         "breached HTML must carry the breached class",
     );
-
     // Neutral variant (no threshold).
-    let mut neutral = clone_pair_run()?;
-    let _assertion2 = neutral.cmd.args(UNGATED_ARGS).assert().success();
-    let html_neutral = fs::read_to_string(&neutral.out.html)?;
+    let neutral = rendered_clone_pair(&UNGATED_ARGS, SUCCESS_EXIT_CODE)?;
     assert_contains(
-        &html_neutral,
+        &neutral.html,
         "metrics-banner--neutral",
         "no-threshold HTML must carry the neutral class",
     );
     Ok(())
+}
+
+/// The clone pair run with `args` to exit `code`, with its three
+/// renderings read back.
+fn rendered_clone_pair(args: &[&str], code: i32) -> Result<RenderedReports> {
+    let mut run = clone_pair_run()?;
+    render_outputs(&run.out, &mut run.cmd, args, code)
+}
+
+/// Creates a `tempdir` with an empty `src` scan root, returning both so
+/// the `tempdir` guard stays alive.
+fn empty_scan_root() -> Result<(TempDir, PathBuf)> {
+    let (tmp, scan_root) = temp_scan_dir("src")?;
+    Ok((tmp, scan_root))
 }
 
 // Implements [EXIT-CODES]: `--fail-over 150` is out of range and exits 2.
@@ -322,27 +325,47 @@ const IDENTICAL_KIND_PASSING_LIMIT: &str = "20";
 /// The loosely-similar pair covers 40 of 100 lines — excluded from the
 /// total by default, so its own gate is the only way it can fail a run.
 const SIMILAR_KIND_PASSING_LIMIT: &str = "50";
-/// The `[threshold.kinds]` line pinning one kind's limit.
-const KIND_LIMIT_IDENTICAL: &str = "identical = ";
-const KIND_LIMIT_SIMILAR: &str = "loosely_similar = ";
+/// The clone kinds a per-kind gate names, as `[threshold.kinds]` and the
+/// wire spell them.
+const IDENTICAL_KIND: &str = "identical";
+const NEARLY_IDENTICAL_KIND: &str = "nearly_identical";
+const SIMILAR_KIND: &str = "loosely_similar";
 
 /// Seeds the three-relation corpus (identical 16%, `nearly_identical`
 /// 44%, `loosely_similar` 40% over 100 analysed lines) with a
 /// `[threshold.kinds]` block built from `lines`. The returned
 /// [`TempDir`] must stay bound — dropping it deletes the tree the
 /// command reads.
-fn kind_limit_run(lines: &[&str]) -> Result<(tempfile::TempDir, RunOutputs, assert_cmd::Command)> {
+fn kind_limit_run(lines: &[&str]) -> Result<(TempDir, RunOutputs, Command)> {
     let (tmp, scan_root) = temp_scan_dir("src")?;
     seed_three_relation_corpus(&scan_root)?;
-    let mut body = String::from("[threshold.kinds]\n");
-    for line in lines {
-        body.push_str(line);
-        body.push('\n');
-    }
-    fs::write(scan_root.join(".deslop.toml"), body)?;
+    let body = format!("[threshold.kinds]\n{}\n", lines.join("\n"));
+    fs::write(scan_root.join(CONFIG_FILE), body)?;
     let out = outputs_under(tmp.path());
     let cmd = deslop_command(&scan_root, &tmp.path().join(REPORT_OUTPUT_STEM))?;
     Ok((tmp, out, cmd))
+}
+
+/// The `[threshold.kinds]` line pinning `kind` to `limit`.
+fn kind_limit_line(kind: &str, limit: &str) -> String {
+    format!("{kind} = {limit}")
+}
+
+/// The fixed flags every kind-limited run carries, before `extra`.
+fn kind_limit_args<'a>(extra: &[&'a str]) -> Vec<&'a str> {
+    [MIN_NODES_FLAG, TOTAL_INCLUDE_MIN_NODES, NO_COLOR_FLAG]
+        .iter()
+        .chain(extra)
+        .copied()
+        .collect()
+}
+
+/// One kind-limited scenario run to exit `code`: the parsed report and
+/// the three renderings, read before the workspace drops.
+fn run_kind_limited(lines: &[&str], extra: &[&str], code: i32) -> Result<(Value, RenderedReports)> {
+    let (_tmp, out, mut cmd) = kind_limit_run(lines)?;
+    let rendered = render_outputs(&out, &mut cmd, &kind_limit_args(extra), code)?;
+    Ok((serde_json::from_str(&rendered.json)?, rendered))
 }
 
 /// Asserts one kind's row carries `source` / `breached`.
@@ -359,21 +382,15 @@ fn assert_kind_threshold(json: &Value, kind: &str, source: &str, breached: bool)
 // clean, proving the kind gate is independent.
 #[test]
 fn kind_limit_below_measured_percent_exits_three() -> Result<()> {
-    let (_tmp, out, mut cmd) = kind_limit_run(&[&format!(
-        "{KIND_LIMIT_IDENTICAL}{IDENTICAL_KIND_BEACHING_LIMIT}"
-    )])?;
-    let _assertion = cmd
-        .args([MIN_NODES_FLAG, TOTAL_INCLUDE_MIN_NODES, NO_COLOR_FLAG])
-        .assert()
-        .code(THRESHOLD_BREACH_EXIT_CODE);
-    let json = read_json_report(&out.json)?;
-    assert_kind_threshold(&json, "identical", CONFIG_SOURCE, true);
+    let breaching = kind_limit_line(IDENTICAL_KIND, IDENTICAL_KIND_BEACHING_LIMIT);
+    let (json, _rendered) = run_kind_limited(&[&breaching], &[], THRESHOLD_BREACH_EXIT_CODE)?;
+    assert_kind_threshold(&json, IDENTICAL_KIND, CONFIG_SOURCE, true);
     assert_eq!(
         threshold_field(&json, "source").as_str(),
         Some(NO_SOURCE),
         "the total gate stays unset: only the kind gate breached"
     );
-    let row = per_kind_row(&json, "identical").unwrap_or(Value::Null);
+    let row = per_kind_row(&json, IDENTICAL_KIND).unwrap_or(Value::Null);
     let measured = field(&row, "duplication_percent").as_f64().unwrap_or(-1.0);
     assert!(
         (measured - IDENTICAL_KIND_PERCENT).abs() < 0.01,
@@ -386,18 +403,12 @@ fn kind_limit_below_measured_percent_exits_three() -> Result<()> {
 // percentage passes, even for a kind the total excludes.
 #[test]
 fn kind_limit_above_measured_percent_passes() -> Result<()> {
-    let (_tmp, out, mut cmd) = kind_limit_run(&[
-        &format!("{KIND_LIMIT_IDENTICAL}{IDENTICAL_KIND_PASSING_LIMIT}"),
-        &format!("{KIND_LIMIT_SIMILAR}{SIMILAR_KIND_PASSING_LIMIT}"),
-    ])?;
-    let _assertion = cmd
-        .args([MIN_NODES_FLAG, TOTAL_INCLUDE_MIN_NODES, NO_COLOR_FLAG])
-        .assert()
-        .success();
-    let json = read_json_report(&out.json)?;
-    assert_kind_threshold(&json, "identical", CONFIG_SOURCE, false);
-    assert_kind_threshold(&json, "loosely_similar", CONFIG_SOURCE, false);
-    let row = per_kind_row(&json, "loosely_similar").unwrap_or(Value::Null);
+    let identical = kind_limit_line(IDENTICAL_KIND, IDENTICAL_KIND_PASSING_LIMIT);
+    let similar = kind_limit_line(SIMILAR_KIND, SIMILAR_KIND_PASSING_LIMIT);
+    let (json, _rendered) = run_kind_limited(&[&identical, &similar], &[], SUCCESS_EXIT_CODE)?;
+    assert_kind_threshold(&json, IDENTICAL_KIND, CONFIG_SOURCE, false);
+    assert_kind_threshold(&json, SIMILAR_KIND, CONFIG_SOURCE, false);
+    let row = per_kind_row(&json, SIMILAR_KIND).unwrap_or(Value::Null);
     assert_eq!(
         field(&row, "included_in_total").as_bool(),
         Some(false),
@@ -412,7 +423,7 @@ fn kind_limit_above_measured_percent_passes() -> Result<()> {
 fn unset_kind_limits_leave_no_gate() -> Result<()> {
     let (_tmp, out) = scan_three_relation_corpus(None)?;
     let json = read_json_report(&out.json)?;
-    for kind in ["identical", "nearly_identical", "loosely_similar"] {
+    for kind in [IDENTICAL_KIND, NEARLY_IDENTICAL_KIND, SIMILAR_KIND] {
         assert_kind_threshold(&json, kind, NO_SOURCE, false);
     }
     Ok(())
@@ -422,19 +433,10 @@ fn unset_kind_limits_leave_no_gate() -> Result<()> {
 // behaviour for per-kind limits exactly as it does for the total.
 #[test]
 fn no_fail_over_clears_kind_limits() -> Result<()> {
-    let (_tmp, out, mut cmd) = kind_limit_run(&[&format!(
-        "{KIND_LIMIT_IDENTICAL}{IDENTICAL_KIND_BEACHING_LIMIT}"
-    )])?;
-    let _assertion = cmd
-        .args([
-            MIN_NODES_FLAG,
-            TOTAL_INCLUDE_MIN_NODES,
-            NO_FAIL_OVER_FLAG,
-            NO_COLOR_FLAG,
-        ])
-        .assert()
-        .success();
-    assert_kind_threshold(&read_json_report(&out.json)?, "identical", NO_SOURCE, false);
+    let breaching = kind_limit_line(IDENTICAL_KIND, IDENTICAL_KIND_BEACHING_LIMIT);
+    let (json, _rendered) =
+        run_kind_limited(&[&breaching], &[NO_FAIL_OVER_FLAG], SUCCESS_EXIT_CODE)?;
+    assert_kind_threshold(&json, IDENTICAL_KIND, NO_SOURCE, false);
     Ok(())
 }
 
@@ -445,7 +447,7 @@ fn structural_only_kind_limit_is_rejected() -> Result<()> {
     const STRUCTURAL_ONLY_KEY: &str = "structural_only = 0";
     let (_tmp, _out, mut cmd) = kind_limit_run(&[STRUCTURAL_ONLY_KEY])?;
     let _assertion = cmd
-        .args([MIN_NODES_FLAG, TOTAL_INCLUDE_MIN_NODES, NO_COLOR_FLAG])
+        .args(kind_limit_args(&[]))
         .assert()
         .code(RUNTIME_ERROR_EXIT_CODE)
         .stderr(contains("structural_only"))

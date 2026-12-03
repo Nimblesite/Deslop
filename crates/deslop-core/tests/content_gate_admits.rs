@@ -1,13 +1,10 @@
 //! [FUSED-CONTENT-GATE] Pipeline coverage: a same-file pair that varies only its literals is admitted at the same support floor as a cross-file pair, so the copy forms a closure and reaches the report.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use anyhow::{anyhow, Result};
-use deslop_core::{
-    error::CoreError,
-    pipeline::{run, EmbeddingSettings, PipelineConfig},
-    EmbeddingMode, Report,
-};
+use deslop_core::EmbeddingMode;
+use deslop_test_support::pipeline::run_pipeline;
 
 const DART_FORWARDING_FIXTURE: &str = "../deslop/tests/fixtures/dart-forwarding-business-pair";
 const PRICING_FILE: &str = "Pricing.dart";
@@ -24,7 +21,7 @@ const PREMIUM_TOTAL_LINES: (i64, i64) = (40, 43);
 #[test]
 fn a_same_file_literal_only_copy_is_admitted_and_published() -> Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(DART_FORWARDING_FIXTURE);
-    let report = run_without_embeddings(root)?;
+    let report = run_pipeline(&root, MIN_NODES, EmbeddingMode::Off, None)?;
     assert_eq!(report.files_analysed, FILES_ANALYSED);
     assert_eq!(
         report.clusters.len(),
@@ -58,19 +55,4 @@ fn a_same_file_literal_only_copy_is_admitted_and_published() -> Result<()> {
         cluster.occurrences
     );
     Ok(())
-}
-
-fn run_without_embeddings(root: PathBuf) -> Result<Report, CoreError> {
-    run(&PipelineConfig {
-        root,
-        min_nodes: MIN_NODES,
-        config_path: None,
-        embedding: EmbeddingSettings {
-            mode: EmbeddingMode::Off,
-            provider: None,
-            batch_yield: None,
-            progress: None,
-        },
-        incremental: false,
-    })
 }

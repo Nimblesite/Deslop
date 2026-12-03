@@ -114,16 +114,6 @@ fn run_report(src: &Path, tmp: &Path) -> Result<Value> {
     Ok(serde_json::from_str(&body)?)
 }
 
-fn cluster_touches(cluster: &Value, file_name: &str) -> bool {
-    cluster
-        .get("occurrences")
-        .and_then(Value::as_array)
-        .map_or_default(Vec::as_slice)
-        .iter()
-        .filter_map(|occ| occ.get("path").and_then(Value::as_str))
-        .any(|path| path.ends_with(file_name))
-}
-
 /// Zero-based rank of the first cluster matching `predicate`, or
 /// [`usize::MAX`] when none does — callers assert presence with
 /// `< usize::MAX`.
@@ -237,11 +227,11 @@ const RETIRED_RANKING_BODIES: [&str; 8] = [
     "[ranking]\n",
 ];
 
-/// A retired setting is refused, never accepted and ignored: the run fails,
-/// names the section and the file, and writes no report.
-#[test]
-fn retired_ranking_settings_fail_the_load_and_say_why() -> Result<()> {
-    for body in RETIRED_RANKING_BODIES {
+/// A retired section is refused, never accepted and ignored: for every
+/// body the section used to accept, the run fails, names `retired` and
+/// the config file, and writes no report.
+fn assert_retired_section_fails_the_load(bodies: &[&str], retired: &str) -> Result<()> {
+    for body in bodies {
         let (tmp, src) = temp_scan_dir("src")?;
         write_fixture(&src)?;
         fs::write(src.join(CONFIG_FILE), body)?;
@@ -250,7 +240,7 @@ fn retired_ranking_settings_fail_the_load_and_say_why() -> Result<()> {
             .args(["--min-nodes", "30", "--embeddings", "off"])
             .assert()
             .failure()
-            .stderr(predicates::str::contains(RANKING_RETIRED))
+            .stderr(predicates::str::contains(retired))
             .stderr(predicates::str::contains(CONFIG_FILE));
         assert!(
             !output.with_extension("json").exists(),
@@ -258,6 +248,13 @@ fn retired_ranking_settings_fail_the_load_and_say_why() -> Result<()> {
         );
     }
     Ok(())
+}
+
+/// A retired setting is refused, never accepted and ignored: the run fails,
+/// names the section and the file, and writes no report.
+#[test]
+fn retired_ranking_settings_fail_the_load_and_say_why() -> Result<()> {
+    assert_retired_section_fails_the_load(&RETIRED_RANKING_BODIES, RANKING_RETIRED)
 }
 
 /// What a config that still carries `[visibility]` is told: the engine
@@ -276,21 +273,5 @@ const RETIRED_VISIBILITY_BODIES: [&str; 3] = [
 /// section and the file, and writes no report.
 #[test]
 fn retired_visibility_settings_fail_the_load_and_say_why() -> Result<()> {
-    for body in RETIRED_VISIBILITY_BODIES {
-        let (tmp, src) = temp_scan_dir("src")?;
-        write_fixture(&src)?;
-        fs::write(src.join(CONFIG_FILE), body)?;
-        let output = tmp.path().join("report");
-        let _assertion = deslop_cmd(&src, &output)?
-            .args(["--min-nodes", "30", "--embeddings", "off"])
-            .assert()
-            .failure()
-            .stderr(predicates::str::contains(VISIBILITY_RETIRED))
-            .stderr(predicates::str::contains(CONFIG_FILE));
-        assert!(
-            !output.with_extension("json").exists(),
-            "{body:?}: a refused config must not produce a report"
-        );
-    }
-    Ok(())
+    assert_retired_section_fails_the_load(&RETIRED_VISIBILITY_BODIES, VISIBILITY_RETIRED)
 }

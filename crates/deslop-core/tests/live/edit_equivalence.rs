@@ -8,12 +8,8 @@ use std::{collections::BTreeSet, fs, path::Path};
 
 use anyhow::{Context, Result};
 use deslop_core::{live::AnalysisSession, report::Report};
-use serde_json::Value;
 
-use crate::common::live_session;
-
-/// The report field that records cache reuse, the one permitted difference between a live and a cold report.
-const CACHE_STATS_FIELD: &str = "cache_stats";
+use crate::common::{live_edits::comparable, live_session};
 /// The loop every exact copy carries.
 const LOOP_BODY: &str = "            int total = 0;\n            for (int index = 0; index < input; index = index + 1)\n            {\n                total = total + index;\n            }\n";
 /// One statement that turns an exact copy into a near copy.
@@ -49,7 +45,9 @@ fn method(name: &str, extra: &str) -> String {
 
 /// A class holding `methods`, in a namespace named after the file.
 fn class_source(stem: &str, methods: &str) -> String {
-    format!("namespace Space{stem}\n{{\n    public class Processor{stem}\n    {{\n{methods}    }}\n}}\n")
+    format!(
+        "namespace Space{stem}\n{{\n    public class Processor{stem}\n    {{\n{methods}    }}\n}}\n"
+    )
 }
 
 /// A method with no loop, no branch and no shared statement.
@@ -88,15 +86,6 @@ fn land(root: &Path, name: &str, content: Content) -> Result<std::path::PathBuf>
     Ok(path)
 }
 
-/// A report as comparable JSON, without the cache-reuse record.
-fn comparable(report: &Report) -> Result<Value> {
-    let mut value = serde_json::to_value(report).context("serialise report")?;
-    if let Some(fields) = value.as_object_mut() {
-        drop(fields.remove(CACHE_STATS_FIELD));
-    }
-    Ok(value)
-}
-
 /// The file stems that appear in any reported cluster.
 fn clustered_stems(report: &Report) -> BTreeSet<String> {
     report
@@ -120,70 +109,85 @@ struct Step {
     publishes: bool,
 }
 
+/// Builds one edit-history row without repeating the field names.
+const fn step(
+    name: &'static str,
+    changes: &'static [(&'static str, Content)],
+    clustered: &'static [&'static str],
+    publishes: bool,
+) -> Step {
+    Step {
+        name,
+        changes,
+        clustered,
+        publishes,
+    }
+}
+
 /// The edit history. File names sort `a < m < n < p < z`, so `a` is every star's centre while it holds a copy.
 const HISTORY: [Step; 9] = [
-    Step {
-        name: "a new first file becomes the centre of the star",
-        changes: &[("a.cs", Content::Exact)],
-        clustered: &["a", "m", "n", "p", "z"],
-        publishes: true,
-    },
-    Step {
-        name: "the centre is rewritten and hands the star on",
-        changes: &[("a.cs", Content::Unrelated)],
-        clustered: &["m", "n", "p", "z"],
-        publishes: true,
-    },
-    Step {
-        name: "the new centre is deleted",
-        changes: &[("m.cs", Content::Gone)],
-        clustered: &["n", "p", "z"],
-        publishes: true,
-    },
-    Step {
-        name: "a near copy drifts further from its neighbours",
-        changes: &[("p.cs", Content::Nearer)],
-        clustered: &["n", "p", "z"],
-        publishes: true,
-    },
-    Step {
-        name: "the first file takes the centre back with two copies",
-        changes: &[("a.cs", Content::Twice)],
-        clustered: &["a", "n", "p", "z"],
-        publishes: true,
-    },
-    Step {
-        name: "one pass moves the centre, a middle member and the last member",
-        changes: &[
+    step(
+        "a new first file becomes the centre of the star",
+        &[("a.cs", Content::Exact)],
+        &["a", "m", "n", "p", "z"],
+        true,
+    ),
+    step(
+        "the centre is rewritten and hands the star on",
+        &[("a.cs", Content::Unrelated)],
+        &["m", "n", "p", "z"],
+        true,
+    ),
+    step(
+        "the new centre is deleted",
+        &[("m.cs", Content::Gone)],
+        &["n", "p", "z"],
+        true,
+    ),
+    step(
+        "a near copy drifts further from its neighbours",
+        &[("p.cs", Content::Nearer)],
+        &["n", "p", "z"],
+        true,
+    ),
+    step(
+        "the first file takes the centre back with two copies",
+        &[("a.cs", Content::Twice)],
+        &["a", "n", "p", "z"],
+        true,
+    ),
+    step(
+        "one pass moves the centre, a middle member and the last member",
+        &[
             ("a.cs", Content::Gone),
             ("n.cs", Content::Near),
             ("z.cs", Content::Twice),
         ],
-        clustered: &["n", "p", "z"],
-        publishes: true,
-    },
-    Step {
-        name: "a deleted file returns as an exact copy",
-        changes: &[("m.cs", Content::Exact)],
-        clustered: &["m", "n", "p", "z"],
-        publishes: true,
-    },
-    Step {
-        name: "three files leave the loop family for a family of their own",
-        changes: &[
+        &["n", "p", "z"],
+        true,
+    ),
+    step(
+        "a deleted file returns as an exact copy",
+        &[("m.cs", Content::Exact)],
+        &["m", "n", "p", "z"],
+        true,
+    ),
+    step(
+        "three files leave the loop family for a family of their own",
+        &[
             ("m.cs", Content::Unrelated),
             ("n.cs", Content::Unrelated),
             ("p.cs", Content::Unrelated),
         ],
-        clustered: &["m", "n", "p", "z"],
-        publishes: true,
-    },
-    Step {
-        name: "the last loop copies join the other family and the loop family is gone",
-        changes: &[("z.cs", Content::Unrelated)],
-        clustered: &["m", "n", "p", "z"],
-        publishes: true,
-    },
+        &["m", "n", "p", "z"],
+        true,
+    ),
+    step(
+        "the last loop copies join the other family and the loop family is gone",
+        &[("z.cs", Content::Unrelated)],
+        &["m", "n", "p", "z"],
+        true,
+    ),
 ];
 
 /// The tree before the first edit: three exact or near copies and no first file yet.
@@ -247,12 +251,7 @@ fn assert_history_matches_cold(history: &[Step]) -> Result<()> {
         drop(land(root, name, content)?);
     }
     let mut session = live_session(root)?;
-    let seeded = Step {
-        name: "seed",
-        changes: &[],
-        clustered: &SEEDED_FAMILY,
-        publishes: false,
-    };
+    let seeded = step("seed", &[], &SEEDED_FAMILY, false);
     assert_matches_cold(&session, root, &seeded)?;
     for step in history {
         apply_step(&mut session, root, step)?;
@@ -276,42 +275,42 @@ const LOG_FILE: &str = "build.log";
 
 /// Edits on either side of a rescoped corpus: a pass that re-reads the configuration rebuilds every pair, and the edits after it must still match cold.
 const RESCOPED_HISTORY: [Step; 6] = [
-    Step {
-        name: "the configuration scopes a member out",
-        changes: &[(CONFIG_FILE, Content::Text(EXCLUDE_N))],
-        clustered: &["m", "p", "z"],
-        publishes: true,
-    },
-    Step {
-        name: "an edit lands while the member is scoped out",
-        changes: &[("m.cs", Content::Near)],
-        clustered: &["m", "p", "z"],
-        publishes: true,
-    },
-    Step {
-        name: "the scoped-out file is edited and stays out",
-        changes: &[("n.cs", Content::Twice)],
-        clustered: &["m", "p", "z"],
-        publishes: false,
-    },
-    Step {
-        name: "the configuration scopes the member back in, as edited",
-        changes: &[(CONFIG_FILE, Content::Text(EXCLUDE_NOTHING))],
-        clustered: &["m", "n", "p", "z"],
-        publishes: true,
-    },
-    Step {
-        name: "a file no parser reads changes nothing",
-        changes: &[(LOG_FILE, Content::Text("linking\n"))],
-        clustered: &["m", "n", "p", "z"],
-        publishes: false,
-    },
-    Step {
-        name: "an edit after the rescope and the inert pass",
-        changes: &[("z.cs", Content::Unrelated), ("a.cs", Content::Exact)],
-        clustered: &["a", "m", "n", "p"],
-        publishes: true,
-    },
+    step(
+        "the configuration scopes a member out",
+        &[(CONFIG_FILE, Content::Text(EXCLUDE_N))],
+        &["m", "p", "z"],
+        true,
+    ),
+    step(
+        "an edit lands while the member is scoped out",
+        &[("m.cs", Content::Near)],
+        &["m", "p", "z"],
+        true,
+    ),
+    step(
+        "the scoped-out file is edited and stays out",
+        &[("n.cs", Content::Twice)],
+        &["m", "p", "z"],
+        false,
+    ),
+    step(
+        "the configuration scopes the member back in, as edited",
+        &[(CONFIG_FILE, Content::Text(EXCLUDE_NOTHING))],
+        &["m", "n", "p", "z"],
+        true,
+    ),
+    step(
+        "a file no parser reads changes nothing",
+        &[(LOG_FILE, Content::Text("linking\n"))],
+        &["m", "n", "p", "z"],
+        false,
+    ),
+    step(
+        "an edit after the rescope and the inert pass",
+        &[("z.cs", Content::Unrelated), ("a.cs", Content::Exact)],
+        &["a", "m", "n", "p"],
+        true,
+    ),
 ];
 
 #[test]

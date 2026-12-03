@@ -20,7 +20,7 @@ use tempfile::TempDir;
 use crate::{
     ast::{ByteRange, NormalizedNode},
     embedding::EmbeddingMode,
-    lang::{python::PythonParser, LanguageParser},
+    lang::{python, LanguageParser},
     pipeline::{EmbeddingSettings, PipelineSession},
     registry_fixtures::python_pair_ids,
     report::{PairComparison, PairComparisonParams, PairEndpoint, ReportCluster},
@@ -467,7 +467,7 @@ fn find_kind<'tree>(root: &'tree NormalizedNode, kind: &str) -> Option<&'tree No
 
 /// Parses `source` through the real Python plug-in.
 fn parse_python(source: &str, file_id: FileId) -> Result<NormalizedNode, String> {
-    PythonParser
+    python::PARSER
         .parse_and_normalize(source.as_bytes(), file_id)
         .map_err(|error| format!("the Python fixture must parse: {error}"))
 }

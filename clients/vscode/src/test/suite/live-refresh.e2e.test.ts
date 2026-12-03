@@ -10,6 +10,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import type { ReportCluster } from "../../types/report";
+import type { ReportStore } from "../../reportStore";
 
 import { activateExtension, deleteRange, fixtureRoot, openVisibleCloneFixture, waitFor } from "./helpers";
 
@@ -17,6 +18,18 @@ const SHIPPING_FILE = "Shipping.cs";
 const REPORT_FOR_RANGE = "deslop/reportForRange";
 const INSIDE_OCCURRENCE_BYTE = 1;
 const REPORT_READY_TIMEOUT_MS = 15_000;
+const RESTORE_TIMEOUT_MS = 10_000;
+
+function generationAfter(store: ReportStore, previous: number): Promise<number> {
+  return waitFor(() => {
+    const current = store.current.generation;
+    return current > previous ? current : undefined;
+  }, REPORT_READY_TIMEOUT_MS);
+}
+
+async function waitForStoredReport(store: ReportStore): Promise<void> {
+  await waitFor(() => store.current.report ? true : undefined, RESTORE_TIMEOUT_MS);
+}
 
 suite("live tree refresh", () => {
   let fixtureDir: string;
@@ -43,10 +56,7 @@ suite("live tree refresh", () => {
       const mutated = `${original}\n// live-refresh marker ${Date.now()}\n`;
       fs.writeFileSync(targetFile, mutated, "utf8");
 
-      const newGeneration = await waitFor(() => {
-        const g = store.current.generation;
-        return g > initialGeneration ? g : undefined;
-      }, 15_000);
+      const newGeneration = await generationAfter(store, initialGeneration);
 
       assert.ok(
         newGeneration > initialGeneration,
@@ -57,10 +67,7 @@ suite("live tree refresh", () => {
     } finally {
       fs.writeFileSync(targetFile, original, "utf8");
       // Let the second re-analysis settle so other tests see a stable state.
-      await waitFor(() => {
-        const r = store.current.report;
-        return r ? true : undefined;
-      }, 10_000);
+      await waitForStoredReport(store);
     }
   });
 
@@ -78,10 +85,7 @@ suite("live tree refresh", () => {
     );
     await doc.save();
 
-    const newGeneration = await waitFor(() => {
-      const g = store.current.generation;
-      return g > initialGeneration ? g : undefined;
-    }, 15_000);
+    const newGeneration = await generationAfter(store, initialGeneration);
     assert.ok(
       newGeneration > initialGeneration,
       `generation must advance after editor edit: initial=${initialGeneration}, new=${newGeneration}`,
@@ -141,15 +145,7 @@ suite("live tree refresh", () => {
       for (let attempt = 1; attempt <= 3; attempt += 1) {
         const mutated = `${original}\n// repeat-save marker ${attempt} ${Date.now()}\n`;
         fs.writeFileSync(targetFile, mutated, "utf8");
-        // The predicate's return type is explicit because the loop assigns this
-        // call's result back into `last`, which the predicate itself reads.
-        // Inferring the return would have to resolve `next` to resolve `last`,
-        // and TypeScript breaks that cycle by falling back to `any`
-        // (TS7022/TS7024). Stating the type keeps the generation a number.
-        const next = await waitFor((): number | undefined => {
-          const g = store.current.generation;
-          return g > last ? g : undefined;
-        }, 15_000);
+        const next = await generationAfter(store, last);
         assert.ok(
           next > last,
           `save #${attempt} must advance generation past ${last}, got ${next}`,
@@ -158,10 +154,7 @@ suite("live tree refresh", () => {
       }
     } finally {
       fs.writeFileSync(targetFile, original, "utf8");
-      await waitFor(() => {
-        const r = store.current.report;
-        return r ? true : undefined;
-      }, 10_000);
+      await waitForStoredReport(store);
     }
   });
 });

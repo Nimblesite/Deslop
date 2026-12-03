@@ -431,6 +431,18 @@ pub(crate) fn without_cache_stats(report: &Value) -> Value {
     view
 }
 
+/// Asserts `changed` is not `baseline` modulo `cache_stats`. Every edit
+/// scenario needs this guard: a report that did not move means the edit
+/// (or splice) never happened, and the equivalence comparison that
+/// follows would be proving nothing.
+pub(crate) fn assert_report_moved(changed: &Value, baseline: &Value, why: &str) {
+    assert_ne!(
+        without_cache_stats(changed),
+        without_cache_stats(baseline),
+        "{why}"
+    );
+}
+
 /// Top-level members whose values differ between two stripped reports —
 /// the first thing an equivalence failure message must name.
 fn differing_members(left: &Value, right: &Value) -> Vec<String> {

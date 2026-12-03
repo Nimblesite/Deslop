@@ -1,6 +1,5 @@
 // Unit: compare virtual document URIs and byte-slice provider.
 
-import { languageForPath } from "../../types/languages";
 import * as assert from "node:assert/strict";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
@@ -12,19 +11,7 @@ import {
   buildCompareUri,
   parseCompareUri,
 } from "../../compare/provider";
-import { ReportOccurrence } from "../../types/report";
-
-function occurrence(sourcePath: string, startByte: number, endByte: number): ReportOccurrence {
-  return {
-    path: sourcePath,
-    language: languageForPath(sourcePath),
-    start_byte: startByte,
-    end_byte: endByte,
-    start_line: 1,
-    end_line: 2,
-    hidden: false,
-  };
-}
+import { occurrence } from "../cluster.helpers";
 
 async function tempSource(contents: string): Promise<string> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "deslop-compare-"));

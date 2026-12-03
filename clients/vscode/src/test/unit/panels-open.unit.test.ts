@@ -20,47 +20,34 @@ function fakeCtx(): vscode.ExtensionContext {
   } as unknown as vscode.ExtensionContext;
 }
 
+type PanelOpener = (ctx: vscode.ExtensionContext, store: ReportStore) => void;
+
+function openTabCount(): number {
+  return vscode.window.tabGroups.all.flatMap((group) => group.tabs).length;
+}
+
+function assertPanelReused(name: string, openPanel: PanelOpener): void {
+  const store = new ReportStore();
+  const ctx = fakeCtx();
+  const tabsBefore = openTabCount();
+  openPanel(ctx, store);
+  const tabsAfterFirst = openTabCount();
+  assert.ok(tabsAfterFirst >= tabsBefore, `first ${name} must not reduce the open tab count`);
+  openPanel(ctx, store); // hits the existing-panel reveal branch
+  const tabsAfterSecond = openTabCount();
+  assert.equal(tabsAfterSecond, tabsAfterFirst, `second ${name} call must reveal the existing panel, not open a new tab`);
+}
+
 suite("panels lifecycle", () => {
   test("openReportPanel opens a new panel and reveals it on a second call", () => {
-    const store = new ReportStore();
-    const ctx = fakeCtx();
-
-    const tabsBefore = vscode.window.tabGroups.all.flatMap((g) => g.tabs).length;
-    openReportPanel(ctx, store);
-    const tabsAfterFirst = vscode.window.tabGroups.all.flatMap((g) => g.tabs).length;
-    assert.ok(tabsAfterFirst >= tabsBefore, "first openReportPanel must not reduce the open tab count");
-
-    openReportPanel(ctx, store); // hits the existing-panel reveal branch
-    const tabsAfterSecond = vscode.window.tabGroups.all.flatMap((g) => g.tabs).length;
-    assert.equal(
-      tabsAfterSecond,
-      tabsAfterFirst,
-      "second openReportPanel call must reveal the existing panel, not open a new tab",
-    );
+    assertPanelReused("openReportPanel", openReportPanel);
   });
 
   test("openDuplicationReportPanel opens the metrics report and reveals it on a second call", () => {
     // [VSIX-METRICS-REPORT]: the Duplication panel headline opens this
     // webview; a second call must reveal the existing tab, not spawn a
     // duplicate.
-    const store = new ReportStore();
-    const ctx = fakeCtx();
-
-    const tabsBefore = vscode.window.tabGroups.all.flatMap((g) => g.tabs).length;
-    openDuplicationReportPanel(ctx, store);
-    const tabsAfterFirst = vscode.window.tabGroups.all.flatMap((g) => g.tabs).length;
-    assert.ok(
-      tabsAfterFirst >= tabsBefore,
-      "first openDuplicationReportPanel must not reduce the open tab count",
-    );
-
-    openDuplicationReportPanel(ctx, store); // hits the existing-panel reveal branch
-    const tabsAfterSecond = vscode.window.tabGroups.all.flatMap((g) => g.tabs).length;
-    assert.equal(
-      tabsAfterSecond,
-      tabsAfterFirst,
-      "second openDuplicationReportPanel call must reveal the existing panel, not open a new tab",
-    );
+    assertPanelReused("openDuplicationReportPanel", openDuplicationReportPanel);
   });
 
   test("handleMessage with kind undefined is a no-op", async () => {

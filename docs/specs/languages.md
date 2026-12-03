@@ -28,7 +28,7 @@ Files ending in `.c` and `.h` use the C grammar. Headers are claimed as C; a C++
 
 Function bodies are the function-scope unit for the signature-only filters: `function_definition` exposes a `body` field ([CLONE-NOISE-SIGNATURE-ONLY]).
 
-Implemented by `crates/deslop-core/src/lang/c.rs`; exercised through the CLI in `crates/deslop/tests/cli/detection/c.rs` with the `c-small`, `c-type3`, `c-dissimilar-functions`, `c-prologue-false-positive` and `c-headers` fixtures, and the C AST golden in `cli/cache_and_debug.rs`. VS Code activation, editor synchronization and JetBrains file matching register `c` and `h`.
+Implemented by `crates/deslop-core/src/lang/c.rs`; exercised through the CLI in `crates/deslop/tests/cli/detection/c.rs` with the `c-small`, `c-type3`, `c-dissimilar-functions`, `c-prologue-false-positive` and `c-headers` fixtures, and the C AST golden in `crates/deslop/tests/cli/debug_ast.rs`. VS Code activation, editor synchronization and JetBrains file matching register `c` and `h`.
 
 ## [LANG-CAND-CSHARP] C#
 
@@ -38,7 +38,7 @@ Implemented by `crates/deslop-core/src/lang/c.rs`; exercised through the CLI in 
 
 Files ending in `.dart` use the Dart grammar. Identifier leaves collapse to `__ident__`; numeric, boolean, null, symbol, and string literals collapse to `__literal__`; comments disappear. Type wrappers, interpolation expressions, records, and patterns retain their structure. Renamed declaration signatures are scaffolding, not proof of copied bodies.
 
-Implemented by `crates/deslop-core/src/lang/dart.rs`; exercised by `crates/deslop/tests/dart_signatures.rs`, `dart_issue_119_embedding_role_mismatch.rs`, and the Dart golden in `cli/cache_and_debug.rs`.
+Implemented by `crates/deslop-core/src/lang/dart.rs`; exercised by `crates/deslop/tests/dart_signatures.rs`, `embedding_role_mismatch.rs`, and the Dart golden in `cli/debug_ast.rs`.
 
 ## [LANG-CAND-GO] Go
 
@@ -70,10 +70,10 @@ Kotlin is not a supported parser in [PIPELINE-LANG-TRAIT]. A live `find_similar`
 
 `.fs` and `.fsx` use the F# source grammar. Identifier and operator-identifier leaves collapse to `__ident__`; numeric, character, boolean, unit, and string literals collapse to `__literal__`. Line comments, block comments, and XML documentation disappear. Qualified names, interpolation expressions, active patterns, computation expressions, pipelines, units of measure, and quotations retain their structure.
 
-Implemented by `crates/deslop-core/src/lang/fsharp.rs`; the F# AST golden in `crates/deslop/tests/cli/cache_and_debug.rs` pins normalized output.
+Implemented by `crates/deslop-core/src/lang/fsharp.rs`; the F# AST golden in `crates/deslop/tests/cli/debug_ast.rs` pins normalized output.
 
 ## [PARSE-PHP-NORMALIZE] PHP normalization
 
 `.php` files use the PHP grammar. Name leaves collapse to `__ident__`, including the name inside a variable. Numeric, boolean, null, and string-family nodes collapse to `__literal__`; their children still undergo normalization. Comments and documentation comments disappear; remaining named nodes retain their structure.
 
-Implemented by `crates/deslop-core/src/lang/php.rs`; the PHP AST golden in `crates/deslop/tests/cli/cache_and_debug.rs` pins normalized output.
+Implemented by `crates/deslop-core/src/lang/php.rs`; the PHP AST golden in `crates/deslop/tests/cli/debug_ast.rs` pins normalized output.

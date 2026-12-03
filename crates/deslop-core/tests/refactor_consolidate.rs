@@ -15,7 +15,7 @@ use std::{
 
 use anyhow::{anyhow, ensure, Context, Result};
 use deslop_core::{
-    lang::{csharp::CSharpParser, rust_lang::RustParser, LanguageParser},
+    lang::{csharp, rust_lang, LanguageParser},
     refactor::consolidate::{
         compute_consolidation_plan, ConsolidatePlan, ConsolidationOutcome, PlannedFileEdit,
     },
@@ -137,7 +137,7 @@ fn reason_for(
 /// The refusal reason for two sibling Rust files sharing `needle`.
 fn pair_reason(file_a: &str, file_b: &str, names: (&str, &str), needle: &str) -> Result<String> {
     let (cluster, sources) = pair_cluster((file_a, file_b), names, needle)?;
-    reason_for("the scenario", &cluster, &sources, &RustParser::new())
+    reason_for("the scenario", &cluster, &sources, &rust_lang::PARSER)
 }
 
 /// The plan for two sibling Rust files sharing `needle`.
@@ -148,7 +148,7 @@ fn pair_plan(
     needle: &str,
 ) -> Result<ConsolidatePlan> {
     let (cluster, sources) = pair_cluster(files, names, needle)?;
-    plan_for(scenario, &cluster, &sources, &RustParser::new())
+    plan_for(scenario, &cluster, &sources, &rust_lang::PARSER)
 }
 
 /// `prefix` (possibly empty) followed by the shared definition.
@@ -293,7 +293,7 @@ fn rust_cross_file_definition_consolidates_and_compiles() -> Result<()> {
         "the identical definition",
         &cluster,
         &sources,
-        &RustParser::new(),
+        &rust_lang::PARSER,
     )?;
     let file_a = std::str::from_utf8(
         sources
@@ -317,7 +317,7 @@ fn rust_cross_file_definition_consolidates_and_compiles() -> Result<()> {
         "the whole-file near-miss",
         &near_miss,
         &near_miss_sources,
-        &RustParser::new(),
+        &rust_lang::PARSER,
     )?;
     ensure!(
         reason.contains("definition run"),
@@ -385,7 +385,7 @@ fn non_definition_occurrence_refuses() -> Result<()> {
 fn non_rust_language_refuses() -> Result<()> {
     let files = ("class A { void M() { } }", "class B { void M() { } }");
     let (cluster, sources) = pair_cluster(files, ("A.cs", "B.cs"), "class")?;
-    let reason = reason_for("non-Rust in v1", &cluster, &sources, &CSharpParser::new())?;
+    let reason = reason_for("non-Rust in v1", &cluster, &sources, &csharp::PARSER)?;
     ensure!(reason.contains("csharp"), "language gate, got {reason}");
     Ok(())
 }
@@ -425,7 +425,7 @@ fn single_file_cluster_refuses_consolidation() -> Result<()> {
         cluster.occurrences.first().cloned().context("occurrence")?,
         cluster.occurrences.first().cloned().context("occurrence")?,
     ];
-    let parser = RustParser::new();
+    let parser = rust_lang::PARSER;
     let reason = reason_for("a single-file cluster", &cluster, &sources, &parser)?;
     ensure!(reason.contains("two files"), "shape gate, got {reason}");
     Ok(())
@@ -611,7 +611,7 @@ fn hidden_occurrence_does_not_count_toward_cross_file() -> Result<()> {
     if let Some(second) = cluster.occurrences.get_mut(1) {
         second.hidden = true;
     }
-    let parser = RustParser::new();
+    let parser = rust_lang::PARSER;
     let reason = reason_for("a hidden second file", &cluster, &sources, &parser)?;
     ensure!(reason.contains("two files"), "shape gate, got {reason}");
     Ok(())

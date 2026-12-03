@@ -21,6 +21,9 @@ use common::{
     lsp_child::lsp_workspace_with_socket, spawn_lsp_and_wait_for_socket, structured_content,
     u64_field, wait_for_state_then_init_mcp, McpHandle, MODELS_FIELD, NAME_FIELD,
 };
+use deslop_test_support::find_similar_fixture::{
+    COPY_OF_SETTLE, LEDGER_FILE as LEDGER, LEDGER_SOURCE,
+};
 use serde_json::{json, Value};
 
 use crate::common;
@@ -35,20 +38,8 @@ const FIND_SIMILAR_TOOL: &str = "find-similar";
 /// Places a snippet's code already occupies outside any returned cluster
 /// ([MCP-TOOL-FINDSIMILAR-EXISTING]).
 const EXISTING_FIELD: &str = "existing";
-/// A file whose one class exists nowhere else in the workspace.
-const LEDGER: &str = "Ledger.cs";
 /// Rows of the `Ledger` class — the outermost match for the snippet below.
 const LEDGER_CLASS_ROWS: (u64, u64) = (3, 21);
-const LEDGER_SOURCE: &str = "namespace Books\n{\n    public static class Ledger\n    {\n        \
-public static int Settle(int[] entries, int opening)\n        {\n            var balance = opening;\n            \
-foreach (var entry in entries)\n            {\n                if (entry < 0)\n                {\n                    \
-balance = balance + entry * 2;\n                }\n                else\n                {\n                    \
-balance = balance + entry;\n                }\n            }\n            return balance;\n        }\n    }\n}\n";
-/// What an agent is about to write: the ledger's method, in a new class.
-const COPY_OF_SETTLE: &str = "class Draft\n{\n    public static int Settle(int[] entries, int opening)\n    {\n        \
-var balance = opening;\n        foreach (var entry in entries)\n        {\n            if (entry < 0)\n            {\n                \
-balance = balance + entry * 2;\n            }\n            else\n            {\n                balance = balance + entry;\n            }\n        }\n        \
-return balance;\n    }\n}\n";
 
 /// [MCP-IPC-CLIENT] When the LSP is running, MCP must delegate
 /// `find-similar` to the LSP IPC socket and return real cluster data
