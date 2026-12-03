@@ -177,6 +177,8 @@ The LSP exposes its in-memory `latest_report` directly through a local IPC endpo
 
 The LSP creates the endpoint on startup and removes its on-disk artifacts on clean shutdown. The MCP connects on demand (lazy, not persistent). Protocol: line-delimited JSON-RPC 2.0 on both transports.
 
+A `report/subscribe` client is released the moment it disconnects, not when the next generation fails to reach it. A subscriber sends nothing after its request, so the server reads that connection until end of file; reaching it ends the subscription, which frees the connection's thread, both socket halves and its broadcast receiver. Without this, every MCP server that exited left one of each behind for as long as the workspace stayed unchanged: about one thread, two descriptors and 240 KiB per departed subscriber. `disconnected_subscribers_release_their_receiver_without_a_generation_bump` (`crates/deslop-lsp/tests/memory_lsp/ipc_subscribers.rs`) runs 24 subscribe-and-disconnect cycles against the real server and requires no receiver left and at most 4 KiB of heap growth.
+
 ### [LIVE-IPC-TCP] TCP loopback transport
 
 Where Unix domain sockets do not exist (Windows), the workspace's socket path exceeds the platform limit, or `deslop-lsp` is started with `--ipc-transport tcp`, the IPC server binds an OS-assigned TCP port on `127.0.0.1` and publishes a **discovery record** at `{workspace_root}/.deslop/cache/deslop.port`. The record is the `IpcEndpointFile` wire model (typeDiagram, `docs/models/live-ipc.td`): `{ "port": <u16>, "token": "<64-hex>" }`.
