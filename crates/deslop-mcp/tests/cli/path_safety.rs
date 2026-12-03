@@ -63,7 +63,7 @@ fn relative_path_insideworkspace_is_accepted() -> Result<()> {
 #[test]
 fn report_for_file_accepts_nonexistent_leaf_but_resolves_parent() -> Result<()> {
     // Query a file that doesn't exist but whose *parent* (the scan
-    // root) does. This exercises safety::canonicalise_best_effort's
+    // root) does. This exercises the path guard's `canonicalise_best_effort`
     // nonexistent-leaf branch, returning an empty cluster set.
     let (child, payload) =
         init_and_tool_payload(DUPLICATES_TOOL, &json!({ (PATH_FIELD): "NeverCreated.cs" }))?;
