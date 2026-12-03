@@ -19,14 +19,12 @@ use deslop_core::{
 
 use super::{
     super::{
-        seeded_session, shape, write, ALLOCATOR, EDITED_FILE, MEASURED_ROUNDS, MEASURING,
-        MIN_NODES, RESIDENT_FILES, SETTLED, WARM_ROUNDS,
+        growth_after_warmup, seeded_service, seeded_session, write, ALLOCATOR, EDITED_FILE,
+        MEASURED_ROUNDS, MEASURING, MIN_NODES, RESIDENT_FILES, SETTLED,
     },
     assert_steady,
 };
 
-/// Sessions constructed and dropped in turn: a session's own heap, including
-/// its grammars and caches, must leave with it.
 /// Replaces the whole pipeline with a fresh full pass.
 fn refresh_cycle(session: &mut AnalysisSession, _root: &Path, _round: u32) -> Result<()> {
     session.refresh_full().map(drop).context("refresh full")
@@ -37,19 +35,12 @@ fn refresh_cycle(session: &mut AnalysisSession, _root: &Path, _round: u32) -> Re
 /// must be released once the new report is published.
 #[test]
 fn full_refresh_rounds_return_the_heap_to_where_it_was() -> Result<()> {
-    let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
-    let workspace = tempfile::tempdir().context("tempdir")?;
-    let root = workspace.path();
-    let mut session = seeded_session(root)?;
-    let cold = shape(&session)?;
-    let grown = super::heap_growth(&mut session, root, refresh_cycle)?;
-    super::assert_steady_shape(&mut session, cold)?;
-    assert_steady(
-        grown,
+    super::assert_scenario_steady(
+        &tempfile::tempdir().context("tempdir")?,
+        refresh_cycle,
+        super::STANDARD_ROUNDS,
         "replace the pipeline with a full refresh",
-        MEASURED_ROUNDS,
-    );
-    Ok(())
+    )
 }
 
 /// A session built the way `initialize` builds one, over `root`.
@@ -74,16 +65,16 @@ fn resident_root() -> Result<tempfile::TempDir> {
     Ok(workspace)
 }
 
+/// Sessions constructed and dropped in turn: a session's own heap, including
+/// its grammars and caches, must leave with it.
 #[test]
 fn sessions_built_and_dropped_in_turn_return_the_heap_to_where_it_was() -> Result<()> {
     let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
     let workspace = resident_root()?;
     let provider: Arc<dyn EmbeddingProvider> = Arc::new(StubProvider::new());
-    let build = || fresh_session(workspace.path(), &provider).map(drop);
-    (0..WARM_ROUNDS).try_for_each(|_| build())?;
-    let warm_heap = ALLOCATOR.current_usage();
-    (0..MEASURED_ROUNDS).try_for_each(|_| build())?;
-    let grown = ALLOCATOR.current_usage().saturating_sub(warm_heap);
+    let grown = growth_after_warmup(super::STANDARD_ROUNDS, |_| {
+        fresh_session(workspace.path(), &provider).map(drop)
+    })?;
     assert_steady(grown, "construct and drop a whole session", MEASURED_ROUNDS);
     Ok(())
 }
@@ -142,10 +133,7 @@ fn cache_seeded_startups_in_turn_return_the_heap_to_where_it_was() -> Result<()>
     let root = workspace.path();
     let provider: Arc<dyn EmbeddingProvider> = Arc::new(StubProvider::new());
     drop(seeded_session(root)?);
-    (0..WARM_ROUNDS).try_for_each(|_| seeded_startup(root, &provider))?;
-    let warm_heap = ALLOCATOR.current_usage();
-    (0..MEASURED_ROUNDS).try_for_each(|_| seeded_startup(root, &provider))?;
-    let grown = ALLOCATOR.current_usage().saturating_sub(warm_heap);
+    let grown = growth_after_warmup(super::STANDARD_ROUNDS, |_| seeded_startup(root, &provider))?;
     assert_steady(
         grown,
         "seed from cache, replay seed-window edits, install the cold pipeline",
@@ -228,7 +216,7 @@ fn embedding_refresh_jobs_return_the_heap_to_where_it_was() -> Result<()> {
     let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
     let workspace = tempfile::tempdir().context("tempdir")?;
     let root = workspace.path();
-    let service = LiveService::new(Arc::new(tokio::sync::Mutex::new(seeded_session(root)?)));
+    let service = seeded_service(root)?;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

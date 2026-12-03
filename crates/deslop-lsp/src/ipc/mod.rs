@@ -173,7 +173,7 @@ fn handle_connection(
         return;
     };
     if !authenticate(&mut reader, expected_token.as_deref()) {
-        let _closed = writer.shutdown_write();
+        let _closed = writer.shutdown(std::net::Shutdown::Write);
         return;
     }
     let Some(request) = read_request(&mut reader, &mut writer) else {
@@ -269,7 +269,7 @@ fn run_subscribe_loop(
         let departed = watch_departure(reader, channels.handle);
         forward_until_departed(writer, departed, channels);
     }
-    let _closed = writer.shutdown_both();
+    let _closed = writer.shutdown(std::net::Shutdown::Both);
 }
 
 /// [LIVE-IPC-SOCKET] Resolves once the client closes its end. A

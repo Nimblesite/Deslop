@@ -120,6 +120,25 @@ fn served_rounds(
     })
 }
 
+/// Heap a measured block of numbered rounds leaves held after a warm block of
+/// them: the leak figure every steady-heap scenario asserts on.
+fn growth_after_warmup(
+    (warm, measured): (u32, u32),
+    mut round: impl FnMut(u32) -> Result<()>,
+) -> Result<usize> {
+    (0..warm).try_for_each(&mut round)?;
+    let warm_heap = ALLOCATOR.current_usage();
+    (warm..warm.saturating_add(measured)).try_for_each(&mut round)?;
+    Ok(ALLOCATOR.current_usage().saturating_sub(warm_heap))
+}
+
+/// The service the LSP serves from, over a seeded session on `root`.
+fn seeded_service(root: &Path) -> Result<LiveService> {
+    Ok(LiveService::new(Arc::new(tokio::sync::Mutex::new(
+        seeded_session(root)?,
+    ))))
+}
+
 /// A workspace of identical classes and a session over it.
 fn seeded_session(root: &Path) -> Result<AnalysisSession> {
     RESIDENT_FILES
@@ -188,18 +207,16 @@ fn served_edit_rounds_release_past_reports_and_return_the_heap_to_where_it_was()
     let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
     let workspace = tempfile::tempdir().context("tempdir")?;
     let root = workspace.path();
-    let service = LiveService::new(Arc::new(tokio::sync::Mutex::new(seeded_session(root)?)));
+    let service = seeded_service(root)?;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .build()
         .context("runtime")?;
-
-    served_rounds(&runtime, &service, root, WARM_ROUNDS)?;
-    let warm_heap = ALLOCATOR.current_usage();
-    served_rounds(&runtime, &service, root, MEASURED_ROUNDS)?;
-    let grown = ALLOCATOR.current_usage().saturating_sub(warm_heap);
+    let grown = growth_after_warmup((WARM_ROUNDS, MEASURED_ROUNDS), |_| {
+        served_rounds(&runtime, &service, root, 1)
+    })?;
     assert!(
         grown <= MAX_GROWTH_BYTES,
-        "{MEASURED_ROUNDS} served rounds that each restore the workspace left {grown} more heap bytes held (from {warm_heap}): past the {MAX_GROWTH_BYTES}-byte bound, so the LSP keeps every past report"
+        "{MEASURED_ROUNDS} served rounds that each restore the workspace left {grown} more heap bytes held: past the {MAX_GROWTH_BYTES}-byte bound, so the LSP keeps every past report"
     );
     Ok(())
 }
