@@ -8,14 +8,12 @@
 
 import * as assert from "node:assert/strict";
 import {
-  DEFAULT_BUBBLE_CLUSTER_MASS,
   FIXTURE_KIND_TITLE,
-  PRIMARY_BUBBLE_CLUSTER_ID,
+  answerReissuedProbe,
   bubbleCluster,
   bubbleFixture,
   deferredProbeClient,
   editAt,
-  probeCluster,
   probeReport,
   resolveProbe,
   settled,
@@ -194,13 +192,8 @@ suite("LiveBubble probe outlived by a report refresh", () => {
       await resolveProbe(requests[0], probeA);
       assert.equal(capture.calls.length, 0, "the stale answer never touches the surface");
 
-      requests[1]?.resolve([probeCluster(PRIMARY_BUBBLE_CLUSTER_ID, DEFAULT_BUBBLE_CLUSTER_MASS)]);
-      await settled();
-      const rendered = capture.visible();
-      assert.ok(rendered !== undefined, "the re-issued probe renders the bubble this edit earned");
-      assert.match(rendered ?? "", new RegExp(FIXTURE_KIND_TITLE), "with the clone kind verdict");
-      assert.match(rendered ?? "", /×\s*5/, "and the refreshed report's occurrence count");
-      assert.match(rendered ?? "", /A\.cs/, "naming the canonical file");
+      const rendered = await answerReissuedProbe(capture, requests[1], "the re-issued probe renders the bubble this edit earned", "and the refreshed report's occurrence count");
+      assert.match(rendered, /A\.cs/, "naming the canonical file");
     });
   });
 });
@@ -239,12 +232,7 @@ suite("LiveBubble probe answered before the acknowledging refresh", () => {
       assert.equal(requests.length, 2, "the acknowledging refresh re-issues the probe");
       assert.deepEqual(requests[1]?.params, requests[0]?.params, "for the same edited range");
 
-      requests[1]?.resolve([probeCluster(PRIMARY_BUBBLE_CLUSTER_ID, DEFAULT_BUBBLE_CLUSTER_MASS)]);
-      await settled();
-      const rendered = capture.visible();
-      assert.ok(rendered !== undefined, "the re-issued probe paints the bubble");
-      assert.match(rendered ?? "", new RegExp(FIXTURE_KIND_TITLE), "with the clone kind verdict");
-      assert.match(rendered ?? "", /×\s*5/, "and the acknowledged report's occurrence count");
+      await answerReissuedProbe(capture, requests[1], "the re-issued probe paints the bubble", "and the acknowledged report's occurrence count");
 
       // Settled against an analysed buffer, the probe is no longer
       // provisional: a later unrelated refresh does not re-issue it.

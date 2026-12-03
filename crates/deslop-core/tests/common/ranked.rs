@@ -4,10 +4,10 @@ use std::collections::HashMap;
 
 use deslop_core::{
     ast::ByteRange,
-    cluster::{Cluster, ClusterBuildInputs, build_ranked_fused_clusters},
+    cluster::{build_ranked_fused_clusters, Cluster, ClusterBuildInputs},
     fingerprint::Fingerprint,
     pair::FusedCluster,
-    report_fixtures::{FIXTURE_KIND, UniformKind},
+    report_fixtures::{UniformKind, FIXTURE_KIND},
     state::{FileId, FileRegistry},
 };
 
@@ -27,6 +27,16 @@ pub(crate) fn materialise(
         file_paths: &HashMap::new(),
         kinds: &UniformKind(FIXTURE_KIND),
     })
+}
+
+/// One cluster's member byte ranges, in published order — the view a
+/// suite compares clusters through.
+pub(crate) fn member_ranges(cluster: &Cluster) -> Vec<(usize, usize)> {
+    cluster
+        .members
+        .iter()
+        .map(|found| (found.byte_range.start, found.byte_range.end))
+        .collect()
 }
 
 /// Builds a fingerprint whose digest and byte range vary by `index`.

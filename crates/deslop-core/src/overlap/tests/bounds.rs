@@ -142,9 +142,7 @@ fn the_kind_multiset_bound_never_undercuts_the_alignment() -> Result<(), String>
 // cost from the raw candidate population.
 #[test]
 fn a_pair_the_bound_refuses_never_pays_for_an_alignment() -> Result<(), String> {
-    let (left_id, right_id) = rust_pair_ids();
-    let left = parse(ACCUMULATE, left_id)?;
-    let right = parse(DISJOINT_KINDS, right_id)?;
+    let (left, right) = parse_pair(ACCUMULATE, DISJOINT_KINDS)?;
     let trees = [left.tree, right.tree];
     let mut measurer = OverlapMeasurer::new(&trees);
     let overlap = measurer.rescue_overlap(&left.whole, &right.whole);
@@ -181,9 +179,7 @@ fn the_rescue_path_agrees_with_the_exact_measure_on_admission() -> Result<(), St
         (ACCUMULATE, DISJOINT_KINDS),
     ];
     for (left_source, right_source) in cases {
-        let (left_id, right_id) = rust_pair_ids();
-        let left = parse(left_source, left_id)?;
-        let right = parse(right_source, right_id)?;
+        let (left, right) = parse_pair(left_source, right_source)?;
         let trees = [left.tree, right.tree];
         let mut rescue_measurer = OverlapMeasurer::new(&trees);
         let mut exact_measurer = OverlapMeasurer::new(&trees);

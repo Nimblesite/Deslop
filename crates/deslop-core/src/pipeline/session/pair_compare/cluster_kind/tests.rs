@@ -6,8 +6,8 @@ use super::exact_text_kind;
 use crate::{
     ast::{ByteRange, NormalizedNode},
     buckets::CONTENT_SUPPORT_FLOOR,
+    cluster_fixtures::fingerprint_of,
     content::{ContentMeasurer, PairScope},
-    fingerprint::{Fingerprint, HashScratch, subtree_hash},
     lang::shared::IDENTIFIER_KIND,
     state::{FileId, FileRegistry},
 };
@@ -61,15 +61,6 @@ fn partitioned_tree(file_id: FileId, divide: usize) -> NormalizedNode {
     node(ROOT_KIND, file_id, range, vec![first, second])
 }
 
-fn fingerprint(tree: &NormalizedNode) -> Fingerprint {
-    Fingerprint {
-        hash: subtree_hash(tree, &mut HashScratch::default()),
-        file_id: tree.file_id,
-        byte_range: tree.byte_range,
-        node_count: tree.subtree_node_count(),
-    }
-}
-
 /// [CLONE-KIND-FOLD] Matching whole bytes and shape do not prove the
 /// authored leaves agree when their byte spans partition differently.
 #[test]
@@ -79,8 +70,8 @@ fn equal_hash_and_bytes_can_have_disagreeing_content_frontiers() {
     let right_id = registry.register(RIGHT_PATH.into());
     let left_tree = partitioned_tree(left_id, LEFT_DIVIDE);
     let right_tree = partitioned_tree(right_id, RIGHT_DIVIDE);
-    let left = fingerprint(&left_tree);
-    let right = fingerprint(&right_tree);
+    let left = fingerprint_of(&left_tree);
+    let right = fingerprint_of(&right_tree);
     assert_eq!(left.hash, right.hash);
     let trees = HashMap::from([(left_id, &left_tree), (right_id, &right_tree)]);
     let sources = HashMap::from([(left_id, SOURCE.to_vec()), (right_id, SOURCE.to_vec())]);

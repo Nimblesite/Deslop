@@ -4,8 +4,9 @@
 import * as assert from "node:assert/strict";
 import * as ts from "typescript";
 
-import { descendants, hasDescendant, parseWebviewSource } from "./webview-source.helpers";
+import { clusterBadgeLabelTemplates, descendants, hasDescendant, jsxAttribute, jsxElementsNamed, jsxTagName, parseWebviewSource } from "./webview-source.helpers";
 
+const BUTTON_TAG = "button";
 const DOC_TEXT_LINK_COMPONENT = "DocTextLink";
 const CLUSTER_ID_TOPIC_CONSTANT = "CLUSTER_ID_TOPIC";
 const CLUSTER_ID_TOPIC_VALUE = "cluster-id";
@@ -86,28 +87,8 @@ function findJsxRenderings(
   return [...renderings];
 }
 
-function jsxTagName(node: ts.JsxOpeningLikeElement): string {
-  const name = node.tagName;
-  return ts.isIdentifier(name) ? name.text : name.getText();
-}
-
-function jsxAttribute(node: ts.JsxOpeningLikeElement, name: string): ts.JsxAttribute | undefined {
-  return node.attributes.properties.find(
-    (attr): attr is ts.JsxAttribute => ts.isJsxAttribute(attr) && attr.name.getText() === name,
-  );
-}
-
-function jsxButtons(root: ts.SourceFile): ts.JsxOpeningLikeElement[] {
-  return descendants(
-    root,
-    (node): node is ts.JsxOpeningLikeElement =>
-      (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
-      jsxTagName(node) === "button",
-  ) as ts.JsxOpeningLikeElement[];
-}
-
 function clusterRendererButtons(): ts.JsxOpeningLikeElement[] {
-  return parseClusterRenderer().flatMap(jsxButtons);
+  return parseClusterRenderer().flatMap((root) => jsxElementsNamed(root, BUTTON_TAG));
 }
 
 function onClickText(button: ts.JsxOpeningLikeElement): string {
@@ -135,50 +116,6 @@ function clusterRendererCorpus(): string {
   return parseClusterRenderer().map(stringCorpus).join("\n");
 }
 
-// The source text of a template expression: its head, every
-// interpolated expression verbatim, and every span's literal tail — the
-// same reconstruction `stringCorpus` performs, extended with expression
-// text so assertions can pin which variable a label is built from.
-function templateText(expr: ts.TemplateExpression): string {
-  const parts = [expr.head.text];
-  for (const span of expr.templateSpans) {
-    parts.push(span.expression.getText());
-    parts.push(span.literal.text);
-  }
-  return parts.join("");
-}
-
-function clusterBadgeLabelTemplates(root: ts.Node): string[] {
-  const out: string[] = [];
-  function visit(node: ts.Node): void {
-    if (
-      (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) &&
-      ts.isIdentifier(node.tagName) &&
-      node.tagName.text === "ClusterBadge"
-    ) {
-      for (const attr of node.attributes.properties) {
-        if (
-          ts.isJsxAttribute(attr) &&
-          attr.name.getText() === "label" &&
-          attr.initializer &&
-          ts.isJsxExpression(attr.initializer) &&
-          attr.initializer.expression
-        ) {
-          const expr = attr.initializer.expression;
-          if (ts.isTemplateExpression(expr)) {
-            out.push(templateText(expr));
-          } else if (ts.isNoSubstitutionTemplateLiteral(expr)) {
-            out.push(expr.text);
-          }
-        }
-      }
-    }
-    node.forEachChild(visit);
-  }
-  visit(root);
-  return out;
-}
-
 suite("cluster webview occurrence locations", () => {
   test("renders occurrence file, line, and column for human readers", () => {
     // [VSIX-WEBVIEW] / issue #8: cluster detail occurrence rows must
@@ -201,7 +138,7 @@ suite("cluster webview occurrence locations", () => {
   test("cluster navigation buttons use local selected-cluster behavior", () => {
     const root = parseClusterWebview();
     const sourceText = root.getFullText();
-    const handlers = jsxButtons(root).map(onClickText).join("\n");
+    const handlers = jsxElementsNamed(root, BUTTON_TAG).map(onClickText).join("\n");
     assert.match(
       handlers,
       /selectPreviousCluster\(list, rank\)/,

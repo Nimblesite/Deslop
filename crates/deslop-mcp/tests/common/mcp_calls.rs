@@ -6,15 +6,15 @@
 use std::{path::Path, process::Command};
 
 use super::{fixture_root, value_get};
-use anyhow::{Result, anyhow};
-use serde_json::{Value, json};
+use anyhow::{anyhow, Result};
+use serde_json::{json, Value};
 
-use super::NAME_FIELD;
-use super::mcp_child::{McpChild, spawn_and_init};
+use super::mcp_child::{spawn_and_init, McpChild};
 use super::mcp_wire::{
     ARGUMENTS_FIELD, DUPLICATES_TOOL, ERROR_CODE_POINTER, ERROR_FIELD, LIMIT_PARAM, OFFSET_PARAM,
     ROOT_FLAG, TOOLS_CALL_METHOD, TOOLS_LIST_METHOD, TOOLS_LIST_POINTER, TOTAL_CLUSTERS_POINTER,
 };
+use super::NAME_FIELD;
 
 /// Magnitude of the JSON-RPC invalid-params error code (the wire code
 /// is negative).

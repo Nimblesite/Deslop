@@ -21,7 +21,10 @@ use deslop_test_support::corpus_score::{
 };
 use serde_json::{json, Value};
 
-use super::{clusters, field, fixture, load_json, occurrence_line_span, occurrences, run_report};
+use super::{
+    clusters, field, fixture, load_json, occurrence_line_span, occurrences, run_report,
+    scan_dir::temp_scan_dir,
+};
 
 /// The fixture tree of judged excerpts.
 pub(crate) const JUDGED_FIXTURE: &str = "judged-string-pairs";
@@ -119,6 +122,18 @@ pub(crate) fn scan_and_score(scan_root: &Path, register: &Value) -> Result<(Valu
     let report = run_report(scan_root, MIN_NODES)?;
     let score = score_repo(JUDGED_FIXTURE, register, &report)?;
     Ok((report, score))
+}
+
+/// The judged fixture seeded with every repository and scored against
+/// `register`: the workspace (bind it), the scan root, the report and the
+/// score. The opening of every journey that mutates the tree afterwards.
+pub(crate) fn scored_fixture(
+    register: &Value,
+) -> Result<(tempfile::TempDir, PathBuf, Value, RepoScore)> {
+    let (tmp, root) = temp_scan_dir(JUDGED_FIXTURE)?;
+    seed_repos(&root, &all_repos())?;
+    let (report, score) = scan_and_score(&root, register)?;
+    Ok((tmp, root, report, score))
 }
 
 /// One wrong entry, written so the failure names the judged pair.

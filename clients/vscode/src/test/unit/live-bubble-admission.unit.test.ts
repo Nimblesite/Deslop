@@ -10,12 +10,14 @@
 
 import * as assert from "node:assert/strict";
 import { ghostText, inlineText } from "../../bubble/live";
-import { assertBubbleShows, BubbleCapture, bubbleCluster, renderStep, renderStepOffersNothing, setBubbleMode, span, withBubble } from "./bubble.helpers";
+import { assertBubbleShows, BubbleCapture, bubbleCluster, expectInlineStep, renderStep, renderStepOffersNothing, setBubbleMode, span, withBubble } from "./bubble.helpers";
 import type { LiveBubble } from "../../bubble/live";
 import type { ReportCluster } from "../../types/report";
 import { SEVERITY_DOT } from "../../design";
 import { reportWithClusters } from "./report.helpers";
 
+
+const NEAR_COUNT = 3;
 
 // One journey step that additionally pins the absence of the pair
 // vocabulary (bars, per-axis values, verdicts) from the surface.
@@ -54,20 +56,15 @@ suite("LiveBubble admission", () => {
     // edits, so the engine's own admission stands. The bubble must
     // render every reported cluster — no client-side signal value,
     // however low, may hide it from the flagship live surface.
-    const near = bubbleCluster("c-near", 12, { occurrenceTotal: 3 });
+    const near = bubbleCluster("c-near", 12, { occurrenceTotal: NEAR_COUNT });
     await withBubble({
       snapshot: reportWithClusters([near]),
     }, async ({ capture, bubble }) => {
       // 1. The user's cursor lands on the near miss.
-      const visible = renderWithoutSignalBars(capture, bubble, 0, [near], "at cursor land");
-      assert.match(visible, /×\s*3/, "bubble renders the occurrence count");
-      assert.match(visible, /A\.cs/, "bubble names the canonical file");
-      assert.ok(capture.visibleHover() !== undefined, "inline bubble carries a hover card");
+      expectInlineStep(capture, bubble, 0, [near], "at cursor land", NEAR_COUNT);
 
       // 2. The user moves the cursor within the same cluster.
-      const moved = renderWithoutSignalBars(capture, bubble, 6, [near], "after cursor move");
-      assert.match(moved, /×\s*3/, "the count survives a cursor move");
-      assert.ok(capture.visibleHover() !== undefined, "the hover survives a cursor move");
+      expectInlineStep(capture, bubble, 6, [near], "after cursor move", NEAR_COUNT);
 
       // 3. The user switches to ghost mode.
       await setBubbleMode("ghost");

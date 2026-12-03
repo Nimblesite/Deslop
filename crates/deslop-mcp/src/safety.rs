@@ -71,13 +71,30 @@ pub fn resolve_within_root(root: &Path, candidate: &Path) -> Result<PathBuf, Pat
     }
 }
 
+/// The I/O fault `source` raised while resolving `path`.
+fn io_fault(path: &Path, source: io::Error) -> PathResolutionError {
+    PathResolutionError::Io {
+        path: path.to_path_buf(),
+        source,
+    }
+}
+
+/// The fault for a `path` that has no `what` component, so it cannot be
+/// resolved against the workspace root.
+fn unresolvable(path: &Path, kind: io::ErrorKind, what: &str) -> PathResolutionError {
+    io_fault(
+        path,
+        io::Error::new(
+            kind,
+            format!("path has no {what}; cannot resolve against workspace root"),
+        ),
+    )
+}
+
 /// Canonicalises `path` — wraps [`std::fs::canonicalize`] so the error
 /// path is uniform.
 fn canonicalise(path: &Path) -> Result<PathBuf, PathResolutionError> {
-    std::fs::canonicalize(path).map_err(|source| PathResolutionError::Io {
-        path: path.to_path_buf(),
-        source,
-    })
+    std::fs::canonicalize(path).map_err(|source| io_fault(path, source))
 }
 
 /// Canonicalises `path`; if the leaf does not exist, canonicalises
@@ -88,26 +105,15 @@ fn canonicalise_best_effort(path: &Path) -> Result<PathBuf, PathResolutionError>
     match std::fs::canonicalize(path) {
         Ok(resolved) => Ok(resolved),
         Err(io_err) if io_err.kind() == io::ErrorKind::NotFound => {
-            let parent = path.parent().ok_or_else(|| PathResolutionError::Io {
-                path: path.to_path_buf(),
-                source: io::Error::new(
-                    io::ErrorKind::NotFound,
-                    "path has no parent; cannot resolve against workspace root",
-                ),
-            })?;
-            let leaf = path.file_name().ok_or_else(|| PathResolutionError::Io {
-                path: path.to_path_buf(),
-                source: io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    "path has no final component; cannot resolve against workspace root",
-                ),
+            let parent = path
+                .parent()
+                .ok_or_else(|| unresolvable(path, io::ErrorKind::NotFound, "parent"))?;
+            let leaf = path.file_name().ok_or_else(|| {
+                unresolvable(path, io::ErrorKind::InvalidInput, "final component")
             })?;
             let canonical_parent = canonicalise(parent)?;
             Ok(canonical_parent.join(leaf))
         }
-        Err(source) => Err(PathResolutionError::Io {
-            path: path.to_path_buf(),
-            source,
-        }),
+        Err(source) => Err(io_fault(path, source)),
     }
 }

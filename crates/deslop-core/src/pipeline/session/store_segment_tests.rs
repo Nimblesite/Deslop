@@ -140,43 +140,34 @@ fn assert_aligned(store: &CorpusStore) {
     }
 }
 
+/// Each replacement: the file's segment index, its name, the record count
+/// it moves to, the population afterwards, and what changed.
+const REPLACEMENTS: [(usize, &str, usize, usize, &str); 3] = [
+    (0, "a.rs", 3, 7, "beginning file +1 record"),
+    (1, "b.rs", 1, 6, "middle file -1 record"),
+    (2, "c.rs", 5, 9, "end file +3 records"),
+];
+
 /// Replacing a file at the beginning, middle, and end of a
 /// multi-segment population — with different record counts, so the
 /// splices grow and shrink inside segments — keeps every remaining
 /// fingerprint aligned with its signature.
 #[test]
 fn upserts_across_a_multi_segment_population_stay_aligned() -> Result<(), String> {
-    let (store, ids) = three_segment_store();
-    let mut store = store;
+    let (mut store, ids) = three_segment_store();
     assert_aligned(&store);
     assert_eq!(store.fingerprint_count(), 6, "three files of two records");
-
-    // Beginning: a.rs grows from two records to three.
-    store.upsert(
-        id_at(&ids, 0)?,
-        PathBuf::from("a.rs"),
-        cached(marker_at(0), 3, id_at(&ids, 0)?),
-    );
-    assert_eq!(store.fingerprint_count(), 7, "beginning file +1 record");
-    assert_aligned(&store);
-
-    // Middle: b.rs shrinks from two records to one.
-    store.upsert(
-        id_at(&ids, 1)?,
-        PathBuf::from("b.rs"),
-        cached(marker_at(1), 1, id_at(&ids, 1)?),
-    );
-    assert_eq!(store.fingerprint_count(), 6, "middle file -1 record");
-    assert_aligned(&store);
-
-    // End: c.rs grows from two records to five.
-    store.upsert(
-        id_at(&ids, 2)?,
-        PathBuf::from("c.rs"),
-        cached(marker_at(2), 5, id_at(&ids, 2)?),
-    );
-    assert_eq!(store.fingerprint_count(), 9, "end file +3 records");
-    assert_aligned(&store);
+    // Beginning: a.rs grows from two records to three; middle: b.rs shrinks
+    // to one; end: c.rs grows to five.
+    for (index, name, records, expected, change) in REPLACEMENTS {
+        store.upsert(
+            id_at(&ids, index)?,
+            PathBuf::from(name),
+            cached(marker_at(index), records, id_at(&ids, index)?),
+        );
+        assert_eq!(store.fingerprint_count(), expected, "{change}");
+        assert_aligned(&store);
+    }
     Ok(())
 }
 

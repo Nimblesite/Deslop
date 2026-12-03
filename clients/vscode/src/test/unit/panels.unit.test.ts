@@ -45,6 +45,60 @@ function activeLocation(): { file: string; line: number } {
   return { file: fs.realpathSync(editor.document.uri.fsPath), line: editor.selection.start.line };
 }
 
+type FileMetricRow = ReturnType<typeof metrics>["per_file"][number];
+
+const CLOSE_ALL_EDITORS = "workbench.action.closeAllEditors";
+
+/** The engine's per-file row: `duplicatedLoc` of the file's lines duplicated, `percent`. */
+function fileMetric(path: string, duplicatedLoc: number, percent: number): FileMetricRow {
+  return { path, language: "csharp", analysed_loc: SOURCE_LINES.length, duplicated_loc: duplicatedLoc, duplication_percent: percent };
+}
+
+/**
+ * A workspace holding a duplicated file with two clusters — the top-ranked one
+ * hidden when `topHidden` — and a clean file. `perFile` names the one row the
+ * report's metrics carry. `open` posts an `open/file` row and reports where the
+ * editor landed.
+ */
+async function withOpenFileRows(
+  { perFile, topHidden = false }: { perFile: (files: { duplicated: string; clean: string }) => FileMetricRow; topHidden?: boolean },
+  body: (
+    open: (path: unknown) => Promise<{ file: string; line: number }>,
+    files: { duplicated: string; clean: string },
+    store: ReportStore,
+  ) => Promise<void>,
+): Promise<void> {
+  await withTempDir(TEMP_PREFIX, async (dir) => {
+    const duplicated = fs.realpathSync(dir) + `/${DUPLICATED_FILE}`;
+    const clean = fs.realpathSync(dir) + `/${CLEAN_FILE}`;
+    for (const file of [duplicated, clean]) fs.writeFileSync(file, `${SOURCE_LINES.join("\n")}\n`);
+    // The lower-ranked cluster is listed first: the row must follow the
+    // engine's rank, not the order the clusters happen to arrive in.
+    const store = storeWith(
+      emptyReport({
+        clusters: [
+          clusterAtLine("lower", LOWER_RANK, duplicated, LIGHTER_DUPLICATE_LINE),
+          clusterAtLine("top", TOP_RANK, duplicated, HEAVIER_DUPLICATE_LINE, topHidden),
+        ],
+        metrics: metrics({ per_file: [perFile({ duplicated, clean })] }),
+      }),
+    );
+    try {
+      await body(
+        async (path) => {
+          await handleMessage(store, { kind: "open/file", path });
+          return activeLocation();
+        },
+        { duplicated, clean },
+        store,
+      );
+    } finally {
+      await vscode.commands.executeCommand(CLOSE_ALL_EDITORS);
+      store.dispose();
+    }
+  });
+}
+
 suite("webview handleMessage", () => {
   test("ignores malformed messages", async () => {
     const store = new ReportStore();
@@ -74,67 +128,26 @@ suite("webview handleMessage", () => {
   });
 
   test("[VSIX-METRICS-REPORT-NAVIGATE] open/file opens the file at its highest-ranked duplicate", async () => {
-    await withTempDir(TEMP_PREFIX, async (dir) => {
-      const duplicated = fs.realpathSync(dir) + `/${DUPLICATED_FILE}`;
-      const clean = fs.realpathSync(dir) + `/${CLEAN_FILE}`;
-      for (const file of [duplicated, clean]) fs.writeFileSync(file, `${SOURCE_LINES.join("\n")}\n`);
-      // The lower-ranked cluster is listed first: the row must follow the
-      // engine's rank, not the order the clusters happen to arrive in.
-      const store = storeWith(
-        emptyReport({
-          clusters: [
-            clusterAtLine("lighter", LOWER_RANK, duplicated, LIGHTER_DUPLICATE_LINE),
-            clusterAtLine("heavier", TOP_RANK, duplicated, HEAVIER_DUPLICATE_LINE),
-          ],
-          // The engine measures the clean file too: its row carries the
-          // parser identity the opened occurrence takes.
-          metrics: metrics({
-            per_file: [{ path: clean, language: "csharp", analysed_loc: SOURCE_LINES.length, duplicated_loc: 0, duplication_percent: 0 }],
-          }),
-        }),
-      );
-      await handleMessage(store, { kind: "open/file", path: duplicated });
-      assert.deepEqual(activeLocation(), { file: duplicated, line: HEAVIER_DUPLICATE_LINE });
-
+    await withOpenFileRows({ perFile: ({ clean }) => fileMetric(clean, 0, 0) }, async (open, { duplicated, clean }) => {
+      assert.deepEqual(await open(duplicated), { file: duplicated, line: HEAVIER_DUPLICATE_LINE });
       // A file no cluster touches still opens, at its first line.
-      await handleMessage(store, { kind: "open/file", path: clean });
-      assert.deepEqual(activeLocation(), { file: clean, line: FILE_TOP_LINE });
-
+      assert.deepEqual(await open(clean), { file: clean, line: FILE_TOP_LINE });
       // Malformed rows open nothing: the clean file stays active.
-      for (const path of [undefined, 7, ""]) await handleMessage(store, { kind: "open/file", path });
-      assert.deepEqual(activeLocation(), { file: clean, line: FILE_TOP_LINE });
-      await vscode.commands.executeCommand("workbench.action.closeAllEditors");
-      store.dispose();
+      for (const path of [undefined, 7, ""]) {
+        assert.deepEqual(await open(path), { file: clean, line: FILE_TOP_LINE });
+      }
     });
   });
 
   test("[VSIX-METRICS-REPORT-NAVIGATE] open/file never lands on a hidden or stale range", async () => {
-    await withTempDir(TEMP_PREFIX, async (dir) => {
-      const duplicated = fs.realpathSync(dir) + `/${DUPLICATED_FILE}`;
-      fs.writeFileSync(duplicated, `${SOURCE_LINES.join("\n")}\n`);
+    await withOpenFileRows({ perFile: ({ duplicated }) => fileMetric(duplicated, 1, 20), topHidden: true }, async (open, { duplicated }, store) => {
       // The top-ranked occurrence is hidden by `report_hide`: the panel does
       // not show it, so the row opens the highest-ranked visible duplicate.
-      const store = storeWith(
-        emptyReport({
-          clusters: [
-            clusterAtLine("hidden-top", TOP_RANK, duplicated, HEAVIER_DUPLICATE_LINE, true),
-            clusterAtLine("visible", LOWER_RANK, duplicated, LIGHTER_DUPLICATE_LINE),
-          ],
-          metrics: metrics({
-            per_file: [{ path: duplicated, language: "csharp", analysed_loc: SOURCE_LINES.length, duplicated_loc: 1, duplication_percent: 20 }],
-          }),
-        }),
-      );
-      await handleMessage(store, { kind: "open/file", path: duplicated });
-      assert.deepEqual(activeLocation(), { file: duplicated, line: LIGHTER_DUPLICATE_LINE });
-
+      assert.deepEqual(await open(duplicated), { file: duplicated, line: LIGHTER_DUPLICATE_LINE });
       // [VSIX-STATE-DIRTY] An unsaved edit makes every recorded range in the
       // file stale; the panel elides them, so the row opens the file's top.
       store.markFileDirty(duplicated, 2);
-      await handleMessage(store, { kind: "open/file", path: duplicated });
-      assert.deepEqual(activeLocation(), { file: duplicated, line: FILE_TOP_LINE });
-      await vscode.commands.executeCommand("workbench.action.closeAllEditors");
-      store.dispose();
+      assert.deepEqual(await open(duplicated), { file: duplicated, line: FILE_TOP_LINE });
     });
   });
 

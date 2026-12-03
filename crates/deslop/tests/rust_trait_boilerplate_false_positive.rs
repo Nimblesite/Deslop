@@ -23,18 +23,11 @@ fn deslop_core_lang_dir() -> Result<PathBuf> {
         .join("lang"))
 }
 
-fn cluster_paths(cluster: &Value) -> BTreeSet<&str> {
-    occurrences(cluster)
-        .iter()
-        .filter_map(|occurrence| occurrence.get("path").and_then(Value::as_str))
-        .collect()
-}
-
 fn language_parser_adapter_clusters(report: &Value, scan_root: &Path) -> Result<Vec<String>> {
     let target_files = BTreeSet::from(["csharp.rs", "python.rs", "rust_lang.rs"]);
     let mut offenders = Vec::new();
     for cluster in clusters(report) {
-        let paths = cluster_paths(cluster);
+        let paths = occurrence_path_set(cluster);
         if !target_files.is_subset(&paths) {
             continue;
         }

@@ -6,12 +6,12 @@
 //! that exposed the scan-per-question cost: one file of look-alike
 //! functions whose every same-position statement is Merkle-equal.
 
-use super::{ExactClones, range_index::RangeIndex};
+use super::{range_index::RangeIndex, ExactClones};
 use crate::{
     ast::ByteRange,
     fingerprint::Fingerprint,
     pair::{
-        CandidatePair, FUSED_THRESHOLD, LSH_ONLY_MIN_JACCARD, LSH_ONLY_MIN_NODE_COUNT, PairScore,
+        CandidatePair, PairScore, FUSED_THRESHOLD, LSH_ONLY_MIN_JACCARD, LSH_ONLY_MIN_NODE_COUNT,
         SHARED_SUBTREE_MIN_JACCARD,
     },
     state::FileRegistry,
@@ -206,8 +206,8 @@ fn corpus() -> ([Fingerprint; FINGERPRINT_COUNT], Vec<CandidatePair>) {
 }
 
 #[test]
-fn enclosed_nodes_is_the_largest_clone_both_declarations_wrap_besides_themselves()
--> Result<(), &'static str> {
+fn enclosed_nodes_is_the_largest_clone_both_declarations_wrap_besides_themselves(
+) -> Result<(), &'static str> {
     let (fingerprints, pairs) = corpus();
     let clones = ExactClones::within_one_file(&pairs, &fingerprints);
     let at = |index: usize| fingerprints.get(index).ok_or(OUTSIDE_CORPUS);

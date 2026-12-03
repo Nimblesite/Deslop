@@ -11,7 +11,10 @@
 //! proof of both: a reported rename must slice to differing bytes
 //! ([PIPELINE-CLUSTER-CLOSURE]).
 
+use std::path::PathBuf;
+
 use anyhow::Result;
+use serde_json::Value;
 
 use crate::common::{
     signals::{assert_admitted_rename_cluster, top_visible_cluster},
@@ -61,8 +64,7 @@ fn typescript_near_miss_produces_cross_file_structural_cluster() -> Result<()> {
 /// is admitted, byte-distinct (a rename, not a copy), and free of any
 /// pair-only surface.
 fn assert_type2_clone(fixture_name: &str, min_nodes: u32, left: &str, right: &str) -> Result<()> {
-    let scan_root = fixture(fixture_name);
-    let report = run_report(&scan_root, min_nodes)?;
+    let (scan_root, report) = fixture_report(fixture_name, min_nodes)?;
     let top = top_visible_cluster(&report, fixture_name)?;
     assert_admitted_rename_cluster(&scan_root, top, fixture_name, &[left, right], &report)
 }
@@ -71,16 +73,20 @@ fn assert_type2_clone(fixture_name: &str, min_nodes: u32, left: &str, right: &st
 /// occurrences span both files and slice to differing bytes — the
 /// enclosing view, not the byte-identical fragment gh #408 would publish.
 fn assert_type3_clone(fixture_name: &str, min_nodes: u32, left: &str, right: &str) -> Result<()> {
+    let (scan_root, report) = fixture_report(fixture_name, min_nodes)?;
+    let files = [left, right];
+    let cluster = cluster_spanning(&report, &files).ok_or_else(|| {
+        anyhow::anyhow!(
+            "{fixture_name} must report a clone spanning {left} and {right}: {report:#}"
+        )
+    })?;
+    assert_admitted_rename_cluster(&scan_root, cluster, fixture_name, &files, &report)
+}
+
+/// The named fixture, scanned at `min_nodes`: its scan root for slicing
+/// occurrence bytes, and the parsed report.
+fn fixture_report(fixture_name: &str, min_nodes: u32) -> Result<(PathBuf, Value)> {
     let scan_root = fixture(fixture_name);
     let report = run_report(&scan_root, min_nodes)?;
-    let files = [left, right];
-    let cluster = clusters(&report)
-        .iter()
-        .find(|cluster| cluster_covers_files(cluster, &files))
-        .ok_or_else(|| {
-            anyhow::anyhow!(
-                "{fixture_name} must report a clone spanning {left} and {right}: {report:#}"
-            )
-        })?;
-    assert_admitted_rename_cluster(&scan_root, cluster, fixture_name, &files, &report)
+    Ok((scan_root, report))
 }

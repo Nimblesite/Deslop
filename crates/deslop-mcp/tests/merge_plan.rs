@@ -6,8 +6,8 @@
 
 use anyhow::{anyhow, ensure, Context, Result};
 use common::{
-    copied_fixture_named, spawn_lsp_and_wait_for_socket, structured_content,
-    wait_for_state_then_init_mcp, ChildKillOnDrop, McpHandle,
+    call_tool, copied_fixture_named, spawn_lsp_and_wait_for_socket, wait_for_state_then_init_mcp,
+    ChildKillOnDrop, McpHandle,
 };
 use serde_json::{json, Value};
 
@@ -25,23 +25,13 @@ fn mcp_session(fixture: &str) -> Result<(tempfile::TempDir, ChildKillOnDrop, Mcp
     Ok((workspace, lsp, mcp))
 }
 
-/// Requests the `n` worst clusters and returns the structured payload.
+/// Requests the `count` worst clusters and returns the structured payload.
 fn request_top_offenders(mcp: &mut McpHandle, count: u32) -> Result<Value> {
-    let offenders = mcp.request(
-        "tools/call",
-        &json!({ "name": "duplicates", "arguments": { "offset": 0, "limit": count, "detail": "full" } }),
-    )?;
-    structured_content(&offenders, "duplicates")
-}
-
-/// Requests `merge-plan` for `cluster_id` and returns the structured
-/// plan — the request idiom every scenario shares.
-fn request_merge_plan(mcp: &mut McpHandle, cluster_id: &str) -> Result<Value> {
-    let response = mcp.request(
-        "tools/call",
-        &json!({ "name": "merge-plan", "arguments": { "id": cluster_id } }),
-    )?;
-    structured_content(&response, "merge-plan")
+    call_tool(
+        mcp,
+        "duplicates",
+        &json!({ "offset": 0, "limit": count, "detail": "full" }),
+    )
 }
 
 /// [AUTOFIX-MERGE-MCP]: a mergeable cluster returns a mechanical plan
@@ -57,7 +47,7 @@ fn merge_plan_returns_mechanical_plan_over_ipc() -> Result<()> {
         .context("worst cluster id present")?
         .to_owned();
 
-    let plan = request_merge_plan(&mut mcp, &cluster_id)?;
+    let plan = call_tool(&mut mcp, "merge-plan", &json!({ "id": cluster_id }))?;
 
     ensure!(
         plan.pointer("/verdict/kind").and_then(Value::as_str) == Some("mechanical"),
@@ -138,7 +128,7 @@ fn unmergeable_cluster_answers_with_ai_or_human() -> Result<()> {
         ));
     };
 
-    let plan = request_merge_plan(&mut mcp, &cluster_id)?;
+    let plan = call_tool(&mut mcp, "merge-plan", &json!({ "id": cluster_id }))?;
     let verdict = plan
         .pointer("/verdict/kind")
         .and_then(Value::as_str)
@@ -181,7 +171,7 @@ fn merge_plan_routes_cross_file_cluster_to_consolidation() -> Result<()> {
         .context("a cross-file cluster surfaces in the offenders")?
         .to_owned();
 
-    let plan = request_merge_plan(&mut mcp, &cluster_id)?;
+    let plan = call_tool(&mut mcp, "merge-plan", &json!({ "id": cluster_id }))?;
     ensure!(
         plan.pointer("/verdict/kind").and_then(Value::as_str) == Some("mechanical"),
         "the cross-file cluster must consolidate mechanically, got {plan}"

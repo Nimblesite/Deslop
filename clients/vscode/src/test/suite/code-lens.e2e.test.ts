@@ -130,6 +130,20 @@ function assertLens(
   assert.ok(title.endsWith(JUMP_ACTION_SUFFIX), `the lens ends with the jump action: ${title}`);
 }
 
+/** Every lens in `lenses` sits at its occurrence's first line, in file order; `when` names the moment. */
+function assertLensesAt(
+  lenses: vscode.CodeLens[],
+  cluster: ReportCluster,
+  startLines: readonly number[],
+  when: string,
+): void {
+  startLines.forEach((startLine, index) => {
+    const lens = lenses[index];
+    assert.ok(lens, `lens ${index} is present ${when}`.trim());
+    assertLens(lens, cluster, index, startLine, SHIPPING_LENS_TITLE_PREFIX);
+  });
+}
+
 suite("code lens (real LSP)", () => {
   test("diagnostics are opt-in: the setting defaults to off", async () => {
     await activateExtension();
@@ -157,11 +171,7 @@ suite("code lens (real LSP)", () => {
     await openFixture(SHIPPING_FILE);
     const lenses = await lensesFor(uri, SHIPPING_START_LINES.length);
     assert.equal(lenses.length, SHIPPING_START_LINES.length, "one lens per occurrence in the file");
-    SHIPPING_START_LINES.forEach((startLine, index) => {
-      const lens = lenses[index];
-      assert.ok(lens, `lens ${index} is present`);
-      assertLens(lens, cluster, index, startLine, SHIPPING_LENS_TITLE_PREFIX);
-    });
+    assertLensesAt(lenses, cluster, SHIPPING_START_LINES, "");
     assert.deepEqual(deslopDiagnostics(uri), [], "no Deslop diagnostic is published while diagnostics are off");
   });
 
@@ -198,22 +208,14 @@ suite("code lens (real LSP)", () => {
       await editor.document.save();
       const cluster = await waitForStartLines(api, SHIPPING_FILE, shifted);
       const lenses = await lensesFor(uri, shifted.length);
-      shifted.forEach((startLine, index) => {
-        const lens = lenses[index];
-        assert.ok(lens, `lens ${index} is present after the edit`);
-        assertLens(lens, cluster, index, startLine, SHIPPING_LENS_TITLE_PREFIX);
-      });
+      assertLensesAt(lenses, cluster, shifted, "after the edit");
     } finally {
       await deleteRange(editor, 0, 0, ONE_LINE, 0);
       await editor.document.save();
     }
     const restored = await waitForStartLines(api, SHIPPING_FILE, SHIPPING_START_LINES);
     const lenses = await lensesFor(uri, SHIPPING_START_LINES.length);
-    SHIPPING_START_LINES.forEach((startLine, index) => {
-      const lens = lenses[index];
-      assert.ok(lens, `lens ${index} is present after the restore`);
-      assertLens(lens, restored, index, startLine, SHIPPING_LENS_TITLE_PREFIX);
-    });
+    assertLensesAt(lenses, restored, SHIPPING_START_LINES, "after the restore");
   });
 
   test("a cross-file pair lenses only the occurrence that lives in the open file", async () => {

@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{RENAME_CORROBORATION_MIN_OCCURRENCES, pair_counts, substituted_pairs};
+use super::{pair_counts, substituted_pairs, RENAME_CORROBORATION_MIN_OCCURRENCES};
 
 /// The bidirectionally-modal substitution test shared by the substance
 /// and rename measures: a position is explained when its pair is the

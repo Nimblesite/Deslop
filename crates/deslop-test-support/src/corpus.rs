@@ -18,17 +18,17 @@ use std::{
     process::Output,
 };
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{anyhow, Context, Result};
 use serde_json::Value;
 
 use crate::{
-    corpus_measure::{ProcessCost, measured_run, measurement},
+    corpus_measure::{measured_run, measurement, ProcessCost},
     report_field::ReportField,
 };
 
 mod baseline;
 
-pub use baseline::{BASELINE_ENV, Baseline, KNOWN_FAILURES_PATH, baseline_mode, classify};
+pub use baseline::{baseline_mode, classify, Baseline, BASELINE_ENV, KNOWN_FAILURES_PATH};
 
 /// [CORPUS-PIN] The one list naming the files under `corpus/` and
 /// `corpus/register/` that describe no single upstream repository, so no
@@ -433,6 +433,31 @@ fn byte_offset(occurrence: &Value, field: ReportField) -> Result<usize> {
         .count_of(occurrence)
         .and_then(|value| usize::try_from(value).ok())
         .ok_or_else(|| anyhow!("occurrence is missing {}", field.name()))
+}
+
+/// A string field of `value`, blank when absent or not a string and
+/// trimmed of surrounding whitespace: the lenient read every manifest and
+/// register contract uses for prose fields, where a missing field and an
+/// empty one are the same failure.
+#[must_use]
+pub fn prose_field(value: &Value, name: &str) -> String {
+    value
+        .get(name)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .trim()
+        .to_owned()
+}
+
+/// The file stem of `path`, empty when it has none: the name a manifest,
+/// register or settings file is listed under by every contract that reads
+/// a corpus directory.
+#[must_use]
+pub fn file_stem(path: &Path) -> String {
+    path.file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or_default()
+        .to_owned()
 }
 
 /// Array-valued field of `value`, or an empty slice when absent or not an

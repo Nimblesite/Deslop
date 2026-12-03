@@ -20,11 +20,11 @@
 //! message cases pin the three things `data_table_rank` got wrong (gh #540) —
 //! all three already correct in the sibling `boilerplate_rank` check.
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{anyhow, Context, Result};
 use deslop_core::wire_generated::{ClusterKind, ReportCluster, ReportOccurrence};
 use serde_json::Value;
 
-use super::{MIN_TABLE_ENTRIES, data_table_failure, occurrence_is_a_literal_table};
+use super::{data_table_failure, occurrence_is_a_literal_table, MIN_TABLE_ENTRIES};
 use crate::corpus::Failure;
 
 /// The language the single-language fixtures are written in.

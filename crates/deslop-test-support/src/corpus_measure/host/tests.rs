@@ -9,9 +9,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{ensure, Context, Result};
 
-use super::{Deadline, MeasureLock, SCAN_NICENESS, is_live};
+use super::{is_live, Deadline, MeasureLock, SCAN_NICENESS};
 use crate::corpus_measure::measured_run;
 
 /// A deadline short enough that a test never waits on it for long.

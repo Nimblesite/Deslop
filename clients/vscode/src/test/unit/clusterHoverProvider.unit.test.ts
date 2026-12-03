@@ -11,29 +11,24 @@ import { ClusterHoverProvider } from "../../decorations/clusterHoverProvider";
 import { ReportStore } from "../../reportStore";
 import { Report, ReportCluster } from "../../types/report";
 import { reportWithClusters } from "./report.helpers";
-import { occurrence, wireCluster } from "../cluster.helpers";
+import { rangeCluster } from "../cluster.helpers";
+import { plaintextDocument } from "../editor.helpers";
 import { storeWith } from "./report-store.helpers";
+
+const HOVER_CLUSTER_MASS = 9;
+const HOVER_CLUSTER_NODE_COUNT = 3;
 
 function reportWith(clusters: ReportCluster[]): Report {
   return reportWithClusters(clusters);
 }
 
 function clusterAt(path: string, startByte: number, endByte: number): ReportCluster {
-  return wireCluster({
-    id: `${path}:${startByte}:${endByte}`,
-    mass: 9,
-        canonical_node_count: 3,
-        occurrences: [occurrence(path, startByte, endByte)],
-  });
-}
-
-async function openDoc(content: string): Promise<vscode.TextDocument> {
-  return await vscode.workspace.openTextDocument({ content, language: "plaintext" });
+  return rangeCluster(path, startByte, endByte, HOVER_CLUSTER_MASS, HOVER_CLUSTER_NODE_COUNT);
 }
 
 suite("cluster hover provider", () => {
   test("provideHover renders the shared card for a cluster covering the cursor", async () => {
-    const doc = await openDoc("hello world");
+    const doc = await plaintextDocument("hello world");
     const store = storeWith(reportWith([clusterAt(doc.uri.fsPath, 0, 11)]));
     const provider = new ClusterHoverProvider(store);
 
@@ -48,7 +43,7 @@ suite("cluster hover provider", () => {
   });
 
   test("provideHover returns null when no occurrence covers the cursor", async () => {
-    const doc = await openDoc("hello world");
+    const doc = await plaintextDocument("hello world");
     const store = new ReportStore();
     // Range covers only "hello" (bytes 0-5); the cursor sits past it.
     store.setSnapshot(reportWith([clusterAt(doc.uri.fsPath, 0, 5)]), 0);
@@ -58,7 +53,7 @@ suite("cluster hover provider", () => {
   });
 
   test("provideHover returns null when a different file holds the only cluster", async () => {
-    const doc = await openDoc("hello world");
+    const doc = await plaintextDocument("hello world");
     const store = storeWith(reportWith([clusterAt("/some/other/file.cs", 0, 11)]));
     const provider = new ClusterHoverProvider(store);
 
@@ -66,7 +61,7 @@ suite("cluster hover provider", () => {
   });
 
   test("provideHover returns null when the visible report is empty", async () => {
-    const doc = await openDoc("hello world");
+    const doc = await plaintextDocument("hello world");
     const provider = new ClusterHoverProvider(new ReportStore());
 
     assert.equal(provider.provideHover(doc, new vscode.Position(0, 0)), null);

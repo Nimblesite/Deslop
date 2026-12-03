@@ -4,8 +4,8 @@ use serde_json::Value;
 
 use crate::{
     corpus::{
-        Failure, cluster_shows_span, reports_clone_spanning, visible_clone_clusters,
-        visible_clusters,
+        cluster_shows_span, reports_clone_spanning, visible_clone_clusters, visible_clusters,
+        Failure,
     },
     // [RANK-STRUCTURAL-ONLY] Informational families are outside clone mass and ranking.
     corpus_score::is_informational_finding,
@@ -272,7 +272,11 @@ fn curated_files(entry: &Value) -> Vec<String> {
         .iter()
         .filter_map(|file| file.as_str().map(ToOwned::to_owned))
         .collect();
-    if files.len() >= 2 { files } else { Vec::new() }
+    if files.len() >= 2 {
+        files
+    } else {
+        Vec::new()
+    }
 }
 
 #[cfg(test)]

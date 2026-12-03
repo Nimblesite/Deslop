@@ -3,7 +3,6 @@
 // because they exercise the dist/ bundle, not the instrumented out/ module.
 
 import * as assert from "node:assert/strict";
-import * as path from "node:path";
 import * as vscode from "vscode";
 import {
   handleMessage,
@@ -11,14 +10,7 @@ import {
   openReportPanel,
 } from "../../webview/panels";
 import { ReportStore } from "../../reportStore";
-
-function fakeCtx(): vscode.ExtensionContext {
-  return {
-    extensionPath: path.join(__dirname, "..", "..", ".."),
-    extensionUri: vscode.Uri.file(path.join(__dirname, "..", "..", "..")),
-    subscriptions: [] as vscode.Disposable[],
-  } as unknown as vscode.ExtensionContext;
-}
+import { fakeExtensionContext as fakeCtx } from "./package.helpers";
 
 type PanelOpener = (ctx: vscode.ExtensionContext, store: ReportStore) => void;
 

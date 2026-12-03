@@ -111,6 +111,18 @@ fn push_segment(spelled: &mut String, segment: &str) {
     spelled.push_str(segment);
 }
 
+/// `path` itself when it is absolute, else `root.join(path)`: the one
+/// form every workspace-relative input takes before a canonicalisation
+/// or a registry lookup.
+#[must_use]
+pub fn absolute_under(root: &Path, path: &Path) -> PathBuf {
+    if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        root.join(path)
+    }
+}
+
 /// Log directory for reports written to `report_dir` —
 /// `<report_dir>/logs`. Defined relative to the report directory rather
 /// than the scan root so that redirecting reports with `--output` takes

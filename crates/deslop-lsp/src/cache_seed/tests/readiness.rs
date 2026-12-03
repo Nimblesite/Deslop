@@ -5,27 +5,15 @@ use super::*;
 const QUEUED_PATH: &str = "Queued.cs";
 const EMPTY_SOURCE: &str = "";
 const ADDED_FILE_COUNT: usize = 1;
-const RUNNING_STATE: &str = "running";
-const ERRORED_STATE: &str = "errored";
 const FAILURE_MESSAGE: &str = "cold startup failed";
 const MESSAGE_POINTER: &str = "/params/message";
 
 /// Shared error boundary for the startup lifecycle fixture.
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
-/// Reads a state notification while retaining its fields for additional checks.
-async fn state_frame(socket: &mut ClientSocket, expected: &str) -> TestResult<Value> {
-    let frame = next_client_frame(socket).await?;
-    assert_eq!(
-        frame.pointer(STATE_POINTER).and_then(Value::as_str),
-        Some(expected)
-    );
-    Ok(frame)
-}
-
 /// Requires the original failure state and diagnostic on every delivery.
 async fn assert_failure(socket: &mut ClientSocket, expected: &str) -> TestResult {
-    let frame = state_frame(socket, ERRORED_STATE).await?;
+    let frame = state_frame(socket, ERRORED_STATE, "a failed cold pass reports errored").await?;
     assert_eq!(
         frame.pointer(METHOD_POINTER).and_then(Value::as_str),
         Some(ANALYSIS_STATE)
@@ -37,13 +25,38 @@ async fn assert_failure(socket: &mut ClientSocket, expected: &str) -> TestResult
     Ok(())
 }
 
+/// A fresh workspace seeded for the cold pass: the startup state it
+/// reports through, the session the pass commits into, and the fixture.
+struct SeededStartup {
+    root: tempfile::TempDir,
+    startup: Arc<Mutex<AnalysisState>>,
+    session: Arc<Mutex<AnalysisSession>>,
+    fixture: RefreshFixture,
+}
+
+/// Seeds a fresh workspace so the cold pass must install its real pipeline.
+async fn seeded_startup() -> TestResult<SeededStartup> {
+    let root = tempfile::tempdir()?;
+    let startup = new_startup_state(true);
+    let fixture = seeded_refresh(root.path(), Arc::clone(&startup)).await?;
+    let session = Arc::clone(&fixture.task.session);
+    Ok(SeededStartup {
+        root,
+        startup,
+        session,
+        fixture,
+    })
+}
+
 /// [LIVE-CACHE-SEED-READINESS] Failed cold work remains failed for late clients.
 #[tokio::test]
 async fn late_initialization_preserves_the_cold_refresh_error() -> TestResult {
-    let root = tempfile::tempdir()?;
-    let startup = new_startup_state(true);
-    let mut fixture = seeded_refresh(root.path(), Arc::clone(&startup)).await?;
-    let session = Arc::clone(&fixture.task.session);
+    let SeededStartup {
+        root: _,
+        startup,
+        session,
+        mut fixture,
+    } = seeded_startup().await?;
     let client = fixture.task.client.clone();
     let error = LiveError::SchedulerBusy {
         message: FAILURE_MESSAGE.to_owned(),
@@ -54,7 +67,7 @@ async fn late_initialization_preserves_the_cold_refresh_error() -> TestResult {
     assert!(session.lock().await.is_seed_only());
     push_initial_state(&client, &startup).await;
     let failed = assert_failure(&mut fixture.socket, &expected).await;
-    drop((client, fixture.socket, session, startup, root));
+    drop((client, fixture.socket, session, startup));
     failed
 }
 
@@ -94,7 +107,7 @@ async fn assert_committed(
         changed.pointer(METHOD_POINTER).and_then(Value::as_str),
         Some(REPORT_CHANGED)
     );
-    let _idle = state_frame(socket, IDLE_STATE).await?;
+    let _idle = state_frame(socket, IDLE_STATE, "commit reports idle").await?;
     assert!(matches!(*startup.lock().await, AnalysisState::Idle));
     let guard = session.lock().await;
     assert!(!guard.is_seed_only());
@@ -113,16 +126,23 @@ async fn assert_initial_running(
         "a cold pass waiting to commit must remain active"
     );
     push_initial_state(client, startup).await;
-    let _initial = state_frame(socket, RUNNING_STATE).await?;
+    let _initial = state_frame(
+        socket,
+        RUNNING_STATE,
+        "a cold pass waiting to commit reports running",
+    )
+    .await?;
     Ok(())
 }
 
 #[tokio::test]
 async fn cold_pass_remains_active_until_pending_changes_are_committed() -> TestResult {
-    let root = tempfile::tempdir()?;
-    let startup = new_startup_state(true);
-    let mut fixture = seeded_refresh(root.path(), Arc::clone(&startup)).await?;
-    let session = Arc::clone(&fixture.task.session);
+    let SeededStartup {
+        root,
+        startup,
+        session,
+        mut fixture,
+    } = seeded_startup().await?;
     let pipeline = initialise_in_background(&fixture.task).await?;
     let mut guard = session.lock().await;
     let expected_files = queue_new_file(&mut guard, root.path())?;

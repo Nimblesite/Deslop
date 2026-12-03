@@ -4,7 +4,7 @@
 use std::sync::OnceLock;
 
 use crate::{
-    fingerprint::{Fingerprint, endpoint_pair},
+    fingerprint::{endpoint_pair, Fingerprint},
     pair::CandidatePair,
 };
 

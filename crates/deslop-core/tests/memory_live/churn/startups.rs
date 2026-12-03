@@ -8,15 +8,15 @@ use std::{path::Path, sync::Arc, time::Duration};
 
 use anyhow::{Context, Result};
 use deslop_core::{
-    embedding::{EmbeddingProvider, test_support::StubProvider},
+    embedding::{test_support::StubProvider, EmbeddingProvider},
     live::{AnalysisSession, LiveService},
     report::Report,
 };
 
 use super::{
     super::{
-        ALLOCATOR, EDITED_FILE, MEASURED_ROUNDS, MIN_NODES, MeasuredWorkspace, RESIDENT_FILES,
-        SETTLED, growth_after_warmup, seeded_service, seeded_session, write,
+        growth_after_warmup, seeded_service, seeded_session, write, MeasuredWorkspace, ALLOCATOR,
+        EDITED_FILE, MEASURED_ROUNDS, MIN_NODES, RESIDENT_FILES, SETTLED,
     },
     assert_steady,
 };

@@ -25,6 +25,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { OUT_RUST, OUT_TS } from "./typediagram/paths.mjs";
@@ -70,33 +71,22 @@ function backdate(path) {
   return mtimeMs(path);
 }
 
-test("regenerating unchanged models leaves the Rust module's mtime alone", () => {
-  generate();
-  const backdated = backdate(OUT_RUST);
+/** Each generated module, and what a needless rewrite of it costs. */
+const UNCHANGED_MODELS = [
+  [OUT_RUST, "this invalidates deslop-core and forces a full workspace + test-binary recompile"],
+  [OUT_TS, "this invalidates the esbuild/tsc caches the VSIX build restores"],
+];
 
-  generate();
+for (const [path, cost] of UNCHANGED_MODELS) {
+  test(`regenerating unchanged models leaves ${basename(path)}'s mtime alone`, () => {
+    generate();
+    const backdated = backdate(path);
 
-  assert.equal(
-    mtimeMs(OUT_RUST),
-    backdated,
-    `${OUT_RUST} was rewritten despite identical content — this invalidates ` +
-      "deslop-core and forces a full workspace + test-binary recompile",
-  );
-});
+    generate();
 
-test("regenerating unchanged models leaves the TypeScript module's mtime alone", () => {
-  generate();
-  const backdated = backdate(OUT_TS);
-
-  generate();
-
-  assert.equal(
-    mtimeMs(OUT_TS),
-    backdated,
-    `${OUT_TS} was rewritten despite identical content — this invalidates the ` +
-      "esbuild/tsc caches the VSIX build restores",
-  );
-});
+    assert.equal(mtimeMs(path), backdated, `${path} was rewritten despite identical content — ${cost}`);
+  });
+}
 
 test("a stale generated module is still rewritten", () => {
   generate();

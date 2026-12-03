@@ -301,8 +301,8 @@ mod tests {
     }
 
     #[test]
-    fn named_children_touching_matches_the_filtered_full_walk()
-    -> Result<(), Box<dyn std::error::Error>> {
+    fn named_children_touching_matches_the_filtered_full_walk(
+    ) -> Result<(), Box<dyn std::error::Error>> {
         let tree = parsed(&tree_sitter_python::LANGUAGE.into(), THREE_STATEMENTS)?;
         let root = tree.root_node();
         for range in [
@@ -348,8 +348,8 @@ mod tests {
     }
 
     #[test]
-    fn named_children_touching_agrees_on_every_node_of_a_dart_class()
-    -> Result<(), Box<dyn std::error::Error>> {
+    fn named_children_touching_agrees_on_every_node_of_a_dart_class(
+    ) -> Result<(), Box<dyn std::error::Error>> {
         let tree = parsed(&tree_sitter_dart::LANGUAGE.into(), DART_WIDGET)?;
         let whole = ByteRange {
             start: 0,

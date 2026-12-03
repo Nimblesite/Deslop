@@ -24,7 +24,7 @@ mod straddle;
 
 use std::collections::{BTreeMap, HashMap};
 
-use crate::common::ranked::{alpha_beta_registry, materialise};
+use crate::common::ranked::{alpha_beta_registry, materialise, member_ranges};
 use deslop_core::{
     ast::ByteRange, cluster::Cluster, fingerprint::Fingerprint, pair::FusedCluster, state::FileId,
 };
@@ -375,14 +375,5 @@ fn published_views(views: &[[(usize, usize); 2]]) -> Vec<Cluster> {
 
 /// The published clusters' occurrence spans, in rank order.
 fn spans(clusters: &[Cluster]) -> Vec<Vec<(usize, usize)>> {
-    clusters
-        .iter()
-        .map(|cluster| {
-            cluster
-                .members
-                .iter()
-                .map(|found| (found.byte_range.start, found.byte_range.end))
-                .collect()
-        })
-        .collect()
+    clusters.iter().map(member_ranges).collect()
 }

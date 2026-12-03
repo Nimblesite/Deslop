@@ -8,7 +8,7 @@ use std::{fs, os::unix::fs::PermissionsExt, path::Path, sync::Arc};
 
 use crate::common::{
     copy_fixture,
-    live_edits::{assert_clustered_files, comparable, observed, save_edit as save_source},
+    live_edits::{assert_clustered_files, comparable, observed, save_round},
     live_session, CapturedEvents, DEFAULT_LIVE_MIN_NODES,
 };
 use anyhow::{anyhow, ensure, Context, Result};
@@ -105,11 +105,6 @@ fn pairing_input(captured: &CapturedEvents) -> Result<u64> {
     )
 }
 
-/// Saves round `round` of the edited file and feeds it through one pass.
-fn save_edit(session: &mut AnalysisSession, root: &Path, round: u8) -> Result<()> {
-    save_source(session, root, EDITED_FILE, &ledger_source(round), round)
-}
-
 /// The fixture plus the edited file at round 0.
 fn workspace() -> Result<tempfile::TempDir> {
     let workspace = copy_fixture(FIXTURE)?;
@@ -132,7 +127,8 @@ fn with_embeddings_on_every_edit_pairs_the_whole_corpus_and_matches_cold() -> Re
     add_twins(root)?;
     let mut session = stub_session(root, EmbeddingMode::Auto)?;
     for round in 1..=EDIT_ROUNDS {
-        let ((), edit) = observed(|| save_edit(&mut session, root, round))?;
+        let ((), edit) =
+            observed(|| save_round(&mut session, root, EDITED_FILE, ledger_source, round))?;
         let (cold, whole) = observed(|| stub_session(root, EmbeddingMode::Auto))?;
         let embedding_pairs = last_count(&edit, EMBEDDING_MESSAGE, None, "pair_count")?;
         ensure!(
@@ -183,7 +179,7 @@ fn an_edit_in_a_failed_pass_survives(order: [&str; 2]) -> Result<()> {
     let when = format!("{order:?}: after the failed pass");
     assert_matches(&session.report(), &live_session(root)?.report(), &when)?;
     for round in 2..=EDIT_ROUNDS {
-        save_edit(&mut session, root, round)?;
+        save_round(&mut session, root, EDITED_FILE, ledger_source, round)?;
         let when = format!("{order:?}: round {round}");
         assert_matches(&session.report(), &live_session(root)?.report(), &when)?;
     }

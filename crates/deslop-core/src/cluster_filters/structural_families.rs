@@ -47,7 +47,7 @@ use std::{collections::HashMap, hash::BuildHasher};
 
 use super::family::{families_by, restrict};
 use crate::{
-    fingerprint::{Fingerprint, endpoint_pair},
+    fingerprint::{endpoint_pair, Fingerprint},
     pair::FusedCluster,
     state::FileId,
 };

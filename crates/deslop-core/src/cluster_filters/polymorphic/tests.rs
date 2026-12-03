@@ -119,13 +119,15 @@ impl Component {
 /// the bodies differ in shape, and the marker proves the contract the
 /// scan never reaches. The polymorphic filter must convict the
 /// component so it never surfaces as duplication.
+/// The stamped bodies as one cross-file component, each wrapped by `wrap`.
+fn stamped_component(wrap: impl Fn(&'static str) -> String) -> Component {
+    let bodies: Vec<String> = STAMPED_BODIES.iter().map(|body| wrap(body)).collect();
+    Component::across_files(&bodies)
+}
+
 #[test]
 fn framework_stamped_dart_widget_scaffolds_are_convicted_by_the_override_marker() {
-    let bodies: Vec<String> = STAMPED_BODIES
-        .iter()
-        .map(|body| widget_scaffold(body))
-        .collect();
-    let component = Component::across_files(&bodies);
+    let component = stamped_component(widget_scaffold);
     assert_eq!(
         component.verdict(&ParseCache::new()),
         Some(NoiseFilter::Polymorphic),
@@ -141,11 +143,7 @@ fn framework_stamped_dart_widget_scaffolds_are_convicted_by_the_override_marker(
 /// Flutter rule is tested separately below.
 #[test]
 fn the_same_scaffolds_without_override_markers_are_not_convicted() {
-    let bodies: Vec<String> = STAMPED_BODIES
-        .iter()
-        .map(|body| widget_scaffold_without_marker(body))
-        .collect();
-    let component = Component::across_files(&bodies);
+    let component = stamped_component(widget_scaffold_without_marker);
     assert_eq!(
         component.verdict(&ParseCache::new()),
         None,
@@ -156,11 +154,7 @@ fn the_same_scaffolds_without_override_markers_are_not_convicted() {
 /// [CLONE-NOISE-DART-WIDGET-SCAFFOLD] Flutter scaffolds have a separate noise rule.
 #[test]
 fn known_widget_scaffolding_uses_its_language_rule_without_an_override_marker() {
-    let bodies: Vec<String> = STAMPED_BODIES
-        .iter()
-        .map(|body| widget_scaffold_without_marker(body))
-        .collect();
-    let component = Component::across_files(&bodies);
+    let component = stamped_component(widget_scaffold_without_marker);
     assert_eq!(component.verdict(&ParseCache::new()), None);
     assert_eq!(
         component.all_noise_verdict(&ParseCache::new()),

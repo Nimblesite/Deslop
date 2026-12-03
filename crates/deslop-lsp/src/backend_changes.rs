@@ -6,9 +6,9 @@
 use std::path::{Path, PathBuf};
 
 use deslop_core::{
-    ReportDelta,
     live::{AnalysisSession, ChangeSummary, LiveError, ReportChangedNotification},
     wire_generated::AnalysedBuffer,
+    ReportDelta,
 };
 
 use super::LspBackend;

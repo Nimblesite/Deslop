@@ -11,7 +11,7 @@ use std::{
 
 use super::{
     super::{body_shape::OwnedShapeToken, calls::CallShape, polymorphic::OwnedSubject},
-    CallSequence, ParseCache, Snippet, SnippetKey, locked,
+    locked, CallSequence, ParseCache, Snippet, SnippetKey,
 };
 
 /// Most cells each cache may retain. Beyond the cap a value is
@@ -43,6 +43,11 @@ fn memo_entry<T>(
     memo_shared(map, key, cap, || compute().map(Arc::new))
 }
 
+/// The memo key of `snippet`'s range.
+fn range_key(snippet: &Snippet<'_>) -> SnippetKey {
+    (snippet.file_id, snippet.range.start, snippet.range.end)
+}
+
 /// [`memo_entry`] for a value already shared: the cell holds the same
 /// allocation the compute returned, so cells of many keys can point at one.
 fn memo_shared<T: ?Sized>(
@@ -72,7 +77,7 @@ impl ParseCache {
     ) -> Option<Arc<CallShape>> {
         memo_shared(
             &self.call_shapes,
-            (snippet.file_id, snippet.range.start, snippet.range.end),
+            range_key(snippet),
             CALL_SHAPE_MEMO_MAX,
             compute,
         )
@@ -101,7 +106,7 @@ impl ParseCache {
     ) -> Option<Arc<CallSequence>> {
         memo_entry(
             &self.call_sequences,
-            (snippet.file_id, snippet.range.start, snippet.range.end),
+            range_key(snippet),
             CALL_SEQUENCE_MEMO_MAX,
             compute,
         )
@@ -116,7 +121,7 @@ impl ParseCache {
     ) -> Option<Arc<[OwnedShapeToken]>> {
         memo_shared(
             &self.signature_shapes,
-            (snippet.file_id, snippet.range.start, snippet.range.end),
+            range_key(snippet),
             SIGNATURE_SHAPE_MEMO_MAX,
             || compute().map(Arc::from),
         )
@@ -131,7 +136,7 @@ impl ParseCache {
     ) -> Option<Arc<OwnedSubject>> {
         memo_entry(
             &self.subjects,
-            (snippet.file_id, snippet.range.start, snippet.range.end),
+            range_key(snippet),
             SUBJECT_MEMO_MAX,
             compute,
         )

@@ -5,25 +5,44 @@
 import * as assert from "node:assert/strict";
 import { thresholdStatus } from "../../tree/threshold";
 
+/** Each gate the formatter renders, and what both panels must show for it. */
+const GATES: ReadonlyArray<{
+  readonly name: string;
+  readonly threshold: Parameters<typeof thresholdStatus>[0];
+  readonly configured: boolean;
+  readonly breached: boolean;
+  readonly label: string;
+}> = [
+  {
+    name: "renders nothing when no gate is configured",
+    threshold: { percent: 0, breached: false, source: "none" },
+    configured: false,
+    breached: false,
+    label: "",
+  },
+  {
+    name: "flags an over-budget gate with a warning",
+    threshold: { percent: 20, breached: true, source: "config" },
+    configured: true,
+    breached: true,
+    label: "⚠ over 20.0% gate",
+  },
+  {
+    name: "shows a within-budget gate with a checkmark",
+    threshold: { percent: 20, breached: false, source: "cli" },
+    configured: true,
+    breached: false,
+    label: "✓ within 20.0% gate",
+  },
+];
+
 suite("thresholdStatus", () => {
-  test("renders nothing when no gate is configured", () => {
-    const status = thresholdStatus({ percent: 0, breached: false, source: "none" });
-    assert.equal(status.configured, false);
-    assert.equal(status.breached, false);
-    assert.equal(status.label, "");
-  });
-
-  test("flags an over-budget gate with a warning", () => {
-    const status = thresholdStatus({ percent: 20, breached: true, source: "config" });
-    assert.equal(status.configured, true);
-    assert.equal(status.breached, true);
-    assert.equal(status.label, "⚠ over 20.0% gate");
-  });
-
-  test("shows a within-budget gate with a checkmark", () => {
-    const status = thresholdStatus({ percent: 20, breached: false, source: "cli" });
-    assert.equal(status.configured, true);
-    assert.equal(status.breached, false);
-    assert.equal(status.label, "✓ within 20.0% gate");
-  });
+  for (const { name, threshold, configured, breached, label } of GATES) {
+    test(name, () => {
+      const status = thresholdStatus(threshold);
+      assert.equal(status.configured, configured);
+      assert.equal(status.breached, breached);
+      assert.equal(status.label, label);
+    });
+  }
 });

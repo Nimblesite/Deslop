@@ -13,13 +13,14 @@
 
 #![cfg(unix)]
 
-use std::fs;
+use std::{fs, path::PathBuf};
 
 use anyhow::{anyhow, ensure, Result};
 use common::{
-    array_field, assert_production_embedding_models, copied_fixture, initialized_mcp,
-    lsp_child::lsp_workspace_with_socket, spawn_lsp_and_wait_for_socket, structured_content,
-    u64_field, wait_for_state_then_init_mcp, McpHandle, MODELS_FIELD, NAME_FIELD,
+    array_field, assert_production_embedding_models, call_tool, copied_fixture, fixture_with_lsp,
+    initialized_mcp, live_mcp_after_state_file, lsp_child::lsp_workspace_with_socket,
+    overwrite_beta_with_unique_class, spawn_lsp_and_wait_for_socket, structured_content, u64_field,
+    wait_for_state_then_init_mcp, McpHandle, MODELS_FIELD, NAME_FIELD,
 };
 use deslop_test_support::find_similar_fixture::{
     COPY_OF_SETTLE, LEDGER_FILE as LEDGER, LEDGER_SOURCE,
@@ -40,6 +41,22 @@ const FIND_SIMILAR_TOOL: &str = "find-similar";
 const EXISTING_FIELD: &str = "existing";
 /// Rows of the `Ledger` class — the outermost match for the snippet below.
 const LEDGER_CLASS_ROWS: (u64, u64) = (3, 21);
+/// The page a rescan asks for when it must return every surviving cluster.
+const RESCAN_PAGE_LIMIT: u64 = 100;
+/// The page a rescan asks for when only the generation matters.
+const ONE_CLUSTER_PAGE: u64 = 1;
+
+/// Rescans `paths` with a page of `limit` clusters and returns the raw
+/// response, so a failure message can still show it.
+fn rescan_paths(mcp: &mut McpHandle, paths: &[PathBuf], limit: u64) -> Result<Value> {
+    mcp.request(
+        TOOLS_CALL_METHOD,
+        &json!({
+            (NAME_FIELD): RESCAN_TOOL,
+            (ARGUMENTS_FIELD): { "paths": paths, "limit": limit }
+        }),
+    )
+}
 
 /// [MCP-IPC-CLIENT] When the LSP is running, MCP must delegate
 /// `find-similar` to the LSP IPC socket and return real cluster data
@@ -206,9 +223,7 @@ fn rescan_via_mcp_triggers_lsp_reanalysis() -> Result<()> {
     // re-analysis over IPC. The MCP response reflects the new state
     // immediately — without round-tripping through `live-report.json`,
     // which is now an LSP-private warm-start cache only ([LIVE-SEED-CACHE]).
-    let workspace = copied_fixture()?;
-    let beta = workspace.path().join("Beta.cs");
-    let _lsp_guard = spawn_lsp_and_wait_for_socket(workspace.path())?;
+    let (workspace, _lsp_guard) = fixture_with_lsp()?;
 
     let mut mcp = initialized_mcp(workspace.path())?;
     // Flush any pending cold-pass install so the post-mutation rescan
@@ -232,21 +247,8 @@ fn rescan_via_mcp_triggers_lsp_reanalysis() -> Result<()> {
         "fixture must start with at least one cluster: {before}"
     );
 
-    fs::write(
-        &beta,
-        b"namespace Solo { class Only { public int Go() => 1; } }\n",
-    )?;
-
-    let response = mcp.request(
-        TOOLS_CALL_METHOD,
-        &json!({
-            (NAME_FIELD): RESCAN_TOOL,
-            (ARGUMENTS_FIELD): {
-                "paths": [beta.to_string_lossy().into_owned()],
-                "limit": 100
-            }
-        }),
-    )?;
+    let beta = overwrite_beta_with_unique_class(workspace.path())?;
+    let response = rescan_paths(&mut mcp, std::slice::from_ref(&beta), RESCAN_PAGE_LIMIT)?;
     let after = structured_content(&response, RESCAN_TOOL)?;
     let after_count = after
         .pointer("/page/total_clusters")
@@ -285,22 +287,9 @@ fn rescan_via_mcp_triggers_lsp_reanalysis() -> Result<()> {
 
 #[test]
 fn issue_135_rescan_generation_matches_report_get_and_session_config() -> Result<()> {
-    let workspace = copied_fixture()?;
-    let beta = workspace.path().join("Beta.cs");
-    let _lsp_guard = spawn_lsp_and_wait_for_socket(workspace.path())?;
-
-    let mut mcp = wait_for_state_then_init_mcp(workspace.path())?;
-    fs::write(
-        &beta,
-        b"namespace Solo { class Only { public int Go() => 1; } }\n",
-    )?;
-    let response = mcp.request(
-        TOOLS_CALL_METHOD,
-        &json!({
-            (NAME_FIELD): RESCAN_TOOL,
-            (ARGUMENTS_FIELD): { "paths": [beta.to_string_lossy().into_owned()], "limit": 1 }
-        }),
-    )?;
+    let (workspace, _lsp_guard, mut mcp) = live_mcp_after_state_file()?;
+    let beta = overwrite_beta_with_unique_class(workspace.path())?;
+    let response = rescan_paths(&mut mcp, std::slice::from_ref(&beta), ONE_CLUSTER_PAGE)?;
     let after = structured_content(&response, RESCAN_TOOL)?;
     assert_rescan_generation_matches_visible_state(&mut mcp, &after)?;
     Ok(())
@@ -348,16 +337,8 @@ fn assert_rescan_generation_matches_visible_state(
     after: &Value,
 ) -> Result<()> {
     let rescan_generation = u64_field(after, "generation")?;
-    let report = mcp.request(
-        TOOLS_CALL_METHOD,
-        &json!({ (NAME_FIELD): REPORT_GET_TOOL, (ARGUMENTS_FIELD): { "offset": 0, "limit": 0 } }),
-    )?;
-    let report_page = structured_content(&report, REPORT_GET_TOOL)?;
-    let session = mcp.request(
-        TOOLS_CALL_METHOD,
-        &json!({ (NAME_FIELD): SESSION_TOOL, (ARGUMENTS_FIELD): {} }),
-    )?;
-    let session_config = structured_content(&session, SESSION_TOOL)?;
+    let report_page = call_tool(mcp, REPORT_GET_TOOL, &json!({ "offset": 0, "limit": 0 }))?;
+    let session_config = call_tool(mcp, SESSION_TOOL, &json!({}))?;
     ensure!(
         report_page.get("generation").and_then(Value::as_u64) == Some(rescan_generation),
         "issue #135: rescan generation must match report-get generation: rescan {rescan_generation}, report {report_page}"

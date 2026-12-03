@@ -87,6 +87,39 @@ export function occurrence(
 }
 
 
+/** A one-occurrence cluster over `path`'s bytes `startByte..endByte`, identified by that range. */
+export function rangeCluster(
+  path: string,
+  startByte: number,
+  endByte: number,
+  mass: number,
+  nodeCount: number,
+): ReportCluster {
+  return wireCluster({
+    id: `${path}:${startByte}:${endByte}`,
+    mass,
+    canonical_node_count: nodeCount,
+    occurrences: [occurrence(path, startByte, endByte)],
+  });
+}
+
+/** A two-occurrence cluster: one ten-byte range per path, carrying `copies` in all. */
+export function pairCluster(
+  id: string,
+  mass: number,
+  paths: readonly [string, string],
+  canonicalNodeCount: number,
+  copies = 4,
+): ReportCluster {
+  return wireCluster({
+    id,
+    mass,
+    canonical_node_count: canonicalNodeCount,
+    occurrences: [occurrence(paths[0], 0, 10), occurrence(paths[1], 0, 10)],
+    occurrence_count: copies,
+  });
+}
+
 export function stampRanks(clusters: ReportCluster[]): ReportCluster[] {
   return clusters.map((cluster, index) => ({ ...cluster, rank: index + 1 }));
 }

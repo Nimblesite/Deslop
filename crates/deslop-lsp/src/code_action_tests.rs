@@ -5,8 +5,7 @@ use std::{
 
 use anyhow::{anyhow, ensure, Context, Result};
 use deslop_core::{
-    report::{CacheStats, Report, ReportCluster, ReportOccurrence},
-    report_metrics::RepoMetrics,
+    report::{Report, ReportCluster, ReportOccurrence},
     wire_generated::{MergePlan, MergeVerdict},
 };
 use lsp_types::{CodeActionOrCommand, Position, Range};
@@ -67,27 +66,7 @@ fn renamed_spans(source: &str) -> Result<OccurrenceSpans> {
 /// minimal report.
 fn report_with_cluster(path: &Path, spans: OccurrenceSpans) -> Report {
     let occurrences = vec![occurrence(path, spans.0), occurrence(path, spans.1)];
-    Report {
-        tool_version: "test".to_owned(),
-        min_nodes: 30,
-        files_analysed: 1,
-        files_skipped: Vec::new(),
-        clusters_hidden: 0,
-        cache_stats: CacheStats::default(),
-        metrics: RepoMetrics::default(),
-        routing: deslop_core::config::RoutingTuning::default(),
-        schema_doc: String::new(),
-        boilerplate_hints: Vec::new(),
-        embedding_provenance: None,
-        clusters: vec![fixture_target_cluster(occurrences)],
-        clusters_outside_diff: None,
-        literal_findings: Vec::new(),
-        literal_findings_total: 0,
-        literal_findings_hidden: 0,
-        literal_findings_capped: false,
-        literal_max_findings: 0,
-        analysed_buffers: None,
-    }
+    deslop_core::report_fixtures::fixture_report(vec![fixture_target_cluster(occurrences)])
 }
 
 /// The fixture's one byte-proven cluster, at the id the autofix suites
@@ -173,6 +152,24 @@ fn action_literal(entry: &CodeActionOrCommand) -> Result<&CodeAction> {
     Ok(action)
 }
 
+/// The one action offered for [`occurrence_range`] over `fixture`, which
+/// must be titled `title`.
+fn sole_action(fixture: &Fixture, title: &str) -> Result<CodeAction> {
+    let actions = fixture.actions(occurrence_range());
+    ensure!(
+        actions.len() == 1,
+        "exactly one `{title}` action, got {}",
+        actions.len()
+    );
+    let action = action_literal(actions.first().context("first action")?)?;
+    ensure!(
+        action.title == title,
+        "title mismatch: {} (wanted `{title}`)",
+        action.title
+    );
+    Ok(action.clone())
+}
+
 /// The lazy merge offer the server hands back before resolution.
 fn merge_offer() -> CodeAction {
     CodeAction {
@@ -219,18 +216,7 @@ fn mechanical_workspace_edit() -> serde_json::Value {
 #[test]
 fn eligible_cluster_yields_one_complete_action() -> Result<()> {
     let fixture = type1_fixture()?;
-    let actions = fixture.actions(occurrence_range());
-    ensure!(
-        actions.len() == 1,
-        "exactly one action, got {}",
-        actions.len()
-    );
-    let action = action_literal(actions.first().context("first action")?)?;
-    ensure!(
-        action.title == EXTRACT_ACTION_TITLE,
-        "title mismatch: {}",
-        action.title
-    );
+    let action = sole_action(&fixture, EXTRACT_ACTION_TITLE)?;
     ensure!(
         action.kind == Some(CodeActionKind::REFACTOR_EXTRACT),
         "kind mismatch: {:?}",
@@ -297,21 +283,14 @@ fn non_utf8_source_yields_nothing() -> Result<()> {
 #[test]
 fn non_extractable_cluster_yields_lazy_merge_offer() -> Result<()> {
     let fixture = clustered_fixture("csharp-extract-type2/RateMath.cs", renamed_spans)?;
-    let actions = fixture.actions(occurrence_range());
-    ensure!(actions.len() == 1, "one merge offer, got {}", actions.len());
-    let action = action_literal(actions.first().context("first")?)?;
-    ensure!(
-        action.title == MERGE_ACTION_TITLE,
-        "merge title, got {}",
-        action.title
-    );
+    let action = sole_action(&fixture, MERGE_ACTION_TITLE)?;
     ensure!(
         action.kind == Some(CodeActionKind::REFACTOR_REWRITE),
         "rewrite kind"
     );
     ensure!(action.edit.is_none(), "offer omits the edit");
     ensure!(
-        offered_cluster_id(action).as_deref() == Some("abcdef0123456789"),
+        offered_cluster_id(&action).as_deref() == Some("abcdef0123456789"),
         "cluster id rides in data"
     );
     Ok(())

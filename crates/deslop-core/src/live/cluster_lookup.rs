@@ -65,7 +65,7 @@ pub fn resolve_cluster_by_id_prefix<'a>(
 
 #[cfg(test)]
 mod tests {
-    use super::{MIN_CLUSTER_ID_PREFIX_LEN, resolve_cluster_by_id_prefix};
+    use super::{resolve_cluster_by_id_prefix, MIN_CLUSTER_ID_PREFIX_LEN};
     use crate::{live::errors::LiveError, report::ReportCluster};
 
     /// Builds a `ReportCluster` with just the canonical id populated.

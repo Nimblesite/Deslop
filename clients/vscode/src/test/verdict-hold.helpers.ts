@@ -10,6 +10,7 @@ import { CLOSE_ALL_EDITORS, waitForDiff } from "./compare.helpers";
 
 /** One compare asks the engine for exactly one verdict. */
 export const ONE_VERDICT = 1;
+export const ONE_CLICK = 1;
 const NO_VERDICTS = 0;
 const HELD_FAILURE = "pair compare failed while held";
 
@@ -64,16 +65,36 @@ export function openDiffTabs(): number {
     .filter((tab) => tab.input instanceof vscode.TabInputTextDiff).length;
 }
 
-/** Runs `command` with its verdicts held and returns the diff it opened while they were held. */
+/**
+ * Clicks `command` `clicks` times with its verdicts held, runs `check` while
+ * they are still undelivered, then releases the replies and the pending clicks.
+ */
+export async function whileVerdictsHeld<T>(
+  client: LanguageClient,
+  clicks: number,
+  command: string,
+  args: readonly unknown[],
+  hold: HoldOptions,
+  check: (verdicts: HeldVerdicts) => Promise<T>,
+): Promise<T> {
+  await vscode.commands.executeCommand(CLOSE_ALL_EDITORS);
+  const verdicts = holdPairVerdicts(client, hold);
+  const pending = Array.from({ length: clicks }, () => vscode.commands.executeCommand(command, ...args));
+  try {
+    return await check(verdicts);
+  } finally {
+    verdicts.release();
+    await Promise.all(pending);
+  }
+}
+
+/** Runs `command` once with its verdicts held and returns the diff it opened while they were held. */
 export async function diffOpenedWhileVerdictPending(
   client: LanguageClient,
   command: string,
   ...args: unknown[]
 ): Promise<vscode.TabInputTextDiff> {
-  await vscode.commands.executeCommand(CLOSE_ALL_EDITORS);
-  const verdicts = holdPairVerdicts(client);
-  const running = vscode.commands.executeCommand(command, ...args);
-  try {
+  return await whileVerdictsHeld(client, ONE_CLICK, command, args, {}, async (verdicts) => {
     const diff = await waitForDiff();
     assert.equal(
       verdicts.count(),
@@ -81,8 +102,5 @@ export async function diffOpenedWhileVerdictPending(
       `${command}: the engine was asked for exactly one verdict, still undelivered when the diff opened`,
     );
     return diff.input;
-  } finally {
-    verdicts.release();
-    await running;
-  }
+  });
 }

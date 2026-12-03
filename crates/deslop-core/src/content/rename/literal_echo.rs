@@ -18,8 +18,8 @@ use std::{
 };
 
 use super::{
-    super::frontier::{MemberContent, Population, leaf_bytes},
-    LiteralPosition, ModalBijection, substituted_pairs,
+    super::frontier::{leaf_bytes, MemberContent, Population},
+    substituted_pairs, LiteralPosition, ModalBijection,
 };
 use crate::state::FileId;
 

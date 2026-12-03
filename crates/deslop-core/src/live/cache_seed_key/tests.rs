@@ -99,6 +99,24 @@ const CONFIG_HIDING_NOTHING: &[u8] = b"[report]\nhide = []\n";
 /// A config file's contents that hide `vendor/**`.
 const CONFIG_HIDING_VENDOR: &[u8] = b"[report]\nhide = [\"vendor/**\"]\n";
 
+/// Writes a config file that hides `vendor/**` under `root`.
+fn write_vendor_config(root: &Path) -> std::io::Result<()> {
+    std::fs::write(config_path(root), CONFIG_HIDING_VENDOR)
+}
+
+/// The reference settings with a config file in place — the session that
+/// asked after the config file appeared or changed.
+fn configured_off_key(root: &Path) -> CacheSeedKey {
+    session_key(
+        root,
+        MIN_NODES,
+        true,
+        Some(&config_path(root)),
+        EmbeddingMode::Off,
+        "1",
+    )
+}
+
 /// One way a session's settings differ from the run that wrote its
 /// seed: the run's key, what the session changes before asking for the
 /// seed, the session's key after that change, and why the difference
@@ -176,26 +194,10 @@ fn refusals() -> Vec<Refusal> {
         Refusal {
             recorded: |root| {
                 std::fs::write(config_path(root), CONFIG_HIDING_NOTHING)?;
-                Ok(session_key(
-                    root,
-                    MIN_NODES,
-                    true,
-                    Some(&config_path(root)),
-                    EmbeddingMode::Off,
-                    "1",
-                ))
+                Ok(configured_off_key(root))
             },
-            change: Some(|root| std::fs::write(config_path(root), CONFIG_HIDING_VENDOR)),
-            other: |root| {
-                session_key(
-                    root,
-                    MIN_NODES,
-                    true,
-                    Some(&config_path(root)),
-                    EmbeddingMode::Off,
-                    "1",
-                )
-            },
+            change: Some(write_vendor_config),
+            other: configured_off_key,
             why: "the config path did not change — only its contents did — so a \
                   path-only key would have served a report scoped to files the user \
                   has since excluded"
@@ -205,17 +207,8 @@ fn refusals() -> Vec<Refusal> {
         // change as editing one.
         Refusal {
             recorded: |root| Ok(reference(root)),
-            change: Some(|root| std::fs::write(config_path(root), CONFIG_HIDING_VENDOR)),
-            other: |root| {
-                session_key(
-                    root,
-                    MIN_NODES,
-                    true,
-                    Some(&config_path(root)),
-                    EmbeddingMode::Off,
-                    "1",
-                )
-            },
+            change: Some(write_vendor_config),
+            other: configured_off_key,
             why: "an unconfigured report does not answer for a configured session".to_owned(),
         },
     ]

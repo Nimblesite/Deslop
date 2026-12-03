@@ -93,8 +93,5 @@ fn committed_go_vendor_tree_is_excluded_from_discovery() -> Result<()> {
     // its whole file: neither half may open at row 1, carry the package
     // clause or import block, or cover a different row count from the
     // other.
-    assert_go_authored_scope(&scan_root, &report, VENDORED_FIXTURE)?;
-    assert_every_occurrence_opens_a_declaration(&scan_root, &report, VENDORED_FIXTURE)?;
-    assert_symmetric_rows_everywhere(&report, VENDORED_FIXTURE);
-    Ok(())
+    assert_whole_declaration_pairs(&scan_root, &report, VENDORED_FIXTURE)
 }

@@ -16,12 +16,12 @@ use std::{
 };
 
 use super::{
-    ChildKillOnDrop, copied_fixture, fixture_root, rpc::StdioRpc, spawn_lsp_and_wait_for_socket,
-    value_get,
+    copied_fixture, fixture_root, rpc::StdioRpc, spawn_lsp_and_wait_for_socket, value_get,
+    ChildKillOnDrop,
 };
-use anyhow::{Context, Result, anyhow};
+use anyhow::{anyhow, Context, Result};
 use deslop_test_support::workspace_bin;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use tempfile::TempDir;
 
 use super::mcp_wire::{PATHS_FIELD, ROOT_FLAG, TOTAL_CLUSTERS_POINTER};

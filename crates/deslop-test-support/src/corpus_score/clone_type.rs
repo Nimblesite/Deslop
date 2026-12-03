@@ -5,7 +5,7 @@
 //! engine that publishes renamed code as byte-identical has answered a
 //! different question. A blank type pins nothing, so any clone kind finds it.
 
-use anyhow::{Result, anyhow};
+use anyhow::{anyhow, Result};
 use deslop_core::buckets::ClusterKind;
 use serde_json::Value;
 

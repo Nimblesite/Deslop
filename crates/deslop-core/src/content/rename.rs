@@ -20,10 +20,10 @@ use std::{
     hash::BuildHasher,
 };
 
-use literal_echo::{LiteralEchoes, affirming_literal_count, literal_echoes};
+use literal_echo::{affirming_literal_count, literal_echoes, LiteralEchoes};
 
 use super::{
-    frontier::{MemberContent, Population, frontiers_aligned, member_count, population},
+    frontier::{frontiers_aligned, member_count, population, MemberContent, Population},
     vacuous_share,
 };
 use crate::{buckets::CONTENT_SUPPORT_FLOOR, content::PairScope, state::FileId};

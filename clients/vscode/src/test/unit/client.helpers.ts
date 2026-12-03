@@ -42,13 +42,16 @@ export function recordingClient(reply: ClientReply = () => undefined): {
   client: LanguageClient;
 } {
   const calls: RecordedCall[] = [];
-  const client = {
-    sendRequest: (method: string, params: unknown) => {
-      calls.push({ method, params });
-      return Promise.resolve(reply(method, params));
-    },
-  } as unknown as LanguageClient;
+  const client = { sendRequest: recordingSendRequest(calls, reply) } as unknown as LanguageClient;
   return { calls, client };
+}
+
+/** The `sendRequest` every recording client shares: record the call, answer through `reply`. */
+function recordingSendRequest(calls: RecordedCall[], reply: ClientReply) {
+  return (method: string, params: unknown) => {
+    calls.push({ method, params });
+    return Promise.resolve(reply(method, params));
+  };
 }
 
 /** A client that answers every `sendRequest` through `reply` and records
@@ -92,10 +95,7 @@ export function notifyingClient(reply: ClientReply = () => null): {
     onNotification: (name: string, handler: (payload: unknown) => void) => {
       handlers.set(name, handler);
     },
-    sendRequest: (method: string, params: unknown) => {
-      calls.push({ method, params });
-      return Promise.resolve(reply(method, params));
-    },
+    sendRequest: recordingSendRequest(calls, reply),
   } as unknown as LanguageClient;
   return {
     calls,

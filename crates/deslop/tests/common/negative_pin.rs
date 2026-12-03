@@ -28,17 +28,17 @@
 //! ranking change that buried it under the noise it was staged against,
 //! passed every noise pin in the tree.
 
-use std::collections::BTreeSet;
-
 use serde_json::Value;
 
 use super::{
-    approx, clone_findings, cluster_id, cluster_size, clusters, expect_cluster_spanning, field,
+    approx, assert_only_files_carry_duplicated_lines, clone_findings, cluster_id, cluster_size,
+    clusters, clusters_over, expect_cluster_spanning, field,
     findings::is_clone_finding,
-    metric_field, occurrence_files, occurrence_is_hidden, occurrences,
+    fixture, metric_field, occurrence_files, occurrence_is_hidden, occurrences, per_file_metrics,
+    row_for_path, run_report,
     signals::{assert_no_pair_surface_on_cluster, signal_dump},
-    verdict::{duplicated_loc, loc_as_f64},
-    visible_cluster_lines, visible_duplicated_lines, Result,
+    verdict::{duplicated_loc, percent_of},
+    visible_cluster_lines, Result,
 };
 
 /// The number of visible clusters a fully-suppressed noise fixture may
@@ -64,6 +64,20 @@ pub(crate) fn assert_family_hidden_with_control(
     assert_control_visible(report, label, control_files)
 }
 
+/// Scans `fixture_name` at `min_nodes` and judges the family by
+/// [`assert_family_hidden_with_control`]: the whole of a one-fixture noise
+/// pin, so two such pins cannot drift into asserting different halves.
+pub(crate) fn pin_family_hidden(
+    fixture_name: &str,
+    min_nodes: u32,
+    label: &str,
+    family_files: &[&str],
+    control_files: &[&str],
+) -> Result<()> {
+    let report = run_report(&fixture(fixture_name), min_nodes)?;
+    assert_family_hidden_with_control(&report, label, family_files, control_files)
+}
+
 /// [CLONE-BUCKETS-STRUCTURAL-ONLY] Informational rows cannot claim duplication.
 /// The suppression half: no clone spans the family,
 /// and every family file was parsed, so the absence is a decision, never
@@ -80,23 +94,15 @@ pub(crate) fn assert_family_hidden_with_control(
 /// old counter existed to catch.
 fn assert_family_hidden(report: &Value, label: &str, family_files: &[&str]) {
     assert!(
-        clusters_over_family(report, family_files)
+        clusters_over(report, family_files)
             .into_iter()
             .all(|finding| !is_clone_finding(finding)),
         "{label}: the family is scaffolding, not duplication — no cluster may span \
          {family_files:?}: {published:#?}",
         published = published_summary(report),
     );
-    let per_file = metric_field(report, "per_file")
-        .as_array()
-        .cloned()
-        .unwrap_or_default();
     for family_file in family_files {
-        let row = per_file.iter().find(|entry| {
-            field(entry, "path")
-                .as_str()
-                .is_some_and(|path| path.ends_with(family_file))
-        });
+        let row = row_for_path(per_file_metrics(report), family_file);
         let analysed = row
             .and_then(|entry| field(entry, "analysed_loc").as_u64())
             .unwrap_or(0);
@@ -250,7 +256,7 @@ fn assert_duplication_percent_re_derives(report: &Value, label: &str) -> Result<
     let reported = metric_field(report, "duplication_percent")
         .as_f64()
         .unwrap_or(-1.0);
-    let expected = 100.0 * loc_as_f64(duplicated)? / loc_as_f64(analysed)?;
+    let expected = percent_of(duplicated, analysed)?;
     assert!(
         approx(reported, expected),
         "{label}: duplication_percent must be duplicated/analysed × 100 \
@@ -268,18 +274,13 @@ pub(crate) fn assert_only_the_control_files_carry_duplicated_lines(
     label: &str,
     control_files: &[&str],
 ) {
-    let counted: BTreeSet<String> = visible_duplicated_lines(report).into_keys().collect();
-    let expected: BTreeSet<String> = control_files
-        .iter()
-        .map(|name| (*name).to_owned())
-        .collect();
-    assert_eq!(
-        counted,
-        expected,
-        "{label}: only the control clone's own files may carry a duplicated line — \
-         a family file here is the suppression leaking into the duplication gate: \
-         {lines:#?}",
-        lines = visible_cluster_lines(report),
+    assert_only_files_carry_duplicated_lines(
+        report,
+        control_files,
+        &format!(
+            "{label}: only the control clone's own files may carry a duplicated line — \
+             a family file here is the suppression leaking into the duplication gate"
+        ),
     );
 }
 
@@ -361,37 +362,6 @@ fn published_summary(report: &Value) -> Vec<(&str, u64, Vec<String>)> {
                 field(cluster, "occurrence_count").as_u64().unwrap_or(0),
                 occurrence_files(cluster),
             )
-        })
-        .collect()
-}
-
-/// The contract for a family the content gate rejects at admission rather
-/// than a filter hiding at render. Same two sides as
-/// [`assert_suppressed_family`]: the family publishes no cluster, and the
-/// control must still be visible.
-pub(crate) fn assert_family_demoted_with_control(
-    report: &Value,
-    label: &str,
-    family_files: &[&str],
-    control_files: &[&str],
-) -> Result<()> {
-    // The demotion bucket is gone from the mass-only wire: a shape-only
-    // family is either hidden at render or rejected at admission
-    // ([RANK-STRUCTURAL-ONLY]), and either way it publishes no cluster.
-    // The pin is the family's absence plus the liveness proof, exactly
-    // as for a render-hidden family.
-    assert_family_hidden(report, label, family_files);
-    assert_control_visible(report, label, control_files)
-}
-
-/// Every visible cluster holding at least one occurrence in the family.
-fn clusters_over_family<'a>(report: &'a Value, family_files: &[&str]) -> Vec<&'a Value> {
-    clusters(report)
-        .iter()
-        .filter(|cluster| {
-            occurrence_files(cluster)
-                .iter()
-                .any(|file| family_files.contains(&file.as_str()))
         })
         .collect()
 }

@@ -24,6 +24,13 @@ use super::{
     occurrence_texts, occurrences, row_for_path, Result,
 };
 
+/// Asserts `cluster` carries `rank` and `kind`: the identity every
+/// top-offender pin reads off its finding before anything else.
+pub(crate) fn assert_rank_and_kind(cluster: &Value, rank: u64, kind: &str) {
+    assert_eq!(field(cluster, "rank").as_u64(), Some(rank), "{cluster:#}");
+    assert_eq!(field(cluster, "kind").as_str(), Some(kind), "{cluster:#}");
+}
+
 /// The top-ranked visible cluster, or an actionable test error.
 pub(crate) fn top_visible_cluster<'a>(report: &'a Value, fixture_name: &str) -> Result<&'a Value> {
     clusters(report)
@@ -61,35 +68,23 @@ pub(crate) fn assert_admitted_rename_cluster(
     Ok(())
 }
 
-/// Recomputes pair evidence for two explicitly supplied report occurrences.
+/// Recomputes pair evidence for two explicitly supplied report
+/// occurrences, with the embedding pass in `mode` ([`EmbeddingMode::Off`]
+/// for structure and tokens alone, [`EmbeddingMode::Required`] to add the
+/// deterministic test provider's cosine).
 pub(crate) fn compare_pair(
     scan_root: &Path,
     min_nodes: u32,
     left: &Value,
     right: &Value,
+    mode: EmbeddingMode,
 ) -> Result<PairComparison> {
     compare_endpoints_with_mode(
         scan_root,
         min_nodes,
         pair_endpoint(left)?,
         pair_endpoint(right)?,
-        EmbeddingMode::Off,
-    )
-}
-
-/// Explicit pair comparison with the deterministic test embedding provider.
-pub(crate) fn compare_pair_with_embeddings(
-    scan_root: &Path,
-    min_nodes: u32,
-    left: &Value,
-    right: &Value,
-) -> Result<PairComparison> {
-    compare_endpoints_with_mode(
-        scan_root,
-        min_nodes,
-        pair_endpoint(left)?,
-        pair_endpoint(right)?,
-        EmbeddingMode::Required,
+        mode,
     )
 }
 
@@ -250,24 +245,13 @@ pub(crate) fn has_verbatim_pair(scan_root: &Path, cluster: &Value) -> Result<boo
 /// ([`assert_rename_is_not_a_copy`]) survives unchanged: every
 /// occurrence must differ in raw bytes, or the fixture proves nothing
 /// about renames.
+///
+/// The same contract holds for a rename **plus an inserted statement**
+/// ([FUSED-SHARED-SUBTREE], gh #408): the reported view spans the whole
+/// declaration and so includes the insertion, and demanding Merkle
+/// exactness there would demand the fragment view — the recall hole #408
+/// is filed against.
 pub(crate) fn assert_proven_rename_contract(
-    scan_root: &Path,
-    cluster: &Value,
-    label: &str,
-) -> Result<()> {
-    assert_admission_and_clean_surface(cluster, label);
-    assert_rename_is_not_a_copy(scan_root, cluster, label)
-}
-
-/// The proven-rename contract for a fixture that is a rename **plus an
-/// inserted statement**. Verdict and not-a-copy are identical; only the
-/// shape half differs, because the reported view spans the whole
-/// declaration and therefore includes the insertion
-/// ([FUSED-SHARED-SUBTREE], gh #408). Demanding Merkle exactness there
-/// demands the fragment view — the shared sub-range either side of the
-/// insertion — which is the recall hole #408 is filed against. The
-/// wire-visible contract is the same as [`assert_proven_rename_contract`].
-pub(crate) fn assert_near_miss_rename_contract(
     scan_root: &Path,
     cluster: &Value,
     label: &str,

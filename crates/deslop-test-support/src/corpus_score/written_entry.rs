@@ -6,7 +6,7 @@
 
 use serde::Serialize;
 
-use super::{CLEARLY_IN, ScoredEntry, outcomes::Outcome};
+use super::{outcomes::Outcome, ScoredEntry, CLEARLY_IN};
 
 /// What failed when a CLEARLY IN pair was published nowhere.
 const NOT_REPORTED: &str = "not reported";

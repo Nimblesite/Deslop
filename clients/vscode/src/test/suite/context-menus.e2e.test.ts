@@ -8,6 +8,7 @@ import * as vscode from "vscode";
 import { ClusterNode, OccurrenceNode } from "../../tree/providers";
 import type { ReportCluster, ReportOccurrence } from "../../types/report";
 import { activateExtension } from "./helpers";
+import { clipboardAfter, expectActiveSelection } from "../editor.helpers";
 import { occurrence, wireCluster } from "../cluster.helpers";
 import { withTempFile, withTempFiles } from "../unit/temp-file.helpers";
 
@@ -59,9 +60,7 @@ suite("tree context menu commands", () => {
   test("deslop.copyHumanLocation writes path:line:column to the clipboard", async () => {
     await withTempFile("cdd-e2e-hum-", "hum.cs", "a\nb\nc\n", async (file) => {
       const node = occurrenceNode(occurrence(file, 2, 3));
-      await vscode.commands.executeCommand("deslop.copyHumanLocation", node);
-      const text = await vscode.env.clipboard.readText();
-      assert.equal(text, `${file}:2:1`);
+      assert.equal(await clipboardAfter(() => vscode.commands.executeCommand("deslop.copyHumanLocation", node)), `${file}:2:1`);
     });
   });
 
@@ -72,8 +71,7 @@ suite("tree context menu commands", () => {
         { path: file("A.cs"), start_byte: 0, end_byte: 1 },
         { path: file("B.cs"), start_byte: 0, end_byte: 1 },
       ]);
-      await vscode.commands.executeCommand("deslop.copyClusterLocations", clusterNode(c));
-      const text = await vscode.env.clipboard.readText();
+      const text = await clipboardAfter(() => vscode.commands.executeCommand("deslop.copyClusterLocations", clusterNode(c)));
       const lines = text.split("\n");
       assert.match(lines[0] ?? "", /cluster c-e2e-cl/);
       assert.equal(lines.length, 3);
@@ -87,8 +85,7 @@ suite("tree context menu commands", () => {
       [{path: "src/foo.cs", start_byte: 0, end_byte: 123}],
       9,
     );
-    await vscode.commands.executeCommand("deslop.copyContextForAI", clusterNode(c));
-    const text = await vscode.env.clipboard.readText();
+    const text = await clipboardAfter(() => vscode.commands.executeCommand("deslop.copyContextForAI", clusterNode(c)));
     assert.match(text, /cluster_id: c-e2e-ai/);
     assert.match(text, /rank: 9/);
     assert.match(text, /0\.\.123/);
@@ -96,11 +93,9 @@ suite("tree context menu commands", () => {
 
   test("deslop.copySourceSnippet wraps the occurrence bytes in a fenced block", async () => {
     await withTempFile("cdd-e2e-snip-", "snip.py", "print('hi')\n", async (file) => {
-      await vscode.commands.executeCommand(
-        "deslop.copySourceSnippet",
-        occurrenceNode(occurrence(file, 0, 11)),
+      const text = await clipboardAfter(() =>
+        vscode.commands.executeCommand("deslop.copySourceSnippet", occurrenceNode(occurrence(file, 0, 11))),
       );
-      const text = await vscode.env.clipboard.readText();
       assert.match(text, /```python\nprint\('hi'\)/);
       assert.ok(text.endsWith("```"));
     });
@@ -123,12 +118,7 @@ suite("tree context menu commands", () => {
           occurrenceNode(occurrence(file, 5, 8)),
         );
 
-        const editor = vscode.window.activeTextEditor;
-        assert.ok(editor, "occurrence command must open an editor");
-        assert.equal(editor.document.uri.fsPath, file);
-        assert.equal(editor.selection.start.line, 1);
-        assert.equal(editor.selection.start.character, 0);
-        assert.equal(editor.selection.end.character, 3);
+        expectActiveSelection(file, 1, 0, 3, "occurrence command must open an editor");
       });
     });
   });
@@ -150,12 +140,7 @@ suite("tree context menu commands", () => {
         ]);
         await vscode.commands.executeCommand("deslop.openCanonicalFile", clusterNode(c));
 
-        const editor = vscode.window.activeTextEditor;
-        assert.ok(editor, "canonical command must open an editor");
-        assert.equal(editor.document.uri.fsPath, canonical);
-        assert.equal(editor.selection.start.line, 1);
-        assert.equal(editor.selection.start.character, 4);
-        assert.equal(editor.selection.end.character, 13);
+        expectActiveSelection(canonical, 1, 4, 13, "canonical command must open an editor");
       });
     });
   });

@@ -4,12 +4,13 @@
 use std::collections::HashMap;
 
 use super::{
-    RescueContext, core_verdict,
+    core_verdict,
     shard_equivalence_tests::{eligible_pair, parse, run_shard},
+    RescueContext,
 };
 use crate::{
     content::{ContentContradiction, ContentMeasurer},
-    overlap::{OverlapMeasurer, core::CoreVerdict, tally::RescueTally},
+    overlap::{core::CoreVerdict, tally::RescueTally, OverlapMeasurer},
     registry_fixtures::rust_pair_ids,
     state::FileId,
 };

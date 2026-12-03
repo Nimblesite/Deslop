@@ -19,6 +19,24 @@ fn run_incremental_pass(scan_root: &Path, output_prefix: &Path) -> Result<String
     Ok(fs::read_to_string(with_ext(output_prefix, "json"))?)
 }
 
+/// The seeded C# pair, scanned once with the store on into `<tmp>/first`:
+/// the cold pass every incremental scenario here starts from.
+fn cold_incremental_pass() -> Result<(TempDir, PathBuf, String)> {
+    let (tmp, scan_root) = seeded_fixture_root(CSHARP_SMALL_FIXTURE)?;
+    let first = run_incremental_pass(&scan_root, &tmp.path().join("first"))?;
+    Ok((tmp, scan_root, first))
+}
+
+/// Asserts the JSON text reports exactly `hits` / `misses` fingerprint-cache
+/// counters, with `why` naming what a different count would mean.
+fn assert_hits_misses(json: &str, hits: u8, misses: u8, why: &str) {
+    assert!(
+        json.contains(&format!("\"hits\": {hits}"))
+            && json.contains(&format!("\"misses\": {misses}")),
+        "{why}: {json}"
+    );
+}
+
 #[test]
 fn output_path_with_missing_parent_is_created() -> Result<()> {
     let tmp = tempfile::tempdir()?;
@@ -75,8 +93,7 @@ fn report_hide_drops_cluster_when_all_members_hidden() -> Result<()> {
 // file as a hit and still surface the duplicated cluster.
 #[test]
 fn incremental_cache_hits_on_second_run() -> Result<()> {
-    let (tmp, scan_root) = seeded_fixture_root("csharp-small")?;
-    let first_json = run_incremental_pass(&scan_root, &tmp.path().join("first"))?;
+    let (tmp, scan_root, first_json) = cold_incremental_pass()?;
     assert_contains(&first_json, "\"hits\": 0", "first run must be a clean miss");
     assert_contains(
         &first_json,
@@ -238,8 +255,7 @@ fn no_incremental_flag_skips_the_cache() -> Result<()> {
 // as a hard error. The pipeline still produces a correct report.
 #[test]
 fn corrupt_cache_entry_degrades_to_miss() -> Result<()> {
-    let (tmp, scan_root) = seeded_fixture_root("csharp-small")?;
-    let _first_json = run_incremental_pass(&scan_root, &tmp.path().join("first"))?;
+    let (tmp, scan_root, _first_json) = cold_incremental_pass()?;
     for blob in blob_paths(&scan_root)? {
         fs::write(&blob, b"not a valid cache blob")?;
     }
@@ -273,13 +289,9 @@ fn help_text_documents_incremental_flag() -> Result<()> {
 // snapshot of a tree that no longer exists on disk.
 #[test]
 fn offline_edit_invalidates_only_the_changed_file() -> Result<()> {
-    let (tmp, scan_root) = seeded_fixture_root("csharp-small")?;
-    let _cold = run_incremental_pass(&scan_root, &tmp.path().join("cold"))?;
+    let (tmp, scan_root, _cold) = cold_incremental_pass()?;
     let warm = run_incremental_pass(&scan_root, &tmp.path().join("warm"))?;
-    assert!(
-        warm.contains("\"hits\": 2") && warm.contains("\"misses\": 0"),
-        "an unchanged tree must hit for every file: {warm}"
-    );
+    assert_hits_misses(&warm, 2, 0, "an unchanged tree must hit for every file");
     // Edit one file with no watcher running, exactly as an agent or a
     // `git checkout` would while the LSP is stopped.
     let edited = scan_root.join("Alpha.cs");
@@ -299,10 +311,7 @@ fn offline_edit_invalidates_only_the_changed_file() -> Result<()> {
     // cache is an accelerator, never a source of truth.
     fs::remove_dir_all(scan_root.join(".deslop").join("cache"))?;
     let rebuilt = run_incremental_pass(&scan_root, &tmp.path().join("rebuilt"))?;
-    assert!(
-        rebuilt.contains("\"misses\": 2") && rebuilt.contains("\"hits\": 0"),
-        "a wiped cache must re-parse everything: {rebuilt}"
-    );
+    assert_hits_misses(&rebuilt, 0, 2, "a wiped cache must re-parse everything");
     assert_eq!(
         cluster_count(&rebuilt)?,
         cluster_count(&after)?,
@@ -375,9 +384,7 @@ const SYNTHETIC_MIN_NODES: &str = "30";
 fn synthetic_corpus_scale_smoke_test() -> Result<()> {
     use std::time::Instant;
 
-    let tmp = tempfile::tempdir()?;
-    let corpus = tmp.path().join("corpus");
-    fs::create_dir_all(&corpus)?;
+    let (tmp, corpus) = temp_scan_dir("corpus")?;
     let files: u32 = 10;
     let methods_per_file: u32 = 10;
     for file_index in 0..files {
@@ -389,7 +396,8 @@ fn synthetic_corpus_scale_smoke_test() -> Result<()> {
             writeln!(
                 &mut source,
                 "    public int Method{method_index}(int a, int b) {{ int x = a + b; int y = x * 2; if (y > 0) {{ return y; }} return x - a; }}",
-            ).unwrap_or_default();
+            )
+            .unwrap_or_default();
         }
         source.push_str("}\n");
         fs::write(corpus.join(format!("Class{file_index}.cs")), source)?;

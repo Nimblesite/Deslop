@@ -24,7 +24,7 @@ use std::{
     time::SystemTime,
 };
 
-use crate::report::Report;
+use crate::{paths::absolute_under, report::Report};
 
 /// Per-file mtime ledger consulted before serving any read.
 #[derive(Debug, Default, Clone)]
@@ -45,7 +45,7 @@ impl FreshnessTracker {
     /// Records the current on-disk mtime for `path`. A missing file
     /// clears the entry so the next read picks up the deletion.
     pub fn record_path(&mut self, root: &Path, path: &Path) {
-        let absolute = absolutise(root, path);
+        let absolute = absolute_under(root, path);
         match std::fs::metadata(&absolute).and_then(|metadata| metadata.modified()) {
             Ok(mtime) => {
                 let _previous = self.analyzed_mtimes.insert(absolute, mtime);
@@ -68,7 +68,7 @@ impl FreshnessTracker {
                 }
             }
         }
-        let named: HashSet<PathBuf> = seen.iter().map(|path| absolutise(root, path)).collect();
+        let named: HashSet<PathBuf> = seen.iter().map(|path| absolute_under(root, path)).collect();
         self.analyzed_mtimes.retain(|path, _| named.contains(path));
         crate::state::shrink_map_excess(&mut self.analyzed_mtimes);
     }
@@ -83,7 +83,7 @@ impl FreshnessTracker {
         let mut stale: HashSet<PathBuf> = HashSet::new();
         for cluster in &report.clusters {
             for occurrence in &cluster.occurrences {
-                let absolute = absolutise(root, &occurrence.path);
+                let absolute = absolute_under(root, &occurrence.path);
                 if self.is_stale(&absolute) {
                     let _inserted = stale.insert(absolute);
                 }
@@ -108,16 +108,5 @@ impl FreshnessTracker {
                 .map_or(true, |on_disk| &on_disk != recorded_mtime),
             (Some(_), Err(_)) | (None, _) => true,
         }
-    }
-}
-
-/// Resolves `path` against `root` when it is relative. Used so the
-/// tracker stores one canonical absolute key per file regardless of
-/// whether the watcher or the IPC caller used a relative form.
-fn absolutise(root: &Path, path: &Path) -> PathBuf {
-    if path.is_absolute() {
-        path.to_path_buf()
-    } else {
-        root.join(path)
     }
 }

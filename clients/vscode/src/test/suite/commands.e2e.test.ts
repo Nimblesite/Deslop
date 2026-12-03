@@ -15,19 +15,16 @@ suite("commands", () => {
     await sleep(1500);
   });
 
-  test("openReport + openReport again reveals the existing panel", async () => {
-    await vscode.commands.executeCommand("deslop.openReport");
-    await sleep(POST_COMMAND_SETTLE_MS);
-    await vscode.commands.executeCommand("deslop.openReport");
-    await sleep(POST_COMMAND_SETTLE_MS);
-  });
-
-  test("openWorstCluster twice reveals the cluster panel", async () => {
-    await vscode.commands.executeCommand("deslop.openWorstCluster");
-    await sleep(POST_COMMAND_SETTLE_MS);
-    await vscode.commands.executeCommand("deslop.openWorstCluster");
-    await sleep(POST_COMMAND_SETTLE_MS);
-  });
+  // Each panel-opening command, run twice: the second run reveals the panel it
+  // already opened instead of opening another.
+  for (const command of ["deslop.openReport", "deslop.openWorstCluster"]) {
+    test(`${command} twice reveals the existing panel`, async () => {
+      await vscode.commands.executeCommand(command);
+      await sleep(POST_COMMAND_SETTLE_MS);
+      await vscode.commands.executeCommand(command);
+      await sleep(POST_COMMAND_SETTLE_MS);
+    });
+  }
 
   test("openCluster with a bad id does not throw", async () => {
     await vscode.commands.executeCommand("deslop.openCluster", "nonexistent-id");

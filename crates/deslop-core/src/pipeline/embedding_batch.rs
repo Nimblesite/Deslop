@@ -4,8 +4,8 @@ use std::collections::HashMap;
 
 use crate::{
     ast::ByteRange,
-    embedding::{EmbeddingPair, EmbeddingSpec, cosine_similarity, embedding_pairs},
-    fingerprint::{Fingerprint, endpoint_pair},
+    embedding::{cosine_similarity, embedding_pairs, EmbeddingPair, EmbeddingSpec},
+    fingerprint::{endpoint_pair, Fingerprint},
     report::EmbeddingProvenance,
     state::FileId,
 };

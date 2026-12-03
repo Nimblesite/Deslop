@@ -2,7 +2,7 @@
 
 import * as assert from "node:assert/strict";
 import * as vscode from "vscode";
-import { notifyingClient, recordingClient, rejectingClient, respondingClient } from "./client.helpers";
+import { notifyingClient, recordingClient, rejectingClient, respondingClient, setEmbeddingConfig } from "./client.helpers";
 import {
   surfaceStartupFailure,
   currentExtensionVersion,
@@ -26,9 +26,6 @@ const OLLAMA_PROVIDER_ID = "ollama";
 const DEFAULT_EMBEDDING_MODEL = "nomic-embed-text";
 const TEST_BINARY_VERSION = "1.0.0";
 const MCP_COMPONENT_ID = "deslop-mcp";
-const EMBEDDING_MODE_SETTING = "embedding.mode";
-const EMBEDDING_PROVIDER_SETTING = "embedding.provider";
-const EMBEDDING_MODEL_SETTING = "embedding.model";
 const DEFAULT_EMBEDDING_ENDPOINT = "http://127.0.0.1:11434";
 const TEST_WORKSPACE_ROOT = "/tmp/deslop-workspace";
 const DESLOP_CONFIGURATION_NAMESPACE = "deslop";
@@ -130,22 +127,14 @@ suite("extension internals", () => {
   });
 
   test("buildServerArgs keeps issue #83 legacy flags out of fresh VSIX sessions", async () => {
-    const cfg = vscode.workspace.getConfiguration(DESLOP_CONFIGURATION_NAMESPACE);
-    await cfg.update(EMBEDDING_MODE_SETTING, "off", vscode.ConfigurationTarget.Global);
-    await cfg.update(EMBEDDING_PROVIDER_SETTING, OLLAMA_PROVIDER_ID, vscode.ConfigurationTarget.Global);
-    await cfg.update(EMBEDDING_MODEL_SETTING, DEFAULT_EMBEDDING_MODEL, vscode.ConfigurationTarget.Global);
-    await cfg.update("embedding.endpoint", DEFAULT_EMBEDDING_ENDPOINT, vscode.ConfigurationTarget.Global);
+    await setEmbeddingConfig({ mode: "off" });
     const args = buildServerArgs("/tmp/deslop-workspace", false);
     assert.deepEqual(args, [TEST_WORKSPACE_ROOT]);
     assertNoLegacyLspFlags(args);
   });
 
   test("buildServerArgs keeps issue #83 legacy flags out of debug VSIX sessions", async () => {
-    const cfg = vscode.workspace.getConfiguration(DESLOP_CONFIGURATION_NAMESPACE);
-    await cfg.update(EMBEDDING_MODE_SETTING, "auto", vscode.ConfigurationTarget.Global);
-    await cfg.update(EMBEDDING_PROVIDER_SETTING, OLLAMA_PROVIDER_ID, vscode.ConfigurationTarget.Global);
-    await cfg.update(EMBEDDING_MODEL_SETTING, DEFAULT_EMBEDDING_MODEL, vscode.ConfigurationTarget.Global);
-    await cfg.update("embedding.endpoint", DEFAULT_EMBEDDING_ENDPOINT, vscode.ConfigurationTarget.Global);
+    await setEmbeddingConfig({ mode: "auto" });
     const args = buildServerArgs("/tmp/deslop-workspace", true);
     assert.deepEqual(args, [TEST_WORKSPACE_ROOT, "--debug"]);
     assertNoLegacyLspFlags(args);
@@ -180,10 +169,7 @@ suite("extension internals", () => {
   });
 
   test("syncEmbeddingSettingsToLsp forwards shared workspace settings", async () => {
-    const cfg = vscode.workspace.getConfiguration(DESLOP_CONFIGURATION_NAMESPACE);
-    await cfg.update(EMBEDDING_MODE_SETTING, "auto", vscode.ConfigurationTarget.Global);
-    await cfg.update(EMBEDDING_PROVIDER_SETTING, OLLAMA_PROVIDER_ID, vscode.ConfigurationTarget.Global);
-    await cfg.update(EMBEDDING_MODEL_SETTING, DEFAULT_EMBEDDING_MODEL, vscode.ConfigurationTarget.Global);
+    await setEmbeddingConfig({ mode: "auto" });
     const { calls, client } = recordingClient(() => null);
     const store = new ReportStore();
     await syncEmbeddingSettingsToLsp(store, () => client);

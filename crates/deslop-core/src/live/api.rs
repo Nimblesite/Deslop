@@ -11,7 +11,7 @@ use async_trait::async_trait;
 use tokio::sync::Mutex;
 
 use super::{
-    embedding_refresh::{EmbeddingRefreshJob, run_embedding_refresh},
+    embedding_refresh::{run_embedding_refresh, EmbeddingRefreshJob},
     errors::LiveError,
     session::AnalysisSession,
     wire::{EmbeddingModelInfo, FileReport, FindSimilarRequest, FindSimilarResult, SessionConfig},
@@ -157,13 +157,23 @@ impl LiveService {
         Arc::clone(&self.inner)
     }
 
+    /// Locks the session, refreshes it when its inputs are stale, and
+    /// answers `query` from it: every read the API serves goes through
+    /// here so no surface can read a stale generation.
+    async fn refreshed<T>(&self, query: impl FnOnce(&mut AnalysisSession) -> T) -> T {
+        let mut guard = self.inner.lock().await;
+        guard.refresh_if_stale();
+        let answer = query(&mut guard);
+        drop(guard);
+        answer
+    }
+
     /// [LIVE-OPEN-BUFFERS] The current report together with the editor
     /// version of each open buffer it analysed, read under one lock so the
     /// versions describe exactly this report.
     pub async fn report_with_buffers(&self) -> (Arc<Report>, Vec<AnalysedBuffer>) {
-        let mut guard = self.inner.lock().await;
-        guard.refresh_if_stale();
-        (guard.report(), guard.analysed_versions())
+        self.refreshed(|session| (session.report(), session.analysed_versions()))
+            .await
     }
 
     /// Files `report` as generation `generation` for `report/delta` and
@@ -240,9 +250,8 @@ impl LiveApi for LiveService {
     }
 
     async fn report_for_file(&self, path: &Path) -> FileReport {
-        let mut guard = self.inner.lock().await;
-        guard.refresh_if_stale();
-        guard.report_for_file(path)
+        self.refreshed(|session| session.report_for_file(path))
+            .await
     }
 
     async fn report_for_range(
@@ -251,44 +260,35 @@ impl LiveApi for LiveService {
         start_byte: usize,
         end_byte: usize,
     ) -> Vec<ReportCluster> {
-        let mut guard = self.inner.lock().await;
-        guard.refresh_if_stale();
-        guard.report_for_range(path, start_byte, end_byte)
+        self.refreshed(|session| session.report_for_range(path, start_byte, end_byte))
+            .await
     }
 
     async fn cluster_by_id(&self, id: &str) -> Result<ReportCluster, LiveError> {
-        let mut guard = self.inner.lock().await;
-        guard.refresh_if_stale();
-        guard.cluster_by_id(id)
+        self.refreshed(|session| session.cluster_by_id(id)).await
     }
 
     async fn pair_compare(
         &self,
         params: &PairComparisonParams,
     ) -> Result<PairComparison, LiveError> {
-        let mut guard = self.inner.lock().await;
-        guard.refresh_if_stale();
-        guard.compare_pair(params)
+        self.refreshed(|session| session.compare_pair(params)).await
     }
 
     async fn merge_plan(
         &self,
         cluster_id: &str,
     ) -> Result<crate::wire_generated::MergePlan, LiveError> {
-        let mut guard = self.inner.lock().await;
-        guard.refresh_if_stale();
-        let plan = crate::live::merge::merge_plan_for(&guard, cluster_id);
-        drop(guard);
-        plan
+        self.refreshed(|session| crate::live::merge::merge_plan_for(session, cluster_id))
+            .await
     }
 
     async fn find_similar(
         &self,
         request: &FindSimilarRequest,
     ) -> Result<FindSimilarResult, LiveError> {
-        let mut guard = self.inner.lock().await;
-        guard.refresh_if_stale();
-        guard.find_similar(request)
+        self.refreshed(|session| session.find_similar(request))
+            .await
     }
 
     async fn embedding_list_models(&self) -> Vec<EmbeddingModelInfo> {

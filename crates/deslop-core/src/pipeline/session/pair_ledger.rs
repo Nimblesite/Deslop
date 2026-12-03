@@ -10,15 +10,15 @@
 use std::collections::{HashMap, HashSet};
 
 use super::{
-    PipelineSession,
     verdicts::{CarriedVerdicts, Verdicts},
+    PipelineSession,
 };
 use crate::{
     fingerprint::Fingerprint,
     lsh::{BandCollisionSource, SignatureIndex},
     pair::{
-        CandidatePair, EditedCorpus, RetiredKeys, SourcedKey, SourcedPairs,
-        candidate_pairs_after_edit, sourced_candidate_pairs,
+        candidate_pairs_after_edit, sourced_candidate_pairs, CandidatePair, EditedCorpus,
+        RetiredKeys, SourcedKey, SourcedPairs,
     },
     state::FileId,
 };

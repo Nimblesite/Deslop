@@ -1,5 +1,7 @@
 use std::fmt::Write as _;
 
+use deslop_test_support::{assert_workspace_version_manifest, WORKSPACE_VERSION};
+
 use super::support::*;
 use crate::common::clusters;
 
@@ -19,7 +21,7 @@ const NO_FILES: u64 = 0;
 // does not exist changes nothing.
 #[test]
 fn prints_version_and_exits_zero() -> Result<()> {
-    let expected = format!("deslop {}\n", expected_version());
+    let expected = format!("deslop {WORKSPACE_VERSION}\n");
     for leading in [&[][..], &[MISSING_SCAN_PATH][..]] {
         let _assertion = Command::cargo_bin("deslop")?
             .args(leading)
@@ -49,18 +51,10 @@ fn prints_json_version_contract() -> Result<()> {
             "{form:?} must emit a single-line manifest: {stdout}"
         );
         let value: Value = serde_json::from_str(&stdout)?;
-        assert_version_manifest(&value, "deslop", "cli");
+        assert_workspace_version_manifest(&value, "deslop", "cli");
         assert!(output.stderr.is_empty(), "stderr must stay empty");
     }
     Ok(())
-}
-
-fn assert_version_manifest(value: &Value, name: &str, kind: &str) {
-    deslop_test_support::assert_version_manifest(value, name, kind, expected_version());
-}
-
-fn expected_version() -> &'static str {
-    env!("CARGO_PKG_VERSION")
 }
 
 // Implements [CLI-INVOCATION-HELP]: `--help` advertises the configurable

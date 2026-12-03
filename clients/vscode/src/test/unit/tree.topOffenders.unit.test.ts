@@ -5,7 +5,7 @@ import * as vscode from "vscode";
 import { openOccurrence } from "../../commands/register";
 import { ReportStore } from "../../reportStore";
 import { INFORMATIONAL_FINDING, kindTitle, ReportOccurrence } from "../../types/report";
-import { cluster, iconColorId, labelText, report, storeWith, tooltipText, topOffenders, useClusterGrouping } from "./tree.helpers";
+import { cluster, iconColorId, labelText, report, storeWith, tooltipText, topOffenders, twoRowsOf, useClusterGrouping } from "./tree.helpers";
 import { FIXTURE_KIND } from "../cluster.helpers";
 import { KIND_COLOR, KIND_ICON, KIND_THEME_COLOR } from "../../design";
 import { DEFAULT_OCCURRENCE_END_BYTE, FIXTURE_KIND_TITLE, IDENTICAL_KIND, STRUCTURAL_ONLY_KIND, HIGHEST_CLUSTER_MASS, HIGH_CLUSTER_MASS, MEDIUM_CLUSTER_MASS, MISSING_LABEL, ALPHA_FILE_PATH, BETA_FILE_PATH, FIRST_FIXTURE_PATH, CLUSTER_ROOT_REQUIRED, CANONICAL_OCCURRENCE_CONTEXT, THIRD_ITEM_INDEX, FOURTH_ITEM_INDEX, PAIR_COUNT, ZERO_BASED_FOURTH_LINE, LOW_CLUSTER_WEIGHT, reportOccurrence, withOccurrences } from "./tree.topOffenders.fixtures";
@@ -81,9 +81,7 @@ suite("TopOffendersProvider", () => {
       0,
     );
     const provider = topOffenders(store);
-    const [first, second] = provider.getChildren();
-    assert.ok(first, "first cluster row must render");
-    assert.ok(second, "second cluster row must render");
+    const [first, second] = twoRowsOf(provider, ["first cluster row must render", "second cluster row must render"]);
 
     const firstLabel = labelText(first);
     const firstDescription = String(first.description ?? "");
@@ -187,9 +185,7 @@ suite("TopOffendersProvider", () => {
     );
     const provider = topOffenders(store);
 
-    const [exact, near] = provider.getChildren();
-    assert.ok(exact, "identical row must render");
-    assert.ok(near, "nearly identical row must render");
+    const [exact, near] = twoRowsOf(provider, ["identical row must render", "nearly identical row must render"]);
     assert.ok(exact.iconPath instanceof vscode.ThemeIcon);
     assert.ok(near.iconPath instanceof vscode.ThemeIcon);
     assert.equal(iconColorId(exact), KIND_THEME_COLOR[IDENTICAL_KIND]);
@@ -292,9 +288,7 @@ suite("TopOffendersProvider", () => {
       0,
     );
     const provider = topOffenders(store);
-    const [multi, single] = provider.getChildren();
-    assert.ok(multi, "multi-occurrence cluster root must exist");
-    assert.ok(single, "single-occurrence cluster root must exist");
+    const [multi, single] = twoRowsOf(provider, ["multi-occurrence cluster root must exist", "single-occurrence cluster root must exist"]);
     assert.equal(multi.contextValue, "deslop.clusterComparable");
     assert.equal(single.contextValue, "deslop.clusterSingle");
 

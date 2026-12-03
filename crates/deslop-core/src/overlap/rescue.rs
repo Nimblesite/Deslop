@@ -23,15 +23,15 @@
 
 use std::{collections::HashMap, hash::BuildHasher, num::NonZeroUsize};
 
-use super::{OverlapMeasurer, bounds::endpoint_count_bound, core::CoreVerdict, tally::RescueTally};
+use super::{bounds::endpoint_count_bound, core::CoreVerdict, tally::RescueTally, OverlapMeasurer};
 use crate::{
     ast::NormalizedNode,
     cluster::scope::DeclarationScopes,
     content::{ContentContradiction, ContentMeasurer},
-    fingerprint::{Fingerprint, endpoint_pair, ranges_overlap},
+    fingerprint::{endpoint_pair, ranges_overlap, Fingerprint},
     pair::{
-        CandidatePair, ExactClones, SHARED_SUBTREE_MIN_NODE_COUNT, SHARED_SUBTREE_MIN_OVERLAP,
-        alignment_required, crosses_files,
+        alignment_required, crosses_files, CandidatePair, ExactClones,
+        SHARED_SUBTREE_MIN_NODE_COUNT, SHARED_SUBTREE_MIN_OVERLAP,
     },
     state::FileId,
 };

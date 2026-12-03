@@ -19,7 +19,11 @@ use assert_cmd::{assert::Assert, Command};
 use serde_json::Value;
 
 use crate::common::{
-    assert_contains, clusters, field, load_json, occurrences, signals::has_verbatim_pair, Result,
+    assert_contains, clusters,
+    diff_scope::{assert_empty_diff_scope, diff_metrics},
+    field, load_json, occurrences,
+    signals::has_verbatim_pair,
+    Result,
 };
 
 /// A ten-line function duplicated byte-for-byte across the legacy
@@ -120,15 +124,7 @@ impl Scenario {
     fn assert_ignorable(&self, diff: &str) -> Result<()> {
         let _assert = self.run(diff, ZERO_GATE)?.code(0);
         let report = self.report()?;
-        let scope = diff_metrics(&report);
-        assert_eq!(
-            field(&scope, "added_loc"),
-            0,
-            "no in-scope lines: {report:#}"
-        );
-        assert_eq!(field(&scope, "duplicated_added_loc"), 0);
-        assert_eq!(field(&scope, "duplication_percent"), 0.0);
-        assert_eq!(field(field(&scope, "threshold"), "breached"), false);
+        assert_empty_diff_scope(&report);
         assert_eq!(clusters(&report).len(), 0, "nothing intersects the diff");
         assert_eq!(
             field(&report, "clusters_outside_diff"),
@@ -137,11 +133,6 @@ impl Scenario {
         );
         Ok(())
     }
-}
-
-/// The `metrics.diff` block of a report.
-fn diff_metrics(report: &Value) -> Value {
-    field(field(report, "metrics"), "diff").clone()
 }
 
 // [PIPELINE-DIFF-INGEST] P0-1: `diff nonsense` + a hunk used to parse
@@ -287,18 +278,18 @@ fn metadata_only_copy_counts_every_line_and_breaches_the_gate() -> Result<()> {
     let report = scenario.report()?;
     let diff = diff_metrics(&report);
     assert_eq!(
-        field(&diff, "added_loc"),
+        field(diff, "added_loc"),
         DUP_LINES,
         "every target line is added: {report:#}"
     );
     assert_eq!(
-        field(&diff, "duplicated_added_loc"),
+        field(diff, "duplicated_added_loc"),
         DUP_LINES,
         "the whole copied file is duplicated added code: {report:#}"
     );
-    assert_eq!(field(&diff, "duplication_percent"), 100.0);
-    assert_eq!(field(field(&diff, "threshold"), "breached"), true);
-    assert_eq!(field(field(&diff, "threshold"), "source"), "cli");
+    assert_eq!(field(diff, "duplication_percent"), 100.0);
+    assert_eq!(field(field(diff, "threshold"), "breached"), true);
+    assert_eq!(field(field(diff, "threshold"), "source"), "cli");
 
     assert_eq!(
         clusters(&report).len(),
@@ -426,14 +417,14 @@ fn copy_with_hunks_counts_the_whole_target_once() -> Result<()> {
     let report = scenario.report()?;
     let diff_block = diff_metrics(&report);
     assert_eq!(
-        field(&diff_block, "added_loc"),
+        field(diff_block, "added_loc"),
         DUP_LINES,
         "the whole target counts once — not 1 hunk line, not 11: {report:#}"
     );
-    let duplicated = field(&diff_block, "duplicated_added_loc")
+    let duplicated = field(diff_block, "duplicated_added_loc")
         .as_u64()
         .context("duplicated_added_loc")?;
-    let percent = field(&diff_block, "duplication_percent")
+    let percent = field(diff_block, "duplication_percent")
         .as_f64()
         .context("duplication_percent")?;
     let expected =

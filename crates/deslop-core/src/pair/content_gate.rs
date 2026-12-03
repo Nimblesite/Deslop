@@ -3,16 +3,16 @@
 use std::{collections::HashMap, hash::BuildHasher, num::NonZeroUsize};
 
 use super::{
-    CandidatePair, EMBEDDING_SUPPORT_FLOOR, ExactClones, FUSED_THRESHOLD, LSH_ONLY_MIN_JACCARD,
-    SHARED_SUBTREE_MIN_NODE_COUNT, SHARED_SUBTREE_MIN_OVERLAP, token_carried,
+    token_carried, CandidatePair, ExactClones, EMBEDDING_SUPPORT_FLOOR, FUSED_THRESHOLD,
+    LSH_ONLY_MIN_JACCARD, SHARED_SUBTREE_MIN_NODE_COUNT, SHARED_SUBTREE_MIN_OVERLAP,
 };
 use crate::{
     ast::NormalizedNode,
     buckets::{CONTENT_PROMOTE_FLOOR, CONTENT_SUPPORT_FLOOR},
     cluster::scope::DeclarationScopes,
-    cluster_filters::{ParseCache, is_embedding_role_mismatch},
+    cluster_filters::{is_embedding_role_mismatch, ParseCache},
     content::{ContentEvidence, ContentMeasurer, PairScope},
-    fingerprint::{Fingerprint, endpoint_pair},
+    fingerprint::{endpoint_pair, Fingerprint},
     state::FileId,
 };
 

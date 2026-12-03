@@ -16,13 +16,11 @@ Usage: python3 scripts/reports/lsp_footprint.py --workspace COPY \
 import argparse
 import hashlib
 from pathlib import Path
-import queue
 import re
 import subprocess
-import threading
 import time
 
-from idle_churn import ROOT, boot, receive
+from idle_churn import ROOT, append_report, boot, close_transport, start_reader
 
 DEFAULT_EDITS = 30
 DEFAULT_EVERY = 3
@@ -73,8 +71,7 @@ def write_report(args, rows):
              "| When | Physical footprint | Footprint peak | Live malloc (MiB) |",
              "|---|---|---|---|"]
     lines += [f"| {label} | {footprint} | {peak} | {live} |" for label, footprint, peak, live in rows]
-    with args.report.open("a") as report:
-        report.write("\n".join(lines) + "\n")
+    append_report(args.report, lines)
 
 
 def arguments():
@@ -96,16 +93,12 @@ def main():
     args.workspace = args.workspace.resolve()
     child = subprocess.Popen([str(args.binary), str(args.workspace), "--stdio"],
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    messages, observed = queue.Queue(), []
-    reader = threading.Thread(target=receive, args=(child.stdout, messages), daemon=True)
-    reader.start()
+    messages, observed, reader = start_reader(child.stdout)
     try:
         boot(child, messages, observed, root=args.workspace, timeout=BOOT_TIMEOUT_SECONDS)
         rows = run_edits(child, args, args.workspace / args.file)
     finally:
-        child.stdin.close()
-        child.wait(timeout=EXIT_TIMEOUT_SECONDS)
-        reader.join()
+        close_transport(child, reader, EXIT_TIMEOUT_SECONDS)
     write_report(args, rows)
     print(args.report)
 

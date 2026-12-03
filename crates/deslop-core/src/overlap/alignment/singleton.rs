@@ -1,6 +1,6 @@
 //! Exact constant-time paths for one-node keyroot spans.
 
-use super::{ForestSpan, PostNode, kind_at, small, write};
+use super::{kind_at, small, write, ForestSpan, PostNode};
 
 /// Writes exact distances when either keyroot span is a one-node tree.
 ///

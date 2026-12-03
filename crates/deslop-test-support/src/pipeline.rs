@@ -4,9 +4,9 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 use deslop_core::{
-    EmbeddingMode, EmbeddingProvider,
-    pipeline::{EmbeddingSettings, PipelineConfig, run},
+    pipeline::{run, EmbeddingSettings, PipelineConfig},
     report::Report,
+    EmbeddingMode, EmbeddingProvider,
 };
 
 /// Analyses `root` without incremental state, config discovery, batch yields,

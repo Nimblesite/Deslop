@@ -7,7 +7,8 @@ use std::fs;
 use anyhow::Result;
 use common::{
     mcp_calls::{assert_error_code, init_and_tool_payload, init_and_tool_response},
-    mcp_wire::{CLUSTERS_POINTER, DUPLICATES_TOOL, END_BYTE_FIELD, PATH_FIELD, START_BYTE_FIELD},
+    mcp_pages::assert_no_clusters,
+    mcp_wire::{DUPLICATES_TOOL, END_BYTE_FIELD, PATH_FIELD, START_BYTE_FIELD},
     value_get,
 };
 
@@ -67,11 +68,10 @@ fn report_for_file_accepts_nonexistent_leaf_but_resolves_parent() -> Result<()> 
     // nonexistent-leaf branch, returning an empty cluster set.
     let (child, payload) =
         init_and_tool_payload(DUPLICATES_TOOL, &json!({ (PATH_FIELD): "NeverCreated.cs" }))?;
-    let clusters = value_get(&payload, CLUSTERS_POINTER)?;
-    assert!(
-        clusters.as_array().is_some_and(Vec::is_empty),
-        "phantom leaf must resolve under root and return no clusters"
-    );
+    assert_no_clusters(
+        &payload,
+        "phantom leaf must resolve under root and return no clusters",
+    )?;
     let _ = child.finish();
     Ok(())
 }

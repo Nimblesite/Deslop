@@ -50,6 +50,18 @@ fn assert_no_plan(fixture_name: &str, file_name: &str) -> Result<()> {
 /// the effective spans are not byte-equivalent
 /// ([AUTOFIX-EXTRACT-PRECONDITIONS] rule 1) — they belong to
 /// [AUTOFIX-MERGE], not to this action.
+/// The positive fixture's two occurrences as an identical cluster, the
+/// second occurrence hidden when `second_hidden`.
+fn invoice_cluster(first: &Span, second: &Span, second_hidden: bool) -> ReportCluster {
+    synthetic_report_cluster(
+        vec![
+            report_occurrence(INVOICE_MATH_FILE, (first.0, first.1), false),
+            report_occurrence(INVOICE_MATH_FILE, (second.0, second.1), second_hidden),
+        ],
+        IDENTICAL_BUCKET,
+    )
+}
+
 #[test]
 fn type2_renamed_identifiers_refused() -> Result<()> {
     assert_no_plan("csharp-extract-type2", "RateMath.cs")
@@ -116,13 +128,7 @@ fn single_occurrence_refused() -> Result<()> {
 #[test]
 fn truncated_cluster_refused() -> Result<()> {
     let (source, first, second) = positive_fixture()?;
-    let mut cluster = synthetic_report_cluster(
-        vec![
-            report_occurrence(INVOICE_MATH_FILE, (first.0, first.1), false),
-            report_occurrence(INVOICE_MATH_FILE, (second.0, second.1), false),
-        ],
-        IDENTICAL_BUCKET,
-    );
+    let mut cluster = invoice_cluster(&first, &second, false);
     cluster.occurrences_truncated = true;
     assert_refused(&cluster, &source, "truncated cluster")
 }
@@ -131,13 +137,7 @@ fn truncated_cluster_refused() -> Result<()> {
 #[test]
 fn hidden_occurrence_refused() -> Result<()> {
     let (source, first, second) = positive_fixture()?;
-    let cluster = synthetic_report_cluster(
-        vec![
-            report_occurrence(INVOICE_MATH_FILE, (first.0, first.1), false),
-            report_occurrence(INVOICE_MATH_FILE, (second.0, second.1), true),
-        ],
-        IDENTICAL_BUCKET,
-    );
+    let cluster = invoice_cluster(&first, &second, true);
     assert_refused(&cluster, &source, "hidden second occurrence")
 }
 
@@ -161,13 +161,7 @@ fn mid_expression_refused() -> Result<()> {
     let (source, ..) = positive_fixture()?;
     let text = String::from_utf8(source.clone())?;
     let (first, second) = both_spans(&text, "amount * taxRate / 100")?;
-    let cluster = synthetic_report_cluster(
-        vec![
-            report_occurrence(INVOICE_MATH_FILE, (first.0, first.1), false),
-            report_occurrence(INVOICE_MATH_FILE, (second.0, second.1), false),
-        ],
-        IDENTICAL_BUCKET,
-    );
+    let cluster = invoice_cluster(&first, &second, false);
     assert_refused(&cluster, &source, "mid-expression range")
 }
 
@@ -196,13 +190,7 @@ fn non_byte_equivalent_cluster_refused() -> Result<()> {
 #[test]
 fn language_without_tables_refused() -> Result<()> {
     let (source, first, second) = positive_fixture()?;
-    let cluster = synthetic_report_cluster(
-        vec![
-            report_occurrence(INVOICE_MATH_FILE, (first.0, first.1), false),
-            report_occurrence(INVOICE_MATH_FILE, (second.0, second.1), false),
-        ],
-        IDENTICAL_BUCKET,
-    );
+    let cluster = invoice_cluster(&first, &second, false);
     let parser = deslop_core::lang::fsharp::PARSER;
     ensure!(
         parser.extract_scope_kinds().is_none(),

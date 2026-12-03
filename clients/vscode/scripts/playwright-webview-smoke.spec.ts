@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { anchorForClusterId, clusterPanelFeed } from "../src/clusterSelection";
+import { DESKTOP_VIEWPORT, VIEWPORTS, type ViewportCase } from "./playwright-viewports";
 import {
   CANONICAL_OCCURRENCE_INDEX,
   FIRST_PEER_INDEX,
@@ -23,15 +24,10 @@ import {
 import { expect, test } from "./webview-coverage-fixture";
 
 
-interface ViewportCase {
-  readonly name: string;
-  readonly width: number;
-  readonly height: number;
-}
-
 const PAIR_EVIDENCE_HEADING = "PAIR EVIDENCE";
 const PAIR_CONJOINED_SEPARATOR = "↔";
 const PAIR_EVIDENCE_UNAVAILABLE = "PAIR EVIDENCE UNAVAILABLE";
+const RETIRED_PAIR_SCORE = "0.91";
 const CONTENT_EVIDENCE_HEADING = "CONTENT EVIDENCE";
 const CONTENT_EVIDENCE_VERDICT = "Its content evidence is 0.05 shared content";
 const CONTENT_EVIDENCE_LABELS = ["AGREEMENT", "RENAME", "LITERAL"] as const;
@@ -69,7 +65,6 @@ const NEXT_CLUSTER_KEY = "n";
 const PREVIOUS_CLUSTER_KEY = "p";
 const INFORMATIONAL_FINDING = "Informational — not a clone.";
 const SHAPE_CLUSTER_INDEX = 2;
-const DESKTOP_VIEWPORT_INDEX = 0;
 const SELECT_COMPARE_LABEL = "Select for Compare";
 const COMPARE_SELECTED_LABEL = "Compare with Selected";
 const COMPARE_CANONICAL_LABEL = "Compare To Canonical";
@@ -106,26 +101,33 @@ interface LoadingOrder {
   readonly deliver: (id: string) => readonly unknown[];
 }
 
+const selectCluster = (index: number) => ({ kind: "select/cluster", id: sampleReport.clusters[index]?.id });
+const snapshotMessage = { kind: "report/snapshot", report: sampleReport };
+const deltaMessage = { kind: "report/delta", report: sampleReport };
+
+/** An analysis state arriving before the selection: the panel must stay loading through either. */
+const STATE_FIRST_ORDERS: ReadonlyArray<readonly [state: string, message: unknown, clusterIndex: number]> = [
+  ["running", RUNNING_STATE, FIRST_CLUSTER_INDEX],
+  ["errored", ERRORED_STATE, SECOND_CLUSTER_INDEX],
+];
+
 const LOADING_ORDERS: readonly LoadingOrder[] = [
   { name: "select then snapshot", clusterIndex: FIRST_CLUSTER_INDEX,
-    beforeCluster: [{ kind: "select/cluster", id: sampleReport.clusters[FIRST_CLUSTER_INDEX].id }],
-    deliver: () => [{ kind: "report/snapshot", report: sampleReport }] },
+    beforeCluster: [selectCluster(FIRST_CLUSTER_INDEX)], deliver: () => [snapshotMessage] },
   { name: "snapshot then select", clusterIndex: SECOND_CLUSTER_INDEX,
-    beforeCluster: [{ kind: "report/snapshot", report: sampleReport }],
-    deliver: (id) => [{ kind: "select/cluster", id }] },
+    beforeCluster: [snapshotMessage], deliver: (id) => [{ kind: "select/cluster", id }] },
   { name: "select then delta", clusterIndex: LAST_CLUSTER_INDEX,
-    beforeCluster: [{ kind: "select/cluster", id: sampleReport.clusters[LAST_CLUSTER_INDEX].id }],
-    deliver: () => [{ kind: "report/delta", report: sampleReport }] },
-  { name: "analysis running, then select and snapshot", clusterIndex: FIRST_CLUSTER_INDEX,
-    beforeCluster: [RUNNING_STATE, { kind: "select/cluster", id: sampleReport.clusters[FIRST_CLUSTER_INDEX].id }],
-    deliver: () => [{ kind: "report/snapshot", report: sampleReport }] },
-  { name: "analysis errored, then select and snapshot", clusterIndex: SECOND_CLUSTER_INDEX,
-    beforeCluster: [ERRORED_STATE, { kind: "select/cluster", id: sampleReport.clusters[SECOND_CLUSTER_INDEX].id }],
-    deliver: () => [{ kind: "report/snapshot", report: sampleReport }] },
+    beforeCluster: [selectCluster(LAST_CLUSTER_INDEX)], deliver: () => [deltaMessage] },
+  ...STATE_FIRST_ORDERS.map(([state, message, clusterIndex]) => ({
+    name: `analysis ${state}, then select and snapshot`,
+    clusterIndex,
+    beforeCluster: [message, selectCluster(clusterIndex)],
+    deliver: () => [snapshotMessage],
+  })),
   { name: "facet filter and filters first", clusterIndex: LAST_CLUSTER_INDEX,
     beforeCluster: [{ kind: "facetFilter/set", filter: { severities: [] } },
       { kind: "filter/set", filters: { severity: null, kind: null, pathGlob: "" } }],
-    deliver: (id) => [{ kind: "report/snapshot", report: sampleReport }, { kind: "select/cluster", id }] },
+    deliver: (id) => [snapshotMessage, { kind: "select/cluster", id }] },
 ];
 
 /** #606 The panel asked the host for exactly cluster `id`'s locations. */
@@ -155,6 +157,27 @@ function kindTitleFor(kind: string): string {
   return STRUCTURAL_ONLY_TITLE;
 }
 
+/** The panel is settled: no spinner and no busy marker. */
+async function expectSettled(page: Page): Promise<void> {
+  await expect(page.getByRole("status")).toHaveCount(0);
+  await expect(page.locator("main")).not.toHaveAttribute("aria-busy", "true");
+}
+
+/**
+ * Loads the cluster view, delivers `sampleReport` and selects cluster `clusterIndex`,
+ * exactly as the host opens a cluster. Returns the page errors seen while loading.
+ */
+async function openCluster(
+  page: Page,
+  clusterIndex: number,
+  viewport: ViewportCase = DESKTOP_VIEWPORT,
+): Promise<readonly string[]> {
+  const errors = await loadView(page, "cluster", viewport);
+  await postHostMessage(page, { kind: "report/snapshot", report: sampleReport });
+  await postHostMessage(page, { kind: "select/cluster", id: sampleReport.clusters[clusterIndex].id });
+  return errors;
+}
+
 /** The panel is visibly, accessibly loading — and claims nothing about the cluster. */
 async function expectLoading(page: Page): Promise<void> {
   const loading = page.getByRole("status");
@@ -166,21 +189,34 @@ async function expectLoading(page: Page): Promise<void> {
   await expect(page.locator(OCCURRENCE_ROW)).toHaveCount(0);
 }
 
+/** Nothing on the page reads `text` (`exact`), under `why`. */
+async function expectNeverShown(page: Page, text: string, why: string, exact = true): Promise<void> {
+  await expect(page.getByText(text, { exact }), why).toHaveCount(0);
+}
+
+/** [FUSED-PAIR-SIGNALS] No cluster surface renders pair evidence: no heading, no signal label, no content verdict. */
+async function expectNoPairEvidence(page: Page): Promise<void> {
+  await expectNeverShown(page, CONTENT_EVIDENCE_HEADING, "no content-evidence heading");
+  for (const label of CONTENT_EVIDENCE_LABELS) {
+    await expectNeverShown(page, label, `no ${label} signal label`);
+  }
+  for (const text of [CONTENT_EVIDENCE_VERDICT, PAIR_EVIDENCE_HEADING, PAIR_EVIDENCE_UNAVAILABLE]) {
+    await expectNeverShown(page, text, `no pair evidence: ${text}`, false);
+  }
+}
+
 /** The cluster rendered: its heading and rows, with no spinner and no empty state. */
 async function expectLoaded(page: Page, title: string): Promise<void> {
   await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-  await expect(page.getByRole("status")).toHaveCount(0);
-  await expect(page.locator("main")).not.toHaveAttribute("aria-busy", "true");
+  await expectSettled(page);
   await expect(page.getByText(EMPTY_CLUSTER_TEXT)).toHaveCount(0);
   await expect(page.locator(OCCURRENCE_ROW).first()).toBeVisible();
 }
 
 // [VSIX-PAIR-COMPARE] Each comparison action names its endpoints explicitly.
 test("cluster comparison controls distinguish canonical and selected endpoints", async ({ page }) => {
-  await loadView(page, "cluster", viewports[DESKTOP_VIEWPORT_INDEX]);
-  await postHostMessage(page, { kind: "report/snapshot", report: sampleReport });
-  await postHostMessage(page, { kind: "select/cluster", id: sampleReport.clusters[SECOND_CLUSTER_INDEX].id });
+  await openCluster(page, SECOND_CLUSTER_INDEX);
   const rows = page.locator(OCCURRENCE_ROW);
   await expect(rows.nth(FIRST_PEER_INDEX).getByRole("button", { name: COMPARE_CANONICAL_LABEL, exact: true })).toBeVisible();
   await rows.nth(FIRST_PEER_INDEX).getByRole("button", { name: SELECT_COMPARE_LABEL, exact: true }).click();
@@ -193,9 +229,7 @@ test("cluster comparison controls distinguish canonical and selected endpoints",
 
 test("live updates release a comparison selection whose range disappeared", async ({ page }) => {
   // [VSIX-PAIR-COMPARE] A refreshed report must not offer a stale endpoint.
-  await loadView(page, "cluster", viewports[DESKTOP_VIEWPORT_INDEX]);
-  await postHostMessage(page, { kind: "report/snapshot", report: sampleReport });
-  await postHostMessage(page, { kind: "select/cluster", id: sampleReport.clusters[SECOND_CLUSTER_INDEX].id });
+  await openCluster(page, SECOND_CLUSTER_INDEX);
   await page.locator(OCCURRENCE_ROW).first().getByRole("button", { name: SELECT_COMPARE_LABEL, exact: true }).click();
   await expect(page.getByRole("button", { name: CLEAR_COMPARE_LABEL, exact: true })).toBeVisible();
   await postHostMessage(page, { kind: "report/delta", report: withCanonicalUnsaved(sampleReport, SECOND_CLUSTER_INDEX) });
@@ -212,11 +246,6 @@ const DUPLICATION_OTHER_FOLDER_FILE_PATH = "src/models/models.g.dart";
 /** [METRICS-TOTAL-COUNTED] The one marker every surface uses. */
 const NOT_COUNTED_MARKER = "not counted in total";
 const KINDS_NOT_COUNTED_BY_DEFAULT = 3;
-
-const viewports: readonly ViewportCase[] = [
-  { name: "desktop", width: 1280, height: 900 },
-  { name: "narrow", width: 390, height: 844 },
-];
 
 /** [METRICS-TOTAL-COUNTED] A kind group the total does not count is
  * marked in its header and starts collapsed; opens it for the rows. */
@@ -236,7 +265,7 @@ test.describe("VSIX webview bundles", () => {
     const excludedTitle = "Nearly identical code";
     const excludedClass = "report-cluster-row--excluded";
     const clusterId = sampleReport.clusters[SECOND_CLUSTER_INDEX].id;
-    await loadView(page, "report", viewports[DESKTOP_VIEWPORT_INDEX]);
+    await loadView(page, "report", DESKTOP_VIEWPORT);
     const quietReport = { ...sampleReport, metrics: { ...sampleReport.metrics, total_includes: ["identical"] } };
     await postHostMessage(page, { kind: "report/snapshot", report: quietReport });
     const row = page.locator(".report-cluster-row").filter({ hasText: excludedTitle });
@@ -257,9 +286,7 @@ test.describe("VSIX webview bundles", () => {
   });
   // [VSIX-METRICS-REPORT-NAVIGATE] Rows act: a file opens, a folder folds.
   test("duplication rows open their file and fold their folder, by mouse and keyboard, across a live refresh", async ({ page }) => {
-    const viewport = viewports[DESKTOP_VIEWPORT_INDEX];
-    if (!viewport) throw new Error("Missing desktop viewport");
-    await loadView(page, "duplication", viewport);
+    await loadView(page, "duplication", DESKTOP_VIEWPORT);
     await postHostMessage(page, { kind: "report/snapshot", report: sampleReport });
     const row = (path: string) => page.locator(`.duplication-row[data-path="${path}"]`);
     const file = row(DUPLICATION_FILE_PATH);
@@ -306,7 +333,7 @@ test.describe("VSIX webview bundles", () => {
     await expect(file).toBeVisible();
   });
   test("the report's path filter keeps exactly the clusters with a matching location, in any case", async ({ page }) => {
-    await loadView(page, "report", viewports[DESKTOP_VIEWPORT_INDEX]);
+    await loadView(page, "report", DESKTOP_VIEWPORT);
     await postHostMessage(page, { kind: "report/snapshot", report: sampleReport });
     const rows = page.locator(".report-cluster-row");
     await expect(rows).toHaveCount(sampleReport.clusters.length);
@@ -320,8 +347,7 @@ test.describe("VSIX webview bundles", () => {
   });
 
   test("shape-only findings show information without duplication claims", async ({ page }) => {
-    const viewport = viewports[DESKTOP_VIEWPORT_INDEX];
-    if (!viewport) throw new Error("Missing desktop viewport");
+    const viewport = DESKTOP_VIEWPORT;
     await loadView(page, "report", viewport);
     await postHostMessage(page, { kind: "report/snapshot", report: sampleReport });
     const shapeRow = page.locator("li").filter({ hasText: STRUCTURAL_ONLY_TITLE });
@@ -329,20 +355,16 @@ test.describe("VSIX webview bundles", () => {
     await expect(shapeRow.getByText(INFORMATIONAL_FINDING)).toBeVisible();
     await expect(shapeRow).not.toContainText("mass");
     await expect(shapeRow).not.toContainText("×");
-    await loadView(page, "cluster", viewport);
-    await postHostMessage(page, { kind: "report/snapshot", report: sampleReport });
-    await postHostMessage(page, { kind: "select/cluster", id: sampleReport.clusters[SHAPE_CLUSTER_INDEX].id });
+    await openCluster(page, SHAPE_CLUSTER_INDEX, viewport);
     await expect(page.getByText(INFORMATIONAL_FINDING, { exact: true })).toBeVisible();
     await expect(page.getByText(SHAPE_CHIP, { exact: true })).toBeVisible();
-    await expect(page.locator("header")).not.toContainText("mass");
-    await expect(page.locator("header")).not.toContainText("×");
-    await expect(page.locator("header")).not.toContainText("Rank");
+    for (const claim of ["mass", "×", "Rank"]) {
+      await expect(page.locator("header"), `the header never claims ${claim}`).not.toContainText(claim);
+    }
   });
-  for (const viewport of viewports) {
+  for (const viewport of VIEWPORTS) {
     test(`cluster help is formatted, immediate and keyboard accessible on ${viewport.name}`, async ({ page }) => {
-      const errors = await loadView(page, "cluster", viewport);
-      await postHostMessage(page, { kind: "report/snapshot", report: sampleReport });
-      await postHostMessage(page, { kind: "select/cluster", id: sampleReport.clusters[FIRST_CLUSTER_INDEX].id });
+      const errors = await openCluster(page, FIRST_CLUSTER_INDEX, viewport);
       const help = page.locator(OCCURRENCE_HELP_SELECTOR);
       await expect(page.locator(OCCURRENCE_ROW).locator(".help-bubble")).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Open", exact: true })).toHaveCount(0);
@@ -374,11 +396,12 @@ test.describe("VSIX webview bundles", () => {
       await expect(page.locator("option.kind-option--excluded")).toHaveCount(KINDS_NOT_COUNTED_BY_DEFAULT);
       await expect(page.getByText("total counts: Identical code, Nearly identical code")).toBeVisible();
       const clusterList = page.locator(".report-cluster-row");
-      await expect(clusterList.getByText(IDENTICAL_TITLE, { exact: true })).toBeVisible();
-      await expect(clusterList.getByText(NEARLY_IDENTICAL_TITLE, { exact: true })).toBeVisible();
+      for (const title of [IDENTICAL_TITLE, NEARLY_IDENTICAL_TITLE]) {
+        await expect(clusterList.getByText(title, { exact: true })).toBeVisible();
+      }
       await expandNotCountedGroup(page, STRUCTURAL_ONLY_TITLE);
       await expect(clusterList.getByText(STRUCTURAL_ONLY_TITLE, { exact: true })).toBeVisible();
-      await expect(clusterList.getByText(RETIRED_NEUTRAL_TITLE, { exact: true })).toHaveCount(0);
+      await expectNeverShown(page, RETIRED_NEUTRAL_TITLE, "the retired neutral title stays retired");
 
       await clearPostedMessages(page);
       await page.getByRole("button", { name: "Refresh" }).click();
@@ -392,31 +415,22 @@ test.describe("VSIX webview bundles", () => {
     });
 
     test(`cluster view renders, navigates, and posts commands on ${viewport.name}`, async ({ page }) => {
-      const errors = await loadView(page, "cluster", viewport);
-
-      await postHostMessage(page, { kind: "report/snapshot", report: sampleReport });
-      await postHostMessage(page, { kind: "select/cluster", id: sampleReport.clusters[0].id });
+      const errors = await openCluster(page, FIRST_CLUSTER_INDEX, viewport);
 
       await expect(page.getByText("CLUSTER").first()).toBeVisible();
       await expect(page.getByRole("heading", { name: IDENTICAL_TITLE })).toBeVisible();
       // [VSIX-CLONE-TYPE-CHIP] The compact chip follows the selected cluster.
       await expect(page.getByText(TYPE_I_CHIP, { exact: true })).toBeVisible();
       await expect(page.getByText(MASS_LABEL, { exact: true })).toBeVisible();
-      await expect(page.getByText(WEIGHT_LABEL, { exact: true })).toHaveCount(0);
-      await expect(page.getByText(RETIRED_NEUTRAL_TITLE, { exact: true })).toHaveCount(0);
+      await expectNeverShown(page, WEIGHT_LABEL, "mass, never weight");
+      await expectNeverShown(page, RETIRED_NEUTRAL_TITLE, "the retired neutral title stays retired");
       // [FUSED-PAIR-SIGNALS] The admission signals are pair measurements and
       // never touch the cluster. The cluster card renders no pair-evidence
       // panel, no pair source, and no content metrics.
-      await expect(page.getByText(CONTENT_EVIDENCE_HEADING, { exact: true })).toHaveCount(0);
-      for (const label of CONTENT_EVIDENCE_LABELS) {
-        await expect(page.getByText(label, { exact: true })).toHaveCount(0);
-      }
-      await expect(page.getByText(CONTENT_EVIDENCE_VERDICT, { exact: false })).toHaveCount(0);
-      await expect(page.getByText(PAIR_EVIDENCE_HEADING, { exact: false })).toHaveCount(0);
-      await expect(page.getByText(PAIR_EVIDENCE_UNAVAILABLE, { exact: false })).toHaveCount(0);
+      await expectNoPairEvidence(page);
       // The occurrence list shows single editor locations (cluster membership
       // facts); only a pair-evidence line joins two of them with the arrow.
-      await expect(page.getByText(PAIR_CONJOINED_SEPARATOR, { exact: false })).toHaveCount(0);
+      await expectNeverShown(page, PAIR_CONJOINED_SEPARATOR, "no line joins two locations", false);
 
       await page.keyboard.press("n");
       await expect(page.getByRole("heading", { name: NEARLY_IDENTICAL_TITLE })).toBeVisible();
@@ -486,7 +500,7 @@ test.describe("VSIX webview bundles", () => {
   // whatever order the host's messages arrive in, and through analysis
   // running or erroring — and the empty state only once a delivered report
   // fails to resolve the selection.
-  for (const viewport of viewports) {
+  for (const viewport of VIEWPORTS) {
     for (const order of LOADING_ORDERS) {
       test(`${viewport.name}: a cluster panel loading via ${order.name} shows a spinner, never the empty state (#606)`, async ({ page }) => {
         const errors = await loadView(page, "cluster", viewport);
@@ -503,8 +517,7 @@ test.describe("VSIX webview bundles", () => {
 
         await postHostMessage(page, { kind: "select/cluster", id: MISSING_CLUSTER_ID });
         await expect(page.getByText(EMPTY_CLUSTER_TEXT)).toBeVisible();
-        await expect(page.getByRole("status")).toHaveCount(0);
-        await expect(page.locator("main")).not.toHaveAttribute("aria-busy", "true");
+        await expectSettled(page);
 
         const next = sampleReport.clusters[(order.clusterIndex + NEXT_CLUSTER_OFFSET) % sampleReport.clusters.length];
         await postHostMessage(page, { kind: "select/cluster", id: next.id });
@@ -515,7 +528,7 @@ test.describe("VSIX webview bundles", () => {
   }
 
   test("a report with no clusters ends the loading state with the empty state, not a spinner forever (#606)", async ({ page }) => {
-    const errors = await loadView(page, "cluster", viewports[DESKTOP_VIEWPORT_INDEX]);
+    const errors = await loadView(page, "cluster", DESKTOP_VIEWPORT);
     await expectLoading(page);
     await postHostMessage(page, { kind: "select/cluster", id: sampleReport.clusters[FIRST_CLUSTER_INDEX].id });
     await expectLoading(page);
@@ -527,10 +540,8 @@ test.describe("VSIX webview bundles", () => {
   });
 
   test("keyboard: ? toggles help, j / k move the focused location, Enter opens it", async ({ page }) => {
-    const errors = await loadView(page, "cluster", viewports[DESKTOP_VIEWPORT_INDEX]);
     const cluster = sampleReport.clusters[SECOND_CLUSTER_INDEX];
-    await postHostMessage(page, { kind: "report/snapshot", report: sampleReport });
-    await postHostMessage(page, { kind: "select/cluster", id: cluster.id });
+    const errors = await openCluster(page, SECOND_CLUSTER_INDEX);
     await expect(page.getByRole("heading", { name: NEARLY_IDENTICAL_TITLE, exact: true })).toBeVisible();
     const help = page.getByTitle("Detailed keyboard help");
     await expect(help).toHaveCount(0);
@@ -561,10 +572,7 @@ test.describe("VSIX webview bundles", () => {
     // selected-cluster render, Preact aborted the update, and every cluster
     // panel froze on "No cluster selected." Drive the real bundle exactly as
     // the host does and require the selected cluster's detail to render.
-    const errors = await loadView(page, "cluster", viewports[0]);
-
-    await postHostMessage(page, { kind: "report/snapshot", report: sampleReport });
-    await postHostMessage(page, { kind: "select/cluster", id: sampleReport.clusters[0].id });
+    const errors = await openCluster(page, FIRST_CLUSTER_INDEX);
 
     await expect(page.getByRole("heading", { name: IDENTICAL_TITLE })).toBeVisible();
     await expect(page.getByText("CLUSTER").first()).toBeVisible();
@@ -580,7 +588,7 @@ test.describe("VSIX webview bundles", () => {
     // its own leaves the first clean peer in the canonical slot — labelled
     // canonical, its own Compare suppressed as a self-comparison, and the peer
     // below it diffed against the wrong range.
-    const errors = await loadView(page, "cluster", viewports[DESKTOP_VIEWPORT_INDEX]);
+    const errors = await loadView(page, "cluster", DESKTOP_VIEWPORT);
     const opened = sampleReport.clusters[FIRST_CLUSTER_INDEX];
     const navigated = sampleReport.clusters[SECOND_CLUSTER_INDEX];
     const feed = clusterPanelFeed(
@@ -643,16 +651,15 @@ test.describe("VSIX webview bundles", () => {
   });
 
   test("a cluster renders no pair scores with or without a signal source", async ({ page }) => {
-    const errors = await loadView(page, "cluster", viewports[0]);
+    const errors = await loadView(page, "cluster", DESKTOP_VIEWPORT);
 
     await postHostMessage(page, { kind: "report/snapshot", report: reportWithoutSignalSource });
     await postHostMessage(page, { kind: "select/cluster", id: sampleReport.clusters[0].id });
 
     // [FUSED-PAIR-SIGNALS] No cluster surface renders pair evidence; an
     // absent source changes nothing on the card.
-    await expect(page.getByText(PAIR_EVIDENCE_UNAVAILABLE, { exact: false })).toHaveCount(0);
-    await expect(page.getByText(PAIR_EVIDENCE_HEADING, { exact: false })).toHaveCount(0);
-    await expect(page.getByText("0.91", { exact: true })).toHaveCount(0);
+    await expectNoPairEvidence(page);
+    await expect(page.getByText(RETIRED_PAIR_SCORE, { exact: true })).toHaveCount(0);
     expect(errors, errors.join("\n")).toEqual([]);
   });
 });
@@ -660,22 +667,20 @@ test.describe("VSIX webview bundles", () => {
 
 
 
-
-
-
-
+/** The first message of `kind` the webview posted to the host, once it has posted one. */
+function postedMessage(page: Page, kind: string) {
+  return expect.poll(() =>
+    page.evaluate((posted) => window.__deslopPosts?.find((message) => message.kind === posted), kind),
+  );
+}
 
 async function expectPostedCanonical(page: Page, clusterIndex: number, occurrenceIndex: number): Promise<void> {
   const cluster = sampleReport.clusters[clusterIndex];
-  await expect
-    .poll(async () => {
-      return await page.evaluate((kind) => window.__deslopPosts?.find((message) => message.kind === kind), CANONICAL_COMPARE_MESSAGE);
-    })
-    .toEqual({
-      kind: CANONICAL_COMPARE_MESSAGE,
-      clusterId: cluster.id,
-      occurrence: cluster.occurrences[occurrenceIndex],
-    });
+  await postedMessage(page, CANONICAL_COMPARE_MESSAGE).toEqual({
+    kind: CANONICAL_COMPARE_MESSAGE,
+    clusterId: cluster.id,
+    occurrence: cluster.occurrences[occurrenceIndex],
+  });
 }
 
 async function expectPostedPair(
@@ -685,15 +690,11 @@ async function expectPostedPair(
   rightIndex: number,
 ): Promise<void> {
   const cluster = sampleReport.clusters[clusterIndex];
-  await expect
-    .poll(async () => {
-      return await page.evaluate((kind) => window.__deslopPosts?.find((message) => message.kind === kind), PAIR_COMPARE_MESSAGE);
-    })
-    .toEqual({
-      kind: PAIR_COMPARE_MESSAGE,
-      left: cluster.occurrences[leftIndex],
-      right: cluster.occurrences[rightIndex],
-    });
+  await postedMessage(page, PAIR_COMPARE_MESSAGE).toEqual({
+    kind: PAIR_COMPARE_MESSAGE,
+    left: cluster.occurrences[leftIndex],
+    right: cluster.occurrences[rightIndex],
+  });
 }
 
 /** The `title` of every occurrence row whose role starts with `prefix`. */

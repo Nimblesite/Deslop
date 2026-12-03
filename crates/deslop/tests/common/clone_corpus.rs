@@ -18,18 +18,14 @@
 //! one-line banners keep the clone copies byte-distinct while the
 //! function they share stays byte-identical.
 
-use std::{
-    collections::BTreeSet,
-    fs,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
 use super::{
-    cluster_count, cluster_file_set, cluster_size, clusters, clusters_hidden,
+    cluster_count, cluster_file_set, cluster_size, clusters, clusters_hidden, corpora::write_files,
     expect_cluster_spanning, field, incremental::*, metric_field, occurrence_paths, occurrences,
-    per_file_metrics, signals::assert_no_pair_surface_on_cluster, Result,
+    owned_file_set, per_file_metrics, signals::assert_no_pair_surface_on_cluster, Result,
 };
 
 /// `--min-nodes` low enough that the eleven-line clone body fingerprints
@@ -168,15 +164,6 @@ pub(crate) fn corpus_with_dup_d() -> Vec<(String, String)> {
     corpus_with_carrier("dup_d.rs", DELTA_BANNER)
 }
 
-/// Writes `(file_name, source)` pairs into a freshly created `root`.
-pub(crate) fn seed_tree(root: &Path, files: &[(String, String)]) -> Result<()> {
-    fs::create_dir_all(root)?;
-    for (file_name, source) in files {
-        fs::write(root.join(file_name), source)?;
-    }
-    Ok(())
-}
-
 /// Runs `deslop` over `scan_root` and returns the JSON report. Passing
 /// `incremental` runs the default store-on path; otherwise
 /// `--no-incremental` is added and the store is never consulted.
@@ -192,7 +179,7 @@ pub(crate) fn run(scan_root: &Path, incremental: bool) -> Result<Value> {
 pub(crate) fn seeded_scan_root(files: &[(String, String)]) -> Result<(tempfile::TempDir, PathBuf)> {
     let guard = tempfile::tempdir()?;
     let root = guard.path().join("src");
-    seed_tree(&root, files)?;
+    write_files(&root, files)?;
     Ok((guard, root))
 }
 
@@ -243,7 +230,7 @@ fn assert_identical_cluster(report: &Value, files: &[&str], label: &str) -> Resu
         expected_count(files),
         "{label}: clone occurrence count: {report}"
     );
-    let expected_files: BTreeSet<String> = files.iter().map(|name| (*name).to_owned()).collect();
+    let expected_files = owned_file_set(files);
     assert_eq!(
         cluster_file_set(clone),
         expected_files,

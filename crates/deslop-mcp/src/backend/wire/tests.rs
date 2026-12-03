@@ -82,6 +82,15 @@ fn ensure_names_the_condition(message: &str, method: &str, engine_version: &str)
     Ok(())
 }
 
+/// Requires the unstamped `frame` to be refused for `method`, naming
+/// `condition` and, for `why`, the missing stamp.
+fn assert_refused_unstamped(method: &str, frame: &Value, condition: &str, why: &str) -> Result<()> {
+    let message = refused_envelope_message(method, frame)?;
+    ensure_names_the_condition(&message, method, condition)?;
+    ensure!(message.contains(NO_STAMP), "{why}: {message}");
+    Ok(())
+}
+
 #[test]
 fn a_reply_from_another_release_is_refused_before_it_is_decoded() -> Result<()> {
     let message = refused_report_message(REPORT_GET, foreign_release_report()?)?;
@@ -247,21 +256,18 @@ fn a_decodable_page_from_another_build_is_refused_by_its_envelope_stamp() -> Res
 
 #[test]
 fn an_unstamped_envelope_is_refused_naming_the_missing_stamp() -> Result<()> {
-    let unstamped_page = envelope(None, &decodable_cluster_page()?);
-    let message = refused_envelope_message(CLUSTER_BY_ID, &unstamped_page)?;
-    ensure_names_the_condition(&message, CLUSTER_BY_ID, UNSTAMPED)?;
-    ensure!(
-        message.contains(NO_STAMP),
-        "says what is missing: {message}"
-    );
-
-    let older_report = envelope(None, &foreign_release_report()?);
-    let message = refused_envelope_message(REPORT_GET, &older_report)?;
-    ensure_names_the_condition(&message, REPORT_GET, FOREIGN_RELEASE_VERSION)?;
-    ensure!(
-        message.contains(NO_STAMP),
-        "an older engine that stamped only its whole reports is named by that stamp: {message}"
-    );
+    assert_refused_unstamped(
+        CLUSTER_BY_ID,
+        &envelope(None, &decodable_cluster_page()?),
+        UNSTAMPED,
+        "says what is missing",
+    )?;
+    assert_refused_unstamped(
+        REPORT_GET,
+        &envelope(None, &foreign_release_report()?),
+        FOREIGN_RELEASE_VERSION,
+        "an older engine that stamped only its whole reports is named by that stamp",
+    )?;
     Ok(())
 }
 

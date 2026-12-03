@@ -20,8 +20,8 @@ use deslop_core::{
     fingerprint::Fingerprint,
     lsh::{Signature, SignatureIndex, SIGNATURE_LEN},
     pair::{
-        candidate_pairs, cluster_by_transitive_closure, FusedCluster, LSH_ONLY_MIN_JACCARD,
-        LSH_ONLY_MIN_NODE_COUNT,
+        candidate_pairs, cluster_by_transitive_closure, CandidatePair, FusedCluster,
+        LSH_ONLY_MIN_JACCARD, LSH_ONLY_MIN_NODE_COUNT,
     },
     registry_fixtures::{registry_pair, LSH_LEFT_PY, LSH_RIGHT_PY},
     state::FileId,
@@ -31,6 +31,18 @@ use deslop_core::{
 const INDEX_STRIDE: usize = 100;
 /// Length of each fixture member's byte range.
 const SPAN_LENGTH: usize = 50;
+
+/// The candidate pair over `(left, right)`, which the fixture must produce.
+fn pair_between<'a>(
+    candidates: &'a [CandidatePair],
+    indices: (usize, usize),
+    what: &str,
+) -> Result<&'a CandidatePair> {
+    candidates
+        .iter()
+        .find(|pair| (pair.left, pair.right) == indices)
+        .with_context(|| format!("expected {what} pair"))
+}
 
 #[test]
 fn issue_93_embedding_pass_recalls_lsh_missed_clusters_and_credits_every_cosine() -> Result<()> {
@@ -62,10 +74,7 @@ fn issue_93_embedding_pass_recalls_lsh_missed_clusters_and_credits_every_cosine(
         "fixture should produce two candidate pairs"
     );
 
-    let lsh_visible = candidates
-        .iter()
-        .find(|pair| (pair.left, pair.right) == (0, 1))
-        .context("expected LSH-visible pair")?;
+    let lsh_visible = pair_between(&candidates, (0, 1), "LSH-visible")?;
     assert!(
         lsh_visible.score.token_jaccard >= LSH_ONLY_MIN_JACCARD,
         "fixture must prove this pair was already visible to LSH"
@@ -80,10 +89,7 @@ fn issue_93_embedding_pass_recalls_lsh_missed_clusters_and_credits_every_cosine(
         lsh_visible.score.embedding_cos
     );
 
-    let embedding_only = candidates
-        .iter()
-        .find(|pair| (pair.left, pair.right) == (2, 3))
-        .context("expected embedding-only pair")?;
+    let embedding_only = pair_between(&candidates, (2, 3), "embedding-only")?;
     assert!(
         embedding_only.score.token_jaccard < LSH_ONLY_MIN_JACCARD,
         "fixture must prove this pair was missed by LSH"

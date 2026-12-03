@@ -6,7 +6,7 @@
 //! checked".
 
 use super::{
-    ABSENT, Scorecard, TargetScore, engine_cells, measure_headers, repo_cell, row, table_section,
+    engine_cells, measure_headers, repo_cell, row, table_section, Scorecard, TargetScore, ABSENT,
 };
 use crate::corpus_score::checks::{CheckFailure, CheckOutcome};
 
@@ -104,7 +104,8 @@ pub(super) fn checks_section(card: &Scorecard) -> Vec<String> {
 }
 
 /// What the curated-checks table means, stated above it.
-const CHECKS_INTRO: &str = "The hand-curated assertions in `corpus/<name>.json` that `make test-corpus` holds \
+const CHECKS_INTRO: &str =
+    "The hand-curated assertions in `corpus/<name>.json` that `make test-corpus` holds \
          each repository to: duplicates that must be found, ranking rules, the scan's scope \
          and its resource ceilings. `known` failures are tracked in \
          `corpus/known-failures.json`; a `NEW` one is a regression. `ceilings only` means \

@@ -12,7 +12,7 @@
 //! * a declaration whose `extends` clause is spaced or wrapped differently
 //!   is the same declaration, so the gate must report it.
 
-use anyhow::{Result, anyhow};
+use anyhow::{anyhow, Result};
 
 /// [CORPUS-PRECISION] The language a ranked cluster is judged in.
 mod language_of_first_occurrence;
@@ -320,7 +320,7 @@ fn a_qualified_base_type_is_named_by_its_last_segment() -> Result<()> {
 /// [CORPUS-PRECISION-CURATED] `precision` — a curated non-duplicate must
 /// never be shown as one cluster.
 mod curated_precision {
-    use serde_json::{Value, json};
+    use serde_json::{json, Value};
 
     use super::super::check_curated_precision;
     use crate::corpus::Failure;

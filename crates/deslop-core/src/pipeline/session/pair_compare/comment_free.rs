@@ -15,7 +15,7 @@ use tree_sitter::Node;
 
 use crate::{
     fingerprint::Fingerprint,
-    lang::{LanguageParser, shared::parse_source},
+    lang::{shared::parse_source, LanguageParser},
     pipeline::session::PipelineSession,
     report_render::canonicalise_whitespace,
     state::FileId,

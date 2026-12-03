@@ -29,7 +29,9 @@ use anyhow::{anyhow, Result};
 use serde_json::Value;
 
 use crate::common::{
-    call, handshake, notification, spawn_lsp_on_fixture, wait_for_exit, write_frame, POLL_INTERVAL,
+    call, notification,
+    session::{spawn_handshaken_lsp_on_fixture, HandshakenLsp},
+    wait_for_exit, write_frame, POLL_INTERVAL,
 };
 
 /// Fixture every case boots against — small enough that the first analysis
@@ -87,8 +89,12 @@ const OUTPUT_CLOSE_CEILING: Duration = Duration::from_secs(120);
 /// notification it is required to send next going nowhere.
 #[test]
 fn shutdown_answers_without_ending_the_process() -> Result<()> {
-    let (_workspace, mut child, mut stdin, mut stdout, _stderr) = spawn_lsp_on_fixture(FIXTURE)?;
-    let _init = handshake(&mut stdin, &mut stdout)?;
+    let HandshakenLsp {
+        workspace: _workspace,
+        mut child,
+        mut stdin,
+        mut stdout,
+    } = spawn_handshaken_lsp_on_fixture(FIXTURE)?;
 
     let response = call(&mut stdin, &mut stdout, SHUTDOWN, &Value::Null)?;
     assert!(
@@ -108,8 +114,12 @@ fn shutdown_answers_without_ending_the_process() -> Result<()> {
 /// after the window is gone.
 #[test]
 fn exit_after_shutdown_ends_the_process_successfully() -> Result<()> {
-    let (_workspace, mut child, mut stdin, mut stdout, _stderr) = spawn_lsp_on_fixture(FIXTURE)?;
-    let _init = handshake(&mut stdin, &mut stdout)?;
+    let HandshakenLsp {
+        workspace: _workspace,
+        mut child,
+        mut stdin,
+        mut stdout,
+    } = spawn_handshaken_lsp_on_fixture(FIXTURE)?;
     let _shutdown = call(&mut stdin, &mut stdout, SHUTDOWN, &Value::Null)?;
 
     send_exit(&mut stdin)?;
@@ -128,8 +138,12 @@ fn exit_after_shutdown_ends_the_process_successfully() -> Result<()> {
 /// crash handling can tell the two apart.
 #[test]
 fn exit_without_shutdown_ends_the_process_with_a_failure_code() -> Result<()> {
-    let (_workspace, mut child, mut stdin, mut stdout, _stderr) = spawn_lsp_on_fixture(FIXTURE)?;
-    let _init = handshake(&mut stdin, &mut stdout)?;
+    let HandshakenLsp {
+        workspace: _workspace,
+        mut child,
+        mut stdin,
+        stdout,
+    } = spawn_handshaken_lsp_on_fixture(FIXTURE)?;
 
     send_exit(&mut stdin)?;
 
@@ -146,8 +160,12 @@ fn exit_without_shutdown_ends_the_process_with_a_failure_code() -> Result<()> {
 /// coverage-preserving test reaper can rely on.
 #[test]
 fn closing_stdin_ends_the_process_successfully() -> Result<()> {
-    let (_workspace, mut child, mut stdin, mut stdout, _stderr) = spawn_lsp_on_fixture(FIXTURE)?;
-    let _init = handshake(&mut stdin, &mut stdout)?;
+    let HandshakenLsp {
+        workspace: _workspace,
+        mut child,
+        stdin,
+        stdout,
+    } = spawn_handshaken_lsp_on_fixture(FIXTURE)?;
 
     drop(stdin);
 

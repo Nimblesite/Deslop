@@ -1,27 +1,33 @@
 import {expect,test} from '@playwright/test';
 
 // [SITE-NAV-FONTS] Navigation icons must render without a third-party font service.
-test('navigation icons load when external font services are unavailable',async({page})=>{
-  await page.route('https://fonts.googleapis.com/**',route=>route.abort());
-  await page.route('https://fonts.gstatic.com/**',route=>route.abort());
+const MATERIAL_SYMBOLS_FAMILY='Material Symbols Outlined';
+const FONT_SERVICE_ROUTES=['https://fonts.googleapis.com/**','https://fonts.gstatic.com/**'];
+
+/** Opens the docs with every Google Fonts request refused, so only fonts this site ships can load. */
+async function openDocsWithoutFontServices(page) {
+  for(const route of FONT_SERVICE_ROUTES) await page.route(route,route=>route.abort());
   await page.goto('/docs/',{waitUntil:'domcontentloaded'});
-  const loaded=await page.evaluate(async()=>{
-    try {return (await document.fonts.load('16px "Material Symbols Outlined"')).length;}
+}
+
+/** How many faces of `family` the document loaded, or 0 when the browser refuses the request. */
+function loadedFontCount(page,family) {
+  return page.evaluate(async family=>{
+    try {return (await document.fonts.load(`16px "${family}"`)).length;}
     catch {return 0;}
-  });
-  expect(loaded).toBeGreaterThan(0);
+  },family);
+}
+
+test('navigation icons load when external font services are unavailable',async({page})=>{
+  await openDocsWithoutFontServices(page);
+  expect(await loadedFontCount(page,MATERIAL_SYMBOLS_FAMILY)).toBeGreaterThan(0);
   await expect(page.getByRole('navigation',{name:'Documentation'}).getByRole('link',{name:'Getting Started'})).toBeVisible();
 });
 
 test('reading and code fonts load without external font services',async({page})=>{
-  await page.route('https://fonts.googleapis.com/**',route=>route.abort());
-  await page.route('https://fonts.gstatic.com/**',route=>route.abort());
-  await page.goto('/docs/',{waitUntil:'domcontentloaded'});
+  await openDocsWithoutFontServices(page);
   for(const family of ['Inter','JetBrains Mono']) {
-    const loaded=await page.evaluate(async family=>{
-      try {return (await document.fonts.load(`16px "${family}"`)).length;}
-      catch {return 0;}
-    },family);
+    const loaded=await loadedFontCount(page,family);
     expect(loaded,`${family} is delivered by the website`).toBeGreaterThan(0);
   }
 });

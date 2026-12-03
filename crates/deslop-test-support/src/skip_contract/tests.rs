@@ -12,7 +12,7 @@
 //! breach it is meant to demonstrate.
 
 use super::{
-    Breach, PolicyContext, bracketed_ids, breaches, issue_mentions, plan_paths, registry_diff,
+    bracketed_ids, breaches, issue_mentions, plan_paths, registry_diff, Breach, PolicyContext,
 };
 use crate::skip_policy::IgnoredTest;
 

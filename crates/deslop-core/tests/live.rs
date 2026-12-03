@@ -9,22 +9,21 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex as StdMutex,
         atomic::{AtomicBool, AtomicUsize, Ordering},
-        mpsc,
+        mpsc, Arc, Mutex as StdMutex,
     },
     time::Duration,
 };
 
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{anyhow, bail, Context, Result};
 use deslop_core::{
-    EmbeddingProvider, EmbeddingSpec, ExclusionConfig, ProviderError,
     config::ConfigBaseline,
-    embedding::{EmbeddingMode, test_support::StubProvider},
+    embedding::{test_support::StubProvider, EmbeddingMode},
     live::{
-        AnalysisSession, Clock, Debouncer, FindSimilarInput, FindSimilarRequest, LiveApi,
-        LiveError, LiveService, LiveWatcher, Scheduler, live_exclusion,
+        live_exclusion, AnalysisSession, Clock, Debouncer, FindSimilarInput, FindSimilarRequest,
+        LiveApi, LiveError, LiveExclusion, LiveService, LiveWatcher, Scheduler,
     },
+    EmbeddingProvider, EmbeddingSpec, ExclusionConfig, ProviderError,
 };
 use deslop_test_support::pipeline::run_pipeline;
 use tokio::sync::{Semaphore, SemaphorePermit};
@@ -103,8 +102,7 @@ async fn start_live_loop(
     tokio::sync::broadcast::Receiver<deslop_core::live::ReportChangedNotification>,
 )> {
     let session_lock = Arc::new(tokio::sync::Mutex::new(session));
-    let owned_extensions = extensions.iter().map(|ext| (*ext).to_owned()).collect();
-    let exclusion = live_exclusion(Arc::new(ExclusionConfig::empty()));
+    let (owned_extensions, exclusion) = watcher_inputs(extensions);
     let (watcher, watcher_rx) = LiveWatcher::start(scan_root, owned_extensions, exclusion, config)
         .map_err(|err| anyhow!("watcher start: {err}"))?;
     let scheduler = Scheduler::with_system_clock(Arc::clone(&session_lock), watcher_rx);
@@ -146,6 +144,12 @@ fn canonical_temp_root() -> Result<(tempfile::TempDir, PathBuf)> {
     Ok((tmp, root))
 }
 
+/// The watcher's inputs over `extensions` with nothing excluded.
+fn watcher_inputs(extensions: &[&str]) -> (Vec<String>, LiveExclusion) {
+    let owned = extensions.iter().map(|ext| (*ext).to_owned()).collect();
+    (owned, live_exclusion(Arc::new(ExclusionConfig::empty())))
+}
+
 /// Starts the real watcher over `root` for `extensions` with nothing
 /// excluded, then waits out [`WATCHER_ATTACH_BEAT`] so the first edit
 /// after this call is observed.
@@ -153,8 +157,7 @@ async fn watch_root(
     root: &Path,
     extensions: &[&str],
 ) -> Result<(LiveWatcher, tokio::sync::mpsc::UnboundedReceiver<PathBuf>)> {
-    let owned_extensions = extensions.iter().map(|ext| (*ext).to_owned()).collect();
-    let exclusion = live_exclusion(Arc::new(ExclusionConfig::empty()));
+    let (owned_extensions, exclusion) = watcher_inputs(extensions);
     let started = LiveWatcher::start(
         root,
         owned_extensions,
@@ -636,11 +639,7 @@ async fn debouncer_coalesces_burst_and_flushes_at_cap() -> Result<()> {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn watcher_emits_event_for_every_modification_of_the_same_path() -> Result<()> {
     let _slot = live_slot().await;
-    let tmp = tempfile::tempdir().context("tempdir")?;
-    // FSEvents on macOS reports paths under the canonicalised root
-    // (`/private/var/...` instead of `/var/...`). Canonicalise here so
-    // event paths and the target path share a prefix the test can match.
-    let root = tmp.path().canonicalize().context("canonicalise root")?;
+    let (_tmp, root) = canonical_temp_root()?;
     let target = root.join("Sample.cs");
     fs::write(&target, b"class A {}\n").context("seed file")?;
 
@@ -750,12 +749,9 @@ async fn live_service_round_trip_covers_the_query_surface() -> Result<()> {
     exercise_error_paths(&service, &first_id).await;
     {
         let session_lock = service.session();
-        let guard = session_lock.lock().await;
-        // Exercises the Debug impl on AnalysisSession; the formatted
-        // string is discarded — the assertion is just on the invariant
-        // that the impl exists and doesn't panic.
-        let debug_repr = format!("{:?}", *guard);
-        drop(guard);
+        // Exercises the Debug impl on AnalysisSession; the assertion is on
+        // the invariant that the impl exists and doesn't panic.
+        let debug_repr = format!("{:?}", *session_lock.lock().await);
         assert!(debug_repr.contains("AnalysisSession"));
     }
     exercise_embedding_swap(&service).await?;
@@ -900,6 +896,21 @@ async fn exercise_error_paths(service: &LiveService, _first_id: &str) {
 /// Every embedding-swap test watches the swap the same way: the reporter
 /// records each event the session emits, and the notifier releases the
 /// timeout once the refresh finishes.
+/// How long a released embedding refresh may take to complete.
+const EMBEDDING_REFRESH_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Waits for the embedding refresh that notifies `completed`, then reads
+/// the report it produced.
+async fn report_after_refresh(
+    service: &LiveService,
+    completed: &tokio::sync::Notify,
+) -> Result<Arc<deslop_core::Report>> {
+    tokio::time::timeout(EMBEDDING_REFRESH_TIMEOUT, completed.notified())
+        .await
+        .context("embedding refresh completion")?;
+    Ok(service.report_get().await)
+}
+
 async fn record_embedding_progress(
     service: &LiveService,
 ) -> (
@@ -949,10 +960,7 @@ async fn exercise_embedding_swap(service: &LiveService) -> Result<()> {
         provenance.is_none(),
         "embedding_set_provider must acknowledge queued work, not block until provenance exists"
     );
-    tokio::time::timeout(Duration::from_secs(5), completed.notified())
-        .await
-        .context("embedding refresh completion")?;
-    let refreshed = service.report_get().await;
+    let refreshed = report_after_refresh(service, &completed).await?;
     assert_eq!(
         refreshed
             .embedding_provenance
@@ -1041,18 +1049,13 @@ async fn embedding_refresh_keeps_latest_report_readable_while_provider_is_blocke
         );
         guard.report()
     };
-    assert!(
-        current
-            .clusters
-            .iter()
-            .flat_map(|cluster| &cluster.occurrences)
-            .all(|occurrence| !occurrence.path.ends_with(EDITED_FILE))
-    );
+    assert!(current
+        .clusters
+        .iter()
+        .flat_map(|cluster| &cluster.occurrences)
+        .all(|occurrence| !occurrence.path.ends_with(EDITED_FILE)));
     release.send(()).context("release blocking provider")?;
-    tokio::time::timeout(Duration::from_secs(5), completed.notified())
-        .await
-        .context("embedding refresh completion")?;
-    let refreshed = service.report_get().await;
+    let refreshed = report_after_refresh(&service, &completed).await?;
     assert_eq!(
         refreshed.clusters, current.clusters,
         "a completed background job must not restore the older editor text"
@@ -1270,10 +1273,7 @@ async fn live_session_initial_report_does_not_run_embeddings() -> Result<()> {
         queued.is_none(),
         "model selection returns after queuing the embedding refresh"
     );
-    tokio::time::timeout(Duration::from_secs(5), completed.notified())
-        .await
-        .context("embedding refresh completion")?;
-    let after = service.report_get().await;
+    let after = report_after_refresh(&service, &completed).await?;
     let provenance = after
         .embedding_provenance
         .clone()
@@ -1331,13 +1331,13 @@ async fn embedding_running_progress_reaches_total_with_duplicate_snippets() -> R
     tokio::time::timeout(Duration::from_secs(10), completed.notified())
         .await
         .context("embedding refresh completion")?;
-    let recorded = events.lock().map_err(|_| anyhow!("reporter mutex"))?;
-    let running: Vec<deslop_core::live::EmbeddingProgress> = recorded
+    let running: Vec<deslop_core::live::EmbeddingProgress> = events
+        .lock()
+        .map_err(|_| anyhow!("reporter mutex"))?
         .iter()
         .filter(|event| event.phase == deslop_core::live::EmbeddingPhase::Running)
         .cloned()
         .collect();
-    drop(recorded);
     assert!(
         !running.is_empty(),
         "embedding pass must emit at least one Running event with duplicates present"

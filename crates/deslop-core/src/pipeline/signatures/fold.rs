@@ -6,7 +6,7 @@
 //! the parent module, which owns the tree walk and member emission.
 
 use crate::{
-    lsh::{SIGNATURE_LEN, Signature, minhash_signature},
+    lsh::{minhash_signature, Signature, SIGNATURE_LEN},
     tokens::KGRAM_WIDTH,
 };
 

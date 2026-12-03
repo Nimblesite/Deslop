@@ -35,6 +35,28 @@ fn measured_report(scan: &Path, output: &Path, config: &str) -> Result<Value> {
     read_json_report(&with_ext(output, "json"))
 }
 
+/// A fresh workspace whose scan root holds the three-relation corpus
+/// under `ALL_CONFIG`, measured once already: the opening of every
+/// replay journey. Returns the workspace, the scan root and the report.
+fn measured_with_all_kinds() -> Result<(TempDir, PathBuf, Value)> {
+    let (tmp, scan) = temp_scan_dir("src")?;
+    let original = measured_report(&scan, &tmp.path().join(REPORT_OUTPUT_STEM), ALL_CONFIG)?;
+    Ok((tmp, scan, original))
+}
+
+/// Removes `keys` from the report's `metrics` object, erroring when the
+/// object is absent so a stripped report is never a silently-intact one.
+fn remove_metrics(report: &mut Value, keys: &[&str]) -> Result<()> {
+    let metrics = report
+        .get_mut("metrics")
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| anyhow::anyhow!("metrics object missing"))?;
+    for key in keys {
+        let _removed = metrics.remove(*key);
+    }
+    Ok(())
+}
+
 /// Stages `source` beside `output` and runs `--from-report` over it.
 fn replay_assert(scan: &Path, output: &Path, source: &Value) -> Result<assert_cmd::assert::Assert> {
     let source_path = output.with_file_name(SOURCE_FILE);
@@ -65,19 +87,13 @@ fn assert_replay_refused(scan: &Path, output: &Path, source: &Value, field: &str
 // [OUTPUT-REPLAY-REQUIRED-FIELDS] A report without its include set is refused, never assumed.
 #[test]
 fn replay_preserves_all_clone_kinds_when_the_original_include_field_is_absent() -> Result<()> {
-    let (tmp, scan) = temp_scan_dir("src")?;
-    let original = measured_report(&scan, &tmp.path().join(REPORT_OUTPUT_STEM), ALL_CONFIG)?;
+    let (tmp, scan, original) = measured_with_all_kinds()?;
     assert_eq!(
         metric_field(&original, "total_includes"),
         &serde_json::json!(ALL_KINDS)
     );
     let mut stripped = original.clone();
-    let metrics = stripped
-        .get_mut("metrics")
-        .and_then(Value::as_object_mut)
-        .ok_or_else(|| anyhow::anyhow!("metrics object missing"))?;
-    let _removed = metrics.remove("total_includes");
-    let _removed = metrics.remove("per_kind");
+    remove_metrics(&mut stripped, &["total_includes", "per_kind"])?;
     let output = tmp.path().join(REPLAY_STEM);
     assert_replay_refused(&scan, &output, &stripped, "total_includes")?;
     for extension in ["json", "html", "txt"] {
@@ -92,8 +108,7 @@ fn replay_preserves_all_clone_kinds_when_the_original_include_field_is_absent() 
 // [EXIT-CODES-KINDS] Replay resolves current configuration like the total gate.
 #[test]
 fn replay_resolves_current_kind_limits_without_changing_measured_clusters() -> Result<()> {
-    let (tmp, scan) = temp_scan_dir("src")?;
-    let original = measured_report(&scan, &tmp.path().join(REPORT_OUTPUT_STEM), ALL_CONFIG)?;
+    let (tmp, scan, original) = measured_with_all_kinds()?;
     let output = tmp.path().join(REPLAY_STEM);
     for (config, exit, breached) in [
         (CONFIG_GATE, BREACH_CODE, true),
@@ -120,13 +135,8 @@ fn replay_resolves_current_kind_limits_without_changing_measured_clusters() -> R
 // [EXIT-CODES-KINDS] A report without per-kind measurements cannot bypass a configured kind gate.
 #[test]
 fn replay_requires_kind_measurements_when_kind_limits_are_configured() -> Result<()> {
-    let (tmp, scan) = temp_scan_dir("src")?;
-    let mut stripped = measured_report(&scan, &tmp.path().join(REPORT_OUTPUT_STEM), ALL_CONFIG)?;
-    let _removed = stripped
-        .get_mut("metrics")
-        .and_then(Value::as_object_mut)
-        .ok_or_else(|| anyhow::anyhow!("metrics object missing"))?
-        .remove("per_kind");
+    let (tmp, scan, mut stripped) = measured_with_all_kinds()?;
+    remove_metrics(&mut stripped, &["per_kind"])?;
     fs::write(scan.join(CONFIG_FILE), CONFIG_GATE)?;
     assert_replay_refused(&scan, &tmp.path().join(REPLAY_STEM), &stripped, "per_kind")
 }
@@ -134,8 +144,7 @@ fn replay_requires_kind_measurements_when_kind_limits_are_configured() -> Result
 // [EXIT-CODES-KINDS] Opting out bypasses the config for report replay, like the original total gate.
 #[test]
 fn replay_without_gates_does_not_require_a_configuration_file() -> Result<()> {
-    let (tmp, scan) = temp_scan_dir("src")?;
-    let original = measured_report(&scan, &tmp.path().join(REPORT_OUTPUT_STEM), ALL_CONFIG)?;
+    let (tmp, scan, original) = measured_with_all_kinds()?;
     let source = tmp.path().join(SOURCE_FILE);
     fs::write(&source, serde_json::to_vec(&original)?)?;
     let output = tmp.path().join(REPLAY_STEM);

@@ -20,8 +20,8 @@ use std::{
     str::Chars,
 };
 
-use anyhow::{Context, Result, bail};
-use deslop_core::lang::{LanguageParser, rust_lang, shared::parse_source};
+use anyhow::{bail, Context, Result};
+use deslop_core::lang::{rust_lang, shared::parse_source, LanguageParser};
 use tree_sitter::Node;
 
 use crate::{

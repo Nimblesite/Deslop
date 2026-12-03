@@ -43,7 +43,7 @@ fn position_for_byte(source: &[u8], byte: usize) -> DisplayPosition {
 }
 
 /// Counts newline bytes in `bytes`.
-fn count_newlines(bytes: &[u8]) -> u64 {
+pub(crate) fn count_newlines(bytes: &[u8]) -> u64 {
     let mut count = 0_u64;
     for byte in bytes {
         if *byte == b'\n' {

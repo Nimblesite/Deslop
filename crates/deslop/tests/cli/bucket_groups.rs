@@ -13,8 +13,8 @@ use super::{
     support::*,
 };
 use crate::common::{
-    cluster_kind, clusters, IDENTICAL_KIND, IDENTICAL_TITLE, NEARLY_IDENTICAL_KIND,
-    NEARLY_IDENTICAL_TITLE, STRUCTURAL_ONLY_KIND, STRUCTURAL_ONLY_TITLE,
+    cluster_kind, clusters, verdict::expect_candidates, IDENTICAL_KIND, IDENTICAL_TITLE,
+    NEARLY_IDENTICAL_KIND, NEARLY_IDENTICAL_TITLE, STRUCTURAL_ONLY_KIND, STRUCTURAL_ONLY_TITLE,
 };
 
 // Two byte-identical (Type-1) copies of one function — every occurrence
@@ -200,10 +200,12 @@ fn html_report_summary_shows_diagnostic_severity_and_cards_carry_the_kind() -> R
         .as_array()
         .cloned()
         .unwrap_or_default();
-    assert_eq!(clusters.len(), 1, "corpus yields the single verbatim pair");
-    let surviving = clusters
-        .first()
-        .ok_or_else(|| anyhow::anyhow!("one cluster survives: {json:#}"))?;
+    let surviving = expect_candidates(
+        &json,
+        &clusters,
+        1,
+        "corpus yields the single verbatim pair",
+    )?;
     assert_eq!(
         field(surviving, "severity").as_str(),
         Some("warning"),
@@ -248,6 +250,5 @@ fn html_report_summary_shows_diagnostic_severity_and_cards_carry_the_kind() -> R
 mod counted;
 #[path = "bucket_groups/information.rs"]
 pub(crate) mod information;
-
 #[path = "bucket_groups/order.rs"]
 mod order;

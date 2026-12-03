@@ -22,12 +22,12 @@
 //! routinely trip the cap signal that an agent should be paginating
 //! via `duplicates` instead of asking for everything at once.
 
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use tracing::warn;
 
 use crate::protocol::{
-    ErrorCode, JsonRpcError, MAX_RESPONSE_FRAME_BYTES, RequestId, jsonrpc_error,
-    jsonrpc_response_ok, serialise_frame,
+    jsonrpc_error, jsonrpc_response_ok, serialise_frame, ErrorCode, JsonRpcError, RequestId,
+    MAX_RESPONSE_FRAME_BYTES,
 };
 
 #[cfg(test)]
@@ -293,17 +293,13 @@ mod tests {
         let id = serde_json::from_value(json!(REQUEST_ID))?;
         let response = crate::protocol::jsonrpc_response_ok(id, wrapped);
         let wire_bytes = serde_json::to_vec(&response)?.len();
-        assert!(
-            wire_bytes <= MAX_TOOL_RESULT_BYTES,
-            "complete MCP frame is {wire_bytes} bytes, exceeding {MAX_TOOL_RESULT_BYTES}; inner payload was {inner_bytes}"
-        );
+        assert!(wire_bytes <= MAX_TOOL_RESULT_BYTES,
+            "complete MCP frame is {wire_bytes} bytes, exceeding {MAX_TOOL_RESULT_BYTES}; inner payload was {inner_bytes}");
         assert_eq!(capped.get(TRUNCATED_KEY), Some(&json!(true)));
-        assert!(
-            capped
-                .get(CLUSTERS_KEY)
-                .and_then(Value::as_array)
-                .is_some_and(|rows| !rows.is_empty())
-        );
+        assert!(capped
+            .get(CLUSTERS_KEY)
+            .and_then(Value::as_array)
+            .is_some_and(|rows| !rows.is_empty()));
         Ok(())
     }
 

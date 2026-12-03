@@ -38,14 +38,14 @@
 //! with the same message as the defect. Control ranked first, pair
 //! second, both published, both counted ([RANK-MASS-SUM], [METRICS-REPO]).
 
-use std::{collections::BTreeSet, path::Path};
+use std::path::Path;
 
 use anyhow::{anyhow, Result};
 use serde_json::Value;
 
 use crate::common::{
     signals::{assert_no_pair_surface_on_cluster, rank_of, signal_dump},
-    verdict::{assert_cluster_mentions, duplicated_loc, loc_as_f64},
+    verdict::{assert_cluster_mentions, duplicated_loc, percent_of},
     *,
 };
 
@@ -331,7 +331,7 @@ fn assert_percent_re_derives(
     duplicated: u64,
     analysed: u64,
 ) -> Result<()> {
-    let expected = 100.0 * loc_as_f64(duplicated)? / loc_as_f64(analysed)?;
+    let expected = percent_of(duplicated, analysed)?;
     assert!(
         approx(reported, expected),
         "{LABEL}: {scope} duplication_percent must be duplicated/analysed × 100 \
@@ -400,17 +400,12 @@ fn assert_pair_file_metrics(report: &Value) -> Result<()> {
 /// Which files the metrics attribute a duplicated line to — all three of
 /// them, the pair file included.
 fn assert_every_copied_file_carries_its_lines(report: &Value) {
-    let counted: BTreeSet<String> = visible_duplicated_lines(report).into_keys().collect();
-    let expected: BTreeSet<String> = DUPLICATED_FILE_NAMES
-        .iter()
-        .map(|name| (*name).to_owned())
-        .collect();
-    assert_eq!(
-        counted,
-        expected,
-        "{LABEL}: every file holding a copy must carry duplicated lines, \
-         {PAIR_FILE} included — a file dropped here is a file the duplication \
-         gate reads as clean: {lines:#?}",
-        lines = visible_cluster_lines(report),
+    assert_only_files_carry_duplicated_lines(
+        report,
+        &DUPLICATED_FILE_NAMES,
+        &format!(
+            "{LABEL}: every file holding a copy must carry duplicated lines, {PAIR_FILE} \
+             included — a file dropped here is a file the duplication gate reads as clean"
+        ),
     );
 }

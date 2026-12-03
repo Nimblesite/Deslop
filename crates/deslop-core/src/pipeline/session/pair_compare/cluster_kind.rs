@@ -3,23 +3,23 @@
 //! Rejected comparisons do not become Similar, and unrelated members cannot hide copies.
 
 use std::{
-    collections::{HashMap, HashSet, hash_map::RandomState},
+    collections::{hash_map::RandomState, HashMap, HashSet},
     sync::{Arc, Mutex, PoisonError},
 };
 
 use super::{
-    AdmissionFacts, AxesShared, Measurements, PairAxes, ResolvedEndpoint, ResolvedPair,
-    same_source_bytes_and_language,
+    same_source_bytes_and_language, AdmissionFacts, AxesShared, Measurements, PairAxes,
+    ResolvedEndpoint, ResolvedPair,
 };
 use crate::{
     ast::NormalizedNode,
     buckets::ClusterKind,
-    cluster::{ClusterKindJudge, scope::DeclarationScopes},
+    cluster::{scope::DeclarationScopes, ClusterKindJudge},
     embedding::pairs::EmbeddingPair,
     fingerprint::Fingerprint,
     overlap::RescueContext,
     pair::{
-        CROSS_LANGUAGE_MIN_JACCARD, CandidatePair, FUSED_THRESHOLD, SHARED_SUBTREE_MIN_JACCARD,
+        CandidatePair, CROSS_LANGUAGE_MIN_JACCARD, FUSED_THRESHOLD, SHARED_SUBTREE_MIN_JACCARD,
         SHARED_SUBTREE_MIN_OVERLAP,
     },
     pipeline::PipelineSession,

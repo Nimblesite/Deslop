@@ -35,17 +35,17 @@ use std::{
 };
 
 use scan::{
-    ParsedFile, glob_import_exists, impl_defines, names_in_definition, nested_definition_exists,
-    occurrence_files, top_level_definitions, use_texts,
+    glob_import_exists, impl_defines, names_in_definition, nested_definition_exists,
+    occurrence_files, top_level_definitions, use_texts, ParsedFile,
 };
 
 use crate::{
     ast::ByteRange,
-    lang::{LanguageParser, shared::parse_source},
+    lang::{shared::parse_source, LanguageParser},
     refactor::{
-        RefactorError,
-        consolidate::{DefinitionSite, canonical_sites},
+        consolidate::{canonical_sites, DefinitionSite},
         preconditions::raw_slices_equivalent,
+        RefactorError,
     },
 };
 

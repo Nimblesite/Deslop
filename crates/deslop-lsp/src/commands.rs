@@ -4,12 +4,12 @@
 use deslop_core::{
     live::{ChangeSummary, LiveApi, LiveError, ReportChangedNotification},
     render::render_html,
-    report::{LIVE_WIRE_OCCURRENCE_CAP, Report},
+    report::{Report, LIVE_WIRE_OCCURRENCE_CAP},
 };
 use lsp_types::{
     ExecuteCommandOptions, ExecuteCommandParams, ShowDocumentParams, Uri, WorkDoneProgressOptions,
 };
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 use crate::{
     backend::LspBackend,

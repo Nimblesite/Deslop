@@ -16,11 +16,18 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anyhow::{Result, anyhow};
-use common::{call, request, spawn_lsp_on_fixture, write_frame};
+use anyhow::{anyhow, Result};
+use common::{
+    call, request,
+    session::{spawn_handshaken_lsp_on_fixture, HandshakenLsp},
+    write_frame,
+};
 use serde_json::json;
 
 use crate::common;
+
+/// The fixture both liveness checks boot against.
+const FIXTURE: &str = "csharp-small";
 
 /// Loopback port nothing should listen on. Connection attempts fail with
 /// ECONNREFUSED instantly, reproducing the unreachable provider scenario
@@ -50,9 +57,12 @@ fn unreachable_set_model() -> Result<(i64, String)> {
 /// on the child (never a blocking read) so a crash can never hang the harness.
 #[test]
 fn lsp_survives_when_configured_ollama_endpoint_is_unreachable() -> Result<()> {
-    let (_workspace, mut child, mut stdin, mut stdout, _stderr) =
-        spawn_lsp_on_fixture("csharp-small")?;
-    let _init = common::handshake(&mut stdin, &mut stdout)?;
+    let HandshakenLsp {
+        workspace: _workspace,
+        mut child,
+        mut stdin,
+        stdout: _,
+    } = spawn_handshaken_lsp_on_fixture(FIXTURE)?;
 
     let (_set_id, set_model) = unreachable_set_model()?;
     write_frame(&mut stdin, &set_model)?;
@@ -84,9 +94,12 @@ fn lsp_survives_when_configured_ollama_endpoint_is_unreachable() -> Result<()> {
 /// at all proves the server processed the request and is still answering.
 #[test]
 fn lsp_survives_when_required_ollama_endpoint_is_unreachable() -> Result<()> {
-    let (_workspace, mut child, mut stdin, mut stdout, _stderr) =
-        spawn_lsp_on_fixture("csharp-small")?;
-    let _init = common::handshake(&mut stdin, &mut stdout)?;
+    let HandshakenLsp {
+        workspace: _workspace,
+        mut child,
+        mut stdin,
+        mut stdout,
+    } = spawn_handshaken_lsp_on_fixture(FIXTURE)?;
 
     let reply = call(
         &mut stdin,

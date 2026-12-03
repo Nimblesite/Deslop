@@ -14,12 +14,11 @@ use std::path::Path;
 
 use crate::{
     ast::{ByteRange, NormalizedNode},
-    lang::{LanguageParser, shared::parse_source},
+    lang::{shared::parse_source, LanguageParser},
     refactor::{
-        RefactorError,
         emit::PlannedEdit,
         preconditions::{self, OccurrenceScope},
-        wire_edit,
+        wire_edit, RefactorError,
     },
     report::ReportCluster,
     wire_generated::{MergeParameter, MergePlan, MergeVerdict},

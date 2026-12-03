@@ -19,15 +19,16 @@ use anyhow::{anyhow, Result};
 use deslop_mcp::tools::tools_list_payload;
 use serde_json::Value;
 
-use crate::common::array_field;
+use crate::common::{array_field, tool_by_name};
 
 /// Extracts the `language` enum advertised for `tool_name` in a
 /// `tools/list` payload.
 fn language_enum_of(tools: &[Value], tool_name: &str) -> Result<Vec<String>> {
-    let tool = tools
-        .iter()
-        .find(|tool| tool.get("name").and_then(Value::as_str) == Some(tool_name))
-        .ok_or_else(|| anyhow!("tools/list must expose {tool_name}"))?;
+    let tool = tool_by_name(
+        tools,
+        tool_name,
+        &format!("tools/list must expose {tool_name}"),
+    )?;
     // `find-similar` takes one `language`; the `duplicates` filter block
     // takes a `languages` array ([MCP-TOOL-FILTERS]). Both advertise the
     // same closed enum.

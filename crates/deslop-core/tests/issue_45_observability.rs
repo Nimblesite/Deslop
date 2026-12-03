@@ -22,33 +22,43 @@ fn issue_45_pipeline_emits_stage_observability_events() -> Result<()> {
         "GH#45: expected at least three pipeline observability events: {captured:?}",
     );
 
-    let pair = captured.event("pair survival outcome")?;
-    assert_eq!(pair.target, "deslop_core::pair");
-    assert_has_fields(
-        &pair,
+    assert_event(
+        &captured,
+        "pair survival outcome",
+        "deslop_core::pair",
         &[
             "survived",
             "dropped_below_fused",
             "dropped_lsh_only_jaccard",
             "dropped_lsh_only_node_count",
         ],
-    );
-
-    let cluster = captured.event("ranked clusters built")?;
-    assert_eq!(cluster.target, "deslop_core::cluster");
-    assert_has_fields(
-        &cluster,
+    )?;
+    assert_event(
+        &captured,
+        "ranked clusters built",
+        "deslop_core::cluster",
         &["total", "dropped_below_min_members", "largest_mass"],
-    );
-
+    )?;
     // The bucket distribution event is retired with the bucket surface:
     // the mass-only report emits its own visibility telemetry instead.
-    let report = captured.event("mass-ranked report built")?;
-    assert_eq!(report.target, "deslop_core::report");
-    assert_has_fields(
-        &report,
+    assert_event(
+        &captured,
+        "mass-ranked report built",
+        "deslop_core::report",
         &["visible_clusters", "clusters_hidden", "highest_mass"],
-    );
+    )
+}
+
+/// Requires the event `message` to come from `target` carrying `fields`.
+fn assert_event(
+    captured: &CapturedEvents,
+    message: &str,
+    target: &str,
+    fields: &[&str],
+) -> Result<()> {
+    let event = captured.event(message)?;
+    assert_eq!(event.target, target);
+    assert_has_fields(&event, fields);
     Ok(())
 }
 

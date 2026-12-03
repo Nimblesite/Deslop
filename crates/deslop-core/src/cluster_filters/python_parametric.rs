@@ -21,7 +21,10 @@ use super::{
     data_rows::mostly_shared, enclosing_kind, language_cluster_shapes, node_search::KindSearch,
     parse_for, python::python_function_name_starts_with, trimmed_snippet_range, Snippet,
 };
-use crate::{ast::ByteRange, state::FileId};
+use crate::{
+    ast::{named_children, ByteRange},
+    state::FileId,
+};
 
 /// The name prefix pytest collects as a test.
 const TEST_PREFIX: &[u8] = b"test_";
@@ -143,8 +146,7 @@ fn named_leaves<'src>(node: Node<'_>, source: &'src [u8]) -> BTreeSet<&'src [u8]
             .into_iter()
             .collect();
     }
-    let mut cursor = node.walk();
-    let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
+    let children = named_children(node);
     children
         .into_iter()
         .flat_map(|child| named_leaves(child, source))

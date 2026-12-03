@@ -46,14 +46,40 @@ fn ignored_incoming_session(root: &Path) -> Result<AnalysisSession> {
     Ok(session)
 }
 
+/// The report holds Alpha alone: Beta is gone, so nothing is duplicated.
+fn assert_lone_source(session: &AnalysisSession) {
+    assert_eq!(session.report().files_analysed, SINGLE_FILE);
+    assert_eq!(session.report().clusters.len(), NO_CLUSTERS);
+}
+
+/// A cold session over the fixture with Beta deleted and, when `ignore` is
+/// given, that policy written to `.ignore`: the starting point of every
+/// suite that delivers an incoming directory.
+fn session_without_beta(root: &Path, ignore: Option<&str>) -> Result<AnalysisSession> {
+    fs::remove_file(root.join(SECOND_SOURCE))?;
+    if let Some(policy) = ignore {
+        fs::write(root.join(IGNORE_NAME), policy)?;
+    }
+    let session = live_session(root)?;
+    assert_lone_source(&session);
+    Ok(session)
+}
+
+/// Creates the incoming subtree and delivers the directory event through
+/// one pass.
+fn deliver_incoming(session: &mut AnalysisSession, root: &Path) -> Result<()> {
+    write_incoming(root)?;
+    let _delta = session.apply_changes(&[root.join(DIRECTORY)])?;
+    Ok(())
+}
+
 #[test]
 fn deleted_directory_releases_its_ignore_rules() -> Result<()> {
     let root = copy_fixture(FIXTURE)?;
     let mut session = ignored_incoming_session(root.path())?;
     fs::remove_dir_all(root.path().join(DIRECTORY))?;
     let _removed = session.apply_changes(&[root.path().join(DIRECTORY)])?;
-    assert_eq!(session.report().files_analysed, SINGLE_FILE);
-    assert_eq!(session.report().clusters.len(), NO_CLUSTERS);
+    assert_lone_source(&session);
     write_incoming(root.path())?;
     let _added = session.apply_changes(&[
         root.path().join(NESTED_SOURCE),
@@ -114,12 +140,8 @@ pub(super) fn assert_membership(report: &Report, expected: &[&str]) {
 #[test]
 fn directory_event_recovers_every_preexisting_descendant() -> Result<()> {
     let root = copy_fixture(FIXTURE)?;
-    fs::remove_file(root.path().join(SECOND_SOURCE))?;
-    let mut session = live_session(root.path())?;
-    assert_eq!(session.report().files_analysed, SINGLE_FILE);
-    assert_eq!(session.report().clusters.len(), NO_CLUSTERS);
-    write_incoming(root.path())?;
-    let _delta = session.apply_changes(&[root.path().join(DIRECTORY)])?;
+    let mut session = session_without_beta(root.path(), None)?;
+    deliver_incoming(&mut session, root.path())?;
     assert_incoming_report(&session.report())
 }
 
@@ -139,11 +161,7 @@ fn root_event_reconciles_missing_and_new_source_paths() -> Result<()> {
 #[test]
 fn directory_event_honours_new_nested_ignore_overrides() -> Result<()> {
     let root = copy_fixture(FIXTURE)?;
-    fs::remove_file(root.path().join(SECOND_SOURCE))?;
-    fs::write(root.path().join(IGNORE_NAME), IGNORE_INCOMING)?;
-    let mut session = live_session(root.path())?;
-    assert_eq!(session.report().files_analysed, SINGLE_FILE);
-    assert_eq!(session.report().clusters.len(), NO_CLUSTERS);
+    let mut session = session_without_beta(root.path(), Some(IGNORE_INCOMING))?;
     write_incoming(root.path())?;
     fs::write(
         root.path().join(NESTED_SOURCE).with_file_name(IGNORE_NAME),
@@ -173,10 +191,8 @@ fn assert_cold_parity(session: &AnalysisSession, root: &Path) -> Result<()> {
 /// The old clone must disappear when missed config or ignore edits reject Beta.
 fn assert_beta_excluded(session: &mut AnalysisSession, root: &Path) -> Result<()> {
     let _delta = session.apply_changes(&[root.to_path_buf()])?;
-    let report = session.report();
-    assert_eq!(report.files_analysed, SINGLE_FILE);
-    assert_eq!(report.clusters.len(), NO_CLUSTERS);
-    assert_membership(&report, &[FIRST_SOURCE]);
+    assert_lone_source(session);
+    assert_membership(&session.report(), &[FIRST_SOURCE]);
     Ok(())
 }
 
@@ -215,15 +231,11 @@ fn exclude_beta(
 #[test]
 fn directory_event_honours_ancestor_directory_ignore_rules() -> Result<()> {
     let root = copy_fixture(FIXTURE)?;
-    fs::remove_file(root.path().join(SECOND_SOURCE))?;
-    fs::write(root.path().join(IGNORE_NAME), IGNORE_DIRECTORY)?;
-    let mut session = live_session(root.path())?;
+    let mut session = session_without_beta(root.path(), Some(IGNORE_DIRECTORY))?;
     let before = session.report();
-    write_incoming(root.path())?;
-    let _delta = session.apply_changes(&[root.path().join(DIRECTORY)])?;
+    deliver_incoming(&mut session, root.path())?;
     assert!(Arc::ptr_eq(&before, &session.report()));
-    assert_eq!(session.report().files_analysed, SINGLE_FILE);
-    assert_eq!(session.report().clusters.len(), NO_CLUSTERS);
+    assert_lone_source(&session);
     assert_membership(&session.report(), &[FIRST_SOURCE]);
     assert_cold_parity(&session, root.path())
 }

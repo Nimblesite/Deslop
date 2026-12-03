@@ -4,7 +4,6 @@
 // are exercised here directly against a mock client + the real workspace.
 
 import * as assert from "node:assert/strict";
-import * as path from "node:path";
 import * as vscode from "vscode";
 
 import { recordingClient, respondingClient } from "./client.helpers";
@@ -19,16 +18,11 @@ import {
 import { ClusterNode, OccurrenceNode } from "../../tree/providers";
 import { ReportStore } from "../../reportStore";
 import { Report, ReportCluster } from "../../types/report";
+import type { ClientFactory } from "../../commands/deps";
+import { clipboardAfter } from "../editor.helpers";
+import { fakeExtensionContext as fakeCtx } from "./package.helpers";
 import { emptyReport, repoMetrics } from "./report.helpers";
 import { occurrence, wireCluster } from "../cluster.helpers";
-
-function fakeCtx(): vscode.ExtensionContext {
-  return {
-    extensionPath: path.join(__dirname, "..", "..", ".."),
-    extensionUri: vscode.Uri.file(path.join(__dirname, "..", "..", "..")),
-    subscriptions: [] as vscode.Disposable[],
-  } as unknown as vscode.ExtensionContext;
-}
 
 function cluster(id: string): ReportCluster {
   return wireCluster({
@@ -53,6 +47,28 @@ function storeWith(clusters: ReportCluster[]): ReportStore {
 }
 
 const REPORT_TAB_LABEL = "Deslop HTML Report";
+const CLIPBOARD_SENTINEL = "sentinel";
+const TAB_CLOSE_POLLS = 200;
+const TAB_POLL_MS = 10;
+const NO_CLIENT_TAB_CASES: ReadonlyArray<{
+  readonly when: string;
+  readonly clientOf: ClientFactory;
+  readonly because: string;
+}> = [
+  { when: "no client is running", clientOf: () => undefined, because: "no client → no report tab is opened" },
+  { when: "the report is empty", clientOf: () => respondingClient(() => ""), because: "empty report → no report tab is opened" },
+  {
+    when: "the LSP returns a non-string",
+    clientOf: () => respondingClient(() => null),
+    because: "non-string response → no report tab is opened",
+  },
+];
+
+function reportTab(): vscode.Tab | undefined {
+  return vscode.window.tabGroups.all
+    .flatMap((group) => group.tabs)
+    .find((tab) => tab.label === REPORT_TAB_LABEL);
+}
 
 function reportTabCount(): number {
   return vscode.window.tabGroups.all
@@ -63,12 +79,18 @@ function reportTabCount(): number {
 // Webview tab open/close events reach window.tabGroups asynchronously, so poll
 // (bounded) for the expected count rather than asserting it synchronously.
 async function waitForReportTabCount(target: number): Promise<number> {
-  for (let attempt = 0; attempt < 200 && reportTabCount() !== target; attempt += 1) {
+  for (let attempt = 0; attempt < TAB_CLOSE_POLLS && reportTabCount() !== target; attempt += 1) {
     await new Promise((resolve) => {
-      setTimeout(resolve, 10);
+      setTimeout(resolve, TAB_POLL_MS);
     });
   }
   return reportTabCount();
+}
+
+/** What `copyClusterContextById` left on the clipboard after asking for `id` among `ids`. */
+async function clipboardAfterCopy(ids: string[], id: string): Promise<string> {
+  await vscode.env.clipboard.writeText(CLIPBOARD_SENTINEL);
+  return await clipboardAfter(() => copyClusterContextById(storeWith(ids.map(cluster)), id));
 }
 
 suite("register command handlers", () => {
@@ -119,33 +141,19 @@ suite("register command handlers", () => {
 
     // Closing the tab disposes the panel and fires onDidDispose (which clears the
     // singleton handle). No reopen here, so there is no disposed-handle reuse.
-    const reportTab = vscode.window.tabGroups.all
-      .flatMap((g) => g.tabs)
-      .find((t) => t.label === REPORT_TAB_LABEL);
-    assert.ok(reportTab, "the HTML report tab must be present before closing");
-    await vscode.window.tabGroups.close(reportTab);
+    const openTab = reportTab();
+    assert.ok(openTab, "the HTML report tab must be present before closing");
+    await vscode.window.tabGroups.close(openTab);
     assert.equal(await waitForReportTabCount(0), 0, "closing must dispose the report tab");
   });
 
-  test("openHtmlReport opens no tab when no client is running", async () => {
-    const before = reportTabCount();
-    await openHtmlReport(() => undefined);
-    assert.equal(reportTabCount(), before, "no client → no report tab is opened");
-  });
-
-  test("openHtmlReport opens no tab when the report is empty", async () => {
-    const before = reportTabCount();
-    const client = respondingClient(() => "");
-    await openHtmlReport(() => client);
-    assert.equal(reportTabCount(), before, "empty report → no report tab is opened");
-  });
-
-  test("openHtmlReport opens no tab when the LSP returns a non-string", async () => {
-    const before = reportTabCount();
-    const client = respondingClient(() => null);
-    await openHtmlReport(() => client);
-    assert.equal(reportTabCount(), before, "non-string response → no report tab is opened");
-  });
+  for (const { when, clientOf, because } of NO_CLIENT_TAB_CASES) {
+    test(`openHtmlReport opens no tab when ${when}`, async () => {
+      const before = reportTabCount();
+      await openHtmlReport(clientOf);
+      assert.equal(reportTabCount(), before, because);
+    });
+  }
 
   test("openHtmlReport shows a progress spinner while the LSP renders (#256)", async () => {
     // Regression: a large render blocks for a long time, so the awaited round-trip
@@ -183,29 +191,19 @@ suite("register command handlers", () => {
       assert.equal(await waitForReportTabCount(1), 1, "the report tab still opens once the render resolves");
     } finally {
       win.withProgress = original;
-      const reportTab = vscode.window.tabGroups.all
-        .flatMap((g) => g.tabs)
-        .find((t) => t.label === REPORT_TAB_LABEL);
-      if (reportTab) await vscode.window.tabGroups.close(reportTab);
+      const openTab = reportTab();
+      if (openTab) await vscode.window.tabGroups.close(openTab);
     }
   });
 
   test("copyClusterContextById copies the AI payload for a known cluster", async () => {
-    const store = storeWith([cluster("alpha"), cluster("beta")]);
-    await vscode.env.clipboard.writeText("sentinel");
-
-    await copyClusterContextById(store, "beta");
-    const copied = await vscode.env.clipboard.readText();
-    assert.notEqual(copied, "sentinel", "a matching id must overwrite the clipboard with the payload");
+    const copied = await clipboardAfterCopy(["alpha", "beta"], "beta");
+    assert.notEqual(copied, CLIPBOARD_SENTINEL, "a matching id must overwrite the clipboard with the payload");
     assert.match(copied, /beta/, "the copied payload identifies the cluster");
   });
 
   test("copyClusterContextById leaves the clipboard untouched for an unknown id", async () => {
-    const store = storeWith([cluster("alpha")]);
-    await vscode.env.clipboard.writeText("sentinel");
-
-    await copyClusterContextById(store, "missing");
-    assert.equal(await vscode.env.clipboard.readText(), "sentinel", "no cluster — no clipboard write");
+    assert.equal(await clipboardAfterCopy(["alpha"], "missing"), CLIPBOARD_SENTINEL, "no cluster — no clipboard write");
   });
 
   test("openOccurrenceTarget surfaces guidance when the target has no occurrence", async () => {

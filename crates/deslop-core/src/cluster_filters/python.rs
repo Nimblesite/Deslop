@@ -17,15 +17,15 @@ use std::collections::BTreeSet;
 use tree_sitter::Node;
 
 use super::{
-    Snippet, enclosing_kind,
+    enclosing_kind,
     helpers::{aspects_differ, distinct_cross_file_cluster, parse_member},
     is_multi_member_language_cluster, language_cluster_shapes, node_contains_kind,
     node_intersects_range,
     node_search::KindSearch,
-    parse_for, spans_multiple_files, trimmed_snippet_range,
+    parse_for, spans_multiple_files, trimmed_snippet_range, Snippet,
 };
 use crate::{
-    ast::{ByteRange, named_children},
+    ast::{named_children, ByteRange},
     state::FileId,
 };
 

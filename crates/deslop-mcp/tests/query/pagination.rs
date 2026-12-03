@@ -3,10 +3,7 @@
 use anyhow::{Context, Result};
 use serde_json::{json, Value};
 
-use crate::common::{
-    call_tool, copied_fixture, spawn_lsp_and_wait_for_socket, wait_for_state_then_init_mcp,
-    McpHandle,
-};
+use crate::common::{call_tool, live_mcp_after_state_file, tool_by_name, McpHandle};
 
 const PAGE_LIMIT: usize = 2;
 const OCCURRENCE_BUDGET: usize = 1;
@@ -97,18 +94,14 @@ fn assert_continuation(mcp: &mut McpHandle) -> Result<()> {
 
 #[test]
 fn occurrence_budget_exposes_continuation_and_preserves_the_complete_pairs() -> Result<()> {
-    let workspace = copied_fixture()?;
-    let _lsp = spawn_lsp_and_wait_for_socket(workspace.path())?;
-    let mut mcp = wait_for_state_then_init_mcp(workspace.path())?;
+    let (_workspace, _lsp, mut mcp) = live_mcp_after_state_file()?;
     assert_continuation(&mut mcp)
 }
 
 /// [MCP-TOOL-FILTERS] Filtering precedes the result limit on similarity queries too.
 #[test]
 fn snippet_filter_selects_a_later_pair_before_applying_the_limit() -> Result<()> {
-    let workspace = copied_fixture()?;
-    let _lsp = spawn_lsp_and_wait_for_socket(workspace.path())?;
-    let mut mcp = wait_for_state_then_init_mcp(workspace.path())?;
+    let (_workspace, _lsp, mut mcp) = live_mcp_after_state_file()?;
     let snippet = format!("{FIRST_SOURCE}\n{SECOND_SOURCE}");
     let all = call_tool(
         &mut mcp,
@@ -145,10 +138,7 @@ fn discovered_tool<'a>(response: &'a Value, name: &str) -> Result<&'a Value> {
         .pointer("/result/tools")
         .and_then(Value::as_array)
         .context("tool list")?;
-    tools
-        .iter()
-        .find(|tool| tool.get("name").and_then(Value::as_str) == Some(name))
-        .context("advertised tool")
+    tool_by_name(tools, name, "advertised tool")
 }
 
 /// [MCP-PAGE-CONTINUATION] Strict clients must be able to express every page control.
@@ -196,9 +186,7 @@ fn read_similarity_page(mcp: &mut McpHandle, offset: usize) -> Result<Value> {
 /// [MCP-PAGE-CONTINUATION] Discovery and continuation use the same public contract.
 #[test]
 fn similarity_schema_supports_the_returned_cursor_and_recovery_controls() -> Result<()> {
-    let workspace = copied_fixture()?;
-    let _lsp = spawn_lsp_and_wait_for_socket(workspace.path())?;
-    let mut mcp = wait_for_state_then_init_mcp(workspace.path())?;
+    let (_workspace, _lsp, mut mcp) = live_mcp_after_state_file()?;
     assert_similarity_page_controls(&mut mcp)?;
     let first = read_similarity_page(&mut mcp, FIRST_OFFSET)?;
     assert_page(&first, FIRST_ID, NEXT_OFFSET)?;
@@ -314,9 +302,7 @@ fn assert_filtered_summary(mcp: &mut McpHandle) -> Result<()> {
 /// [MCP-PAGE-CONTINUATION] Summary pages preserve rank and filters across boundaries.
 #[test]
 fn similarity_summary_pages_preserve_filters_and_exhaust_the_cursor() -> Result<()> {
-    let workspace = copied_fixture()?;
-    let _lsp = spawn_lsp_and_wait_for_socket(workspace.path())?;
-    let mut mcp = wait_for_state_then_init_mcp(workspace.path())?;
+    let (_workspace, _lsp, mut mcp) = live_mcp_after_state_file()?;
     assert_summary_continuation(&mut mcp)?;
     assert_filtered_summary(&mut mcp)
 }
@@ -376,9 +362,7 @@ fn assert_valid_similarity_variants(mcp: &mut McpHandle) -> Result<()> {
 /// [MCP-TOOL-FINDSIMILAR] Discovery and the live handler require one complete input.
 #[test]
 fn similarity_schema_requires_exactly_one_complete_input_variant() -> Result<()> {
-    let workspace = copied_fixture()?;
-    let _lsp = spawn_lsp_and_wait_for_socket(workspace.path())?;
-    let mut mcp = wait_for_state_then_init_mcp(workspace.path())?;
+    let (_workspace, _lsp, mut mcp) = live_mcp_after_state_file()?;
     assert_rejected_similarity_variants(&mut mcp)?;
     assert_valid_similarity_variants(&mut mcp)?;
     let response = mcp.request("tools/list", &json!({}))?;

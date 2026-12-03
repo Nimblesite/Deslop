@@ -9,8 +9,8 @@
 use anyhow::Result;
 
 use super::{
-    ENABLED_SUITE_TARGET, NO_SUITE_TARGET_MANIFEST, REGRESSION_FILE, REQUIRED_FEATURES_KEY,
-    SAMPLE_FEATURE, assert_built, assert_gated, assert_says_nothing, regression_target,
+    assert_built, assert_gated, assert_says_nothing, regression_target, ENABLED_SUITE_TARGET,
+    NO_SUITE_TARGET_MANIFEST, REGRESSION_FILE, REQUIRED_FEATURES_KEY, SAMPLE_FEATURE,
 };
 use crate::test_target_parity::manifest;
 

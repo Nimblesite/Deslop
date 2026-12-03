@@ -53,6 +53,27 @@ pub(crate) fn save_edit(
         .context("apply edit")
 }
 
+/// Saves round `round` of `file`, as `source` spells it, and feeds that
+/// path through one live pass — the edit every cost suite makes between
+/// readings.
+pub(crate) fn save_round(
+    session: &mut AnalysisSession,
+    root: &Path,
+    file: &str,
+    source: impl Fn(u8) -> String,
+    round: u8,
+) -> Result<()> {
+    save_edit(session, root, file, &source(round), round)
+}
+
+/// A workspace holding only `source` in `file`: what one file costs from
+/// cold, for comparison with an edit to it inside a larger workspace.
+pub(crate) fn lone_file_workspace(file: &str, source: &str) -> Result<tempfile::TempDir> {
+    let alone = tempfile::tempdir().context("tempdir")?;
+    fs::write(alone.path().join(file), source).context("write lone file")?;
+    Ok(alone)
+}
+
 /// Serialises a report for live/cold comparison without its cache-reuse record.
 pub(crate) fn comparable(report: &Report) -> Result<Value> {
     let mut value = serde_json::to_value(report).context("serialise report")?;

@@ -6,7 +6,7 @@ use std::fs;
 
 use anyhow::Result;
 use common::{
-    PROVIDER_ID_FIELD, STUB_PROVIDER, assert_production_embedding_models, at_pointer,
+    assert_production_embedding_models, at_pointer,
     mcp_calls::{
         assert_tool_rejects_invalid_params, call_tool, init_and_tool_payload,
         init_and_tool_response, structured_tool_result, tool_response_on_root,
@@ -16,12 +16,12 @@ use common::{
         CSHARP_LANGUAGE, DEFAULT_MIN_NODES, EMBEDDING_PROVENANCE_POINTER, LANGUAGES_POINTER,
         SESSION_TOOL,
     },
-    value_array, value_u64,
+    value_array, value_u64, PROVIDER_ID_FIELD, STUB_PROVIDER,
 };
 
 use crate::common;
 
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
 /// JSON field: the session action discriminator.
 const ACTION_FIELD: &str = "action";
@@ -78,12 +78,24 @@ fn list_models_response() -> Result<(McpChild, Value)> {
     )
 }
 
+/// The `session` `set-embedding-model` response to swapping in `provider`,
+/// `model` and `endpoint`; the raw frame, so an error stays inspectable.
+fn swap_response(provider: &str, model: &str, endpoint: Option<&str>) -> Result<(McpChild, Value)> {
+    init_and_tool_response(SESSION_TOOL, &swap_arguments(provider, model, endpoint))
+}
+
 #[test]
 fn list_embedding_models_excludes_stub_when_ollama_unreachable() -> Result<()> {
     // [REMOVE-STUB] `session` action=list-embedding-models delegates to
     // the companion LSP via IPC. When Ollama is unreachable in CI the
     // production listing must come back empty — the deterministic stub is
     // test infrastructure and never appears in production payloads.
+    assert_production_model_listing()
+}
+
+/// Requires the `session` model listing to be a production payload: no stub
+/// provider, no legacy key.
+fn assert_production_model_listing() -> Result<()> {
     let (child, response) = list_models_response()?;
     let models = value_array(&response, STRUCTURED_MODELS_POINTER)?;
     assert_production_embedding_models(&models)?;
@@ -96,10 +108,7 @@ fn set_embedding_model_rejects_stub_provider() -> Result<()> {
     // [REMOVE-STUB] The session set-embedding-model path only accepts
     // the ollama provider — submitting `provider_id: "stub"` is rejected
     // before the call reaches any backend.
-    let (child, response) = init_and_tool_response(
-        SESSION_TOOL,
-        &swap_arguments(STUB_PROVIDER, STUB_MODEL_ID, None),
-    )?;
+    let (child, response) = swap_response(STUB_PROVIDER, STUB_MODEL_ID, None)?;
     assert!(
         response.get("error").is_some(),
         "stub provider must be rejected by the MCP schema: {response}",
@@ -117,13 +126,10 @@ fn set_embedding_model_preserves_shared_settings_and_endpoint() -> Result<()> {
     // ([Deslop#286]).
     // [REMOVE-STUB] Stub provider removed from production payloads;
     // exercise the same plumbing through the ollama provider.
-    let (child, response) = init_and_tool_response(
-        SESSION_TOOL,
-        &swap_arguments(
-            OLLAMA_PROVIDER,
-            DEFAULT_EMBEDDING_MODEL,
-            Some(UNREACHABLE_OLLAMA_ENDPOINT),
-        ),
+    let (child, response) = swap_response(
+        OLLAMA_PROVIDER,
+        DEFAULT_EMBEDDING_MODEL,
+        Some(UNREACHABLE_OLLAMA_ENDPOINT),
     )?;
     assert!(
         response.get("error").is_some(),
@@ -166,10 +172,7 @@ fn set_embedding_model_fails_when_shared_settings_cannot_be_written() -> Result<
 
 #[test]
 fn set_embedding_model_unknown_provider_errors() -> Result<()> {
-    let (child, response) = init_and_tool_response(
-        SESSION_TOOL,
-        &swap_arguments(UNKNOWN_PROVIDER, UNKNOWN_MODEL_ID, None),
-    )?;
+    let (child, response) = swap_response(UNKNOWN_PROVIDER, UNKNOWN_MODEL_ID, None)?;
     assert!(response.get("error").is_some(), "expected error response");
     let _ = child.finish();
     Ok(())
@@ -228,13 +231,10 @@ fn set_embedding_model_swap_updates_session_config_provenance() -> Result<()> {
 
 #[test]
 fn set_embedding_model_to_ollama_fails_when_daemon_not_running() -> Result<()> {
-    let (child, response) = init_and_tool_response(
-        SESSION_TOOL,
-        &swap_arguments(
-            OLLAMA_PROVIDER,
-            DEFAULT_EMBEDDING_MODEL,
-            Some(UNREACHABLE_OLLAMA_ENDPOINT),
-        ),
+    let (child, response) = swap_response(
+        OLLAMA_PROVIDER,
+        DEFAULT_EMBEDDING_MODEL,
+        Some(UNREACHABLE_OLLAMA_ENDPOINT),
     )?;
     // Either a clean error envelope or the inner backend error. Both
     // paths exercise the ollama branch of set_embedding_model.
@@ -277,9 +277,5 @@ fn list_embedding_models_response_omits_legacy_keys_and_stub() -> Result<()> {
     // (empty under unreachable Ollama, populated when Ollama responds)
     // never exposes the legacy keys and never includes the stub
     // provider. Production payloads must not leak test infrastructure.
-    let (child, response) = list_models_response()?;
-    let models = value_array(&response, STRUCTURED_MODELS_POINTER)?;
-    assert_production_embedding_models(&models)?;
-    let _ = child.finish();
-    Ok(())
+    assert_production_model_listing()
 }

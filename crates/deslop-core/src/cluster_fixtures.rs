@@ -5,7 +5,10 @@
 //! member list and an edge list, a fully connected component over
 //! `0..size`, the member-list view a partition suite compares clusters
 //! through, and one file's fingerprints over `hashes`. One builder for
-//! each, so a suite states its shape and never its struct literal.
+//! each, so a suite states its shape and never its struct literal. The
+//! exact fingerprint of a normalised subtree — hash, file, byte range
+//! and node count — is [`fingerprint_of`], for suites that build trees
+//! by hand and need the fingerprint the pipeline would give them.
 //!
 //! Compiled only for tests, on the same gate as
 //! [`crate::registry_fixtures`]: this crate's own `#[cfg(test)]` modules
@@ -15,9 +18,9 @@
 use std::path::PathBuf;
 
 use crate::{
-    ast::ByteRange,
-    fingerprint::Fingerprint,
-    pair::{FusedCluster, FusedEdge},
+    ast::{ByteRange, NormalizedNode},
+    fingerprint::{subtree_hash, Fingerprint, HashScratch},
+    pair::{CandidatePair, FusedCluster, FusedEdge},
     state::FileRegistry,
 };
 
@@ -96,4 +99,23 @@ pub fn tagged_fingerprints(hashes: &[[u8; 32]]) -> Vec<Fingerprint> {
             node_count: TAGGED_NODE_COUNT,
         })
         .collect()
+}
+
+/// The `(left, right)` fingerprint indices of `pairs`, in order — the view
+/// a suite compares candidate or recovered pairs through.
+#[must_use]
+pub fn pair_keys(pairs: &[CandidatePair]) -> Vec<(usize, usize)> {
+    pairs.iter().map(|pair| (pair.left, pair.right)).collect()
+}
+
+/// The exact fingerprint of `tree`'s own subtree: its Merkle hash, file,
+/// byte range and node count, as the pipeline would fingerprint it.
+#[must_use]
+pub fn fingerprint_of(tree: &NormalizedNode) -> Fingerprint {
+    Fingerprint {
+        hash: subtree_hash(tree, &mut HashScratch::default()),
+        file_id: tree.file_id,
+        byte_range: tree.byte_range,
+        node_count: tree.subtree_node_count(),
+    }
 }

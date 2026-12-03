@@ -72,6 +72,27 @@ def request(child, messages, method, request_id, observed, timeout=RESPONSE_TIME
     return response["result"]
 
 
+def start_reader(stream):
+    """Decode `stream` on a daemon thread; returns the queue and the log of every message seen."""
+    messages, observed = queue.Queue(), []
+    reader = threading.Thread(target=receive, args=(stream, messages), daemon=True)
+    reader.start()
+    return messages, observed, reader
+
+
+def close_transport(child, reader, timeout):
+    """Close the child's stdin, wait up to `timeout` seconds for it to exit, then let the reader drain."""
+    child.stdin.close()
+    child.wait(timeout=timeout)
+    reader.join()
+
+
+def append_report(path, lines):
+    """Append `lines` to the Markdown report at `path` as one block."""
+    with path.open("a") as report:
+        report.write("\n".join(lines) + "\n")
+
+
 def is_idle(message):
     """True for the notification that ends an analysis pass."""
     return (message.get("method") == "deslop/analysisState"
@@ -154,8 +175,7 @@ def record_workload(before, after, observed, result, args):
              f"- Non-idle analysis states after boot: {reruns}",
              "- Churn generated only under `target/idle-cpu-churn/build-output/`.",
              "- Measurements cover active external build churn, not an untouched workspace."]
-    with args.report.open("a") as report:
-        report.write("\n".join(lines) + "\n")
+    append_report(args.report, lines)
 
 
 def run_measurements(child, messages, observed, args):
@@ -193,15 +213,11 @@ def main():
     with (ARTIFACTS / "lsp-stderr.log").open("wb") as log:
         child = subprocess.Popen([str(args.binary), str(ROOT), "--ipc-transport", "tcp"],
                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log)
-        messages, observed = queue.Queue(), []
-        reader = threading.Thread(target=receive, args=(child.stdout, messages), daemon=True)
-        reader.start()
+        messages, observed, reader = start_reader(child.stdout)
         try:
             run_measurements(child, messages, observed, args)
         finally:
-            child.stdin.close()
-            child.wait(timeout=RESPONSE_TIMEOUT_SECONDS)
-            reader.join()
+            close_transport(child, reader, RESPONSE_TIMEOUT_SECONDS)
     print(args.report)
 
 

@@ -7,6 +7,14 @@
 use super::*;
 use crate::registry_fixtures::{pair_ids, REPEAT_A_FS, REPEAT_B_FS, WINDOW_A_FS, WINDOW_B_FS};
 
+/// The language every F# fixture here is folded as.
+const FSHARP: &str = "fsharp";
+
+/// The signature of the single `window` in `tree`.
+fn window_signature(tree: &NormalizedNode, window: &Fingerprint) -> Vec<Signature> {
+    signatures_for_file(tree, std::slice::from_ref(window), Some(FSHARP))
+}
+
 /// [PERF-FLUTTER-TODO-CORPUS] The fold must reproduce the historical
 /// top-down construction byte-for-byte over the full fingerprint
 /// population — exact nodes and sibling windows alike — because the
@@ -121,15 +129,15 @@ fn fold_signatures_match_top_down_over_a_real_parse() -> Result<(), String> {
     let file_id = registry.register(PathBuf::from("parity.fs"));
     let source = format!("module Parity\n\n{SHARED_WINDOW}");
     let tree = fsharp_tree(&source, file_id)?;
-    let fingerprints = corpus_fingerprints(&tree, "fsharp", 3);
+    let fingerprints = corpus_fingerprints(&tree, FSHARP, 3);
     assert!(
         fingerprints.len() > 10,
         "fixture must produce fingerprints, got {}",
         fingerprints.len()
     );
-    let folded = signatures_for_file(&tree, &fingerprints, Some("fsharp"));
+    let folded = signatures_for_file(&tree, &fingerprints, Some(FSHARP));
     for (index, fingerprint) in fingerprints.iter().enumerate() {
-        let reference = top_down_signature(&tree, fingerprint, Some("fsharp"));
+        let reference = top_down_signature(&tree, fingerprint, Some(FSHARP));
         assert_eq!(
             folded.get(index),
             Some(&reference),
@@ -186,16 +194,8 @@ fn issue_339_sibling_window_signature_is_offset_invariant() -> Result<(), String
     // assertion below must compare two independent folds. Nothing is
     // shared between the two calls, so equality is a property of the
     // construction, not of a memo handing one side the other's answer.
-    let short_signatures = signatures_for_file(
-        &short_tree,
-        std::slice::from_ref(&short_window),
-        Some("fsharp"),
-    );
-    let long_signatures = signatures_for_file(
-        &long_tree,
-        std::slice::from_ref(&long_window),
-        Some("fsharp"),
-    );
+    let short_signatures = window_signature(&short_tree, &short_window);
+    let long_signatures = window_signature(&long_tree, &long_window);
 
     let ([short_signature], [long_signature]) =
         (short_signatures.as_slice(), long_signatures.as_slice())
@@ -252,16 +252,8 @@ fn repeated_token_streams_produce_byte_identical_signatures() -> Result<(), Stri
     let first_window = window_fingerprint(&first_source, &first_tree, first)?;
     let second_window = window_fingerprint(&second_source, &second_tree, second)?;
 
-    let first_signatures = signatures_for_file(
-        &first_tree,
-        std::slice::from_ref(&first_window),
-        Some("fsharp"),
-    );
-    let second_signatures = signatures_for_file(
-        &second_tree,
-        std::slice::from_ref(&second_window),
-        Some("fsharp"),
-    );
+    let first_signatures = window_signature(&first_tree, &first_window);
+    let second_signatures = window_signature(&second_tree, &second_window);
     assert_eq!(
         first_signatures, second_signatures,
         "two copies of one window must produce the same signature — anything else \
@@ -269,11 +261,7 @@ fn repeated_token_streams_produce_byte_identical_signatures() -> Result<(), Stri
     );
     assert_eq!(
         first_signatures.as_slice(),
-        [top_down_signature(
-            &first_tree,
-            &first_window,
-            Some("fsharp")
-        )],
+        [top_down_signature(&first_tree, &first_window, Some(FSHARP))],
         "the fold's signature must be byte-identical to an independent top-down \
          construction of the same stream"
     );

@@ -38,6 +38,17 @@ pub(crate) fn analysed_loc(report: &Value) -> u64 {
         .unwrap_or_default()
 }
 
+/// The sum of `name` over every `per_file` row, or `0` with no rows.
+/// The repo-level figure must equal it — two views of one measurement —
+/// so the golden and store-accounting suites both compare against this
+/// sum rather than the renderer's total alone.
+pub(crate) fn summed_per_file(report: &Value, name: &str) -> u64 {
+    per_file_metrics(report)
+        .iter()
+        .map(|row| field(row, name).as_u64().unwrap_or_default())
+        .sum()
+}
+
 /// `metrics.duplication_percent`, or `-1.0` when absent so a missing
 /// figure can never pass a comparison against it.
 pub(crate) fn duplication_percent(report: &Value) -> f64 {
@@ -139,6 +150,25 @@ pub(crate) fn expect_visible_only<'a>(
          hidden: {report:#}"
     );
     visible
+}
+
+/// Asserts `candidates` holds exactly `count` findings and returns the
+/// first, failing with `why` and the whole report otherwise: the "one
+/// finding, and here it is" step every collapse suite opens with.
+///
+/// # Errors
+///
+/// Returns an error when the count was asserted above but no candidate exists.
+pub(crate) fn expect_candidates<'a>(
+    report: &'a Value,
+    candidates: &'a [Value],
+    count: usize,
+    why: &str,
+) -> Result<&'a Value> {
+    assert_eq!(candidates.len(), count, "{why}: {report:#}");
+    candidates
+        .first()
+        .ok_or_else(|| anyhow!("finding count asserted to be {count} above"))
 }
 
 /// The sole visible cluster, asserted to exist.

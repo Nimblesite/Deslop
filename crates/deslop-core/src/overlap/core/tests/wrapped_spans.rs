@@ -12,12 +12,12 @@
 
 use std::collections::HashMap;
 
+use super::{find_kind, parse_python};
 use crate::{
     ast::NormalizedNode,
-    content::{PairScope, measure_aligned_core, tree_index_of},
-    fingerprint::{Fingerprint, collect_fingerprints},
-    lang::{LanguageParser, python},
-    overlap::{OverlapMeasurer, judge_core},
+    content::{measure_aligned_core, tree_index_of, PairScope},
+    fingerprint::{collect_fingerprints, Fingerprint},
+    overlap::{judge_core, OverlapMeasurer},
     registry_fixtures::python_pair_ids,
     state::FileId,
 };
@@ -269,9 +269,8 @@ fn assert_paired_statement(
     (ours, theirs): (&NormalizedNode, &NormalizedNode),
 ) {
     assert!(
-        core.iter()
-            .any(|(span, partner)| span.byte_range == ours.byte_range
-                && partner.byte_range == theirs.byte_range),
+        core.iter().any(|(span, partner)| span.byte_range == ours.byte_range
+            && partner.byte_range == theirs.byte_range),
         "the loop statement both copies share verbatim must be one core pair; core: {:?}; shared statements: {ours:?} against {theirs:?}",
         describe_core(core, roots),
     );
@@ -337,13 +336,6 @@ fn parse_whole(source: &str, file_id: FileId) -> Result<Parsed, String> {
     Ok(Parsed { tree, whole })
 }
 
-/// Parses `source` through the real Python plug-in.
-fn parse_python(source: &str, file_id: FileId) -> Result<NormalizedNode, String> {
-    python::PARSER
-        .parse_and_normalize(source.as_bytes(), file_id)
-        .map_err(|error| format!("the Python fixture must parse: {error}"))
-}
-
 /// Each core pair as the kinds and spans it claims on both sides, so a
 /// failure names the code rather than raw offsets.
 fn describe_core(
@@ -400,16 +392,6 @@ fn first_loop_body_statement(tree: &NormalizedNode) -> Option<&NormalizedNode> {
         .find(|child| child.kind == BLOCK)?
         .children
         .first()
-}
-
-/// The first node of `kind` under `root`, in pre-order.
-fn find_kind<'tree>(root: &'tree NormalizedNode, kind: &str) -> Option<&'tree NormalizedNode> {
-    if root.kind == kind {
-        return Some(root);
-    }
-    root.children
-        .iter()
-        .find_map(|child| find_kind(child, kind))
 }
 
 /// The Merkle hash fingerprinted for `node`'s own span, taking the

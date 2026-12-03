@@ -73,7 +73,7 @@ mod kernel;
 mod survivor;
 /// Stage records ([PIPELINE-OBSERVABILITY-STAGES]).
 mod tally;
-use kernel::{Region, resolve};
+use kernel::{resolve, Region};
 pub(crate) use survivor::holds_shape_only;
 use tally::SubsumeTally;
 

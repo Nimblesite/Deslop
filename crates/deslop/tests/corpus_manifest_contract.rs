@@ -13,11 +13,11 @@
 //! filter would have taken them anyway: `--skip corpus_` matched this file's
 //! whole target by its name alone (gh #412).
 
-use std::{fs, path::Path};
+use std::fs;
 
 use anyhow::{Context, Result};
 use deslop_test_support::{
-    corpus::{describes_a_repository, repo_root},
+    corpus::{describes_a_repository, file_stem, prose_field, repo_root},
     read_json,
 };
 use serde_json::Value;
@@ -32,7 +32,7 @@ fn manifests() -> Result<Vec<(String, Value)>> {
         let path = entry?.path();
         if describes_a_repository(&path)? {
             let manifest: Value = read_json(&path)?;
-            found.push((stem(&path), manifest));
+            found.push((file_stem(&path), manifest));
         }
     }
     found.sort_by(|left, right| left.0.cmp(&right.0));
@@ -44,29 +44,12 @@ fn manifests() -> Result<Vec<(String, Value)>> {
     Ok(found)
 }
 
-fn stem(path: &Path) -> String {
-    path.file_stem()
-        .and_then(|stem| stem.to_str())
-        .unwrap_or_default()
-        .to_owned()
-}
-
 /// The curated entries of one manifest, empty when the key is absent.
 fn curated(manifest: &Value) -> &[Value] {
     manifest
         .get("must_find_type2")
         .and_then(Value::as_array)
         .map_or(&[][..], Vec::as_slice)
-}
-
-/// A string field, empty when absent — every assertion here treats a missing
-/// field and a blank one as the same failure.
-fn text_field(value: &Value, field: &str) -> String {
-    value
-        .get(field)
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_owned()
 }
 
 #[test]
@@ -149,11 +132,11 @@ fn assert_ground_truth_pair(name: &str, files: &[&str], entry: &Value) {
          could satisfy it"
     );
     assert!(
-        text_field(entry, "why").len() > 40,
+        prose_field(entry, "why").len() > 40,
         "{name}: curated entry for {files:?} must say what the duplicated code is"
     );
     assert!(
-        text_field(entry, "verified").len() > 40,
+        prose_field(entry, "verified").len() > 40,
         "{name}: curated entry for {files:?} must record how a human verified the rename, so \
          the claim can be re-checked rather than trusted"
     );
@@ -162,7 +145,7 @@ fn assert_ground_truth_pair(name: &str, files: &[&str], entry: &Value) {
 #[test]
 fn a_manifest_status_never_contradicts_its_curated_list() -> Result<()> {
     for (name, manifest) in manifests()? {
-        let status = text_field(&manifest, "must_find_type2_status");
+        let status = prose_field(&manifest, "must_find_type2_status");
         let uncurated = status.contains("NOT YET CURATED");
         if curated(&manifest).is_empty() {
             assert!(

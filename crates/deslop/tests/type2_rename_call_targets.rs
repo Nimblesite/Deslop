@@ -232,7 +232,7 @@ fn the_near_miss_copy_with_its_method_names_left_alone_is_reported() -> Result<(
     assert_reports_the_copy(
         &report,
         NEAR_MISS_PRESERVED_CORPUS,
-        assert_near_miss_rename_contract,
+        assert_proven_rename_contract,
     )?;
     assert_wholly_duplicated(&report, NEAR_MISS_PRESERVED_CORPUS);
     assert_eq!(
@@ -254,7 +254,7 @@ fn a_corroborated_method_rename_is_still_a_type3_clone() -> Result<()> {
     assert_reports_the_copy(
         &renamed,
         NEAR_MISS_RENAMED_CORPUS,
-        assert_near_miss_rename_contract,
+        assert_proven_rename_contract,
     )?;
     assert_wholly_duplicated(&renamed, NEAR_MISS_RENAMED_CORPUS);
     assert_figures_match(&renamed, &control);

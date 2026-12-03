@@ -1,8 +1,8 @@
 use super::support::*;
 use crate::common::{
     go_scope::*,
-    occurrence_line_span, per_file_metrics, row_for_path,
-    signals::{assert_no_pair_surface_on_cluster, has_verbatim_pair},
+    occurrence_line_span, occurrences_in, per_file_metrics, row_for_path,
+    signals::{assert_no_pair_surface_on_cluster, assert_rank_and_kind, has_verbatim_pair},
 };
 
 #[path = "detection/contract.rs"]
@@ -11,82 +11,70 @@ use contract::*;
 
 #[path = "detection/c.rs"]
 mod c;
-
 #[path = "detection/comment_identity.rs"]
 mod comment_identity;
-
-#[path = "detection/edited_copies.rs"]
-mod edited_copies;
-
 #[path = "detection/data_rows.rs"]
 mod data_rows;
-
-#[path = "detection/project_named_rules.rs"]
-mod project_named_rules;
-
+#[path = "detection/edited_copies.rs"]
+mod edited_copies;
 #[path = "detection/osprey.rs"]
 mod osprey;
-
 #[path = "detection/osprey_flavors.rs"]
 mod osprey_flavors;
-
 #[path = "detection/osprey_fold.rs"]
 mod osprey_fold;
-
 #[path = "detection/osprey_recovery.rs"]
 mod osprey_recovery;
-
 #[path = "detection/osprey_vocabulary.rs"]
 mod osprey_vocabulary;
-
+#[path = "detection/project_named_rules.rs"]
+mod project_named_rules;
 #[path = "detection/prologue.rs"]
 mod prologue;
 use prologue::{assert_no_cross_file_prologue_cluster, occurrence_source};
 
-#[test]
-fn detects_type2_clone_in_csharp_fixture() -> Result<()> {
-    let json = run_min_nodes("csharp-small", "8")?;
-    assert_type2_report(&json, "Alpha.cs", "Beta.cs")?;
-    Ok(())
+/// One `*-small` fixture: the renamed Type-2 pair it holds and the floor
+/// it is scanned at. The report cluster is mass-only; any pair
+/// measurements require explicit endpoints.
+struct Type2Fixture {
+    name: &'static str,
+    min_nodes: &'static str,
+    first: &'static str,
+    second: &'static str,
 }
 
-// Implements [PIPELINE-LANG-TRAIT] for Rust: Type-2 clone detection.
-#[test]
-fn detects_type2_clone_in_rust_fixture() -> Result<()> {
-    let json = run_min_nodes("rust-small", "10")?;
-    assert_type2_report(&json, "alpha.rs", "beta.rs")?;
-    Ok(())
+const fn type2_fixture(
+    name: &'static str,
+    min_nodes: &'static str,
+    first: &'static str,
+    second: &'static str,
+) -> Type2Fixture {
+    Type2Fixture {
+        name,
+        min_nodes,
+        first,
+        second,
+    }
 }
 
-// Implements [PIPELINE-LANG-TRAIT] for Python: Type-2 clone detection.
-#[test]
-fn detects_type2_clone_in_python_fixture() -> Result<()> {
-    let json = run_min_nodes("python-small", "10")?;
-    assert_type2_report(&json, "alpha.py", "beta.py")?;
-    Ok(())
-}
+/// The per-language Type-2 fixtures the table-driven contract below walks.
+const TYPE2_FIXTURES: [Type2Fixture; 6] = [
+    type2_fixture("csharp-small", "8", "Alpha.cs", "Beta.cs"),
+    type2_fixture("rust-small", "10", "alpha.rs", "beta.rs"),
+    type2_fixture("python-small", "10", "alpha.py", "beta.py"),
+    type2_fixture("dart-small", "10", "alpha.dart", "beta.dart"),
+    type2_fixture("php-small", "10", "alpha.php", "beta.php"),
+    type2_fixture("fsharp-small", "10", "alpha.fs", "beta.fs"),
+];
 
-// [PIPELINE-LANG-TRAIT] Dart Type-2 fixture: the report cluster is mass-only; any pair measurements require explicit endpoints.
+// Implements [PIPELINE-LANG-TRAIT]: every language plug-in detects its
+// Type-2 clone fixture, and the Go fixture additionally keeps its authored scope.
 #[test]
-fn detects_type2_clone_in_dart_fixture() -> Result<()> {
-    let json = run_min_nodes("dart-small", "10")?;
-    assert_type2_report(&json, "alpha.dart", "beta.dart")?;
-    Ok(())
-}
-
-// [PIPELINE-LANG-TRAIT] PHP Type-2 fixture: the report cluster is mass-only; any pair measurements require explicit endpoints.
-#[test]
-fn detects_type2_clone_in_php_fixture() -> Result<()> {
-    let json = run_min_nodes("php-small", "10")?;
-    assert_type2_report(&json, "alpha.php", "beta.php")?;
-    Ok(())
-}
-
-// [PIPELINE-LANG-TRAIT] F# Type-2 fixture: the report cluster is mass-only; any pair measurements require explicit endpoints.
-#[test]
-fn detects_type2_clone_in_fsharp_fixture() -> Result<()> {
-    let json = run_min_nodes("fsharp-small", "10")?;
-    assert_type2_report(&json, "alpha.fs", "beta.fs")?;
+fn detects_type2_clone_in_each_language_fixture() -> Result<()> {
+    for fixture in TYPE2_FIXTURES {
+        let json = run_min_nodes(fixture.name, fixture.min_nodes)?;
+        assert_type2_report(&json, fixture.first, fixture.second)?;
+    }
     Ok(())
 }
 
@@ -105,10 +93,7 @@ fn detects_type2_clone_in_go_fixture() -> Result<()> {
     // declaration in both files. Neither half may reach back to row 1 for
     // the package clause and import block, and because the two sides are
     // the same shape they must cover the same number of rows.
-    assert_go_authored_scope(&scan_root, &report, GO_SMALL_FIXTURE)?;
-    assert_every_occurrence_opens_a_declaration(&scan_root, &report, GO_SMALL_FIXTURE)?;
-    assert_symmetric_rows_everywhere(&report, GO_SMALL_FIXTURE);
-    Ok(())
+    assert_whole_declaration_pairs(&scan_root, &report, GO_SMALL_FIXTURE)
 }
 
 // Implements [FUSED-SIGNALS-THREE-LAYER] for F#: a genuine Type-3
@@ -121,12 +106,23 @@ fn detects_type2_clone_in_go_fixture() -> Result<()> {
 // near-miss path and the signature filter are wired for F#.
 #[test]
 fn detects_type3_clone_in_fsharp_fixture() -> Result<()> {
-    let json = run_min_nodes("fsharp-type3", "8")?;
-    let scan_root = fixture("fsharp-type3");
+    assert_type3_pair("fsharp-type3", "8", "delta.fs", "epsilon.fs", "F#")
+}
+
+/// Scans `fixture_name` at `min_nodes` and holds the cluster spanning
+/// `first` and `second` to the Type-3 near-miss signal contract.
+fn assert_type3_pair(
+    fixture_name: &str,
+    min_nodes: &str,
+    first: &str,
+    second: &str,
+    language: &str,
+) -> Result<()> {
+    let json = run_min_nodes(fixture_name, min_nodes)?;
+    let scan_root = fixture(fixture_name);
     let clusters = report_clusters(&json)?;
-    let cluster = require_cluster_spanning(&clusters, "delta.fs", "epsilon.fs")?;
-    assert_type3_signals(&scan_root, cluster, "F#")?;
-    Ok(())
+    let cluster = require_cluster_spanning(&clusters, first, second)?;
+    assert_type3_signals(&scan_root, cluster, language)
 }
 
 /// The source text an occurrence claims is duplicated, read back from
@@ -409,7 +405,6 @@ fn handles_mixed_language_fixture() -> Result<()> {
 #[test]
 fn detects_type3_clone_in_csharp_fixture() -> Result<()> {
     let json = run_min_nodes("csharp-type3", "15")?;
-    let scan_root = fixture("csharp-type3");
     assert!(json.contains("Delta.cs"));
     assert!(json.contains("Epsilon.cs"));
     // This asserted the raw literal `"structural": 0.0`, which gh #408
@@ -419,10 +414,7 @@ fn detects_type3_clone_in_csharp_fixture() -> Result<()> {
     // ([FUSED-SHARED-SUBTREE]). Asserting the zero asserted the defect.
     // The honest contract is the two-sided one — real shape evidence,
     // short of the Merkle equality a near-miss cannot have.
-    let clusters = report_clusters(&json)?;
-    let cluster = require_cluster_spanning(&clusters, "Delta.cs", "Epsilon.cs")?;
-    assert_type3_signals(&scan_root, cluster, "C#")?;
-    Ok(())
+    assert_type3_pair("csharp-type3", "15", "Delta.cs", "Epsilon.cs", "C#")
 }
 
 // Implements [EXCLUSION-CONFIG] `exclude` tier: a file matched by the

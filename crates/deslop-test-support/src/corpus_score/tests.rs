@@ -10,15 +10,14 @@
 //! Results are taken with `?` rather than `expect`, so a broken fixture fails
 //! by name instead of through a panic the workspace lint denies.
 
-use anyhow::{Result, anyhow};
-use serde_json::{Value, json};
+use anyhow::{anyhow, Result};
+use serde_json::{json, Value};
 
 use super::{
-    CLEARLY_IN, CLEARLY_OUT, Range, RepoScore, RunCost,
     gate::{add_costs, corpus_change, degradation, totals},
     percent,
-    render::{Engine, Scorecard, TargetScore, scorecard},
-    score_repo,
+    render::{scorecard, Engine, Scorecard, TargetScore},
+    score_repo, Range, RepoScore, RunCost, CLEARLY_IN, CLEARLY_OUT,
 };
 
 mod card;
@@ -91,6 +90,15 @@ fn rendered_score(score: &RepoScore) -> String {
     score
         .score_percent
         .map_or_else(|| "not judged".to_owned(), |value| format!("{value:.1}"))
+}
+
+/// Requires the CLEARLY IN register over `ranges` against `report` to miss
+/// its pair for `why`, with nothing clustered.
+fn assert_missed(ranges: &[&str], report: &Value, why: &str) -> Result<()> {
+    let score = score_ranges(CLEARLY_IN, ranges, report)?;
+    assert_eq!(score.false_negatives, 1, "{why}");
+    assert_eq!(first_entry(&score)?.cluster, None);
+    Ok(())
 }
 
 #[test]
@@ -176,27 +184,22 @@ fn incomplete_report_coordinates_cannot_claim_a_judged_pair() -> Result<()> {
         missing_start,
         occurrence(OTHER, SAME_FILE_SECOND_START, SAME_FILE_SECOND_END, false),
     ]);
-    let score = score_ranges(CLEARLY_IN, &[FIRST_RANGE, SECOND_RANGE], &paired)?;
-    assert_eq!(
-        score.false_negatives, 1,
-        "a missing start line is not a match"
-    );
-    assert_eq!(first_entry(&score)?.cluster, None);
-    Ok(())
+    assert_missed(
+        &[FIRST_RANGE, SECOND_RANGE],
+        &paired,
+        "a missing start line is not a match",
+    )
 }
 
 #[test]
 fn duplicate_records_of_one_source_location_do_not_form_a_pair() -> Result<()> {
     let broad = occurrence(PATH, BROAD_START, BROAD_END, false);
     let repeated = report(&[broad.clone(), broad]);
-    let score = score_ranges(
-        CLEARLY_IN,
+    assert_missed(
         &[FIRST_RANGE, SAME_FILE_SECOND_RANGE],
         &repeated,
-    )?;
-    assert_eq!(score.false_negatives, 1, "one source location is not two");
-    assert_eq!(first_entry(&score)?.cluster, None);
-    Ok(())
+        "one source location is not two",
+    )
 }
 
 #[test]

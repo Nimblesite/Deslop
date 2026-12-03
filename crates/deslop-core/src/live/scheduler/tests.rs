@@ -4,7 +4,7 @@ use std::{
     future::Future,
     pin::Pin,
     sync::atomic::{AtomicU64, AtomicUsize, Ordering},
-    task::{Context, Wake, Waker},
+    task::{Context, Poll, Wake, Waker},
 };
 
 use anyhow::{Context as _, Result};
@@ -59,12 +59,20 @@ fn session(root: &std::path::Path) -> Result<Arc<Mutex<AnalysisSession>>> {
     )?)))
 }
 
+/// Polls one turn, requiring `expected` for `why`, while keeping the task
+/// available for subsequent events.
+fn assert_polls(
+    future: Pin<&mut impl Future<Output = ()>>,
+    context: &mut Context<'_>,
+    expected: Poll<()>,
+    why: &str,
+) {
+    assert_eq!(future.poll(context), expected, "{why}");
+}
+
 /// Polls one turn while keeping the task available for subsequent events.
 fn assert_pending(future: Pin<&mut impl Future<Output = ()>>, context: &mut Context<'_>) {
-    assert!(
-        future.poll(context).is_pending(),
-        "scheduler stays available"
-    );
+    assert_polls(future, context, Poll::Pending, "scheduler stays available");
 }
 
 /// Advances virtual time while the scheduler is parked on its input channel.
@@ -154,9 +162,11 @@ fn assert_completed_pass(
 
 /// An event followed by channel closure must end the task without a timer.
 fn assert_stopped(future: Pin<&mut impl Future<Output = ()>>, context: &mut Context<'_>) {
-    assert!(
-        future.poll(context).is_ready(),
-        "closed watcher stops the scheduler"
+    assert_polls(
+        future,
+        context,
+        Poll::Ready(()),
+        "closed watcher stops the scheduler",
     );
 }
 

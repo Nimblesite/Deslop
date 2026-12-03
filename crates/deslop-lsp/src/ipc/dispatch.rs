@@ -7,7 +7,7 @@
 use std::{path::Path, sync::Arc};
 
 use deslop_core::live::{LiveApi, LiveService};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use tokio::runtime::Handle;
 
 use crate::jsonrpc::{INTERNAL_ERROR, INVALID_PARAMS, METHOD_NOT_FOUND};

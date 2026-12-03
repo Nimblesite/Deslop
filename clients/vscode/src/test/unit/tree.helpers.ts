@@ -23,6 +23,7 @@ import {
 } from "../../tree/providers";
 import { emptyReport, metrics as zeroMetrics, storeWith } from "./report-store.helpers";
 import { FIXTURE_KIND, occurrence, stampRanks, wireCluster } from "../cluster.helpers";
+import type { Node } from "../../tree/nodes";
 
 /** Re-exported so a tree suite reaches for one helper module, not two. */
 export { storeWith };
@@ -93,6 +94,57 @@ export function iconColorId(item: vscode.TreeItem): string {
 export function tooltipText(item: vscode.TreeItem): string {
   if (item.tooltip instanceof vscode.MarkdownString) return item.tooltip.value;
   return String(item.tooltip ?? "");
+}
+
+/** The first child of `provider` under `parent` — the roots when omitted — asserted present. */
+export function firstChildOf(provider: { getChildren(node?: Node): Node[] }, parent?: Node): Node {
+  const [first] = provider.getChildren(parent);
+  assert.ok(first, parent ? `a child of "${labelText(parent)}" must exist` : "the provider must have a root");
+  return first;
+}
+
+/** The first root's collapsible state, as `getTreeItem` reports it. */
+export function assertRootCollapsible(
+  provider: TopOffendersProvider,
+  state: vscode.TreeItemCollapsibleState,
+  why: string,
+): void {
+  const root = provider.getChildren()[0];
+  assert.ok(root, "the provider must have a root");
+  assert.equal(provider.getTreeItem(root).collapsibleState, state, why);
+}
+
+/** The first two rows of `provider`, asserted present under `why`. */
+export function twoRowsOf(
+  provider: { getChildren(): vscode.TreeItem[] },
+  why: readonly [string, string],
+): [vscode.TreeItem, vscode.TreeItem] {
+  const [first, second] = provider.getChildren();
+  assert.ok(first, why[0]);
+  assert.ok(second, why[1]);
+  return [first, second];
+}
+
+/** How often a tree provider announced new data. */
+export interface RefreshCounter {
+  readonly count: () => number;
+  readonly dispose: () => void;
+}
+
+/** Counts the tree-data change events `provider` fires until `dispose` is called. */
+export function countTreeRefreshes(provider: vscode.TreeDataProvider<unknown>): RefreshCounter {
+  const changed = provider.onDidChangeTreeData;
+  if (!changed) throw new Error(`${provider.constructor.name} fires no tree-data change events`);
+  let fires = 0;
+  const subscription = changed(() => {
+    fires += 1;
+  });
+  return {
+    count: () => fires,
+    dispose: () => {
+      subscription.dispose();
+    },
+  };
 }
 
 /** Builds a `FileMetric` (a file or folder wire row). The percentage is

@@ -16,15 +16,15 @@ use std::{
 };
 
 use anyhow::{Context, Result};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 use crate::{
-    corpus::{Baseline, Failure, release_binary, repo_root, string_field},
-    corpus_measure::{ProcessCost, binary_sha256},
+    corpus::{release_binary, repo_root, string_field, Baseline, Failure},
+    corpus_measure::{binary_sha256, ProcessCost},
     corpus_score::{
-        RunCost,
         checks::{CheckFailure, CheckOutcome},
-        run::{Scoring, report_stem, write_scorecard},
+        run::{report_stem, write_scorecard, Scoring},
+        RunCost,
     },
     write_json_pretty as write_pretty,
 };

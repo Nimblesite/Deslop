@@ -17,6 +17,21 @@ import {
 import { reportWithClusters } from "./report.helpers";
 import { rejectingClient } from "./client.helpers";
 
+const EDIT_LINE = 0;
+const EDIT_COLUMN = 3;
+// The probe is debounced 250ms; 500ms lets the probe and its render land.
+const PROBE_SETTLE_MS = 500;
+// Short of the debounce, so a short-circuited edit has had no chance to probe.
+const SHORT_CIRCUIT_SETTLE_MS = 350;
+
+/** Types `text` after the fixture's three characters and waits `settleMs` for the probe. */
+async function editAndSettle(editor: vscode.TextEditor, text: string, settleMs: number): Promise<void> {
+  await editor.edit((builder) => builder.insert(new vscode.Position(EDIT_LINE, EDIT_COLUMN), text));
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, settleMs);
+  });
+}
+
 suite("LiveBubble onEdit path", () => {
   test("buffer edit path reaches probe and the LSP request is dispatched with byte offsets", async () => {
     // Exercises onEdit → debounced probe → client.sendRequest → render.
@@ -33,11 +48,7 @@ suite("LiveBubble onEdit path", () => {
     } as unknown as LanguageClient;
     const bubble = new LiveBubble(store, () => fakeClient);
     try {
-      await editor.edit((builder) => builder.insert(new vscode.Position(0, 3), "d"));
-      // debounce is 250ms; wait 500ms for the probe + render to land.
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, 500);
-      });
+      await editAndSettle(editor, "d", PROBE_SETTLE_MS);
       const duplicateProbe = requests.find((r) => r.method === REPORT_FOR_RANGE_METHOD);
       assert.ok(
         duplicateProbe,
@@ -73,10 +84,7 @@ suite("LiveBubble onEdit path", () => {
       // exercise the `active.editor` branch of clearBubble.
       renderFullConfidenceBubble(capture, bubble, 0, "c-seed");
 
-      await editor.edit((builder) => builder.insert(new vscode.Position(0, 3), "d"));
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, 500);
-      });
+      await editAndSettle(editor, "d", PROBE_SETTLE_MS);
 
       // A rejected probe must not poison the surface: the next successful
       // render still paints, at unchanged confidence.
@@ -104,10 +112,7 @@ suite("LiveBubble onEdit path", () => {
     } as unknown as LanguageClient;
     const bubble = new LiveBubble(store, () => fakeClient);
     try {
-      await editor.edit((builder) => builder.insert(new vscode.Position(0, 3), "s"));
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, 350);
-      });
+      await editAndSettle(editor, "s", SHORT_CIRCUIT_SETTLE_MS);
       assert.equal(calls.length, 0, "disabled bubble must not dispatch LSP requests");
     } finally {
       await cfg.update("liveBubble.enabled", true, vscode.ConfigurationTarget.Workspace);

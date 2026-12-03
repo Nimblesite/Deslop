@@ -2,10 +2,18 @@
 //! while something waits for its answer.
 
 use lsp_types::ShowDocumentParams;
+use lspkit_server::Message;
 use serde_json::json;
-use tokio::time::{timeout, Duration};
+use tokio::{
+    task::JoinHandle,
+    time::{timeout, Duration},
+};
 
-use crate::server::loopback;
+use crate::{
+    client::Client,
+    jsonrpc::LspResult,
+    server::{loopback, ClientSocket},
+};
 
 /// Long enough that reaching it means "never"; nothing here waits on work.
 const NEVER: Duration = Duration::from_secs(5);
@@ -23,8 +31,17 @@ fn show() -> TestResult<ShowDocumentParams> {
     })
 }
 
-#[tokio::test]
-async fn an_abandoned_request_leaves_nothing_behind() -> TestResult {
+/// A `window/showDocument` request in flight: the client, its socket, the
+/// task waiting for the answer and the frame the server put on the wire.
+struct InFlight {
+    client: Client,
+    socket: ClientSocket,
+    waiting: JoinHandle<LspResult<bool>>,
+    request: Message,
+}
+
+/// Sends [`show`] over loopback and reads the request it puts on the wire.
+async fn in_flight_show() -> TestResult<InFlight> {
     let (client, mut socket) = loopback();
     let asking = client.clone();
     let params = show()?;
@@ -32,6 +49,22 @@ async fn an_abandoned_request_leaves_nothing_behind() -> TestResult {
     let request = timeout(NEVER, socket.next())
         .await?
         .ok_or("no request sent")?;
+    Ok(InFlight {
+        client,
+        socket,
+        waiting,
+        request,
+    })
+}
+
+#[tokio::test]
+async fn an_abandoned_request_leaves_nothing_behind() -> TestResult {
+    let InFlight {
+        client,
+        socket,
+        waiting,
+        request,
+    } = in_flight_show().await?;
     assert_eq!(request.method.as_deref(), Some("window/showDocument"));
     assert_eq!(client.pending_requests(), 1, "the request is in flight");
 
@@ -57,13 +90,12 @@ async fn an_abandoned_request_leaves_nothing_behind() -> TestResult {
 
 #[tokio::test]
 async fn an_answered_request_resolves_and_is_forgotten() -> TestResult {
-    let (client, mut socket) = loopback();
-    let asking = client.clone();
-    let params = show()?;
-    let waiting = tokio::spawn(async move { asking.show_document(params).await });
-    let request = timeout(NEVER, socket.next())
-        .await?
-        .ok_or("no request sent")?;
+    let InFlight {
+        client,
+        socket,
+        waiting,
+        request,
+    } = in_flight_show().await?;
     let id = request.id.ok_or("request carried no id")?;
 
     socket.answer(id, json!({ "success": true }));

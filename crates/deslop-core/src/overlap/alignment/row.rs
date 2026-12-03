@@ -1,6 +1,6 @@
 //! One row of the Zhang–Shasha forest-distance recurrence.
 
-use super::{ForestSpan, PostNode, kind_at, read};
+use super::{kind_at, read, ForestSpan, PostNode};
 
 /// Row offsets and invariant left-node state.
 #[derive(Clone, Copy)]

@@ -14,6 +14,8 @@
 /// The per-cluster `language` label contract over `duplicates`,
 /// shared by every language whose label regressed.
 pub mod language_label;
+/// The live LSP→MCP chain preambles and the calls they share.
+pub mod live_chain;
 /// Spawning a real `deslop-lsp` and waiting for its IPC endpoint.
 pub mod lsp_child;
 /// Request/response and error-envelope helpers for the CLI suites.
@@ -41,9 +43,15 @@ use std::{
 };
 
 use anyhow::{anyhow, ensure, Context, Result};
+pub use live_chain::{
+    initialize_mcp, initialized_mcp, live_mcp_after_state_file, live_mcp_on_fixture,
+    live_mcp_with_baseline, lsp_with_seed_cache, mcp_without_lsp, overwrite_beta_with_unique_class,
+    rescan_call, tcp_live_mcp_after_state_file, wait_for_state_then_init_mcp, BETA_FILE,
+};
 use lsp_child::drain_in_background;
 pub use lsp_child::{
-    spawn_lsp_and_wait_for_socket, spawn_lsp_with_args, wait_for_path, ChildKillOnDrop,
+    fixture_with_lsp, spawn_lsp_and_wait_for_socket, spawn_lsp_with_args, wait_for_path,
+    ChildKillOnDrop,
 };
 #[cfg(unix)]
 pub use pids::{
@@ -148,48 +156,18 @@ impl Drop for McpHandle {
     }
 }
 
-/// Workspace-relative path of the live-report state file the LSP publishes.
-pub const LIVE_REPORT_STATE_FILE: &str = ".deslop/cache/live-report.json";
-
-/// A copied fixture with a live LSP (its IPC endpoint bound) and an
-/// initialised MCP child bound to it: the live-chain preamble the
-/// MCP-over-LSP suites share. Keep the workspace and the LSP guard bound
-/// for the whole conversation.
-pub fn live_mcp_on_fixture() -> Result<(TempDir, ChildKillOnDrop, McpHandle)> {
-    let (workspace, lsp, _socket) = lsp_child::lsp_workspace_with_socket()?;
-    let mcp = initialized_mcp(workspace.path())?;
-    Ok((workspace, lsp, mcp))
+/// The one tool descriptor in a `tools/list` array named `name`, erroring
+/// with `missing` when the list does not carry it.
+pub fn tool_by_name<'a>(tools: &'a [Value], name: &str, missing: &str) -> Result<&'a Value> {
+    tools
+        .iter()
+        .find(|tool| tool.get("name").and_then(Value::as_str) == Some(name))
+        .ok_or_else(|| anyhow!("{missing}"))
 }
 
 /// Serialises `value` and measures its wire size in bytes.
 pub fn serialised_size(value: &Value) -> Result<usize> {
     Ok(serde_json::to_vec(value)?.len())
-}
-
-/// Waits for the LSP to publish its live-report state file under `workspace`,
-/// then returns an initialized MCP handle — the standard preamble shared by
-/// every MCP-over-live-LSP test.
-pub fn wait_for_state_then_init_mcp(workspace: &Path) -> Result<McpHandle> {
-    let state_file = workspace.join(LIVE_REPORT_STATE_FILE);
-    wait_for_path(&state_file, SOCKET_TIMEOUT).context("wait for state file")?;
-    initialized_mcp(workspace)
-}
-
-/// Spawns + initializes an MCP child against `root`.
-pub fn initialized_mcp(root: &Path) -> Result<McpHandle> {
-    let mut mcp = McpHandle::spawn(root)?;
-    initialize_mcp(&mut mcp)?;
-    Ok(mcp)
-}
-
-/// Performs the MCP `initialize` request for an already-spawned client.
-pub fn initialize_mcp(mcp: &mut McpHandle) -> Result<()> {
-    let response = mcp.rpc.initialize("phase5-e2e")?;
-    ensure!(
-        response.get("error").is_none(),
-        "MCP initialize failed: {response}"
-    );
-    Ok(())
 }
 
 /// Drives `tools/call` for `tool` with `arguments` and returns its
@@ -212,6 +190,21 @@ pub fn request_duplicates_summary(mcp: &mut McpHandle, limit: u64) -> Result<Val
             "arguments": { "offset": 0, "limit": limit, "detail": "summary" }
         }),
     )
+}
+
+/// Requests the tool descriptors (`tools/list`), returning the raw
+/// JSON-RPC response so an error frame stays inspectable.
+pub fn tools_list(mcp: &mut McpHandle) -> Result<Value> {
+    mcp.request("tools/list", &json!({}))
+}
+
+/// A copied fixture with an initialised MCP child and no LSP: for the
+/// suites that exercise the MCP's own wire behaviour. Keep the workspace
+/// bound for the whole conversation.
+pub fn mcp_on_fixture_without_lsp() -> Result<(TempDir, McpHandle)> {
+    let workspace = copied_fixture()?;
+    let mcp = initialized_mcp(workspace.path())?;
+    Ok((workspace, mcp))
 }
 
 /// Extracts the `structuredContent` envelope from a successful tools/call.
@@ -237,21 +230,6 @@ pub fn cluster_ids(page: &Value) -> Vec<String> {
                 .map(str::to_owned)
                 .collect()
         })
-}
-
-/// Calls the `rescan` MCP tool and returns the structured payload.
-pub fn rescan_call(mcp: &mut McpHandle, paths: &[String]) -> Result<Value> {
-    let response = mcp.request(
-        "tools/call",
-        &json!({
-            "name": "rescan",
-            "arguments": {
-                "paths": paths,
-                "limit": 8,
-            }
-        }),
-    )?;
-    structured_content(&response, "rescan")
 }
 
 /// Reads the value at `pointer` through `read`. The error names the kind of

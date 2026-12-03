@@ -15,9 +15,9 @@ use std::collections::BTreeSet;
 use tree_sitter::Node;
 
 use super::{
-    Snippet, enclosing_kind, helpers::aspects_differ, is_multi_member_language_cluster,
+    enclosing_kind, helpers::aspects_differ, is_multi_member_language_cluster,
     language_cluster_shapes, node_search::KindSearch, parse_for, raw_snippet_texts_differ,
-    spans_multiple_files, trimmed_snippet_range,
+    spans_multiple_files, trimmed_snippet_range, Snippet,
 };
 use crate::ast::ByteRange;
 

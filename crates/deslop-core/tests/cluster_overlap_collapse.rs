@@ -13,7 +13,7 @@
 //! *chosen representative* loses that bridge the moment the bridge is
 //! not the representative, and reports one region as two.
 
-use crate::common::ranked::materialise;
+use crate::common::ranked::{materialise, member_ranges};
 use deslop_core::{
     ast::ByteRange,
     cluster::Cluster,
@@ -56,19 +56,6 @@ fn ranked_with_edges(members: &[Fingerprint], edges: Vec<FusedEdge>) -> Vec<Clus
 /// what a purely structural hash-identical bucket looks like.
 fn ranked(members: &[Fingerprint]) -> Vec<Cluster> {
     ranked_with_edges(members, Vec::new())
-}
-
-/// One cluster's member byte ranges, in published order. Four call sites
-/// respelled this same `members.iter().map(..).collect()` chain; Deslop
-/// scored the copies `identical`/`nearly_identical` against this repo's
-/// own corpus, and a divergent respelling would have meant two tests
-/// disagreeing about what "the published range" is.
-fn member_ranges(cluster: &Cluster) -> Vec<(usize, usize)> {
-    cluster
-        .members
-        .iter()
-        .map(|found| (found.byte_range.start, found.byte_range.end))
-        .collect()
 }
 
 /// One surviving discovery edge between two fingerprint indices.

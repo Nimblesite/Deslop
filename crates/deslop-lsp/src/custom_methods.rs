@@ -12,7 +12,7 @@ use crate::{
 use deslop_core::{
     live::{FindSimilarRequest, LiveApi},
     render::{render_cluster_markdown, render_text},
-    report::{LIVE_WIRE_OCCURRENCE_CAP, Report, ReportCluster, occurrence_count},
+    report::{occurrence_count, Report, ReportCluster, LIVE_WIRE_OCCURRENCE_CAP},
     wire_generated::{
         ClusterIdParams, PairComparisonParams, PathParams, RangeParams, ReportDeltaParams,
         SetModelParams, VirtualDocumentParams,

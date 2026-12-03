@@ -149,10 +149,20 @@ pub fn spawn_lsp_and_wait_for_socket(root: &Path) -> Result<ChildKillOnDrop> {
 /// returned `TempDir` and `ChildKillOnDrop` to live (named) locals — dropping
 /// either early deletes the workspace or kills the LSP mid-test.
 pub fn lsp_workspace_with_socket() -> Result<(TempDir, ChildKillOnDrop, PathBuf)> {
-    let workspace = copied_fixture()?;
-    let guard = spawn_lsp_and_wait_for_socket(workspace.path())?;
+    let (workspace, guard) = fixture_with_lsp()?;
     let endpoint = deslop_core::live::transport::endpoint_path(workspace.path());
     Ok((workspace, guard, endpoint))
+}
+
+/// A copied fixture with a live LSP whose IPC endpoint is bound: the
+/// preamble of every suite that writes into the workspace before the MCP
+/// child starts, or initialises that child itself. The caller MUST bind both
+/// returned values to live (named) locals — dropping either early deletes
+/// the workspace or kills the LSP mid-test.
+pub fn fixture_with_lsp() -> Result<(TempDir, ChildKillOnDrop)> {
+    let workspace = copied_fixture()?;
+    let guard = spawn_lsp_and_wait_for_socket(workspace.path())?;
+    Ok((workspace, guard))
 }
 
 /// Owned `Child` that is killed and reaped when dropped.

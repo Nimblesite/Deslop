@@ -20,11 +20,11 @@ use std::{collections::HashMap, hash::BuildHasher};
 
 use builder::PairBuilder;
 
-use super::{CROSS_LANGUAGE_MIN_JACCARD, CandidatePair, LSH_ONLY_MIN_NODE_COUNT, PairScore};
+use super::{CandidatePair, PairScore, CROSS_LANGUAGE_MIN_JACCARD, LSH_ONLY_MIN_NODE_COUNT};
 use crate::{
     embedding::EmbeddingPair,
-    fingerprint::{Fingerprint, endpoint_pair, ranges_overlap},
-    lsh::{Signature, SignatureIndex, SignatureLookup, estimate_jaccard},
+    fingerprint::{endpoint_pair, ranges_overlap, Fingerprint},
+    lsh::{estimate_jaccard, Signature, SignatureIndex, SignatureLookup},
     state::FileId,
 };
 
@@ -34,7 +34,7 @@ mod builder;
 mod delta;
 
 pub(crate) use delta::{
-    EditedCorpus, RetiredKeys, SourcedKey, SourcedPairs, candidate_pairs_after_edit,
+    candidate_pairs_after_edit, EditedCorpus, RetiredKeys, SourcedKey, SourcedPairs,
 };
 
 #[cfg(test)]

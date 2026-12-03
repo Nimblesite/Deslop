@@ -9,7 +9,7 @@ use std::fmt::Write as _;
 
 use crate::{
     report::{Report, ReportCluster},
-    report_facts::{DiffDelta, included_kind_titles, repo_cluster_count, threshold_verdict},
+    report_facts::{included_kind_titles, repo_cluster_count, threshold_verdict, DiffDelta},
     report_location::diff_badge,
 };
 

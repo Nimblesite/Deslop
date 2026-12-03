@@ -12,11 +12,26 @@ import {
   kindTitle,
   sanitizeFacetFilter,
   totalCountsCaption,
+  type ReportCluster,
 } from "../../types/report";
 import { buildKindMode, buildLanguageMode, getGroupNodeChildren } from "../../tree/grouping";
 import { ClusterNode, GroupNode, KindGroupNode } from "../../tree/nodes";
 import { cluster, labelText, report, storeWith, topOffenders, useClusterGrouping, withSetting } from "./tree.helpers";
 import { stampRanks } from "../cluster.helpers";
+
+/**
+ * The cluster rows among `nodes`, asserted to be exactly the cluster-id set
+ * the shared facet slice `expected` holds.
+ */
+function clusterRowsMatchingSlice(nodes: vscode.TreeItem[], expected: ReportCluster[]): ClusterNode[] {
+  const rows = nodes.filter((node): node is ClusterNode => node instanceof ClusterNode);
+  assert.deepEqual(
+    rows.map((node) => node.cluster.id),
+    expected.map((c) => c.id),
+    "tree renders exactly the shared slice's cluster-id set",
+  );
+  return rows;
+}
 
 const WORST_SEVERITY = "error";
 const MID_SEVERITY = "information";
@@ -179,13 +194,7 @@ suite("facet filter cross-surface consistency", () => {
         "the clear action is bound on the status row",
       );
 
-      const rows = nodes.filter((node): node is ClusterNode => node instanceof ClusterNode);
-      const expected = applyFacetFilter(ALL, { severities: [WORST_SEVERITY] });
-      assert.deepEqual(
-        rows.map((node) => node.cluster.id),
-        expected.map((c) => c.id),
-        "tree renders exactly the shared slice's cluster-id set",
-      );
+      const rows = clusterRowsMatchingSlice(nodes, applyFacetFilter(ALL, { severities: [WORST_SEVERITY] }));
       assert.deepEqual(
         rows.map((node) => node.cluster.id),
         [RANK_ONE_ID],
@@ -197,18 +206,11 @@ suite("facet filter cross-surface consistency", () => {
         "global ranks render unrenumbered under the worst-band filter",
       );
     });
-
     
     // rank #1 is absent — a gap proves ranks stay global, never renumbered.
     await withSetting(worstSetting, [WORST_SEVERITY, "warning"], () => {
       const nodes = provider.getChildren();
-      const rows = nodes.filter((node): node is ClusterNode => node instanceof ClusterNode);
-      const expected = applyFacetFilter(ALL, { severities: [WORST_SEVERITY, "warning"] });
-      assert.deepEqual(
-        rows.map((node) => node.cluster.id),
-        expected.map((c) => c.id),
-        "tree renders exactly the shared slice's cluster-id set",
-      );
+      const rows = clusterRowsMatchingSlice(nodes, applyFacetFilter(ALL, { severities: [WORST_SEVERITY, "warning"] }));
       assert.deepEqual(
         rows.map((node) => node.cluster.id),
         [RANK_ONE_ID, RANK_TWO_ID],

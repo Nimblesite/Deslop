@@ -4,17 +4,17 @@ use std::{
     fs,
     path::Path,
     sync::{
-        Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
+        Arc, Mutex,
     },
     thread,
     time::Duration,
 };
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{anyhow, Context, Result};
 use deslop_core::{
-    EmbeddingProvider, EmbeddingSpec, ProviderError,
     embedding::{EmbeddingCache, EmbeddingMode},
+    EmbeddingProvider, EmbeddingSpec, ProviderError,
 };
 use deslop_test_support::pipeline::run_pipeline as analyse;
 
@@ -196,12 +196,13 @@ impl EmbeddingProvider for ObservabilityProvider {
         if self.slow_batch == Some(call) {
             thread::sleep(Duration::from_millis(2_050));
         }
-        let mut recorded = self.inputs.lock().map_err(|_| ProviderError::Malformed {
-            provider_id: "issue-94".to_owned(),
-            message: "input lock poisoned".to_owned(),
-        })?;
-        recorded.extend(inputs.iter().cloned());
-        drop(recorded);
+        self.inputs
+            .lock()
+            .map_err(|_| ProviderError::Malformed {
+                provider_id: "issue-94".to_owned(),
+                message: "input lock poisoned".to_owned(),
+            })?
+            .extend(inputs.iter().cloned());
         Ok(inputs.iter().map(|input| vector_for(input)).collect())
     }
 }

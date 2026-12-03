@@ -99,6 +99,23 @@ fn placed_corpus(members: &[(u8, usize, usize, usize)]) -> Vec<Fingerprint> {
         .collect()
 }
 
+/// `csharp-mcp` in full: two two-file clones that share no byte, plus a
+/// shallow shape duplicated across all four files that encloses each of them
+/// in half the corpus. The bridge covers code neither clone reaches, so it is
+/// a view of neither and must not glue them together.
+fn bridged_corpus() -> Vec<Fingerprint> {
+    placed_corpus(&[
+        (SUM_HASH, 0, 0, 200),
+        (SUM_HASH, 1, 0, 200),
+        (PRODUCT_HASH, 2, 0, 200),
+        (PRODUCT_HASH, 3, 0, 200),
+        (QUOTIENT_HASH, 0, 50, 100),
+        (QUOTIENT_HASH, 1, 50, 100),
+        (QUOTIENT_HASH, 2, 50, 100),
+        (QUOTIENT_HASH, 3, 50, 100),
+    ])
+}
+
 /// Every file behind `fingerprints`, all parsed from [`LANGUAGE`].
 fn one_language(fingerprints: &[Fingerprint]) -> HashMap<FileId, &'static str> {
     fingerprints
@@ -262,22 +279,9 @@ fn families_in_one_file_that_do_not_touch_are_still_split() {
     );
 }
 
-// `csharp-mcp` in full: two two-file clones that share no byte, plus a
-// shallow shape duplicated across all four files that encloses each of them
-// in half the corpus. The bridge covers code neither clone reaches, so it is
-// a view of neither and must not glue them together.
 #[test]
 fn a_bridge_family_enclosing_two_disjoint_clones_does_not_merge_them() {
-    let fingerprints = placed_corpus(&[
-        (SUM_HASH, 0, 0, 200),
-        (SUM_HASH, 1, 0, 200),
-        (PRODUCT_HASH, 2, 0, 200),
-        (PRODUCT_HASH, 3, 0, 200),
-        (QUOTIENT_HASH, 0, 50, 100),
-        (QUOTIENT_HASH, 1, 50, 100),
-        (QUOTIENT_HASH, 2, 50, 100),
-        (QUOTIENT_HASH, 3, 50, 100),
-    ]);
+    let fingerprints = bridged_corpus();
 
     assert_eq!(
         member_lists(&elect(vec![fully_connected(8)], &fingerprints)),
@@ -320,16 +324,7 @@ fn an_enclosing_view_reaching_fewer_files_than_its_nested_run_is_not_a_weld() {
 // though the bridge touches both.
 #[test]
 fn a_bridge_touching_both_clones_does_not_hide_the_weld_between_them() {
-    let fingerprints = placed_corpus(&[
-        (SUM_HASH, 0, 0, 200),
-        (SUM_HASH, 1, 0, 200),
-        (PRODUCT_HASH, 2, 0, 200),
-        (PRODUCT_HASH, 3, 0, 200),
-        (QUOTIENT_HASH, 0, 50, 100),
-        (QUOTIENT_HASH, 1, 50, 100),
-        (QUOTIENT_HASH, 2, 50, 100),
-        (QUOTIENT_HASH, 3, 50, 100),
-    ]);
+    let fingerprints = bridged_corpus();
     let elected = elect(vec![fully_connected(8)], &fingerprints);
 
     assert_eq!(

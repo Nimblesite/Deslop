@@ -31,9 +31,10 @@ use std::{
 };
 
 use super::{
-    Cluster, all_occurrences_overlap, log_subsumption, strictly_encloses,
-    survivor::{Preference, outranks, same_region_survivor},
+    all_occurrences_overlap, log_subsumption, strictly_encloses,
+    survivor::{outranks, same_region_survivor, Preference},
     tally::SubsumeTally,
+    Cluster,
 };
 use crate::{cluster::copied_runs::copied_union, state::FileId};
 

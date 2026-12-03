@@ -101,6 +101,11 @@ impl Corpus {
         self.split(&cluster_fixtures::fully_connected(self.fingerprints.len()))
     }
 
+    /// The member lists the whole corpus splits into.
+    fn split_lists(&self) -> Vec<Vec<usize>> {
+        cluster_fixtures::member_lists(&self.split_all())
+    }
+
     /// Splits `component` against this corpus.
     fn split(&self, component: &FusedCluster) -> Vec<FusedCluster> {
         split_noise_verbatim_families(
@@ -119,7 +124,7 @@ impl Corpus {
 fn a_suppressed_component_holding_a_copy_is_reduced_to_the_copy() {
     let corpus = Corpus::new(&[RETRY_DEFAULTS, RETRY_DEFAULTS, THEME_TOKENS]);
     assert_eq!(
-        cluster_fixtures::member_lists(&corpus.split_all()),
+        corpus.split_lists(),
         vec![vec![0, 1]],
         "members 0 and 1 are byte-identical constant tables; member 2 shares \
          only the shape normalisation leaves behind. The copy survives the \
@@ -140,7 +145,7 @@ fn every_verbatim_family_in_a_suppressed_component_survives_separately() {
         GRID_METRICS,
     ]);
     assert_eq!(
-        cluster_fixtures::member_lists(&corpus.split_all()),
+        corpus.split_lists(),
         vec![vec![0, 2], vec![1, 3]],
         "both copies are real duplication and are reported apart; the \
          table that was copied nowhere (member 4) is dropped. Families \
@@ -154,7 +159,7 @@ fn every_verbatim_family_in_a_suppressed_component_survives_separately() {
 fn a_component_the_filters_do_not_suppress_keeps_every_member() {
     let corpus = Corpus::new(&[SETTLE, SETTLE, RECONCILE]);
     assert_eq!(
-        cluster_fixtures::member_lists(&corpus.split_all()),
+        corpus.split_lists(),
         vec![vec![0, 1, 2]],
         "two byte-identical function bodies plus a consistent rename of them \
          is a three-way clone, not a noise family with a copy inside it — \
@@ -167,7 +172,7 @@ fn a_component_the_filters_do_not_suppress_keeps_every_member() {
 fn a_suppressed_component_with_no_copy_in_it_is_left_to_be_suppressed() {
     let corpus = Corpus::new(&[RETRY_DEFAULTS, THEME_TOKENS, GRID_METRICS]);
     assert_eq!(
-        cluster_fixtures::member_lists(&corpus.split_all()),
+        corpus.split_lists(),
         vec![vec![0, 1, 2]],
         "three unrelated tables hold no copy between them, so this pass has \
          nothing to rescue and must hand the component on untouched for the \
@@ -180,7 +185,7 @@ fn a_suppressed_component_with_no_copy_in_it_is_left_to_be_suppressed() {
 fn a_fully_verbatim_component_is_handed_on_unchanged() {
     let corpus = Corpus::new(&[RETRY_DEFAULTS, RETRY_DEFAULTS, RETRY_DEFAULTS]);
     assert_eq!(
-        cluster_fixtures::member_lists(&corpus.split_all()),
+        corpus.split_lists(),
         vec![vec![0, 1, 2]],
         "three copies of one table are one three-way duplicate; there is no \
          stranger to partition off"
@@ -227,7 +232,7 @@ fn edges_survive_only_where_both_endpoints_did() {
 fn an_intra_file_verbatim_family_takes_the_suppression_with_its_component() {
     let corpus = Corpus::across_files(&[&[RETRY_DEFAULTS, RETRY_DEFAULTS, THEME_TOKENS]]);
     assert_eq!(
-        cluster_fixtures::member_lists(&corpus.split_all()),
+        corpus.split_lists(),
         vec![vec![0, 1, 2]],
         "a byte-identical family that never leaves its file is not a copy —          nothing is partitioned off it, and the whole component is handed on          for the report to hide"
     );
@@ -244,7 +249,7 @@ fn only_the_cross_file_family_escapes_a_suppressed_component() {
         &[THEME_TOKENS, THEME_TOKENS],
     ]);
     assert_eq!(
-        cluster_fixtures::member_lists(&corpus.split_all()),
+        corpus.split_lists(),
         vec![vec![0, 1]],
         "the retry table is byte-identical across two files, so it is a paste and \
          survives the suppression its cluster-mates earned; the theme table is \
@@ -282,7 +287,7 @@ fn one_location_seen_twice_is_not_a_splittable_family() {
          location seen twice, and no split of this component is possible"
     );
     assert_eq!(
-        cluster_fixtures::member_lists(&corpus.split_all()),
+        corpus.split_lists(),
         vec![vec![0, 1, 2, 3]],
         "so the component is handed on whole, exactly as it arrived"
     );
@@ -309,7 +314,7 @@ fn a_copy_stays_splittable_and_keeps_both_views_of_its_locations() {
          split can act; the second view of member 0 belongs to the family"
     );
     assert_eq!(
-        cluster_fixtures::member_lists(&corpus.split_all()),
+        corpus.split_lists(),
         vec![vec![0, 1, 3]],
         "the copy survives the suppression its cluster-mate earned, carrying \
          both views of its first location; the theme table is copied nowhere \

@@ -127,24 +127,33 @@ def occurrence_count(rev: str, needle: str, paths: tuple[str, ...]) -> int:
     return sum(int(line.rsplit(":", 1)[-1]) for line in out.splitlines() if ":" in line)
 
 
-def verify(anchor: Anchor, sha: str) -> str:
-    """Re-check the transition by counting the anchor at the commit and its parent."""
+def counts_around(anchor: Anchor, sha: str) -> tuple[int, int]:
+    """The anchor's occurrence count at `sha`'s parent and at `sha` itself."""
     before = occurrence_count(f"{sha}^", anchor.needle, anchor.paths)
     after = occurrence_count(sha, anchor.needle, anchor.paths)
-    if anchor.direction == INTRODUCED and before == 0 and after > 0:
+    return before, after
+
+
+def matches_direction(anchor: Anchor, before: int, after: int) -> bool:
+    """Whether a count moving from `before` to `after` is the transition the anchor seeks."""
+    if anchor.direction == INTRODUCED:
+        return before == 0 and after > 0
+    return before > after
+
+
+def verify(anchor: Anchor, sha: str) -> str:
+    """Re-check the transition by counting the anchor at the commit and its parent."""
+    before, after = counts_around(anchor, sha)
+    if not matches_direction(anchor, before, after):
+        return f"{UNVERIFIED}: parent={before} commit={after}"
+    if anchor.direction == INTRODUCED:
         return f"verified: absent at parent, {after} occurrence(s) after"
-    if anchor.direction == REMOVED and before > after:
-        return f"verified: {before} occurrence(s) at parent, {after} after"
-    return f"{UNVERIFIED}: parent={before} commit={after}"
+    return f"verified: {before} occurrence(s) at parent, {after} after"
 
 
 def is_transition(anchor: Anchor, sha: str) -> bool:
     """Whether this commit is the kind of transition the anchor is looking for."""
-    before = occurrence_count(f"{sha}^", anchor.needle, anchor.paths)
-    after = occurrence_count(sha, anchor.needle, anchor.paths)
-    if anchor.direction == INTRODUCED:
-        return before == 0 and after > 0
-    return before > after
+    return matches_direction(anchor, *counts_around(anchor, sha))
 
 
 def attribute(anchor: Anchor) -> Attribution:

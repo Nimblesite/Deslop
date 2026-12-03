@@ -24,13 +24,12 @@ use std::{
 };
 
 use super::{
-    CandidatePair,
-    builder::{PairBuilder, STRUCTURAL_SOURCE, band_source, bucket_star},
-    order,
+    builder::{band_source, bucket_star, PairBuilder, STRUCTURAL_SOURCE},
+    order, CandidatePair,
 };
 use crate::{
     fingerprint::Fingerprint,
-    lsh::{BANDS, ROWS_PER_BAND, Signature, SignatureLookup, band_key, emit_sorted_star},
+    lsh::{band_key, emit_sorted_star, Signature, SignatureLookup, BANDS, ROWS_PER_BAND},
     state::FileId,
 };
 

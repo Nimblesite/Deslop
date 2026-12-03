@@ -20,7 +20,7 @@ use crate::{
     fingerprint::Fingerprint,
     lang::{operators::is_operator_kind, shared::LITERAL_KIND},
     state::FileId,
-    tokens::{CollapsedLeaf, collapsed_leaves},
+    tokens::{collapsed_leaves, CollapsedLeaf},
 };
 
 /// Which evidence population a collapsed frontier leaf belongs to.

@@ -28,7 +28,7 @@ mod parallel;
 #[path = "recovery/tests.rs"]
 mod tests;
 
-use parallel::{parallel_group_pairs, WeldPool};
+use parallel::{first_weld, parallel_group_pairs, WeldPool};
 
 /// A connected pair already has its only edge; larger complete components
 /// likewise have no missing relation for copy recovery to discover.
@@ -363,14 +363,7 @@ fn connected_hash_pairs(
     for &member in members {
         let mut joined = Vec::new();
         for (index, component) in components.iter().enumerate() {
-            let welded = component.iter().copied().find_map(|other| {
-                if candidate_exists(existing, other, member) {
-                    return None;
-                }
-                probed.count();
-                weld.weld(other, member)
-            });
-            if let Some(pair) = welded {
+            if let Some(pair) = first_weld(component, member, weld, existing, probed) {
                 pairs.push(pair);
                 joined.push(index);
             }

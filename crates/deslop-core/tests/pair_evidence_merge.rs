@@ -15,7 +15,7 @@ use deslop_core::{
     embedding::EmbeddingPair,
     fingerprint::Fingerprint,
     lsh::{Signature, SignatureIndex, SIGNATURE_LEN},
-    pair::candidate_pairs,
+    pair::{candidate_pairs, PairScore},
     registry_fixtures::python_pair_ids,
     state::FileId,
 };
@@ -65,6 +65,21 @@ fn fingerprint(file_id: FileId, hash: [u8; 32]) -> Fingerprint {
 /// pair must keep both: `structural = 1.0` from the Merkle pass and the
 /// measured cosine from the embedding pass. The streamed builder may
 /// not let first-seen keys discard the later cosine.
+/// Requires `score` to carry both passes' evidence: full structural
+/// agreement and the fixture's strong cosine.
+fn assert_merged_evidence(score: &PairScore, structural_why: &str, cosine_why: &str) {
+    assert!(
+        (score.structural - 1.0).abs() < f64::EPSILON,
+        "{structural_why}, got {}",
+        score.structural
+    );
+    assert!(
+        (score.embedding_cos - STRONG_COSINE).abs() < 1e-5,
+        "{cosine_why}, got {}",
+        score.embedding_cos
+    );
+}
+
 #[test]
 fn structural_and_embedding_discovery_merge_into_one_pair() -> Result<()> {
     let (fingerprints, signatures) = fixture(true);
@@ -85,15 +100,10 @@ fn structural_and_embedding_discovery_merge_into_one_pair() -> Result<()> {
     );
     let candidate = *candidates.first().context("the merged pair")?;
     assert_eq!((candidate.left, candidate.right), (0, 1));
-    assert!(
-        (candidate.score.structural - 1.0).abs() < f64::EPSILON,
-        "the Merkle pass discovered the clone; structural must stay 1.0, got {}",
-        candidate.score.structural
-    );
-    assert!(
-        (candidate.score.embedding_cos - STRONG_COSINE).abs() < 1e-5,
-        "the embedding pass measured this same pair; its cosine must be recorded, got {}",
-        candidate.score.embedding_cos
+    assert_merged_evidence(
+        &candidate.score,
+        "the Merkle pass discovered the clone; structural must stay 1.0",
+        "the embedding pass measured this same pair; its cosine must be recorded",
     );
     Ok(())
 }
@@ -168,15 +178,10 @@ fn language_policy_path_merges_structural_and_embedding_too() -> Result<()> {
 
     assert_eq!(candidates.len(), 1, "same-language pair, admitted once");
     let candidate = *candidates.first().context("the merged pair")?;
-    assert!(
-        (candidate.score.structural - 1.0).abs() < f64::EPSILON,
-        "structural axis from the Merkle pass, got {}",
-        candidate.score.structural
-    );
-    assert!(
-        (candidate.score.embedding_cos - STRONG_COSINE).abs() < 1e-5,
-        "cosine from the embedding pass, got {}",
-        candidate.score.embedding_cos
+    assert_merged_evidence(
+        &candidate.score,
+        "structural axis from the Merkle pass",
+        "cosine from the embedding pass",
     );
     Ok(())
 }

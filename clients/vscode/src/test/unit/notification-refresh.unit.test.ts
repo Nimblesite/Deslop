@@ -10,7 +10,7 @@ import { ReportStore } from "../../reportStore";
 import type { ChangeSummary, ReportChangedNotification } from "../../types/report";
 import { cluster, report, storeWith } from "./tree.helpers";
 import { emptyReport, repoMetrics } from "./report.helpers";
-import { notifyingClient } from "./client.helpers";
+import { notifyingClient, type ClientReply, type RecordedCall } from "./client.helpers";
 
 const REPORT_DELTA_METHOD = "deslop/reportDelta";
 const REPORT_CHANGED_METHOD = "deslop/reportChanged";
@@ -58,37 +58,37 @@ function changedPayload(
   };
 }
 
+/** Wires notifications over `store` to a client answering through `reply`, lets one
+ * `reportChanged` for `generation` settle, and returns the requests the refresh made. */
+async function refreshSettled(reply: ClientReply, store: ReportStore, generation: number): Promise<RecordedCall[]> {
+  const { calls, client, notify } = notifyingClient(reply);
+  const schedule = wireNotifications(client, store);
+  notify(REPORT_CHANGED_METHOD, changedPayload(generation));
+  await schedule.settled();
+  return calls;
+}
+
 suite("reportChanged refresh wiring", () => {
   test("wireNotifications reportChanged applies a delta", async () => {
-    const { calls, client, notify } = notifyingClient((name) =>
-      name === REPORT_DELTA_METHOD
-        ? wireDelta({
-      routing: FIXTURE_ROUTING, from_generation: 0, to_generation: 1, metrics: repoMetrics() })
-        : {},
+    const store = storeWith(emptyReport({ tool_version: "v0", metrics: repoMetrics() }));
+    const calls = await refreshSettled(
+      (name) => (name === REPORT_DELTA_METHOD
+        ? wireDelta({ routing: FIXTURE_ROUTING, from_generation: 0, to_generation: 1, metrics: repoMetrics() })
+        : {}),
+      store,
+      1,
     );
-    const store = storeWith(
-      emptyReport({
-        tool_version: "v0",
-        metrics: repoMetrics(),
-      }),
-    );
-    const schedule = wireNotifications(client, store);
-    notify(REPORT_CHANGED_METHOD, changedPayload(1));
-    await schedule.settled();
     assert.ok(calls.some((call) => call.method === REPORT_DELTA_METHOD));
     assert.equal(store.current.generation, 1, "the queued delta must be applied by settled()");
   });
 
   test("wireNotifications reportChanged falls back to reportGet when delta is null", async () => {
-    const { calls, client, notify } = notifyingClient((name) =>
-      name === REPORT_DELTA_METHOD
-        ? null
-        : emptyReport({ tool_version: "x", metrics: repoMetrics() }),
-    );
     const store = new ReportStore();
-    const schedule = wireNotifications(client, store);
-    notify(REPORT_CHANGED_METHOD, changedPayload(5));
-    await schedule.settled();
+    const calls = await refreshSettled(
+      (name) => (name === REPORT_DELTA_METHOD ? null : emptyReport({ tool_version: "x", metrics: repoMetrics() })),
+      store,
+      5,
+    );
     assert.ok(calls.some((call) => call.method === REPORT_GET_METHOD));
     assert.equal(store.current.generation, 5, "the fallback snapshot must be stored by settled()");
   });

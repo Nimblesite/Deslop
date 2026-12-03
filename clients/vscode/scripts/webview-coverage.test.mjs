@@ -10,7 +10,7 @@ const TIMEOUT_MS = 30_000;
 const TOOL_FAILURE = 7;
 const SUCCESS = 0;
 const FAILURE_PHASES = ["build", "suite", "mapping"];
-const SCRIPTS = ["webview-coverage.mjs", "coverage-paths.mjs"];
+const SCRIPTS = ["webview-coverage.mjs", "coverage-paths.mjs", "coverage-report.mjs"];
 const PROBE = `
 import childProcess from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';

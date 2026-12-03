@@ -14,9 +14,9 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 
 import { repoRoot } from "../lib/repo-root.mjs";
+import { runWhenEntry } from "../lib/run-when-entry.mjs";
 
 /** Environment files the runner replays into the next step. */
 const SINKS = ["GITHUB_PATH", "GITHUB_ENV"];
@@ -163,6 +163,4 @@ function main() {
   console.log(`env/PATH write lint: ${targets.length} files clean`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main();
-}
+runWhenEntry(import.meta.url, () => main());

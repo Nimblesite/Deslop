@@ -6,14 +6,14 @@
 
 #![cfg(feature = "live")]
 
-use std::{fs, path::Path};
+use std::fs;
 
 use anyhow::{anyhow, Context, Result};
-use deslop_core::{live::AnalysisSession, report::Report};
+use deslop_core::report::Report;
 
 use crate::common::{
     copy_fixture,
-    live_edits::{assert_clustered_files, observed as observe, save_edit as save_source},
+    live_edits::{assert_clustered_files, lone_file_workspace, observed as observe, save_round},
     live_session, CapturedEvents,
 };
 
@@ -82,8 +82,7 @@ fn observed<T>(pass: impl FnOnce() -> Result<T>) -> Result<(T, PairingWork)> {
 
 /// The pairing work a workspace holding only `source` costs to analyse from cold.
 fn cold_cost_of(source: &str) -> Result<PairingWork> {
-    let alone = tempfile::tempdir().context("tempdir")?;
-    fs::write(alone.path().join(EDITED_FILE), source).context("write lone file")?;
+    let alone = lone_file_workspace(EDITED_FILE, source)?;
     observed(|| live_session(alone.path())).map(|(_, work)| work)
 }
 
@@ -94,11 +93,6 @@ fn assert_clone_pair_reported(report: &Report, when: &str) {
         "{when}: files analysed"
     );
     assert_clustered_files(report, &CLONE_FILES, when);
-}
-
-/// Saves a structural edit to the lone unrelated file and feeds it through one pass.
-fn save_edit(session: &mut AnalysisSession, root: &Path, round: u8) -> Result<()> {
-    save_source(session, root, EDITED_FILE, &ledger_source(round), round)
 }
 
 #[test]
@@ -118,7 +112,8 @@ fn an_edit_to_one_file_pairs_only_that_file() -> Result<()> {
     // Interactions 2..: each save of the unrelated file is a real edit, and costs no more pairing than that file alone.
     for round in 1..=EDIT_ROUNDS {
         let before = session.generation();
-        let ((), edit) = observed(|| save_edit(&mut session, root, round))?;
+        let ((), edit) =
+            observed(|| save_round(&mut session, root, EDITED_FILE, ledger_source, round))?;
         let alone = cold_cost_of(&ledger_source(round))?;
         assert!(
             session.generation() > before,

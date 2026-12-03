@@ -28,7 +28,7 @@
 //! every breach as "0 occurrences" because it read a field the report does not
 //! carry.
 
-use anyhow::{Result, anyhow};
+use anyhow::{anyhow, Result};
 use deslop_core::{ast::named_children, lang::shared::parse_source, pipeline::default_parsers};
 use serde_json::Value;
 use tree_sitter::{Language, Node};
@@ -37,7 +37,7 @@ use crate::{corpus::Failure, report_field::ReportField, syntax::language_entry};
 
 mod grammar;
 
-use grammar::{TABLE_GRAMMARS, TableGrammar};
+use grammar::{TableGrammar, TABLE_GRAMMARS};
 
 /// Number of top-ranked clusters subjected to the language-agnostic precision
 /// checks. Ranking is the product, so the head of the report is where a false

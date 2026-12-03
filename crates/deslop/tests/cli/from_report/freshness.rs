@@ -25,11 +25,19 @@ const ONE_FILE: u64 = 1;
 /// Configuration used to hide one copy from discovery.
 const EXCLUDE_COPY: &str = "[defaults]\nexclude = [\"Beta.cs\"]\n";
 
-#[test]
-fn completed_reports_track_membership_and_content_even_with_preserved_mtime() -> Result<()> {
+/// The seeded C# pair in a fresh workspace, analysed once: the cold run
+/// every membership and policy journey starts from. Returns the
+/// workspace (bind it), the scan root and the report prefix it wrote.
+fn cold_csharp_small() -> Result<(TempDir, PathBuf, PathBuf)> {
     let (tmp, root) = seeded_fixture_root(CSHARP_SMALL_FIXTURE)?;
     let base = tmp.path().join(REPORT_OUTPUT_STEM);
     let _cold = assert_scan(&root, &base, TWO_FILES, true)?;
+    Ok((tmp, root, base))
+}
+
+#[test]
+fn completed_reports_track_membership_and_content_even_with_preserved_mtime() -> Result<()> {
+    let (tmp, root, base) = cold_csharp_small()?;
     assert_reuse_at_another_output(&root, &tmp.path().join("another-output"))?;
     fs::write(root.join(ADDED), UNIQUE_SOURCE)?;
     let added = assert_scan(&root, &base, THREE_FILES, true)?;
@@ -45,9 +53,7 @@ fn completed_reports_track_membership_and_content_even_with_preserved_mtime() ->
 
 #[test]
 fn completed_reports_invalidate_for_policy_corruption_and_cache_opt_out() -> Result<()> {
-    let (tmp, root) = seeded_fixture_root(CSHARP_SMALL_FIXTURE)?;
-    let base = tmp.path().join(REPORT_OUTPUT_STEM);
-    let _cold = assert_scan(&root, &base, TWO_FILES, true)?;
+    let (_tmp, root, base) = cold_csharp_small()?;
     fs::write(root.join(".ignore"), "Beta.cs\n")?;
     let excluded = assert_scan(&root, &base, ONE_FILE, true)?;
     assert_eq!(field(&excluded, "clusters"), &serde_json::json!([]));

@@ -8,6 +8,9 @@
 //! wholly unrelated shapes, and is described by something other than
 //! the code under test. One generator serves both, so a shape that
 //! catches an alignment bug is a shape the bound is also asserted on.
+//!
+//! The Rust function sources the large-tree and rescue suites parse
+//! come from here too, so every wide endpoint is built the same way.
 
 use super::alignment::PostNode;
 
@@ -28,6 +31,16 @@ const LCG_INCREMENT: u64 = 1_442_695_040_888_963_407;
 
 /// Most children any generated node is given.
 const MAX_CHILDREN: usize = 3;
+
+/// Accumulator statements that push a generated function past
+/// [`super::ALIGNMENT_MAX_NODES`] once parsed.
+pub(super) const CAP_BUSTING_STATEMENTS: usize = 260;
+
+/// Indent of statements directly inside a generated function body.
+const FUNCTION_INDENT: &str = "    ";
+
+/// Body tail of a generated function that yields its accumulator unchanged.
+pub(super) const RETURNS_ACCUMULATOR: &str = "    total\n";
 
 /// A tree in the shape a reference implementation reads directly.
 #[derive(Debug, Clone)]
@@ -107,4 +120,23 @@ pub(super) fn generate(source: &mut Lcg, budget: usize) -> RefTree {
         children.push(child);
     }
     RefTree { kind, children }
+}
+
+/// `count` numbered `variable = variable + i;` lines, each indented by
+/// `indent`.
+pub(super) fn accumulator_lines(count: usize, indent: &str, variable: &str) -> String {
+    (0..count).fold(String::new(), |mut body, index| {
+        use std::fmt::Write as _;
+        let _written = writeln!(body, "{indent}{variable} = {variable} + {index};");
+        body
+    })
+}
+
+/// A Rust function `name(seed: u32) -> u32` holding `statements`
+/// accumulator lines, then `tail`, which ends in the yielded expression.
+/// [`CAP_BUSTING_STATEMENTS`] lines push an endpoint past
+/// [`super::ALIGNMENT_MAX_NODES`].
+pub(super) fn wide_function(name: &str, statements: usize, tail: &str) -> String {
+    let body = accumulator_lines(statements, FUNCTION_INDENT, "total");
+    format!("fn {name}(seed: u32) -> u32 {{\n    let mut total = seed;\n{body}{tail}}}\n")
 }

@@ -9,15 +9,14 @@ use crate::{
     cluster_fixtures,
     config::RoutingTuning,
     content::{ContentMeasurer, PairScope},
-    fingerprint::{HashScratch, subtree_hash},
+    fingerprint::Fingerprint,
     lang::shared::IDENTIFIER_KIND,
-    state::FileRegistry,
+    registry_fixtures::rust_pair_ids,
+    state::FileId,
 };
 
 const SOURCE: &[u8] = b"abcd";
 const CHANGED_SOURCE: &[u8] = b"wxyz";
-const LEFT_PATH: &str = "left.rs";
-const RIGHT_PATH: &str = "right.rs";
 const LANGUAGE: &str = "rust";
 const OTHER_LANGUAGE: &str = "typescript";
 const ROOT_KIND: &str = "block";
@@ -54,21 +53,10 @@ fn tree(file_id: FileId, divide: usize) -> NormalizedNode {
     }
 }
 
-fn fingerprint(tree: &NormalizedNode) -> Fingerprint {
-    Fingerprint {
-        hash: subtree_hash(tree, &mut HashScratch::default()),
-        file_id: tree.file_id,
-        byte_range: tree.byte_range,
-        node_count: tree.subtree_node_count(),
-    }
-}
-
 fn fixture(right_source: &[u8], right_language: &'static str, divide: usize) -> TextFixture {
-    let mut registry = FileRegistry::new();
-    let left_id = registry.register(LEFT_PATH.into());
-    let right_id = registry.register(RIGHT_PATH.into());
+    let (left_id, right_id) = rust_pair_ids();
     let trees = [tree(left_id, LEFT_DIVIDE), tree(right_id, divide)];
-    let fingerprints = trees.each_ref().map(fingerprint);
+    let fingerprints = trees.each_ref().map(cluster_fixtures::fingerprint_of);
     TextFixture {
         fingerprints,
         trees,
@@ -95,6 +83,17 @@ fn eligible(text: &TextFixture) -> Vec<FusedCluster> {
     )
 }
 
+/// Requires `text` to retain exactly one informational relation, over the
+/// whole family.
+fn assert_one_information(text: &TextFixture) {
+    let retained = eligible(text);
+    assert_eq!(retained.len(), ONE_INFORMATION);
+    assert_eq!(
+        retained.first().map(|found| found.members.as_slice()),
+        Some(FAMILY_MEMBERS)
+    );
+}
+
 /// [CLONE-BUCKETS-STRUCTURAL-ONLY-COUNT-BOUND] Proven identical
 /// authored frontiers have no informational relation to publish.
 #[test]
@@ -107,24 +106,12 @@ fn informational_eligibility_skips_exact_text_with_equal_shape() {
 /// can still produce a Type-III informational relation.
 #[test]
 fn informational_eligibility_retains_changed_text_with_equal_shape() {
-    let text = fixture(CHANGED_SOURCE, LANGUAGE, LEFT_DIVIDE);
-    let retained = eligible(&text);
-    assert_eq!(retained.len(), ONE_INFORMATION);
-    assert_eq!(
-        retained.first().map(|found| found.members.as_slice()),
-        Some(FAMILY_MEMBERS)
-    );
+    assert_one_information(&fixture(CHANGED_SOURCE, LANGUAGE, LEFT_DIVIDE));
 }
 
 #[test]
 fn informational_eligibility_retains_cross_language_text() {
-    let text = fixture(SOURCE, OTHER_LANGUAGE, LEFT_DIVIDE);
-    let retained = eligible(&text);
-    assert_eq!(retained.len(), ONE_INFORMATION);
-    assert_eq!(
-        retained.first().map(|found| found.members.as_slice()),
-        Some(FAMILY_MEMBERS)
-    );
+    assert_one_information(&fixture(SOURCE, OTHER_LANGUAGE, LEFT_DIVIDE));
 }
 
 /// [CLONE-BUCKETS-STRUCTURAL-ONLY-COUNT-BOUND] Equal whole text cannot

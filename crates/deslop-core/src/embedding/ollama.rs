@@ -136,13 +136,7 @@ impl EmbeddingProvider for OllamaProvider {
     fn probe(&self) -> Result<(), ProviderError> {
         let url = format!("{}/api/tags", self.endpoint);
         let response = call_with_transport_retry(|| ollama_agent().get(&url).call())?;
-        if !response.status().is_success() {
-            return Err(ProviderError::ProviderFailed {
-                provider_id: PROVIDER_ID.to_owned(),
-                message: format!("unexpected status {}", response.status()),
-            });
-        }
-        Ok(())
+        ensure_success(&response, TAGS_ENDPOINT_NAME)
     }
 
     fn embed(&self, input: &str) -> Result<Vec<f32>, ProviderError> {
@@ -394,21 +388,31 @@ fn fetch_tags(endpoint: &str) -> Result<TagsResponse, ProviderError> {
     decode_success(response, TAGS_ENDPOINT_NAME)
 }
 
-/// Decodes a 2xx response body as JSON. Any other status fails naming
-/// `endpoint_name`, so each caller keeps its own diagnostic.
+/// Fails naming `endpoint_name` unless the response is a 2xx, so each
+/// caller keeps its own diagnostic.
+fn ensure_success(
+    response: &ureq::http::Response<ureq::Body>,
+    endpoint_name: &str,
+) -> Result<(), ProviderError> {
+    if response.status().is_success() {
+        return Ok(());
+    }
+    Err(ProviderError::ProviderFailed {
+        provider_id: PROVIDER_ID.to_owned(),
+        message: format!(
+            "{endpoint_name} endpoint failed (status {})",
+            response.status()
+        ),
+    })
+}
+
+/// Decodes a 2xx response body as JSON; any other status fails naming
+/// `endpoint_name`.
 fn decode_success<T: serde::de::DeserializeOwned>(
     mut response: ureq::http::Response<ureq::Body>,
     endpoint_name: &str,
 ) -> Result<T, ProviderError> {
-    if !response.status().is_success() {
-        return Err(ProviderError::ProviderFailed {
-            provider_id: PROVIDER_ID.to_owned(),
-            message: format!(
-                "{endpoint_name} endpoint failed (status {})",
-                response.status()
-            ),
-        });
-    }
+    ensure_success(&response, endpoint_name)?;
     response
         .body_mut()
         .read_json()

@@ -143,18 +143,9 @@ fn c_headers_are_analysed_without_manufacturing_clusters() -> Result<()> {
 
 /// Every `(start_line, end_line)` span the cluster reports for `file`.
 fn spans_in(cluster: &Value, file: &str) -> Vec<(u64, u64)> {
-    cluster
-        .get("occurrences")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter(|occurrence| {
-            occurrence
-                .get("path")
-                .and_then(Value::as_str)
-                .is_some_and(|path| path.ends_with(file))
-        })
-        .map(occurrence_line_span)
+    occurrences_in(cluster, file)
+        .iter()
+        .map(|occurrence| occurrence_line_span(occurrence))
         .collect()
 }
 

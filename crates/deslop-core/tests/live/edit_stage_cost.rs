@@ -4,14 +4,13 @@
 
 #![cfg(feature = "live")]
 
-use std::{fs, path::Path};
+use std::fs;
 
 use anyhow::{anyhow, Context, Result};
-use deslop_core::live::AnalysisSession;
 
 use crate::common::{
     copy_fixture,
-    live_edits::{assert_clustered_files, observed as observe, save_edit as save_source},
+    live_edits::{assert_clustered_files, lone_file_workspace, observed as observe, save_round},
     live_session, CapturedEvents,
 };
 
@@ -59,19 +58,13 @@ fn observed<T>(pass: impl FnOnce() -> Result<T>) -> Result<(T, [u64; 3])> {
 
 /// The measuring work a workspace holding only `source` costs from cold.
 fn cold_cost_of(source: &str) -> Result<[u64; 3]> {
-    let alone = tempfile::tempdir().context("tempdir")?;
-    fs::write(alone.path().join(EDITED_FILE), source).context("write lone file")?;
+    let alone = lone_file_workspace(EDITED_FILE, source)?;
     observed(|| live_session(alone.path())).map(|(_, inputs)| inputs)
 }
 
 /// Asserts the report still carries the fixture's clone pair, whole.
 fn assert_clone_pair_reported(report: &deslop_core::report::Report, when: &str) {
     assert_clustered_files(report, &CLONE_FILES, when);
-}
-
-/// Saves a structural edit to the unrelated file and feeds it through one pass.
-fn save_edit(session: &mut AnalysisSession, root: &Path, round: u8) -> Result<()> {
-    save_source(session, root, EDITED_FILE, &inventory_source(round), round)
 }
 
 #[test]
@@ -93,7 +86,8 @@ fn an_edit_to_one_file_measures_only_that_files_pairs() -> Result<()> {
     // Interactions 2..: each save measures no more pairs than the edited file holds alone.
     for round in 1..=EDIT_ROUNDS {
         let before = session.generation();
-        let ((), edit) = observed(|| save_edit(&mut session, root, round))?;
+        let ((), edit) =
+            observed(|| save_round(&mut session, root, EDITED_FILE, inventory_source, round))?;
         let alone = cold_cost_of(&inventory_source(round))?;
         assert!(
             session.generation() > before,
@@ -157,10 +151,10 @@ fn an_edit_to_one_file_walks_only_the_copy_families_it_touches() -> Result<()> {
         "cold recovery must walk the three-copy family, or this test is blind"
     );
     for round in 1..=EDIT_ROUNDS {
-        let ((), edited) = observed_recovery(|| save_edit(&mut session, root, round))?;
-        let alone = tempfile::tempdir().context("tempdir")?;
-        fs::write(alone.path().join(EDITED_FILE), inventory_source(round))
-            .context("write lone file")?;
+        let ((), edited) = observed_recovery(|| {
+            save_round(&mut session, root, EDITED_FILE, inventory_source, round)
+        })?;
+        let alone = lone_file_workspace(EDITED_FILE, &inventory_source(round))?;
         let (_, lone) = observed_recovery(|| live_session(alone.path()))?;
         assert!(
             edited <= lone,

@@ -4,7 +4,7 @@ mod readiness;
 use std::{path::Path, sync::Arc};
 
 use deslop_core::{embedding::test_support::StubProvider, live::LiveService};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 use super::*;
 use crate::notifications::{ANALYSIS_STATE, REPORT_CHANGED};
@@ -13,6 +13,8 @@ use crate::server::ClientSocket;
 const METHOD_POINTER: &str = "/method";
 const STATE_POINTER: &str = "/params/state";
 const IDLE_STATE: &str = "idle";
+const RUNNING_STATE: &str = "running";
+const ERRORED_STATE: &str = "errored";
 
 #[test]
 fn open_session_reports_cache_seed_status() -> Result<(), Box<dyn std::error::Error>> {
@@ -47,8 +49,8 @@ fn live_batch_yield_tracks_embedding_mode() {
 }
 
 #[tokio::test]
-async fn background_initialise_and_commit_pushes_report_and_idle_state()
--> Result<(), Box<dyn std::error::Error>> {
+async fn background_initialise_and_commit_pushes_report_and_idle_state(
+) -> Result<(), Box<dyn std::error::Error>> {
     let temp = tempfile::tempdir()?;
     let mut fixture = refresh_fixture(temp.path(), new_startup_state(true))?;
     assert!(
@@ -93,8 +95,8 @@ async fn background_initialise_and_commit_pushes_report_and_idle_state()
 }
 
 #[tokio::test]
-async fn background_initialise_builds_an_edit_capable_pipeline()
--> Result<(), Box<dyn std::error::Error>> {
+async fn background_initialise_builds_an_edit_capable_pipeline(
+) -> Result<(), Box<dyn std::error::Error>> {
     let temp = tempfile::tempdir()?;
     let fixture = refresh_fixture(temp.path(), new_startup_state(true))?;
     let (pipeline, _report) = initialise_in_background(&fixture.task).await?;
@@ -106,8 +108,8 @@ async fn background_initialise_builds_an_edit_capable_pipeline()
 }
 
 #[tokio::test]
-async fn spawn_refresh_pushes_running_then_report_then_idle()
--> Result<(), Box<dyn std::error::Error>> {
+async fn spawn_refresh_pushes_running_then_report_then_idle(
+) -> Result<(), Box<dyn std::error::Error>> {
     // Drives the detached deferred-refresh task end-to-end (the test
     // above only exercises the inner `initialise_in_background` /
     // `commit_refresh` helpers directly). Asserts the full
@@ -161,17 +163,12 @@ async fn refresh_error_pushes_errored_state() -> Result<(), Box<dyn std::error::
         AnalysisState::Errored { .. }
     ));
 
-    let frame = next_client_frame(&mut socket).await?;
-    assert_eq!(
-        frame.pointer(METHOD_POINTER).and_then(Value::as_str),
-        Some(ANALYSIS_STATE),
-        "refresh errors must publish analysis-state changes: {frame}"
-    );
-    assert_eq!(
-        frame.pointer(STATE_POINTER).and_then(Value::as_str),
-        Some("errored"),
-        "refresh errors must surface the errored state as a tagged object: {frame}"
-    );
+    let frame = state_frame(
+        &mut socket,
+        ERRORED_STATE,
+        "refresh errors must surface the errored state as a tagged object",
+    )
+    .await?;
     assert!(
         frame
             .pointer("/params/message")
@@ -188,17 +185,12 @@ async fn initial_state_is_running_while_cold_pass_active() -> Result<(), Box<dyn
     let (client, mut socket) = initialized_loopback_client();
     push_initial_state(&client, &new_startup_state(true)).await;
 
-    let frame = next_client_frame(&mut socket).await?;
-    assert_eq!(
-        frame.pointer(METHOD_POINTER).and_then(Value::as_str),
-        Some(ANALYSIS_STATE),
-        "initialized() must publish the startup analysis state: {frame}"
-    );
-    assert_eq!(
-        frame.pointer(STATE_POINTER).and_then(Value::as_str),
-        Some("running"),
-        "a late-connecting editor must see Running while the cold pass is still in flight: {frame}"
-    );
+    let _running = state_frame(
+        &mut socket,
+        RUNNING_STATE,
+        "a late-connecting editor must see Running while the cold pass is still in flight",
+    )
+    .await?;
     Ok(())
 }
 
@@ -208,12 +200,12 @@ async fn initial_state_is_idle_once_the_scan_has_settled() -> Result<(), Box<dyn
     let (client, mut socket) = initialized_loopback_client();
     push_initial_state(&client, &new_startup_state(false)).await;
 
-    let frame = next_client_frame(&mut socket).await?;
-    assert_eq!(
-        frame.pointer(STATE_POINTER).and_then(Value::as_str),
-        Some(IDLE_STATE),
-        "a settled (fresh or committed) session must report Idle so the panel can reach ready: {frame}"
-    );
+    let _idle = state_frame(
+        &mut socket,
+        IDLE_STATE,
+        "a settled (fresh or committed) session must report Idle so the panel can reach ready",
+    )
+    .await?;
     Ok(())
 }
 
@@ -295,6 +287,27 @@ fn write_fixture(root: &Path) -> std::io::Result<()> {
 /// A client handle in an initialised session, with the editor's side of it.
 fn initialized_loopback_client() -> (Client, ClientSocket) {
     crate::server::loopback()
+}
+
+/// The next `analysisState` frame, requiring it to report `expected`;
+/// `why` explains the requirement when it does not.
+async fn state_frame(
+    socket: &mut ClientSocket,
+    expected: &str,
+    why: &str,
+) -> Result<Value, Box<dyn std::error::Error>> {
+    let frame = next_client_frame(socket).await?;
+    assert_eq!(
+        frame.pointer(METHOD_POINTER).and_then(Value::as_str),
+        Some(ANALYSIS_STATE),
+        "analysis-state changes must be published as {ANALYSIS_STATE}: {frame}"
+    );
+    assert_eq!(
+        frame.pointer(STATE_POINTER).and_then(Value::as_str),
+        Some(expected),
+        "{why}: {frame}"
+    );
+    Ok(frame)
 }
 
 async fn next_client_frame(socket: &mut ClientSocket) -> Result<Value, Box<dyn std::error::Error>> {

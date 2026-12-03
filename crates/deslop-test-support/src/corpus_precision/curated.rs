@@ -5,7 +5,7 @@
 
 use serde_json::Value;
 
-use super::{Failure, array};
+use super::{array, Failure};
 use crate::{
     corpus::{cluster_shows_span, visible_clusters},
     corpus_score::{classification, is_informational_finding},

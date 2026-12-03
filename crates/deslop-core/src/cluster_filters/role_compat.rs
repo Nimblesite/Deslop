@@ -17,8 +17,9 @@
 use tree_sitter::Node;
 
 use super::{
-    Snippet, enclosing_kind, function_kinds,
+    enclosing_kind, function_kinds,
     helpers::{aspects_differ, each_or_none, parse_member},
+    Snippet,
 };
 use crate::ast::named_children;
 

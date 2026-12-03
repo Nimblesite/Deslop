@@ -7,10 +7,30 @@
 
 use std::path::Path;
 
+use anyhow::anyhow;
 use serde_json::Value;
 
-use super::{deslop_cmd, fixture, load_json, seed, Result};
+use super::{deslop_cmd, fixture, load_json, seed, with_ext, Result};
 use crate::mock_ollama::MockOllama;
+
+/// The `embedding_provenance` block of the report a run wrote under
+/// `tmp`, erroring when it is absent so a missing block can never pass
+/// for a zero counter.
+pub(crate) fn embedding_provenance(tmp: &Path) -> Result<Value> {
+    let report = load_json(&with_ext(&tmp.join("report"), "json"))?;
+    report
+        .get("embedding_provenance")
+        .cloned()
+        .ok_or_else(|| anyhow!("embedding_provenance missing: {report}"))
+}
+
+/// One `u64` counter of a provenance block, or `0` when absent.
+pub(crate) fn provenance_metric(provenance: &Value, field: &str) -> u64 {
+    provenance
+        .get(field)
+        .and_then(Value::as_u64)
+        .unwrap_or_default()
+}
 
 /// Runs a scan with the deterministic mock embedder wired in and
 /// returns the parsed report ([FUSED-EMBED-PROVIDER]).

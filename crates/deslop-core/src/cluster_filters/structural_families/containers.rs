@@ -23,7 +23,7 @@ use super::{
 };
 use crate::{
     cluster::VERBATIM_OVERTURN_MIN_NODES,
-    fingerprint::{Fingerprint, endpoint_pair},
+    fingerprint::{endpoint_pair, Fingerprint},
     pair::FusedCluster,
     state::FileId,
 };

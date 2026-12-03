@@ -1,7 +1,7 @@
 //! [CORPUS-SCORE-RENDER] The judged-line coverage beside each pair's verdict.
 
-use super::{ABSENT, Scorecard, TargetScore, row, score_cell, table_section};
-use crate::corpus_score::{CLEARLY_IN, RangeCoverage, ScoredEntry};
+use super::{row, score_cell, table_section, Scorecard, TargetScore, ABSENT};
+use crate::corpus_score::{RangeCoverage, ScoredEntry, CLEARLY_IN};
 
 /// Render coverage already calculated by the scorer.
 pub(super) fn coverage_value(coverage: Option<&RangeCoverage>) -> String {

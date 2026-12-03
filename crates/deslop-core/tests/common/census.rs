@@ -16,7 +16,7 @@
 
 use std::path::Path;
 
-use anyhow::{Context, Result, anyhow, ensure};
+use anyhow::{anyhow, ensure, Context, Result};
 use deslop_core::lang::LanguageParser;
 
 /// Collapses every whitespace run to a single space so two spellings of

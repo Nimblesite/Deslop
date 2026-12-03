@@ -7,6 +7,7 @@
 
 use tree_sitter::Node;
 
+use super::super::helpers::kind_bytes;
 use crate::ast::named_children;
 
 /// Local name a call result is assigned to in its enclosing statement.
@@ -43,12 +44,7 @@ fn bound_name(site: Node<'_>, source: &[u8]) -> Option<Vec<u8>> {
         .child_by_field_name("name")
         .or_else(|| site.child_by_field_name("left"))
         .or_else(|| site.child_by_field_name("pattern"))?;
-    if !is_identifier(name.kind()) {
-        return None;
-    }
-    source
-        .get(name.start_byte()..name.end_byte())
-        .map(<[u8]>::to_vec)
+    kind_bytes(name, source, is_identifier)
 }
 
 /// Raw identifiers the call consumes: every identifier inside its

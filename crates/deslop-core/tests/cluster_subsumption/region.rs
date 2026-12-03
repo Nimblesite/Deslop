@@ -1,7 +1,7 @@
 //! [PIPELINE-CLUSTER-SUBSUME] The region predicate: the two shapes that
 //! collapse, and every shape that must not.
 
-use super::{Cluster, View, published, published_across, spans};
+use super::{published, published_across, spans, Cluster, View};
 use deslop_core::state::FileRegistry;
 
 const REPEATED_FILE: &str = "circuit.cs";

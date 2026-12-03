@@ -2,16 +2,19 @@
 // older command-impls file, which is already over the repo line budget.
 
 import * as assert from "node:assert/strict";
-import * as fs from "node:fs";
-import { tempFile } from "./temp-file.helpers";
-import * as path from "node:path";
 import * as vscode from "vscode";
 
+import { withTempFiles } from "./temp-file.helpers";
 import { openCanonicalOccurrence } from "../../commands/register";
 import { canonicalOccurrenceForCluster } from "../../commands/treeMenus";
 import { ClusterNode } from "../../tree/providers";
 import { ReportCluster } from "../../types/report";
+import { expectActiveSelection } from "../editor.helpers";
 import { occurrence, wireCluster } from "../cluster.helpers";
+
+const CANONICAL_FILE_NAME = "Canonical.cs";
+const SIBLING_FILE_NAME = "Sibling.cs";
+const CLOSE_ALL_EDITORS = "workbench.action.closeAllEditors";
 
 function clusterWithRanges(
   id: string,
@@ -42,30 +45,24 @@ suite("canonical file command", () => {
   });
 
   test("openCanonicalOccurrence opens the first occurrence at its line and column", async () => {
-    const { dir, file: canonical } = tempFile("cdd-canon-", "Canonical.cs");
-    const sibling = path.join(dir, "Sibling.cs");
-    const source = "zero\n  canonical target\n";
     const startByte = Buffer.byteLength("zero\n  ", "utf8");
     const endByte = startByte + Buffer.byteLength("canonical", "utf8");
-    fs.writeFileSync(canonical, source, "utf8");
-    fs.writeFileSync(sibling, "sibling target\n", "utf8");
-    const c = clusterWithRanges("c-open-canonical", [
-      { path: canonical, start_byte: startByte, end_byte: endByte },
-      { path: sibling, start_byte: 0, end_byte: 7 },
-    ]);
+    await withTempFiles("cdd-canon-", [
+      [CANONICAL_FILE_NAME, "zero\n  canonical target\n"],
+      [SIBLING_FILE_NAME, "sibling target\n"],
+    ], async (file) => {
+      const c = clusterWithRanges("c-open-canonical", [
+        { path: file(CANONICAL_FILE_NAME), start_byte: startByte, end_byte: endByte },
+        { path: file(SIBLING_FILE_NAME), start_byte: 0, end_byte: 7 },
+      ]);
 
-    try {
-      await openCanonicalOccurrence(clusterNodeFor(c));
-      const editor = vscode.window.activeTextEditor;
-      assert.ok(editor, "canonical command must open an editor");
-      assert.equal(editor.document.uri.fsPath, canonical);
-      assert.equal(editor.selection.start.line, 1);
-      assert.equal(editor.selection.start.character, 2);
-      assert.equal(editor.selection.end.character, 11);
-    } finally {
-      await vscode.commands.executeCommand("workbench.action.closeAllEditors");
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
+      try {
+        await openCanonicalOccurrence(clusterNodeFor(c));
+        expectActiveSelection(file(CANONICAL_FILE_NAME), 1, 2, 11, "canonical command must open an editor");
+      } finally {
+        await vscode.commands.executeCommand(CLOSE_ALL_EDITORS);
+      }
+    });
   });
 
   test("openCanonicalOccurrence is a no-op for an empty cluster", async () => {

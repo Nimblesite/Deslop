@@ -17,7 +17,7 @@ use anyhow::{anyhow, Context as _};
 use assert_cmd::Command;
 use serde_json::Value;
 
-use super::{field, store::read_single_log, Result};
+use super::{field, scan_dir::temp_scan_dir, store::read_single_log, Result};
 
 /// Rewrites a same-length, byte-distinct substring in `<scan_root>/<file>`:
 /// `from` → `to`, first occurrence only.
@@ -252,6 +252,17 @@ pub(crate) fn run_store_on(
     Ok((serde_json::from_slice(&bytes)?, counters))
 }
 
+/// [`run_capturing_bytes`] with the parse store off and the report
+/// parsed: the pass that must consult, and so sweep, nothing.
+pub(crate) fn run_store_off(
+    scan_root: &Path,
+    out_dir: &Path,
+    min_nodes: u32,
+) -> Result<(Value, ReuseCounters)> {
+    let (bytes, counters) = run_capturing_bytes(scan_root, out_dir, min_nodes, Store::Off, &[])?;
+    Ok((serde_json::from_slice(&bytes)?, counters))
+}
+
 /// Renders one report over `scan_root` at `min_nodes` with the store in
 /// the given mode, into a throwaway output directory. The store-aware
 /// counterpart to `common::run_report`, which can only ever run with the
@@ -414,6 +425,27 @@ pub(crate) fn cold_then_warm(
         warm,
         warm_events,
     })
+}
+
+/// Seeds a fresh `<tmp>/src` scan root with `seed`, then runs the
+/// [`cold_then_warm`] cycle over it with `tmp` as the output root.
+/// Returns the workspace (bind it — dropping it deletes the store the
+/// warm pass just filled), the scan root and the cycle, so every
+/// "warm the store, then prove reuse" scenario opens with one line.
+///
+/// # Errors
+///
+/// Returns an error when the workspace cannot be created, `seed` fails,
+/// or the cycle's own assertions fail to run.
+pub(crate) fn seeded_cold_then_warm(
+    seed: impl FnOnce(&Path) -> Result<()>,
+    min_nodes: u32,
+    files: u64,
+) -> Result<(tempfile::TempDir, PathBuf, ColdThenWarm)> {
+    let (tmp, scan_root) = temp_scan_dir("src")?;
+    seed(&scan_root)?;
+    let cycle = cold_then_warm(&scan_root, tmp.path(), min_nodes, files)?;
+    Ok((tmp, scan_root, cycle))
 }
 
 /// The report minus its top-level `cache_stats` member — the exact view

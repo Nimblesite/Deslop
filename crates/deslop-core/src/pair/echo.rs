@@ -36,7 +36,7 @@ use super::CandidatePair;
 use crate::{
     ast::ByteRange,
     cluster::scope::DeclarationScopes,
-    fingerprint::{Fingerprint, endpoint_pair},
+    fingerprint::{endpoint_pair, Fingerprint},
     state::FileId,
 };
 

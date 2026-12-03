@@ -12,15 +12,15 @@ use std::{
 
 use super::{
     super::{
-        CROSS_LANGUAGE_MIN_JACCARD, CandidatePair, FUSED_THRESHOLD, LSH_ONLY_MIN_JACCARD,
-        LSH_ONLY_MIN_NODE_COUNT, PairScore, construction_survives, rescue_eligible,
+        construction_survives, rescue_eligible, CandidatePair, PairScore,
+        CROSS_LANGUAGE_MIN_JACCARD, FUSED_THRESHOLD, LSH_ONLY_MIN_JACCARD, LSH_ONLY_MIN_NODE_COUNT,
     },
     candidate_ranges_are_valid, endpoint_node_counts, jaccard_for, order, same_language_indexes,
 };
 use crate::{
     embedding::EmbeddingPair,
     fingerprint::Fingerprint,
-    lsh::{BANDS, SignatureLookup, equal_run_end},
+    lsh::{equal_run_end, SignatureLookup, BANDS},
     state::FileId,
 };
 

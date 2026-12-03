@@ -1,25 +1,20 @@
 //! End-to-end coverage for occurrence locations ([LOCATION-LINE-COLUMN]).
 
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use serde_json::Value;
 
-use crate::common::{scan_dir::temp_scan_dir, *};
+use crate::{
+    cli::support::{fixture_run_reports, RenderedReports},
+    common::{scan_dir::temp_scan_dir, *},
+};
 
 #[test]
 fn rendered_occurrence_locations_are_line_column_not_byte_ranges() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
-    let output = tmp.path().join("report");
-    let mut cmd = deslop_cmd(&fixture("csharp-small"), &output)?;
-    let _assertion = cmd.args(["--min-nodes", "8"]).assert().success();
-    let text = fs::read_to_string(with_ext(&output, "txt"))?;
-    let html = fs::read_to_string(with_ext(&output, "html"))?;
-    assert_human_locations(&text, "text report");
-    assert_human_locations(visible_html_body(&html), "HTML report");
+    let rendered = fixture_run_reports("csharp-small", &["--min-nodes", "8"])?;
+    assert_human_locations(&rendered.txt, "text report");
+    assert_human_locations(visible_html_body(&rendered.html), "HTML report");
     Ok(())
 }
 
@@ -211,22 +206,25 @@ fn every_rendered_json_path_is_spelled_with_forward_slashes() -> Result<()> {
         "the staged clone pair must be named by its nested path: {report:#}",
     );
 
-    let mut per_file = metric_paths(&report, "per_file");
-    per_file.sort();
     assert_eq!(
-        per_file,
+        sorted_metric_paths(&report, "per_file"),
         vec![ALPHA_PATH.to_owned(), BETA_PATH.to_owned()],
         "per-file metric rows carry the same spelling as occurrences: {report:#}",
     );
-
-    let mut folders = metric_paths(&report, "folders");
-    folders.sort();
     assert_eq!(
-        folders,
+        sorted_metric_paths(&report, "folders"),
         FOLDER_ROWS.map(str::to_owned).to_vec(),
         "folder rollups group the segments a client splits a file row into: {report:#}",
     );
     Ok(())
+}
+
+/// The paths of the report's `metrics.<key>` rows, sorted so row order
+/// never decides the comparison.
+fn sorted_metric_paths(report: &Value, key: &str) -> Vec<String> {
+    let mut paths = metric_paths(report, key);
+    paths.sort();
+    paths
 }
 
 // [OUTPUT-SCHEMA-PATH-SEPARATOR] The derived text and HTML renderings
@@ -236,9 +234,12 @@ fn every_rendered_json_path_is_spelled_with_forward_slashes() -> Result<()> {
 #[test]
 fn derived_text_and_html_carry_the_json_path_spelling() -> Result<()> {
     let (_tmp, output) = nested_corpus_reports()?;
-    let json = fs::read_to_string(with_ext(&output, "json"))?;
-    let text = fs::read_to_string(with_ext(&output, "txt"))?;
-    let html = fs::read_to_string(with_ext(&output, "html"))?;
+    let reports = RenderedReports::under(&output)?;
+    let RenderedReports {
+        json,
+        txt: text,
+        html,
+    } = reports;
 
     for (label, rendered) in [("JSON", &json), ("text", &text), ("HTML", &html)] {
         for expected in [ALPHA_PATH, BETA_PATH] {

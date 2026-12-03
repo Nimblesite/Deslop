@@ -17,7 +17,7 @@
 
 use super::{Aligner, PostNode};
 use crate::overlap::{
-    shapes::{Lcg, RefTree, SEED, forest_nodes, generate, postorder},
+    shapes::{forest_nodes, generate, postorder, Lcg, RefTree, SEED},
     view::EndpointView,
 };
 
@@ -78,6 +78,15 @@ fn uniform_branch(kind: &'static str) -> RefTree {
             })
             .collect(),
     }
+}
+
+/// The generated corpus: [`GENERATED_SHAPES`] shapes from the seeded
+/// source, the same for every test so each measures the same trees.
+fn generated_shapes() -> Vec<RefTree> {
+    let mut source = Lcg(SEED);
+    (0..GENERATED_SHAPES)
+        .map(|_| generate(&mut source, MAX_GENERATED_NODES))
+        .collect()
 }
 
 /// [FUSED-SHARED-SUBTREE] Identical topology plus disjoint changed kinds
@@ -254,10 +263,7 @@ fn promote(rest: &[RefTree], children: &[RefTree]) -> Vec<RefTree> {
 /// symmetric, and a decomposition bug is often not.
 #[test]
 fn the_dynamic_program_matches_the_textbook_recurrence() {
-    let mut source = Lcg(SEED);
-    let shapes: Vec<RefTree> = (0..GENERATED_SHAPES)
-        .map(|_| generate(&mut source, MAX_GENERATED_NODES))
-        .collect();
+    let shapes = generated_shapes();
     let sequences: Vec<Vec<PostNode>> = shapes.iter().map(postorder).collect();
     let mut compared = 0_usize;
     let mut non_trivial = 0_usize;
@@ -303,10 +309,7 @@ fn the_dynamic_program_matches_the_textbook_recurrence() {
 /// *identity* is the zero case rather than some other coincidence.
 #[test]
 fn identical_shapes_cost_nothing_and_differing_ones_cost_something() {
-    let mut source = Lcg(SEED);
-    let shapes: Vec<RefTree> = (0..GENERATED_SHAPES)
-        .map(|_| generate(&mut source, MAX_GENERATED_NODES))
-        .collect();
+    let shapes = generated_shapes();
     for (index, shape) in shapes.iter().enumerate() {
         let sequence = postorder(shape);
         let distance = Aligner::default().distance(&sequence, &sequence);
@@ -339,10 +342,7 @@ fn identical_shapes_cost_nothing_and_differing_ones_cost_something() {
 /// than the one that wrote it.
 #[test]
 fn a_reused_aligner_measures_what_a_fresh_one_does() {
-    let mut source = Lcg(SEED);
-    let shapes: Vec<RefTree> = (0..GENERATED_SHAPES)
-        .map(|_| generate(&mut source, MAX_GENERATED_NODES))
-        .collect();
+    let shapes = generated_shapes();
     let mut sequences: Vec<Vec<PostNode>> = shapes.iter().map(postorder).collect();
     // Largest first, so every later pair reuses grids sized for a
     // bigger problem — the arrangement a stale cell survives.

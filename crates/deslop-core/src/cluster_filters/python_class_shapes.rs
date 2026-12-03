@@ -16,12 +16,13 @@
 use tree_sitter::Node;
 
 use super::{
-    Snippet, enclosing_kind,
+    enclosing_kind,
     helpers::{field_of_kind, identifier_bytes, parse_member},
     is_multi_member_language_cluster, language_cluster_shapes,
     node_search::KindSearch,
+    Snippet,
 };
-use crate::ast::{ByteRange, named_children};
+use crate::ast::{named_children, ByteRange};
 
 /// Detects **a**: every cluster occurrence is a Python
 /// `class X(StrEnum)` (or `class X(str, Enum)`) declaration whose body

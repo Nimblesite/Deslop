@@ -38,8 +38,7 @@ fn assert_intact_pair(json: &str) -> Result<()> {
         "intact functions still form their clone cluster"
     );
     let cluster = require_cluster_spanning(&clusters, FILES[0], FILES[1])?;
-    assert_eq!(field(cluster, "rank").as_u64(), Some(EXPECTED_RANK));
-    assert_eq!(field(cluster, "kind").as_str(), Some(EXPECTED_KIND));
+    assert_rank_and_kind(cluster, EXPECTED_RANK, EXPECTED_KIND);
     let occurrences = require_array(cluster, "/occurrences", "intact ML pair")?;
     assert_eq!(occurrences.len(), FILES.len());
     for occurrence in occurrences {

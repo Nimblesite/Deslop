@@ -82,6 +82,24 @@ const FORBIDDEN_CONFIGS: [(&str, &str); 4] = [
 
 /// Every key in the report, at every depth, with its path — so a
 /// forbidden field cannot hide inside a nested object.
+/// Asserts `value` is an object holding exactly `keys`, sorted, so the
+/// wire is closed: `why` names the contract a stray key would breach.
+fn assert_object_keys(value: &Value, keys: &[&str], why: &str) {
+    let mut present: Vec<&str> = value
+        .as_object()
+        .map_or_default(|map| map.keys().map(String::as_str).collect());
+    present.sort_unstable();
+    assert_eq!(present, keys, "{why}: {value:#}");
+}
+
+/// A workspace holding the one byte-identical pair the refusal runs scan.
+fn duplicated_repo() -> Result<(tempfile::TempDir, std::path::PathBuf)> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().join("repo");
+    write_identical_pair(&root, DUPLICATED_EXTENSION, DUPLICATED_SOURCE)?;
+    Ok((tmp, root))
+}
+
 fn key_paths(value: &Value, prefix: &str, found: &mut Vec<String>) {
     match value {
         Value::Object(map) => {
@@ -140,24 +158,14 @@ fn no_surface_carries_an_evidence_weighted_duplication_figure() -> Result<()> {
 
     // The metrics object carries the engine's figures and no companion.
     let metrics = field(&report, "metrics");
-    let mut present: Vec<&str> = metrics
-        .as_object()
-        .map_or_default(|map| map.keys().map(String::as_str).collect());
-    present.sort_unstable();
-    assert_eq!(
-        present, ALLOWED_METRIC_KEYS,
-        "the metrics wire is closed: {metrics:#}"
-    );
+    assert_object_keys(metrics, &ALLOWED_METRIC_KEYS, "the metrics wire is closed");
 
     // [EXIT-CODES] One threshold verdict, three fields, engine-stamped.
     let threshold = field(metrics, "threshold");
-    let mut verdict_fields: Vec<&str> = threshold
-        .as_object()
-        .map_or_default(|map| map.keys().map(String::as_str).collect());
-    verdict_fields.sort_unstable();
-    assert_eq!(
-        verdict_fields, THRESHOLD_FIELDS,
-        "a threshold verdict is percent, breached and source: {threshold:#}"
+    assert_object_keys(
+        threshold,
+        &THRESHOLD_FIELDS,
+        "a threshold verdict is percent, breached and source",
     );
     assert_eq!(
         field(threshold, "source"),
@@ -232,9 +240,7 @@ fn a_weighted_threshold_flag_is_a_usage_error() -> Result<()> {
     // [EXIT-CODES-WEIGHTED] A flag that does not exist must fail loudly.
     // Accepting and ignoring one would let a caller believe a weighted
     // gate ran when the only gate is the engine's own percentage.
-    let tmp = tempfile::tempdir()?;
-    let scan_root = tmp.path().join("repo");
-    write_identical_pair(&scan_root, DUPLICATED_EXTENSION, DUPLICATED_SOURCE)?;
+    let (tmp, scan_root) = duplicated_repo()?;
     for flag in FORBIDDEN_FLAGS {
         let mut command = deslop_cmd(&scan_root, &tmp.path().join("report"))?;
         let _assertion = command.arg(flag).arg("10.0").assert().code(USAGE_EXIT_CODE);
@@ -244,9 +250,7 @@ fn a_weighted_threshold_flag_is_a_usage_error() -> Result<()> {
 
 #[test]
 fn retired_metric_configuration_is_rejected_before_analysis() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
-    let root = tmp.path().join("repo");
-    write_identical_pair(&root, DUPLICATED_EXTENSION, DUPLICATED_SOURCE)?;
+    let (tmp, root) = duplicated_repo()?;
     let config = root.join(".deslop.toml");
     for (body, field) in FORBIDDEN_CONFIGS {
         fs::write(&config, body)?;

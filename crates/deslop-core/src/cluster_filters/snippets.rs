@@ -19,7 +19,7 @@ use super::{
     polymorphic::OwnedSubject,
 };
 use crate::{
-    ast::{ByteRange, named_children},
+    ast::{named_children, ByteRange},
     fingerprint::Fingerprint,
     lang::shared::parse_source,
     state::FileId,

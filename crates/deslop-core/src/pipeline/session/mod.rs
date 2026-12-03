@@ -33,8 +33,8 @@ use store::CorpusStore;
 use super::{config::EmbeddingSettings, corpus::FingerprintCorpus, open_buffers::OpenBuffers};
 use crate::{
     boilerplate::BoilerplateRange,
-    config::{ExclusionConfig, is_config_path, watched_config_paths},
-    discover::{DiscoveredFile, DiscoveryResult, IgnoreMatcher, is_ignore_rule_path},
+    config::{is_config_path, watched_config_paths, ExclusionConfig},
+    discover::{is_ignore_rule_path, DiscoveredFile, DiscoveryResult, IgnoreMatcher},
     error::CoreError,
     lang::LanguageParser,
     report::{CacheStats, Report},

@@ -12,13 +12,16 @@
 
 #![cfg(unix)]
 
-use anyhow::{anyhow, ensure, Context, Result};
+use anyhow::{ensure, Context, Result};
 use common::{
-    lsp_child::lsp_workspace_with_socket, rescan_call, u64_field, wait_for_state_then_init_mcp,
+    live_mcp_after_state_file, live_mcp_with_baseline, rescan_call, u64_field, value_array,
 };
 use serde_json::Value;
 
 use crate::common;
+
+/// The fixture files overwritten to eliminate every cluster.
+const FIXTURE_FILES: [&str; 4] = ["Alpha.cs", "Beta.cs", "Gamma.cs", "Delta.cs"];
 
 /// One unique C# file body that shares no normalised subtrees with
 /// the rest of the corpus, so writing it eliminates any cluster the
@@ -35,31 +38,21 @@ fn unique_body(seed: u32) -> String {
 /// payload that reports the post-refresh generation.
 #[test]
 fn issue_153_single_rescan_reflects_post_edit_state() -> Result<()> {
-    let (workspace, _lsp_guard, _socket) = lsp_workspace_with_socket()?;
-    let mut mcp = wait_for_state_then_init_mcp(workspace.path())?;
-
-    // Baseline must have at least one cluster — otherwise the test
-    // cannot prove the rescan is doing real work.
-    let baseline = rescan_call(&mut mcp, &[])?;
-    let baseline_clusters = clusters_array(&baseline)?;
-    ensure!(
-        !baseline_clusters.is_empty(),
-        "fixture must produce at least one cluster before edits; baseline={baseline}",
-    );
+    let mut session =
+        live_mcp_with_baseline("fixture must produce at least one cluster before edits")?;
 
     // Eliminate every cluster: overwrite every fixture file with
     // body that shares no normalised subtrees.
-    let names = ["Alpha.cs", "Beta.cs", "Gamma.cs", "Delta.cs"];
     let mut paths = Vec::new();
-    for (index, name) in names.iter().enumerate() {
-        let file = workspace.path().join(name);
+    for (index, name) in FIXTURE_FILES.iter().enumerate() {
+        let file = session.workspace.path().join(name);
         let seed = u32::try_from(index).unwrap_or(0);
         std::fs::write(&file, unique_body(seed)).with_context(|| format!("overwrite {name}"))?;
         paths.push(file.to_string_lossy().into_owned());
     }
 
-    let rescan = rescan_call(&mut mcp, &paths)?;
-    let after_clusters = clusters_array(&rescan)?;
+    let rescan = rescan_call(&mut session.mcp, &paths)?;
+    let after_clusters = value_array(&rescan, "/page/clusters")?;
     let after_generation = u64_field(&rescan, "generation")?;
     ensure!(
         after_generation > 0,
@@ -83,8 +76,7 @@ fn issue_153_single_rescan_reflects_post_edit_state() -> Result<()> {
 /// catches up.
 #[test]
 fn issue_153_rescan_occurrence_offsets_reflect_post_edit_file() -> Result<()> {
-    let (workspace, _lsp_guard, _socket) = lsp_workspace_with_socket()?;
-    let mut mcp = wait_for_state_then_init_mcp(workspace.path())?;
+    let (workspace, _lsp_guard, mut mcp) = live_mcp_after_state_file()?;
 
     // Insert a long leading comment block into Alpha.cs so the
     // surviving Alpha occurrence shifts down by many bytes. The
@@ -101,7 +93,7 @@ fn issue_153_rescan_occurrence_offsets_reflect_post_edit_file() -> Result<()> {
     // (the `paths` argument is informational). The first call must
     // already reflect the post-edit Alpha offsets, never the second.
     let rescan = rescan_call(&mut mcp, &[])?;
-    let after_clusters = clusters_array(&rescan)?;
+    let after_clusters = value_array(&rescan, "/page/clusters")?;
     ensure!(
         !after_clusters.is_empty(),
         "Alpha/Beta cluster must survive a comment-only edit: {rescan}",
@@ -143,14 +135,4 @@ fn issue_153_rescan_occurrence_offsets_reflect_post_edit_file() -> Result<()> {
         "Alpha.cs must appear in at least one cluster after edit: {rescan}",
     );
     Ok(())
-}
-
-/// Extracts the `clusters` JSON array from the page a rescan payload
-/// wraps (`{ generation, summary, page }`, [MCP-TOOLS]).
-fn clusters_array(structured: &Value) -> Result<Vec<Value>> {
-    structured
-        .pointer("/page/clusters")
-        .and_then(Value::as_array)
-        .cloned()
-        .ok_or_else(|| anyhow!("rescan payload missing clusters array: {structured}"))
 }

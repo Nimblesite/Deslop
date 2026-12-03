@@ -377,9 +377,7 @@ fn technical_mode_names_the_clone_kind_in_the_breakdown_row() -> Result<()> {
 // "Worst offender" callout.
 #[test]
 fn plain_summary_on_empty_scan_root_has_no_worst_offender_line() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
-    let empty = tmp.path().join("empty");
-    fs::create_dir_all(&empty)?;
+    let (tmp, empty) = temp_scan_dir("empty")?;
     let mut cmd = deslop_command(&empty, &tmp.path().join(REPORT_OUTPUT_STEM))?;
     let assertion = cmd.arg(NO_COLOR_FLAG).assert().success();
     let stderr = stderr_text(&assertion)?;

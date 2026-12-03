@@ -9,18 +9,7 @@
 
 use std::{fs, path::Path};
 
-use crate::common::{signals::assert_no_pair_surface_on_cluster, *};
-
-/// The clone body shared verbatim by `src/a/alpha.rs` and
-/// `src/b/beta.rs`: seven lines, byte-identical, guaranteed to cluster
-/// at `--min-nodes 8`.
-const CLONE_BODY: &str = "pub fn compute(items: &[i32]) -> i32 {\n\
-    \x20   let mut total = 0;\n\
-    \x20   for item in items {\n\
-    \x20       if *item > 0 { total += item * 2; } else { total -= item; }\n\
-    \x20   }\n\
-    \x20   total\n\
-}\n";
+use crate::common::{seeded::CLONE_BODY, signals::assert_no_pair_surface_on_cluster, *};
 
 /// Twelve clean lines for `src/a/clean.rs`. Every block has its own
 /// shape — one guard `if`, one two-arm `match` — because a repeated

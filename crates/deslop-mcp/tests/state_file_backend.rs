@@ -26,7 +26,7 @@ use std::{fs, time::Duration};
 use anyhow::{ensure, Context, Result};
 use common::{
     call_tool, cluster_ids, copied_fixture, initialized_mcp, lsp_child::lsp_workspace_with_socket,
-    spawn_lsp_and_wait_for_socket, structured_content, u64_field, wait_for_path, SOCKET_TIMEOUT,
+    lsp_with_seed_cache, spawn_lsp_and_wait_for_socket, structured_content, u64_field, BETA_FILE,
 };
 use serde_json::{json, Value};
 
@@ -58,7 +58,7 @@ fn issue_90_report_get_reflects_lsp_state_between_plain_calls() -> Result<()> {
 
     // Mutate Beta.cs so a re-analysis would produce a different
     // cluster set, then force the LSP to re-run.
-    let beta = workspace.path().join("Beta.cs");
+    let beta = workspace.path().join(BETA_FILE);
     let original = fs::read(&beta)?;
     fs::write(
         &beta,
@@ -95,10 +95,7 @@ fn issue_90_report_get_reflects_lsp_state_between_plain_calls() -> Result<()> {
 /// initial-pass install paths may write it.
 #[test]
 fn mcp_read_does_not_mutate_lsp_seed_cache() -> Result<()> {
-    let workspace = copied_fixture()?;
-    let _lsp_guard = spawn_lsp_and_wait_for_socket(workspace.path())?;
-    let state_file = workspace.path().join(".deslop/cache/live-report.json");
-    wait_for_path(&state_file, SOCKET_TIMEOUT).context("wait for seed cache")?;
+    let (workspace, _lsp_guard, state_file) = lsp_with_seed_cache()?;
 
     // Sample mtime + bytes after the LSP's initial pass has settled.
     // A small sleep here is unavoidable: the cold-pass install can

@@ -150,12 +150,9 @@ fn validated_occurrence_slice(occurrence: &Value) -> Result<Vec<u8>> {
         "occurrence [{start}..{end}) must lie within {path}'s {} bytes",
         source.len()
     );
-    let start_line = field(occurrence, "start_line")
-        .as_u64()
-        .with_context(|| format!("occurrence in {path} is missing start_line"))?;
-    let end_line = field(occurrence, "end_line")
-        .as_u64()
-        .with_context(|| format!("occurrence in {path} is missing end_line"))?;
+    let owner = format!("occurrence in {path}");
+    let start_line = require_u64(occurrence, "start_line", &owner)?;
+    let end_line = require_u64(occurrence, "end_line", &owner)?;
     assert!(
         start_line >= 1 && start_line <= end_line,
         "occurrence lines {start_line}..{end_line} in {path} must be one-based and ordered"
@@ -310,17 +307,30 @@ fn rank_of_exact_file_set(golden: &Value, files: &[&str]) -> Result<usize> {
         .ok_or_else(|| anyhow!("no cluster spans exactly {files:?}: {golden}"))
 }
 
+/// `value`'s `u64` field `name`, or an error naming `owner` and the field
+/// it lacks, so a missing figure is never read as a zero.
+fn require_u64(value: &Value, name: &str, owner: &str) -> Result<u64> {
+    value
+        .get(name)
+        .and_then(Value::as_u64)
+        .with_context(|| format!("{owner} is missing {name}: {value}"))
+}
+
 /// Repo metrics must be transparent arithmetic over the cluster list:
 /// duplicated LOC recomputed from the visible occurrence spans, the
 /// percentage recomputed from the two LOC totals, per-file rows summing
 /// to the repo totals, and the fixed-flag run carrying no threshold.
 fn assert_metrics_arithmetic(golden: &Value) -> Result<()> {
-    let analysed = metric_field(golden, "analysed_loc")
-        .as_u64()
-        .with_context(|| format!("metrics is missing analysed_loc: {golden}"))?;
-    let duplicated = metric_field(golden, "duplicated_loc")
-        .as_u64()
-        .with_context(|| format!("metrics is missing duplicated_loc: {golden}"))?;
+    let analysed = require_u64(
+        metric_field(golden, "analysed_loc"),
+        "analysed_loc",
+        "metrics",
+    )?;
+    let duplicated = require_u64(
+        metric_field(golden, "duplicated_loc"),
+        "duplicated_loc",
+        "metrics",
+    )?;
     assert!(
         analysed > 0,
         "five source files must analyse to LOC: {golden}"
@@ -377,12 +387,9 @@ fn assert_per_file_rows(golden: &Value, analysed: u64, duplicated: u64) -> Resul
             corpus_dir().join(path).is_file(),
             "per-file metric row {path} must reference a corpus file"
         );
-        let row_analysed = field(row, "analysed_loc")
-            .as_u64()
-            .with_context(|| format!("{path}: per-file row is missing analysed_loc"))?;
-        let row_duplicated = field(row, "duplicated_loc")
-            .as_u64()
-            .with_context(|| format!("{path}: per-file row is missing duplicated_loc"))?;
+        let owner = format!("{path}: per-file row");
+        let row_analysed = require_u64(row, "analysed_loc", &owner)?;
+        let row_duplicated = require_u64(row, "duplicated_loc", &owner)?;
         assert!(
             row_duplicated <= row_analysed,
             "{path}: per-file duplicated LOC exceeds its analysed LOC: {row}"

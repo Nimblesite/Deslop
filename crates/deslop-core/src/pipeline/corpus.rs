@@ -22,11 +22,11 @@ use crate::{
     boilerplate::BoilerplateRange,
     discover::DiscoveredFile,
     error::CoreError,
-    fingerprint::{Fingerprint, collect_non_boilerplate_fingerprints},
-    fpcache::{CachedFile, FingerprintCache, sweep_store},
+    fingerprint::{collect_non_boilerplate_fingerprints, Fingerprint},
+    fpcache::{sweep_store, CachedFile, FingerprintCache},
     lang::LanguageParser,
     report::CacheStats,
-    report_metrics::{AnalysedLines, count_analysed_lines},
+    report_metrics::{count_analysed_lines, AnalysedLines},
     sibling::collect_non_boilerplate_sibling_fingerprints,
     state::FileId,
 };
@@ -48,7 +48,8 @@ pub use registry::{
     watched_source_extensions,
 };
 pub use shards::skip_reason;
-use shards::{AbsorbTarget, PassState, absorb_file_work, parallel_file_work, serial_file_work};
+use shards::{absorb_file_work, parallel_file_work, serial_file_work, AbsorbTarget, PassState};
+use stats::add_cache_stats;
 pub use stats::{CorpusBuildState, CorpusBuildStats};
 
 /// Files between corpus-build progress records
@@ -194,25 +195,11 @@ fn fingerprint_corpus_with_workers(
         )?;
         pass_state.build.absorb(&shard_state.build);
         pass_state.skipped = std::mem::take(&mut shard_state.skipped);
-        pass_state.cache_stats.hits = pass_state
-            .cache_stats
-            .hits
-            .saturating_add(shard_state.cache_stats.hits);
-        pass_state.cache_stats.misses = pass_state
-            .cache_stats
-            .misses
-            .saturating_add(shard_state.cache_stats.misses);
+        add_cache_stats(&mut pass_state.cache_stats, &shard_state.cache_stats);
         fingerprints_running = target.fingerprints_running;
     }
     corpus.skipped = std::mem::take(&mut pass_state.skipped);
-    corpus.cache_stats.hits = corpus
-        .cache_stats
-        .hits
-        .saturating_add(pass_state.cache_stats.hits);
-    corpus.cache_stats.misses = corpus
-        .cache_stats
-        .misses
-        .saturating_add(pass_state.cache_stats.misses);
+    add_cache_stats(&mut corpus.cache_stats, &pass_state.cache_stats);
     log_corpus_built(
         files.len(),
         fingerprints_running,

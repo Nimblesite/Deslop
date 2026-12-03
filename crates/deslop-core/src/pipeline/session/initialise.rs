@@ -1,17 +1,35 @@
 //! Initial analysis from disk and editor sources ([LIVE-OPEN-BUFFERS]).
 
-use super::{PipelineSession, build_store, load_exclusion, log_discovery_summary};
+use super::{build_store, load_exclusion, log_discovery_summary, PipelineSession};
 use crate::{
-    discover::{IgnoreMatcher, discover_files},
+    discover::{discover_files, IgnoreMatcher},
     error::CoreError,
     pipeline::{
-        EmbeddingSettings, OpenBuffers, PipelineConfig,
         corpus::{build_extension_map, default_parsers, fingerprint_corpus},
+        EmbeddingSettings, OpenBuffers, PipelineConfig,
     },
     report::Report,
     state::{FileId, LivePaths},
 };
 use std::{collections::HashMap, path::PathBuf, sync::Arc};
+
+/// The configuration every session constructor assembles from the same
+/// five inputs.
+fn config(
+    root: PathBuf,
+    min_nodes: u32,
+    config_path: Option<PathBuf>,
+    embedding: EmbeddingSettings<'_>,
+    incremental: bool,
+) -> PipelineConfig<'_> {
+    PipelineConfig {
+        root,
+        min_nodes,
+        config_path,
+        embedding,
+        incremental,
+    }
+}
 
 impl PipelineSession {
     /// Runs the first full analysis against `root` and returns the
@@ -50,13 +68,7 @@ impl PipelineSession {
         config_path: Option<PathBuf>,
         embedding: EmbeddingSettings<'_>,
     ) -> Result<(Self, Report), CoreError> {
-        let config = PipelineConfig {
-            root,
-            min_nodes,
-            config_path,
-            embedding,
-            incremental,
-        };
+        let config = config(root, min_nodes, config_path, embedding, incremental);
         Self::initialise_from_sources(config, None, &OpenBuffers::default(), true)
     }
 
@@ -78,13 +90,7 @@ impl PipelineSession {
         embedding: EmbeddingSettings<'_>,
         diff: Option<&crate::diff_scope::ParsedDiff>,
     ) -> Result<(Self, Report), CoreError> {
-        let config = PipelineConfig {
-            root,
-            min_nodes,
-            config_path,
-            embedding,
-            incremental,
-        };
+        let config = config(root, min_nodes, config_path, embedding, incremental);
         Self::initialise_from_sources(config, diff, &OpenBuffers::default(), false)
     }
 

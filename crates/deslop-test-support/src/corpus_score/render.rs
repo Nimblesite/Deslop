@@ -21,7 +21,7 @@ mod verdict;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use cells::{ABSENT, counted, header, row, score_cell, signed, signed_fraction};
+use cells::{counted, header, row, score_cell, signed, signed_fraction, ABSENT};
 use checks::checks_section;
 use cost::{cost_section, standing_cost};
 use coverage::{coverage_section, coverage_value};
@@ -32,13 +32,13 @@ use serde::Serialize;
 use verdict::verdict_banner;
 
 use super::{
-    RepoScore, RunCost, ScoredEntry,
     checks::CheckOutcome,
     gate::{CorpusChange, CorpusTotals, Degradation},
     history::HistoryCheck,
     outcomes::{PairKey, PairOutcome},
     source::Source,
     verdict::Verdict,
+    RepoScore, RunCost, ScoredEntry,
 };
 
 /// One engine in a scored run.

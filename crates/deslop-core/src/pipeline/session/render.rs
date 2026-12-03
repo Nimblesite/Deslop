@@ -16,17 +16,17 @@ use super::{
     super::{
         config::PipelineConfig,
         corpus::parser_for_language,
-        embedding_pass::{CorpusView, run_embedding_pass},
+        embedding_pass::{run_embedding_pass, CorpusView},
     },
-    PipelineSession,
     pair_ledger::{PairLedger, StoreChanges},
     verdicts::{CarriedVerdicts, VerdictPass},
+    PipelineSession,
 };
 use crate::{
-    cluster_filters::{ParseCache, split_noise_verbatim_families, split_structural_families},
+    cluster_filters::{split_noise_verbatim_families, split_structural_families, ParseCache},
     error::CoreError,
     pair::cluster_by_transitive_closure,
-    report::{CacheStats, Report, ReportInputs, render_report},
+    report::{render_report, CacheStats, Report, ReportInputs},
     state::FileId,
 };
 

@@ -14,12 +14,12 @@ use std::{
     process::Command,
 };
 
-use anyhow::{Context, Result, anyhow, ensure};
+use anyhow::{anyhow, ensure, Context, Result};
 use common::{
-    McpHandle, array_field, call_tool, initialized_mcp, lsp_child::lsp_workspace_with_socket,
-    str_field, structured_content,
+    call_tool, cluster_ids, initialized_mcp, lsp_child::lsp_workspace_with_socket, str_field,
+    McpHandle,
 };
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 use crate::common;
 
@@ -85,8 +85,8 @@ fn cluster_by_id_accepts_seven_hex_slug() -> Result<()> {
     let slug = cli_cluster_slug(workspace.path(), &full_id)?;
 
     let mut mcp = initialized_mcp(workspace.path())?;
-    let full = mcp_cluster_by_id(&mut mcp, &full_id)?;
-    let by_slug = mcp_cluster_by_id(&mut mcp, &slug)?;
+    let full = cluster_by_id(&mut mcp, &full_id)?;
+    let by_slug = cluster_by_id(&mut mcp, &slug)?;
     let full_resolved = str_field(&full, "id")?;
     let slug_resolved = str_field(&by_slug, "id")?;
     assert_eq!(
@@ -110,7 +110,9 @@ fn cli_cluster_slug(root: &Path, full_id: &str) -> Result<String> {
         .output()?;
     ensure!(output.status.success(), "CLI failed: {output:?}");
     let summary = String::from_utf8(output.stderr)?;
-    let expected = full_id.get(..SLUG_LEN).unwrap_or_default();
+    let expected = full_id
+        .get(..SLUG_LEN)
+        .ok_or_else(|| anyhow!("id shorter than its slug: {full_id}"))?;
     let slug = summary
         .lines()
         .filter_map(|line| line.split_whitespace().next())
@@ -125,11 +127,7 @@ fn cli_cluster_slug(root: &Path, full_id: &str) -> Result<String> {
 /// which never reorders or drops clusters — only caps occurrences).
 fn lsp_report_cluster_ids(socket: &Path) -> Result<Vec<String>> {
     let result = lsp_ipc_call(socket, "report/get", &json!({}))?;
-    let clusters = array_field(&result, "clusters")?;
-    Ok(clusters
-        .iter()
-        .filter_map(|cluster| cluster.get("id").and_then(Value::as_str).map(str::to_owned))
-        .collect())
+    Ok(cluster_ids(&result))
 }
 
 /// Calls MCP `top-offenders` with a generous occurrence budget so the
@@ -145,23 +143,12 @@ fn mcp_top_offenders_ids(mcp: &mut McpHandle, n: usize) -> Result<Vec<String>> {
             "max_occurrences": 100_000_usize,
         }),
     )?;
-    let clusters = array_field(&payload, "clusters")?;
-    Ok(clusters
-        .iter()
-        .filter_map(|cluster| cluster.get("id").and_then(Value::as_str).map(str::to_owned))
-        .collect())
+    Ok(cluster_ids(&payload))
 }
 
-/// Calls MCP `cluster-by-id` and returns the structured payload.
-fn mcp_cluster_by_id(mcp: &mut McpHandle, id: &str) -> Result<Value> {
-    let response = mcp.request(
-        "tools/call",
-        &json!({
-            "name": "cluster-by-id",
-            "arguments": { "id": id }
-        }),
-    )?;
-    structured_content(&response, "cluster-by-id")
+/// Calls MCP `cluster-by-id` for `id` and returns the structured payload.
+fn cluster_by_id(mcp: &mut McpHandle, id: &str) -> Result<Value> {
+    call_tool(mcp, "cluster-by-id", &json!({ "id": id }))
 }
 
 /// One-shot line-delimited JSON-RPC call against the LSP IPC socket.

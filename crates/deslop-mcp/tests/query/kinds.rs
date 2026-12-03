@@ -6,10 +6,7 @@ use anyhow::{anyhow, Context, Result};
 use deslop_core::{buckets::ClusterKind, report::ReportCluster};
 use serde_json::{json, Value};
 
-use crate::common::{
-    call_tool, copied_fixture, spawn_lsp_with_args, wait_for_state_then_init_mcp, ChildKillOnDrop,
-    McpHandle,
-};
+use crate::common::{call_tool, tcp_live_mcp_after_state_file, McpHandle};
 
 /// A persisted selection whose fixture has no matching cluster.
 const IDENTICAL_CONFIG: &str = "[total]\ninclude = [\"identical\"]\n";
@@ -111,15 +108,24 @@ fn assert_identical_only_page(page: &Value) -> Result<()> {
     Ok(())
 }
 
+/// How one page's clusters are checked against the configured kinds.
+type Expectation = fn(&Value) -> Result<()>;
+
 /// One explicit selection must not change what the next omitted selection inherits.
 fn check_queries(mcp: &mut McpHandle) -> Result<()> {
-    let override_nearly = arguments(Some(&[NEARLY_IDENTICAL]));
-    assert_nearly_identical_page(&call_tool(mcp, DUPLICATES, &override_nearly)?)?;
-    assert_identical_only_page(&call_tool(mcp, DUPLICATES, &arguments(None))?)?;
-    let override_identical = arguments(Some(&[IDENTICAL]));
-    assert_identical_only_page(&call_tool(mcp, DUPLICATES, &override_identical)?)?;
-    assert_nearly_identical_page(&call_tool(mcp, DUPLICATES, &override_nearly)?)?;
-    assert_identical_only_page(&call_tool(mcp, DUPLICATES, &arguments(None))?)?;
+    let nearly = arguments(Some(&[NEARLY_IDENTICAL]));
+    let identical = arguments(Some(&[IDENTICAL]));
+    let inherited = arguments(None);
+    let checks: [(&Value, Expectation); 5] = [
+        (&nearly, assert_nearly_identical_page),
+        (&inherited, assert_identical_only_page),
+        (&identical, assert_identical_only_page),
+        (&nearly, assert_nearly_identical_page),
+        (&inherited, assert_identical_only_page),
+    ];
+    for (args, expect) in checks {
+        expect(&call_tool(mcp, DUPLICATES, args)?)?;
+    }
     Ok(())
 }
 
@@ -152,11 +158,9 @@ fn check_invalid_kinds(mcp: &mut McpHandle) -> Result<()> {
 /// [MCP-TOOL-FILTERS-KINDS] Real LSP and MCP processes share one configured policy.
 #[test]
 fn configured_clone_kinds_are_inherited_and_explicit_arguments_override_one_call() -> Result<()> {
-    let workspace = copied_fixture()?;
-    fs::write(workspace.path().join(CONFIG_NAME), IDENTICAL_CONFIG)?;
-    let lsp = spawn_lsp_with_args(workspace.path(), &["--ipc-transport", "tcp"])?;
-    let _lsp = ChildKillOnDrop(lsp);
-    let mut mcp = wait_for_state_then_init_mcp(workspace.path())?;
+    let (_workspace, _lsp, mut mcp) = tcp_live_mcp_after_state_file(|root| {
+        Ok(fs::write(root.join(CONFIG_NAME), IDENTICAL_CONFIG)?)
+    })?;
     check_queries(&mut mcp)?;
     check_shared_filters(&mut mcp)?;
     check_invalid_kinds(&mut mcp)
@@ -165,10 +169,7 @@ fn configured_clone_kinds_are_inherited_and_explicit_arguments_override_one_call
 /// [MCP-TOOL-FILTERS-KINDS] The default selection and explicit empty set differ.
 #[test]
 fn default_clone_kinds_and_explicit_empty_selection_are_reported_truthfully() -> Result<()> {
-    let workspace = copied_fixture()?;
-    let lsp = spawn_lsp_with_args(workspace.path(), &["--ipc-transport", "tcp"])?;
-    let _lsp = ChildKillOnDrop(lsp);
-    let mut mcp = wait_for_state_then_init_mcp(workspace.path())?;
+    let (_workspace, _lsp, mut mcp) = tcp_live_mcp_after_state_file(|_| Ok(()))?;
     let inherited = call_tool(&mut mcp, DUPLICATES, &arguments(None))?;
     assert_nearly_identical_page(&inherited)?;
     assert_eq!(
@@ -185,10 +186,7 @@ fn default_clone_kinds_and_explicit_empty_selection_are_reported_truthfully() ->
 /// [MCP-TOOL-FILTERS] Every result-list tool advertises and applies the same filters.
 #[test]
 fn every_result_list_applies_shared_filter_arguments_before_pagination() -> Result<()> {
-    let workspace = copied_fixture()?;
-    let lsp = spawn_lsp_with_args(workspace.path(), &["--ipc-transport", "tcp"])?;
-    let _lsp = ChildKillOnDrop(lsp);
-    let mut mcp = wait_for_state_then_init_mcp(workspace.path())?;
+    let (_workspace, _lsp, mut mcp) = tcp_live_mcp_after_state_file(|_| Ok(()))?;
     assert_filter_schemas(&mut mcp)?;
     let baseline = call_tool(&mut mcp, DUPLICATES, &arguments(None))?;
     assert_nearly_identical_page(&baseline)?;

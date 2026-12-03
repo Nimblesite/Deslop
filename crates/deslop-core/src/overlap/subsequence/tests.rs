@@ -12,10 +12,10 @@
 
 use std::collections::HashMap;
 
-use super::{KindPositions, Row, common_subsequence_len};
+use super::{common_subsequence_len, KindPositions, Row};
 use crate::overlap::{
     alignment::{Aligner, PostNode},
-    shapes::{KINDS, Lcg, RefTree, SEED, generate, postorder},
+    shapes::{generate, postorder, Lcg, RefTree, KINDS, SEED},
 };
 
 /// Shapes generated for the soundness corpus; every ordered pair is

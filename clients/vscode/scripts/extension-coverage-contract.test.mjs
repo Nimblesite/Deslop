@@ -34,7 +34,7 @@ import { vsixRoot } from "./coverage-paths.mjs";
 /// Sandbox root. Under clients/vscode so the script's vsixRoot lands here.
 const SANDBOX = resolve(vsixRoot, ".tmp-extension-coverage-contract");
 /// The scripts the sandboxed copy of the entry point imports.
-const COPIED_SCRIPTS = ["extension-coverage.mjs", "coverage-paths.mjs"];
+const COPIED_SCRIPTS = ["extension-coverage.mjs", "coverage-paths.mjs", "coverage-report.mjs"];
 /// Exit status the stubbed clean recompile fails with.
 const RESTORE_EXIT = 3;
 /// The tools the script shells out to, every one stubbed.

@@ -101,6 +101,24 @@ fn evict_to(base: &Path, live: &LiveBlobs, store_bytes: u64, budget: u64) -> usi
     enforce_budget(inventory_of(base, live), store_bytes, budget)
 }
 
+/// Evicts from a `store_bytes` store down to `budget` and requires exactly
+/// one blob — `gone` — to be shed for `why`.
+fn assert_evicts_one(
+    base: &Path,
+    live: &LiveBlobs,
+    store_bytes: u64,
+    budget: u64,
+    gone: &Path,
+    why: &str,
+) {
+    let evicted = evict_to(base, live, store_bytes, budget);
+    assert_eq!(
+        evicted, 1,
+        "shedding one blob reaches the {budget}-byte budget"
+    );
+    assert!(!gone.exists(), "{why}");
+}
+
 /// The eviction class the inventory assigned to `path`, if it was
 /// inventoried at all.
 fn class_of(inventory: &[BlobRecord], path: &Path) -> Option<EvictionClass> {
@@ -200,27 +218,26 @@ fn budget_pressure_evicts_by_class_before_age_across_every_class() -> io::Result
     let (live_oldest, live) = write_live_blob(&current, 100, 100)?;
     let orphan_newer = write_blob(&current, b"fn gone() {}", 100, 5_000)?;
 
-    let first = evict_to(base.path(), &live, 300, 250);
-
-    assert_eq!(first, 1, "shedding one blob reaches the 250-byte budget");
-    assert!(
-        !other_blob.exists(),
-        "the other version's blob must be evicted first despite being the newest"
+    assert_evicts_one(
+        base.path(),
+        &live,
+        300,
+        250,
+        &other_blob,
+        "the other version's blob must be evicted first despite being the newest",
     );
     assert!(
         orphan_newer.exists() && live_oldest.exists(),
         "orphan and live blobs must survive while an unaddressable blob remains"
     );
 
-    let second = evict_to(base.path(), &live, 200, 100);
-
-    assert_eq!(
-        second, 1,
-        "shedding one more blob reaches the 100-byte budget"
-    );
-    assert!(
-        !orphan_newer.exists(),
-        "the orphan must be evicted before any live blob"
+    assert_evicts_one(
+        base.path(),
+        &live,
+        200,
+        100,
+        &orphan_newer,
+        "the orphan must be evicted before any live blob",
     );
     assert!(
         live_oldest.exists(),
@@ -240,12 +257,13 @@ fn budget_pressure_evicts_orphans_first_then_oldest_and_stops_at_the_budget() ->
     let orphan_new = write_blob(&current, b"fn a() {}", 100, 9_000)?;
     let orphan_old = write_blob(&current, b"fn b() {}", 100, 200)?;
 
-    let evicted = evict_to(base.path(), &live, 300, 200);
-
-    assert_eq!(evicted, 1, "shedding exactly one blob reaches the budget");
-    assert!(
-        !orphan_old.exists(),
-        "the oldest orphan must be the first eviction"
+    assert_evicts_one(
+        base.path(),
+        &live,
+        300,
+        200,
+        &orphan_old,
+        "the oldest orphan must be the first eviction",
     );
     assert!(
         orphan_new.exists() && live_old.exists(),

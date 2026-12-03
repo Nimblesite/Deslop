@@ -6,12 +6,13 @@
 // executed ranges back to webview-ui/src, and write a summary for the final CI
 // coverage-calculation stage to enforce from coverage-thresholds.json.
 
-import { readFileSync, readdirSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
+import { readFileSync, readdirSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve, relative, sep } from "node:path";
 import v8toIstanbul from "v8-to-istanbul";
 import libCoverage from "istanbul-lib-coverage";
 import { coverageRunExit, runTool, vsixRoot } from "./coverage-paths.mjs";
+import { publishCoverage } from "./coverage-report.mjs";
 
 const webviewSrc = resolve(vsixRoot, "webview-ui", "src");
 const rawDir = resolve(vsixRoot, "coverage", "webview", "raw");
@@ -92,19 +93,4 @@ for (const file of map.files()) {
   totalSummary.merge(fileSummary);
   perFile.push([relative(webviewSrc, file), fileSummary.lines.pct]);
 }
-mkdirSync(outDir, { recursive: true });
-writeFileSync(
-  resolve(outDir, "coverage-summary.json"),
-  JSON.stringify({ total: totalSummary.toJSON() }, null, 2),
-);
-
-perFile.sort((a, b) => a[1] - b[1]);
-console.log("\nWebview line coverage by file:");
-for (const [file, pct] of perFile) console.log(`  ${pct.toFixed(1).padStart(6)}%  ${file}`);
-
-const pct = Number(totalSummary.toJSON().lines.pct);
-if (perFile.length === 0 || !Number.isFinite(pct)) {
-  console.error("FAIL: no webview-ui/src coverage was mapped — the harness is broken, not passing by default");
-  process.exit(1);
-}
-console.log("");
+publishCoverage(outDir, totalSummary, perFile, () => "\nWebview line coverage by file:", "webview-ui/src coverage");

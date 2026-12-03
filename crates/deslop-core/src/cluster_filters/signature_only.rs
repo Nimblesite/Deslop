@@ -11,7 +11,7 @@ use std::sync::Arc;
 use super::{
     body_shape,
     helpers::enclosing_kind,
-    snippets::{ParseCache, Snippet, parse_for},
+    snippets::{parse_for, ParseCache, Snippet},
 };
 
 /// Detects **** [CLONE-NOISE-SIGNATURE-ONLY]: every cluster

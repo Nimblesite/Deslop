@@ -2,11 +2,11 @@
 //! a cluster whose kind reports that type; a blank type accepts any clone kind.
 
 use anyhow::Result;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 use super::{
-    CLEARLY_IN, CLEARLY_OUT, FIRST_RANGE, REPO, SECOND_RANGE, card::card, first_entry, pinned_sha,
-    register, score_repo, scorecard, the_pair,
+    card::card, first_entry, pinned_sha, register, score_repo, scorecard, the_pair, CLEARLY_IN,
+    CLEARLY_OUT, FIRST_RANGE, REPO, SECOND_RANGE,
 };
 
 /// The register field a judge pins the type in.

@@ -4,17 +4,17 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
     sync::{
-        Arc, RwLock,
         atomic::{AtomicBool, Ordering},
+        Arc, RwLock,
     },
 };
 
 use deslop_core::{
-    live::{ReportChangedNotification, read_report_snapshot, report_for_file_in},
+    live::{read_report_snapshot, report_for_file_in, ReportChangedNotification},
     report::Report,
 };
 use lsp_types::{Diagnostic, InitializeParams, MessageType};
-use tokio::sync::{Mutex, broadcast};
+use tokio::sync::{broadcast, Mutex};
 
 use crate::{
     backend::path_to_uri,

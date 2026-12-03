@@ -7,7 +7,9 @@ import * as vscode from "vscode";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
-import { tempFile } from "./temp-file.helpers";
+import { tempFile, withTempFiles } from "./temp-file.helpers";
+import { activeEditor, clipboardAfter } from "../editor.helpers";
+import { assertCompareUnloadableDiagnostic } from "./comparison.helpers";
 import type { LanguageClient } from "vscode-languageclient/node";
 import {
   COMMAND_BINDINGS,
@@ -56,6 +58,7 @@ const ELECTED_PAIR_LINE_PREFIX = "elected_pair:";
 const PAIR_SIGNALS_LINE_PREFIX = "pair_signals:";
 const FILE_A_NAME = "A.cs";
 const FILE_B_NAME = "B.cs";
+const FILE_C_NAME = "C.cs";
 const TEST_TEN = 10;
 const TEST_TWENTY = 20;
 const DEFAULT_CLUSTER_WEIGHT = TEST_TEN;
@@ -265,33 +268,31 @@ suite("register command implementations", () => {
   });
 
   test("jumpToNextOccurrence uses code-lens cluster id and occurrence index deterministically", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cdd-lens-jump-"));
-    const fileA = path.join(dir, FILE_A_NAME);
-    const fileB = path.join(dir, FILE_B_NAME);
-    const fileC = path.join(dir, "C.cs");
-    fs.writeFileSync(fileA, "public class A { int x = 1; }\n", UTF8_ENCODING);
-    fs.writeFileSync(fileB, "public class B { int y = 2; }\n", UTF8_ENCODING);
-    fs.writeFileSync(fileC, "public class C { int z = 3; }\n", UTF8_ENCODING);
-    const store = storeForCluster(clusterWithRanges(CYCLE_CLUSTER_ID, [
-      { path: fileA, start_byte: 0, end_byte: CYCLE_OCCURRENCE_END_BYTE },
-      { path: fileB, start_byte: 0, end_byte: CYCLE_OCCURRENCE_END_BYTE },
-      { path: fileC, start_byte: 0, end_byte: CYCLE_OCCURRENCE_END_BYTE },
-    ]));
+    await withTempFiles("cdd-lens-jump-", [
+      [FILE_A_NAME, "public class A { int x = 1; }\n"],
+      [FILE_B_NAME, "public class B { int y = 2; }\n"],
+      [FILE_C_NAME, "public class C { int z = 3; }\n"],
+    ], async (file) => {
+      const store = storeForCluster(clusterWithRanges(CYCLE_CLUSTER_ID, [
+        { path: file(FILE_A_NAME), start_byte: 0, end_byte: CYCLE_OCCURRENCE_END_BYTE },
+        { path: file(FILE_B_NAME), start_byte: 0, end_byte: CYCLE_OCCURRENCE_END_BYTE },
+        { path: file(FILE_C_NAME), start_byte: 0, end_byte: CYCLE_OCCURRENCE_END_BYTE },
+      ]));
 
-    await jumpToNextOccurrence(store, CYCLE_CLUSTER_ID, 0);
-    let editor = vscode.window.activeTextEditor;
-    assert.equal(editor?.document.uri.fsPath, fileB);
-    assert.match(editor?.document.getText() ?? "", /public class B/);
-    assert.equal(editor?.selection.start.line, 0);
-    assert.equal(editor?.selection.start.character, 0);
-    assert.equal(editor?.selection.end.character, CYCLE_OCCURRENCE_END_BYTE);
+      await jumpToNextOccurrence(store, CYCLE_CLUSTER_ID, 0);
+      let editor = vscode.window.activeTextEditor;
+      assert.equal(editor?.document.uri.fsPath, file(FILE_B_NAME));
+      assert.match(editor?.document.getText() ?? "", /public class B/);
+      assert.equal(editor?.selection.start.line, 0);
+      assert.equal(editor?.selection.start.character, 0);
+      assert.equal(editor?.selection.end.character, CYCLE_OCCURRENCE_END_BYTE);
 
-    await jumpToNextOccurrence(store, CYCLE_CLUSTER_ID, THIRD_OCCURRENCE_INDEX);
-    editor = vscode.window.activeTextEditor;
-    assert.equal(editor?.document.uri.fsPath, fileA);
-    assert.match(editor?.document.getText() ?? "", /public class A/);
-    assert.equal(editor?.selection.end.character, CYCLE_OCCURRENCE_END_BYTE);
-    fs.rmSync(dir, { recursive: true, force: true });
+      await jumpToNextOccurrence(store, CYCLE_CLUSTER_ID, THIRD_OCCURRENCE_INDEX);
+      editor = vscode.window.activeTextEditor;
+      assert.equal(editor?.document.uri.fsPath, file(FILE_A_NAME));
+      assert.match(editor?.document.getText() ?? "", /public class A/);
+      assert.equal(editor?.selection.end.character, CYCLE_OCCURRENCE_END_BYTE);
+    });
   });
 
   test("jumpToNextOccurrence shows the info message when no cluster overlaps", async () => {
@@ -311,30 +312,28 @@ suite("register command implementations", () => {
   });
 
   test("comparePairEndpoints opens a diff whose two sides are distinct resources with the matching occurrence bytes", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cdd-cmp-"));
-    const fileA = path.join(dir, FILE_A_NAME);
-    const fileB = path.join(dir, FILE_B_NAME);
     // Left side: bytes 0..16 of A.cs == "public class A {"
     // Right side: bytes 0..16 of B.cs == "public class B {"
     // Distinct files, distinct content — exercises the cross-file diff path.
-    fs.writeFileSync(fileA, "public class A { int x = 1; }\n", UTF8_ENCODING);
-    fs.writeFileSync(fileB, "public class B { int y = 2; }\n", UTF8_ENCODING);
+    await withTempFiles("cdd-cmp-", [
+      [FILE_A_NAME, "public class A { int x = 1; }\n"],
+      [FILE_B_NAME, "public class B { int y = 2; }\n"],
+    ], async (file) => {
+      // [VSIX-PAIR-COMPARE] Both endpoints are explicit; the host never
+      // invents a canonical side.
+      const { left, right } = await openCompareDiff(
+        "compare diff must reference two distinct resources — the bug was pointing both sides at the same URI",
+        { path: file(FILE_A_NAME), start_byte: 0, end_byte: CYCLE_OCCURRENCE_END_BYTE },
+        { path: file(FILE_B_NAME), start_byte: 0, end_byte: CYCLE_OCCURRENCE_END_BYTE },
+      );
+      assert.equal(left.getText(), "public class A {");
+      assert.equal(right.getText(), "public class B {");
+      // [VSIX-PAIR-COMPARE] With no engine to ask, the title names the two
+      // endpoints and claims nothing about them.
+      assert.equal(diffTabLabel(), NO_ENGINE_DIFF_TITLE);
 
-    // [VSIX-PAIR-COMPARE] Both endpoints are explicit; the host never
-    // invents a canonical side.
-    const { left, right } = await openCompareDiff(
-      "compare diff must reference two distinct resources — the bug was pointing both sides at the same URI",
-      { path: fileA, start_byte: 0, end_byte: CYCLE_OCCURRENCE_END_BYTE },
-      { path: fileB, start_byte: 0, end_byte: CYCLE_OCCURRENCE_END_BYTE },
-    );
-    assert.equal(left.getText(), "public class A {");
-    assert.equal(right.getText(), "public class B {");
-    // [VSIX-PAIR-COMPARE] With no engine to ask, the title names the two
-    // endpoints and claims nothing about them.
-    assert.equal(diffTabLabel(), NO_ENGINE_DIFF_TITLE);
-
-    await closeAllDiffs();
-    fs.rmSync(dir, { recursive: true, force: true });
+      await closeAllDiffs();
+    });
   });
 
   test("comparePairEndpoints opens distinct diff sides for two occurrences that live inside the same file", async () => {
@@ -401,18 +400,14 @@ suite("register command implementations", () => {
     );
 
     const doc = await vscode.workspace.openTextDocument(uri);
-    const text = doc.getText();
-    assert.match(text, /Deslop could not load this compare occurrence/);
-    assert.match(text, /Refresh the Deslop report and try Compare again/);
-    assert.match(text, /selected-pair/);
+    assertCompareUnloadableDiagnostic(doc.getText(), "selected-pair");
   });
 
   test("openSchemaDoc prefers packaged docs over a stale snapshot", async () => {
     const expected = fs.readFileSync(packagedSchemaDocPath(), UTF8_ENCODING);
     const store = storeWith(report([]));
     await openSchemaDoc(fakeCtx(), store);
-    const active = vscode.window.activeTextEditor;
-    assert.ok(active, "schema doc editor should be active");
+    const active = activeEditor("schema doc editor should be active");
     assert.equal(active.document.languageId, MARKDOWN_LANGUAGE);
     assert.equal(active.document.getText(), expected);
     assert.doesNotMatch(active.document.getText(), /# docs/);
@@ -421,8 +416,7 @@ suite("register command implementations", () => {
   test("openSchemaDoc reads the packaged fallback when schema_doc is absent", async () => {
     const expected = fs.readFileSync(packagedSchemaDocPath(), UTF8_ENCODING);
     await openSchemaDoc(fakeCtx(), new ReportStore());
-    const active = vscode.window.activeTextEditor;
-    assert.ok(active, "packaged schema doc editor should be active");
+    const active = activeEditor("packaged schema doc editor should be active");
     assert.equal(active.document.languageId, MARKDOWN_LANGUAGE);
     assert.equal(active.document.getText(), expected);
   });
@@ -451,8 +445,7 @@ suite("register command implementations", () => {
         });
       },
     }) as unknown as LanguageClient);
-    const active = vscode.window.activeTextEditor;
-    assert.ok(active, "CPU report editor should be active");
+    const active = activeEditor("CPU report editor should be active");
     assert.equal(active.document.languageId, MARKDOWN_LANGUAGE);
     const text = active.document.getText();
     assert.match(text, /# Deslop CPU Report/);
@@ -491,38 +484,36 @@ function occurrenceNodeFor(o: ReportOccurrence): OccurrenceNode {
 }
 
 suite("tree menu renderers", () => {
-  test("clusterLocationsText surfaces bucket + count header with one row per occurrence", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cdd-menu-"));
-    const fileA = path.join(dir, FILE_A_NAME);
-    const fileB = path.join(dir, FILE_B_NAME);
-    fs.writeFileSync(fileA, "public class A { }\n", UTF8_ENCODING);
-    fs.writeFileSync(fileB, "public class B { }\n", UTF8_ENCODING);
+  test("clusterLocationsText surfaces bucket + count header with one row per occurrence", async () => {
+    await withTempFiles("cdd-menu-", [
+      [FILE_A_NAME, "public class A { }\n"],
+      [FILE_B_NAME, "public class B { }\n"],
+    ], (file) => {
+      // The location text reads each file to place its bytes, so the fixture must still exist.
+      const c = clusterWithRanges("c-x", [
+        { path: file(FILE_A_NAME), start_byte: 0, end_byte: TEST_TEN },
+        { path: file(FILE_B_NAME), start_byte: 0, end_byte: TEST_TEN },
+      ]);
 
-    const c = clusterWithRanges("c-x", [
-      { path: fileA, start_byte: 0, end_byte: TEST_TEN },
-      { path: fileB, start_byte: 0, end_byte: TEST_TEN },
-    ]);
-
-    const text = clusterLocationsText(c);
-    const lines = text.split("\n");
-    assert.equal(lines.length, THREE_LINE_COUNT, "header + 2 occurrences");
-    assert.match(lines[0] ?? "", /^cluster c-x/);
-    // [RANK-MASS-SUM] The header prints mass as the whole number it is.
-    assert.ok(
-      lines[0]?.includes(` · mass ${DEFAULT_CLUSTER_WEIGHT} · `),
-      `the header must print mass ${DEFAULT_CLUSTER_WEIGHT} with no decimal point, got: ${lines[0] ?? ""}`,
-    );
-    assert.match(lines[0] ?? "", /2 occurrences/);
-    assert.match(lines[1] ?? "", /A\.cs:1:1$/);
-    assert.match(lines[THIRD_LINE_INDEX] ?? "", /B\.cs:1:1$/);
-    assert.ok(!text.includes("start_byte"));
-    assert.ok(!text.includes(".."), "human copy must not include byte ranges");
-    assert.ok(
-      lines[0]?.includes(` · ${kindTitle(FIXTURE_KIND)} · `),
-      `the header names the clone kind, got: ${lines[0] ?? ""}`,
-    );
-
-    fs.rmSync(dir, { recursive: true, force: true });
+      const text = clusterLocationsText(c);
+      const lines = text.split("\n");
+      assert.equal(lines.length, THREE_LINE_COUNT, "header + 2 occurrences");
+      assert.match(lines[0] ?? "", /^cluster c-x/);
+      // [RANK-MASS-SUM] The header prints mass as the whole number it is.
+      assert.ok(
+        lines[0]?.includes(` · mass ${DEFAULT_CLUSTER_WEIGHT} · `),
+        `the header must print mass ${DEFAULT_CLUSTER_WEIGHT} with no decimal point, got: ${lines[0] ?? ""}`,
+      );
+      assert.match(lines[0] ?? "", /2 occurrences/);
+      assert.match(lines[1] ?? "", /A\.cs:1:1$/);
+      assert.match(lines[THIRD_LINE_INDEX] ?? "", /B\.cs:1:1$/);
+      assert.ok(!text.includes("start_byte"));
+      assert.ok(!text.includes(".."), "human copy must not include byte ranges");
+      assert.ok(
+        lines[0]?.includes(` · ${kindTitle(FIXTURE_KIND)} · `),
+        `the header names the clone kind, got: ${lines[0] ?? ""}`,
+      );
+    });
   });
 
   test("aiPayloadForCluster encodes id, mass, rank, and byte ranges", () => {
@@ -679,8 +670,7 @@ suite("tree menu renderers", () => {
   // extension map that never learned F#, PHP or Go, so those occurrences
   // copied out as a bare ``` fence — unhighlighted in a PR and untyped for
   // an AI agent. The tag now comes from `types/languages`.
-  test("sourceSnippetText fence tag comes from the shared language registry", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cdd-fence-"));
+  test("sourceSnippetText fence tag comes from the shared language registry", async () => {
     const expected: ReadonlyArray<readonly [string, string]> = [
       ["main.go", "go"],
       ["main.c", "c"],
@@ -693,21 +683,19 @@ suite("tree menu renderers", () => {
       ["Makefile", ""],
     ];
 
-    for (const [name, tag] of expected) {
-      const file = path.join(dir, name);
-      fs.writeFileSync(file, "value\n", UTF8_ENCODING);
-      const text = sourceSnippetText(
-        fixtureOccurrence({ path: file, start_byte: 0, end_byte: 5 }),
-      );
-      assert.equal(
-        text.split("\n")[1],
-        CODE_FENCE + tag,
-        `${name} must open its fence with "${tag}" so the snippet highlights when pasted`,
-      );
-      assert.ok(text.includes("value"), `${name} snippet must carry the source bytes`);
-    }
-
-    fs.rmSync(dir, { recursive: true, force: true });
+    await withTempFiles("cdd-fence-", expected.map(([name]) => [name, "value\n"]), (file) => {
+      for (const [name, tag] of expected) {
+        const text = sourceSnippetText(
+          fixtureOccurrence({ path: file(name), start_byte: 0, end_byte: 5 }),
+        );
+        assert.equal(
+          text.split("\n")[1],
+          CODE_FENCE + tag,
+          `${name} must open its fence with "${tag}" so the snippet highlights when pasted`,
+        );
+        assert.ok(text.includes("value"), `${name} snippet must carry the source bytes`);
+      }
+    });
   });
 
   test("clusterIdForTreeNode returns cluster id for cluster nodes", () => {
@@ -750,33 +738,24 @@ suite("tree menu handlers", () => {
     const node = occurrenceNodeFor(
       fixtureOccurrence({ path: file, start_byte: 0, end_byte: SHORT_OCCURRENCE_END_BYTE }),
     );
-    await copyHumanLocation(node);
-    const clipboard = await vscode.env.clipboard.readText();
-    assert.equal(clipboard, `${file}:1:1`);
+    assert.equal(await clipboardAfter(() => copyHumanLocation(node)), `${file}:1:1`);
 
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
   test("copyClusterLocations writes the header + every occurrence line to the clipboard", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cdd-cloc-"));
-    const fileA = path.join(dir, FILE_A_NAME);
-    const fileB = path.join(dir, FILE_B_NAME);
-    fs.writeFileSync(fileA, "A\n", UTF8_ENCODING);
-    fs.writeFileSync(fileB, "B\n", UTF8_ENCODING);
-    const c = clusterWithRanges("c-copy", [
-      { path: fileA, start_byte: 0, end_byte: 1 },
-      { path: fileB, start_byte: 0, end_byte: 1 },
-    ]);
+    await withTempFiles("cdd-cloc-", [[FILE_A_NAME, "A\n"], [FILE_B_NAME, "B\n"]], async (file) => {
+      const c = clusterWithRanges("c-copy", [
+        { path: file(FILE_A_NAME), start_byte: 0, end_byte: 1 },
+        { path: file(FILE_B_NAME), start_byte: 0, end_byte: 1 },
+      ]);
 
-    await copyClusterLocations(clusterNodeFor(c));
-    const clipboard = await vscode.env.clipboard.readText();
-    const lines = clipboard.split("\n");
-    assert.match(lines[0] ?? "", /cluster c-copy/);
-    assert.equal(lines.length, THREE_LINE_COUNT);
-    assert.match(lines[1] ?? "", /A\.cs:1:1$/);
-    assert.match(lines[THIRD_LINE_INDEX] ?? "", /B\.cs:1:1$/);
-
-    fs.rmSync(dir, { recursive: true, force: true });
+      const lines = (await clipboardAfter(() => copyClusterLocations(clusterNodeFor(c)))).split("\n");
+      assert.match(lines[0] ?? "", /cluster c-copy/);
+      assert.equal(lines.length, THREE_LINE_COUNT);
+      assert.match(lines[1] ?? "", /A\.cs:1:1$/);
+      assert.match(lines[THIRD_LINE_INDEX] ?? "", /B\.cs:1:1$/);
+    });
   });
 
   test("copyContextForAI cluster node writes the AI payload to the clipboard", async () => {
@@ -787,8 +766,7 @@ suite("tree menu handlers", () => {
     );
     const store = storeForCluster(c);
 
-    await copyContextForAI(clusterNodeFor(c), store);
-    const clipboard = await vscode.env.clipboard.readText();
+    const clipboard = await clipboardAfter(() => copyContextForAI(clusterNodeFor(c), store));
     assert.match(clipboard, /cluster_id: c-ctx/);
     assert.match(clipboard, /rank: 3/);
     assert.match(clipboard, /0\.\.50/);
@@ -802,8 +780,7 @@ suite("tree menu handlers", () => {
 
     const occ = c.occurrences[0];
     assert.ok(occ);
-    await copyContextForAI(occurrenceNodeFor(occ), store);
-    const clipboard = await vscode.env.clipboard.readText();
+    const clipboard = await clipboardAfter(() => copyContextForAI(occurrenceNodeFor(occ), store));
     assert.match(clipboard, /occurrence_path: src\/foo\.cs/);
     assert.match(clipboard, /cluster_id: c-occ-ctx/);
     // [VSIX-PAIR-COMPARE] The AI payload carries the engine's cluster
@@ -819,10 +796,9 @@ suite("tree menu handlers", () => {
     const { dir, file } = tempFile("cdd-snip2-", "src.py");
     fs.writeFileSync(file, "def hi(): return 42\n", UTF8_ENCODING);
 
-    await copySourceSnippet(
-      occurrenceNodeFor(fixtureOccurrence({ path: file, start_byte: 0, end_byte: 8 })),
+    const clipboard = await clipboardAfter(() =>
+      copySourceSnippet(occurrenceNodeFor(fixtureOccurrence({ path: file, start_byte: 0, end_byte: 8 }))),
     );
-    const clipboard = await vscode.env.clipboard.readText();
     assert.match(clipboard, /```python\ndef hi\(/);
     assert.ok(clipboard.endsWith(CODE_FENCE));
 

@@ -89,7 +89,7 @@ fn verbatim_copied_constants_still_surface() -> Result<()> {
 // with zero clone weight; the sibling test still requires verbatim copies.
 #[test]
 fn interpolated_template_modules_still_surface() -> Result<()> {
-    let (scan_root, report) = fixture_report("python-issue-133-precision")?;
+    let (_scan_root, report) = fixture_report("python-issue-133-precision")?;
     assert_eq!(
         clone_findings(&report).len(),
         0,
@@ -102,6 +102,5 @@ fn interpolated_template_modules_still_surface() -> Result<()> {
         "both templated modules must be parsed, so the absence is an \
          admission decision, never a scan that never looked: {report:#}"
     );
-    drop(scan_root);
     Ok(())
 }

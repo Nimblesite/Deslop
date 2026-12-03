@@ -78,10 +78,10 @@
 use tree_sitter::Node;
 
 use super::{
-    Snippet, helpers::distinct_cross_file_cluster, node_intersects_range, node_search::KindSearch,
-    parse_for, python::python_function_name_starts_with, trimmed_snippet_range,
+    helpers::distinct_cross_file_cluster, node_intersects_range, node_search::KindSearch,
+    parse_for, python::python_function_name_starts_with, trimmed_snippet_range, Snippet,
 };
-use crate::ast::{ByteRange, named_children};
+use crate::ast::{named_children, ByteRange};
 
 /// Detects [CLONE-NOISE-PY-DICT-ASSERT]: the chained
 /// `assert <var>[k1][k2] == V` shape across at least two unrelated

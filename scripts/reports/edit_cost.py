@@ -14,12 +14,11 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
-import queue
 import subprocess
 import threading
 import time
 
-from idle_churn import ROOT, boot, receive, request, wait_for, is_idle
+from idle_churn import ROOT, append_report, boot, close_transport, request, start_reader, wait_for, is_idle
 from idle_cpu import cpu_seconds
 
 ARTIFACTS = ROOT / "target/edit-cost"
@@ -145,8 +144,7 @@ def write_report(args, rows, report):
     lines += [f"| {row['pass']} | {row['wall_s']:.1f} | {row['cpu_s']:.1f} | "
               f"{row['peak_rss_mib']:.0f} | {row['stage_s']:.1f} | {row['pairing_s']:.1f} | "
               f"{row['pairing_input']} |" for row in rows]
-    with args.report.open("a") as out:
-        out.write("\n".join(lines) + "\n")
+    append_report(args.report, lines)
     (ARTIFACTS / f"{args.label}.json").write_text(json.dumps(rows, indent=2) + "\n")
 
 
@@ -172,15 +170,11 @@ def main():
     with log_path.open("wb") as log:
         child = subprocess.Popen([str(args.binary), str(args.workspace), "--ipc-transport", "tcp"],
                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log)
-        messages, observed = queue.Queue(), []
-        reader = threading.Thread(target=receive, args=(child.stdout, messages), daemon=True)
-        reader.start()
+        messages, observed, reader = start_reader(child.stdout)
         try:
             rows, report = run_rounds((child, messages, observed), args, log_path)
         finally:
-            child.stdin.close()
-            child.wait(timeout=PASS_TIMEOUT_SECONDS)
-            reader.join()
+            close_transport(child, reader, PASS_TIMEOUT_SECONDS)
     write_report(args, rows, report)
     print(args.report)
 

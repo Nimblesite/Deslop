@@ -5,20 +5,21 @@
 use std::{fs, path::Path};
 
 use anyhow::Result;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
-use super::{RunContext, Scoring, WrittenScorecard, engine_run, report_stem, write_scorecard};
+use super::{engine_run, report_stem, write_scorecard, RunContext, Scoring, WrittenScorecard};
 use crate::corpus_score::{
-    CLEARLY_IN, RunCost,
     checks::{CheckFailure, CheckOutcome},
     outcomes::OUTCOMES_PATH,
     tests::{
-        FIRST_RANGE, SECOND_RANGE, pinned_sha, register, report, the_pair,
+        pinned_sha, register, report, the_pair,
         verdict::{
-            CAUTION, FAILED_HEADING, KNOWN_DEFECT, MISSED_DEFECT, PASSED_HEADING, REGRESSION,
-            UNRECORDED_DETAIL, VERDICT_FAILURES, one_untracked_failure,
+            one_untracked_failure, CAUTION, FAILED_HEADING, KNOWN_DEFECT, MISSED_DEFECT,
+            PASSED_HEADING, REGRESSION, UNRECORDED_DETAIL, VERDICT_FAILURES,
         },
+        FIRST_RANGE, SECOND_RANGE,
     },
+    RunCost, CLEARLY_IN,
 };
 
 mod gate;

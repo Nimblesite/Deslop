@@ -1,8 +1,9 @@
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { assertExecutable, firstLine } from "../../../scripts/lib/binary-verify.mjs";
 import { assertNoStubProvider, PACKAGE_ENTRY } from "./stub-gate.mjs";
 import { assertDeclaredEntriesPresent, assertOnlyExpectedEntries } from "./package-contents-gate.mjs";
 import { currentPlatformTarget } from "./platform.mjs";
@@ -82,7 +83,7 @@ function verifyBundledEntry(entry, component) {
   const temp = mkdtempSync(join(tmpdir(), "deslop-vsix-"));
   try {
     const binaryPath = archive.extract(entry, temp);
-    assertExecutable(binaryPath);
+    assertExecutable(binaryPath, targetPlatform);
     assertVersion(binaryPath, component);
   } finally {
     rmSync(temp, { recursive: true, force: true });
@@ -112,13 +113,6 @@ function assertVersion(binaryPath, component) {
   if (first !== expected) throw new Error(`${binaryPath} reported ${first}; expected ${expected}`);
 }
 
-function assertExecutable(binaryPath) {
-  if (targetPlatform.startsWith("win32")) return;
-  if ((statSync(binaryPath).mode & 0o111) === 0) {
-    throw new Error(`${binaryPath} is not executable`);
-  }
-}
-
 function executableComponents(manifest) {
   return (manifest.components ?? []).filter((component) =>
     ["cli", "lsp", "mcp"].includes(component.kind),
@@ -127,10 +121,4 @@ function executableComponents(manifest) {
 
 function assertEntry(entries, entry) {
   if (!entries.includes(entry)) throw new Error(`Missing ${entry} in ${vsixPath}`);
-}
-
-function firstLine(text) {
-  const end = text.indexOf("\n");
-  const line = end >= 0 ? text.slice(0, end) : text;
-  return line.endsWith("\r") ? line.slice(0, -1) : line;
 }

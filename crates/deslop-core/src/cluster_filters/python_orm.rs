@@ -12,7 +12,6 @@ use std::collections::BTreeSet;
 use tree_sitter::Node;
 
 use super::{
-    Snippet,
     data_rows::some_pair_copied,
     helpers::{
         aspects_differ, each_or_none, field_of_kind, identifier_bytes, node_bytes, of_kind,
@@ -20,10 +19,10 @@ use super::{
     },
     is_multi_member_language_cluster, language_cluster_shapes,
     node_search::KindSearch,
-    spans_multiple_files,
+    spans_multiple_files, Snippet,
 };
 use crate::{
-    ast::{ByteRange, named_children},
+    ast::{named_children, ByteRange},
     state::FileId,
 };
 

@@ -8,18 +8,19 @@
 
 use std::collections::BTreeMap;
 
-use anyhow::{Result, anyhow};
+use anyhow::{anyhow, Result};
 use serde_json::Value;
 
 use super::{
-    super::{CLEARLY_IN, gate::CorpusTotals},
-    FIRST_RANGE, OTHER, PATH, REPO, RepoScore, RunCost, SECOND_RANGE, Scorecard, add_costs,
+    super::{gate::CorpusTotals, CLEARLY_IN},
+    add_costs,
     card::{
-        CPU_SECONDS, LANGUAGE, NEW_ELAPSED_MS, NEW_ENGINE, NEW_LABEL, NEW_PEAK_MB, OLD_ELAPSED_MS,
-        OLD_ENGINE, OLD_LABEL, ONE_REPO, card, new_cost, old_cost,
+        card, new_cost, old_cost, CPU_SECONDS, LANGUAGE, NEW_ELAPSED_MS, NEW_ENGINE, NEW_LABEL,
+        NEW_PEAK_MB, OLD_ELAPSED_MS, OLD_ENGINE, OLD_LABEL, ONE_REPO,
     },
     corpus_change, found_and_missed, occurrence, register, report, score_repo, scorecard, totals,
     verdict::{CAUTION, FAILED_HEADING, PASSED_HEADING, UNRECORDED_LINE},
+    RepoScore, RunCost, Scorecard, FIRST_RANGE, OTHER, PATH, REPO, SECOND_RANGE,
 };
 
 /// The opening cell of every per-repository row. Each per-repository table

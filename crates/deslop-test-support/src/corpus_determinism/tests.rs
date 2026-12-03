@@ -4,9 +4,9 @@
 //! which is all the previous gate compared. Each one is a real way a
 //! report can stop being reproducible, and each must be caught.
 
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
-use super::{DETERMINISM_CHECK, check_reports_agree};
+use super::{check_reports_agree, DETERMINISM_CHECK};
 use crate::corpus::Failure;
 
 /// The cluster id both scans agree on in every case here — the field the

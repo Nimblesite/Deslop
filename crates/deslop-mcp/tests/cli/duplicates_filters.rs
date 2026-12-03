@@ -8,7 +8,7 @@ use common::{
         init_and_tool_response, structured_tool_result,
     },
     mcp_child::workspace_with_extra_file,
-    mcp_pages::{assert_empty_page, page_clusters},
+    mcp_pages::{assert_empty_page, assert_no_clusters, duplicates_summary, page_clusters},
     mcp_wire::{
         BROAD_RESULT_LIMIT, CLUSTERS_POINTER, CSHARP_LANGUAGE, DETAIL_FIELD, DETAIL_SUMMARY,
         DUPLICATES_TOOL, END_BYTE_FIELD, LANGUAGE_FIELD, LIMIT_PARAM, MIN_SIZE_FIELD, OFFSET_PARAM,
@@ -113,16 +113,8 @@ fn duplicates_accepts_dart_language_filter() -> Result<()> {
 
 #[test]
 fn duplicates_filters_by_language() -> Result<()> {
-    let (child, page) = init_and_tool_payload(
-        DUPLICATES_TOOL,
-        &json!({
-            (OFFSET_PARAM): 0,
-            (LIMIT_PARAM): QUERY_PAGE_LIMIT,
-            "languages": [CSHARP_LANGUAGE],
-            (DETAIL_FIELD): DETAIL_SUMMARY,
-        }),
-    )?;
-    let array = page_clusters(&page)?;
+    let (child, array) =
+        duplicates_summary(QUERY_PAGE_LIMIT, &json!({ "languages": [CSHARP_LANGUAGE] }))?;
     assert!(
         !array.is_empty(),
         "fixture should match >= 1 csharp cluster"
@@ -375,12 +367,10 @@ fn duplicates_scope_range_returns_empty_when_path_has_no_clusters() -> Result<()
             (END_BYTE_FIELD): GENEROUS_RANGE_END,
         }),
     )?;
-    let payload = structured_tool_result(&result)?;
-    let clusters = value_get(&payload, CLUSTERS_POINTER)?;
-    assert!(
-        clusters.as_array().is_some_and(Vec::is_empty),
-        "a unique-content file should not participate in any cluster"
-    );
+    assert_no_clusters(
+        &structured_tool_result(&result)?,
+        "a unique-content file should not participate in any cluster",
+    )?;
     let _ = child.finish();
     Ok(())
 }
@@ -394,12 +384,10 @@ fn duplicates_scope_path_on_unknown_path_returns_empty_clusters() -> Result<()> 
         DUPLICATES_TOOL,
         &json!({ (PATH_FIELD): "Ghost.cs" }),
     )?;
-    let payload = structured_tool_result(&result)?;
-    let clusters = value_get(&payload, CLUSTERS_POINTER)?;
-    assert!(
-        clusters.as_array().is_some_and(Vec::is_empty),
-        "unknown file should produce no clusters"
-    );
+    assert_no_clusters(
+        &structured_tool_result(&result)?,
+        "unknown file should produce no clusters",
+    )?;
     let _ = child.finish();
     Ok(())
 }

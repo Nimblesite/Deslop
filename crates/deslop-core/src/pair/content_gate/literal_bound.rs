@@ -6,7 +6,7 @@ use std::hash::BuildHasher;
 use super::GateShared;
 use crate::{
     content::literal_bound::{
-        HeaviestLiteral, carried_texts, heaviest_literal, shingles, shingles_clear_floor,
+        carried_texts, heaviest_literal, shingles, shingles_clear_floor, HeaviestLiteral,
     },
     fingerprint::Fingerprint,
     pair::CandidatePair,

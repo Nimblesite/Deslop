@@ -92,6 +92,15 @@ mod tests {
             .with_context(|| format!("occurrence {index} of {}", cluster.id))
     }
 
+    /// The one tagged cluster, which must intersect the diff and be
+    /// newly introduced only when `newly_introduced` says so.
+    fn assert_tagged(clusters: &[ReportCluster], newly_introduced: bool) -> Result<&ReportCluster> {
+        let tagged = clusters.first().context("the tagged cluster")?;
+        assert_eq!(tagged.intersects_diff, Some(true));
+        assert_eq!(tagged.is_newly_introduced, Some(newly_introduced));
+        Ok(tagged)
+    }
+
     fn occurrence(path: &str, start_line: i64, end_line: i64, hidden: bool) -> ReportOccurrence {
         ReportOccurrence {
             path: PathBuf::from(path),
@@ -167,9 +176,7 @@ mod tests {
             occurrence("src/old.rs", 1, 10, false),
         ])];
         tag_clusters(&mut clusters, &scope_with("src/new.rs", [2, 3]));
-        let tagged = clusters.first().context("the tagged cluster")?;
-        assert_eq!(tagged.intersects_diff, Some(true));
-        assert_eq!(tagged.is_newly_introduced, Some(false));
+        let tagged = assert_tagged(&clusters, false)?;
         assert_eq!(occurrence_at(tagged, 0)?.in_diff, Some(true));
         assert_eq!(occurrence_at(tagged, 1)?.in_diff, Some(false));
         Ok(())
@@ -187,9 +194,7 @@ mod tests {
             occurrence("generated/gen.rs", 1, 5, true),
         ])];
         tag_clusters(&mut clusters, &scope_with("src/new.rs", [1, 9]));
-        let tagged = clusters.first().context("the tagged cluster")?;
-        assert_eq!(tagged.intersects_diff, Some(true));
-        assert_eq!(tagged.is_newly_introduced, Some(false));
+        let tagged = assert_tagged(&clusters, false)?;
         assert_eq!(occurrence_at(tagged, 2)?.in_diff, Some(false));
         Ok(())
     }
@@ -205,9 +210,7 @@ mod tests {
             occurrence("generated/gen.rs", 1, 5, true),
         ])];
         tag_clusters(&mut clusters, &scope);
-        let tagged = clusters.first().context("the tagged cluster")?;
-        assert_eq!(tagged.intersects_diff, Some(true));
-        assert_eq!(tagged.is_newly_introduced, Some(true));
+        let _tagged = assert_tagged(&clusters, true)?;
         Ok(())
     }
 

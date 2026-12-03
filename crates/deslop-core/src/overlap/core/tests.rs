@@ -3,12 +3,14 @@
 //! floor cannot see, and keep the loop a moved statement crossed.
 
 use super::super::{
+    tests::{parse_pair, ACCUMULATE, AGGREGATE_WITH_INSERTION},
     OverlapMeasurer,
-    tests::{ACCUMULATE, AGGREGATE_WITH_INSERTION, parse_pair},
 };
 use crate::{
-    ast::ByteRange,
-    fingerprint::{Fingerprint, collect_fingerprints},
+    ast::{ByteRange, NormalizedNode},
+    fingerprint::{collect_fingerprints, Fingerprint},
+    lang::{python, LanguageParser},
+    state::FileId,
 };
 
 /// One core, one verdict, whichever surface asks
@@ -201,4 +203,21 @@ fn tail_of(source: &str, needle: &str) -> ByteRange {
         start,
         end: start.saturating_add(needle.len()),
     }
+}
+
+/// Parses `source` through the real Python plug-in.
+fn parse_python(source: &str, file_id: FileId) -> Result<NormalizedNode, String> {
+    python::PARSER
+        .parse_and_normalize(source.as_bytes(), file_id)
+        .map_err(|error| format!("the Python fixture must parse: {error}"))
+}
+
+/// The first node of `kind` under `root`, in pre-order.
+fn find_kind<'tree>(root: &'tree NormalizedNode, kind: &str) -> Option<&'tree NormalizedNode> {
+    if root.kind == kind {
+        return Some(root);
+    }
+    root.children
+        .iter()
+        .find_map(|child| find_kind(child, kind))
 }

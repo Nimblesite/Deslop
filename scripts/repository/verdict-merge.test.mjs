@@ -41,7 +41,9 @@ import {
   fixtureRoot,
   judgingFolder,
   noted,
+  registerOf,
   run,
+  runAgreedPass,
   runPasses,
   scored,
   write,
@@ -94,14 +96,24 @@ const AGREED = {
 };
 const RULING_WITHOUT_RANGES = { candidate: 1, why: WHY, verified: VERIFIED };
 
-const runAgreed = (extra = []) => {
-  const root = mkdtempSync(join(tmpdir(), "verdict-merge-agreed-"));
-  fixtureRoot(root);
-  const folders = [FIRST_JUDGE, SECOND_JUDGE].map((judge) =>
-    judgingFolder(root, judge, { [REPO]: AGREED }),
-  );
-  return run(root, folders, extra);
-};
+const runAgreed = (extra = []) => runAgreedPass(REPO, AGREED, { extra });
+
+/// Passes that leave a repository without every reader's ruling. None of their
+/// verdicts may reach the register, however much the readers who did rule agree.
+const INCOMPLETE_PASSES = [
+  {
+    name: "duplicate rulings from one reader cannot replace a missing second reader",
+    verdicts: { [FIRST_JUDGE]: { ...EMPTY_VERDICTS, clearly_in: [scored(1), scored(1)] }, [SECOND_JUDGE]: EMPTY_VERDICTS },
+    clearlyInWhy: "the pair has only one independent ruling",
+    notClearWhy: "the missing reader made no judgement",
+  },
+  {
+    name: "two agreeing readers cannot replace a missing third reader",
+    verdicts: { [FIRST_JUDGE]: AGREED, [SECOND_JUDGE]: AGREED, [THIRD_JUDGE]: EMPTY_VERDICTS },
+    clearlyInWhy: "agreement must include every supplied reader",
+    notClearWhy: "a partial candidate cannot enter as NOT CLEAR either",
+  },
+];
 
 test("only the pairs every source agrees on are imported", () => {
   const { status, stdout, json } = runDisputed();
@@ -319,41 +331,22 @@ test("one judging folder supplied twice cannot impersonate two independent reade
   assert.throws(() => result.read(join(REGISTER_DIR, REGISTER)));
 });
 
-test("duplicate rulings from one reader cannot replace a missing second reader", () => {
-  const duplicate = { ...EMPTY_VERDICTS, clearly_in: [scored(1), scored(1)] };
-  const { status, json, read } = runPasses({
-    [FIRST_JUDGE]: duplicate,
-    [SECOND_JUDGE]: EMPTY_VERDICTS,
+for (const { name, verdicts, clearlyInWhy, notClearWhy } of INCOMPLETE_PASSES) {
+  test(name, () => {
+    const merged = runPasses(verdicts);
+    assert.equal(merged.status, 0);
+    const register = registerOf(merged, REGISTER);
+    assert.deepEqual(register.clearly_in, [], clearlyInWhy);
+    assert.deepEqual(register.not_clear, [], notClearWhy);
+    assert.match(merged.read(REPORT), /incomplete_independent_passes/);
   });
-  assert.equal(status, 0);
-  const register = json(join(REGISTER_DIR, REGISTER));
-  assert.deepEqual(register.clearly_in, [], "the pair has only one independent ruling");
-  assert.deepEqual(register.not_clear, [], "the missing reader made no judgement");
-  assert.match(read(REPORT), /incomplete_independent_passes/);
-});
-
-test("two agreeing readers cannot replace a missing third reader", () => {
-  const { status, json, read } = runPasses({
-    [FIRST_JUDGE]: AGREED,
-    [SECOND_JUDGE]: AGREED,
-    [THIRD_JUDGE]: EMPTY_VERDICTS,
-  });
-  assert.equal(status, 0);
-  const register = json(join(REGISTER_DIR, REGISTER));
-  assert.deepEqual(register.clearly_in, [], "agreement must include every supplied reader");
-  assert.deepEqual(register.not_clear, [], "a partial candidate cannot enter as NOT CLEAR either");
-  assert.match(read(REPORT), /incomplete_independent_passes/);
-});
+}
 
 test("a firm verdict without the source ranges its reader saw is refused", () => {
-  const noRanges = { ...EMPTY_VERDICTS, clearly_in: [RULING_WITHOUT_RANGES] };
-  const { status, json, read } = runPasses({
-    [FIRST_JUDGE]: noRanges,
-    [SECOND_JUDGE]: noRanges,
-  });
-  assert.equal(status, 0);
-  assert.deepEqual(json(join(REGISTER_DIR, REGISTER)).clearly_in, []);
-  assert.match(read(REPORT), /occurrences_mismatch/);
+  const merged = runAgreedPass(REPO, { ...EMPTY_VERDICTS, clearly_in: [RULING_WITHOUT_RANGES] });
+  assert.equal(merged.status, 0);
+  assert.deepEqual(registerOf(merged, REGISTER).clearly_in, []);
+  assert.match(merged.read(REPORT), /occurrences_mismatch/);
 });
 
 test("opposed verdicts on the same pair in one pass leave neither verdict in the register", () => {
@@ -383,17 +376,16 @@ test("opposed verdicts on the same pair in one pass leave neither verdict in the
 /// votes against a later firm verdict: when every new judge agrees, the pair is
 /// promoted out of `not_clear` into the verdict they gave, once.
 test("a standing NOT CLEAR is promoted when every new judge agrees on a firm verdict", () => {
-  const root = mkdtempSync(join(tmpdir(), "verdict-merge-promote-"));
-  fixtureRoot(root);
-  const path = join(root, REGISTER_DIR, JUDGED_REGISTER);
-  const standing = JSON.parse(readFileSync(path, "utf8"));
-  standing.not_clear = [1, 3].map((candidate) => ({ why: STANDING_NOTE, occurrences: at(candidate) }));
-  write(path, standing);
-  const pass = { clearly_in: [scored(1)], clearly_out: [scored(3)], not_clear: [] };
-  const folders = [FIRST_JUDGE, SECOND_JUDGE].map((judge) => judgingFolder(root, judge, { [JUDGED]: pass }));
-  const { status, json, read } = run(root, folders);
-  assert.equal(status, 0, "a promotion is agreement, not a dispute");
-  const register = json(join(REGISTER_DIR, JUDGED_REGISTER));
+  const merged = runAgreedPass(JUDGED, { clearly_in: [scored(1)], clearly_out: [scored(3)], not_clear: [] }, {
+    prepare: (root) => {
+      const path = join(root, REGISTER_DIR, JUDGED_REGISTER);
+      const standing = JSON.parse(readFileSync(path, "utf8"));
+      standing.not_clear = [1, 3].map((candidate) => ({ why: STANDING_NOTE, occurrences: at(candidate) }));
+      write(path, standing);
+    },
+  });
+  assert.equal(merged.status, 0, "a promotion is agreement, not a dispute");
+  const register = registerOf(merged, JUDGED_REGISTER);
   const holds = (verdict, candidate) =>
     register[verdict].filter((entry) => JSON.stringify(entry.occurrences) === JSON.stringify(at(candidate))).length;
   assert.equal(holds("clearly_in", 1), 1, "candidate 1 is now CLEARLY IN, filed once");
@@ -402,7 +394,7 @@ test("a standing NOT CLEAR is promoted when every new judge agrees on a firm ver
   assert.equal(holds("not_clear", 3), 0, "and no longer NOT CLEAR");
   assert.equal(register.clearly_in[1].why, WHY, "the promoting judges' own words are filed");
   assert.deepEqual(register.clearly_in[0].occurrences, STANDING, "the standing CLEARLY IN is untouched");
-  assert.ok(read(REPORT).includes("| pairs_promoted | 2 |"), "the report counts both promotions");
-  assert.ok(read(REPORT).includes("| pairs_left_out | 0 |"), "no register conflict is reported");
-  rmSync(root, { recursive: true, force: true });
+  assert.ok(merged.read(REPORT).includes("| pairs_promoted | 2 |"), "the report counts both promotions");
+  assert.ok(merged.read(REPORT).includes("| pairs_left_out | 0 |"), "no register conflict is reported");
+  rmSync(merged.root, { recursive: true, force: true });
 });

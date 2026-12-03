@@ -93,17 +93,46 @@ fn skipped_entries(report: &Value) -> Result<Vec<(String, String)>> {
         .ok_or_else(|| anyhow!("report carries no files_skipped array: {report}"))?
         .iter()
         .map(|entry| {
-            let path = at(entry, PATH)
-                .as_str()
-                .map(str::to_owned)
-                .ok_or_else(|| anyhow!("skipped entry has no path: {entry}"))?;
-            let reason = at(entry, REASON)
-                .as_str()
-                .map(str::to_owned)
-                .ok_or_else(|| anyhow!("skipped entry has no reason: {entry}"))?;
-            Ok((path, reason))
+            Ok((
+                owned_string(entry, PATH, "path")?,
+                owned_string(entry, REASON, "reason")?,
+            ))
         })
         .collect()
+}
+
+/// The owned string at `pointer` of a skipped entry, which it must carry.
+fn owned_string(entry: &Value, pointer: &str, what: &str) -> Result<String> {
+    at(entry, pointer)
+        .as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| anyhow!("skipped entry has no {what}: {entry}"))
+}
+
+/// The first report behind `frame`, required to hold `skipped` and
+/// `occurrences` over `analysed` files.
+fn assert_initial_state(
+    frame: &Value,
+    analysed: u64,
+    skipped: &[(&str, &str)],
+    occurrences: &BTreeSet<String>,
+) -> Result<Value> {
+    let initial = at(frame, RESULT).clone();
+    assert_state(&initial, analysed, skipped, occurrences)?;
+    Ok(initial)
+}
+
+/// Requires the current report to hold the same `skipped` and `occurrences`
+/// over `analysed` files as the one before it.
+fn assert_state_unchanged(
+    stdin: &mut ChildStdin,
+    frames: &Frames,
+    analysed: u64,
+    skipped: &[(&str, &str)],
+    occurrences: &BTreeSet<String>,
+) -> Result<()> {
+    let again = current_report(stdin, frames)?;
+    assert_state(&again, analysed, skipped, occurrences)
 }
 
 /// Asserts `files_skipped` equals `expected` exactly, in order.
@@ -188,9 +217,8 @@ fn broken_osprey_ml_file_is_skipped_without_killing_the_live_server() -> Result<
     let no_skips: &[(&str, &str)] = &[];
 
     let (_guard, mut stdin, frames, initial_frame) = spawn_live(root)?;
-    let initial = at(&initial_frame, RESULT).clone();
+    let initial = assert_initial_state(&initial_frame, TWO_FILES, &alpha_skipped, &two_good)?;
     assert_report_shell(&initial, TWO_FILES);
-    assert_state(&initial, TWO_FILES, &alpha_skipped, &two_good)?;
     let mut previous = generation(&mut stdin, &frames)?;
 
     fs::write(root.join(BROKEN_FILE), &valid)?;
@@ -281,11 +309,9 @@ fn a_repository_of_only_malformed_osprey_ml_still_boots() -> Result<()> {
     let no_clusters = BTreeSet::new();
 
     let (_guard, mut stdin, frames, initial_frame) = spawn_live(workspace.path())?;
-    let initial = at(&initial_frame, RESULT).clone();
+    let initial = assert_initial_state(&initial_frame, ZERO_FILES, &both_skipped, &no_clusters)?;
     assert_report_shell_without_clusters(&initial, ZERO_FILES);
-    assert_state(&initial, ZERO_FILES, &both_skipped, &no_clusters)?;
-    let again = current_report(&mut stdin, &frames)?;
-    assert_state(&again, ZERO_FILES, &both_skipped, &no_clusters)?;
+    assert_state_unchanged(&mut stdin, &frames, ZERO_FILES, &both_skipped, &no_clusters)?;
     Ok(())
 }
 
@@ -304,10 +330,8 @@ fn a_too_deep_file_is_skipped_and_the_server_boots() -> Result<()> {
     let deep_skipped = [(DEEP_FILE, DEEP_REASON)];
 
     let (_guard, mut stdin, frames, initial_frame) = spawn_live(workspace.path())?;
-    let initial = at(&initial_frame, RESULT).clone();
+    let initial = assert_initial_state(&initial_frame, TWO_FILES, &deep_skipped, &two_good)?;
     assert_report_shell(&initial, TWO_FILES);
-    assert_state(&initial, TWO_FILES, &deep_skipped, &two_good)?;
-    let again = current_report(&mut stdin, &frames)?;
-    assert_state(&again, TWO_FILES, &deep_skipped, &two_good)?;
+    assert_state_unchanged(&mut stdin, &frames, TWO_FILES, &deep_skipped, &two_good)?;
     Ok(())
 }

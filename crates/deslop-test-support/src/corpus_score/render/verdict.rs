@@ -2,7 +2,7 @@
 //! passed, and every blocking failure in a red caution block. Explicitly accepted
 //! judged defects follow in a separate note; they remain bugs but are tolerated.
 
-use super::{Scorecard, cells::counted};
+use super::{cells::counted, Scorecard};
 use crate::corpus_score::verdict::FailureReason;
 
 /// The document's title, after the verdict.

@@ -55,6 +55,15 @@ fn write_ignored_source(root: &Path, dir: &str) -> Result<std::path::PathBuf> {
     Ok(file)
 }
 
+/// A copy of `csharp-small` carrying the `.git` marker directory, so the
+/// `ignore` crate applies `.gitignore` rules; created directly, with no git
+/// invocation.
+fn repository_fixture() -> Result<tempfile::TempDir> {
+    let tmp = copy_fixture("csharp-small")?;
+    fs::create_dir_all(tmp.path().join(".git")).context("mkdir .git")?;
+    Ok(tmp)
+}
+
 /// Builds a workspace whose ignored trees each hold a duplicate-heavy C# file.
 ///
 /// Covers the three `standard_filters(true)` mechanisms the live path missed:
@@ -62,12 +71,9 @@ fn write_ignored_source(root: &Path, dir: &str) -> Result<std::path::PathBuf> {
 /// hence the marker `.git` directory), an `.ignore` rule (honoured with no
 /// repo at all), and a hidden dot-directory.
 fn workspace_with_ignored_trees() -> Result<(tempfile::TempDir, Vec<std::path::PathBuf>)> {
-    let tmp = copy_fixture("csharp-small")?;
+    let tmp = repository_fixture()?;
     let root = tmp.path();
 
-    // `ignore` only applies .gitignore rules inside a repository. Create the
-    // marker directory directly — no git invocation.
-    fs::create_dir_all(root.join(".git")).context("mkdir .git")?;
     fs::write(root.join(".gitignore"), "/gitignored/\n").context("write .gitignore")?;
     fs::write(root.join(".ignore"), "/dotignored/\n").context("write .ignore")?;
 
@@ -141,9 +147,8 @@ async fn live_ingest_rejects_paths_discovery_excludes() -> Result<()> {
 /// as the watcher delivers the `.gitignore` event.
 #[tokio::test(flavor = "multi_thread")]
 async fn gitignore_edit_mid_session_rescopes_live_ingest() -> Result<()> {
-    let tmp = copy_fixture("csharp-small")?;
+    let tmp = repository_fixture()?;
     let root = tmp.path();
-    fs::create_dir_all(root.join(".git")).context("mkdir .git")?;
     let _vendored = write_ignored_source(root, "vendored")?;
     let mut session = live_session(root)?;
 

@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use super::{BANDS, ROWS_PER_BAND, Signature, SignatureIndex};
+use super::{Signature, SignatureIndex, BANDS, ROWS_PER_BAND};
 
 /// End of the equal-hash run that `start` opens in the hash-sorted
 /// `tagged`: the first position holding another hash, or the length.
@@ -284,7 +284,7 @@ mod streaming_tests {
     //! (`docs/reports/release-audit.md`, "streamed LSH construction").
 
     use super::{
-        super::{BANDS, SIGNATURE_LEN, Signature, SignatureIndex},
+        super::{Signature, SignatureIndex, BANDS, SIGNATURE_LEN},
         for_each_band_collision,
     };
 
@@ -398,7 +398,7 @@ mod streaming_tests {
 #[cfg(test)]
 mod tests {
     use super::{
-        super::{ROWS_PER_BAND, SIGNATURE_LEN, Signature},
+        super::{Signature, ROWS_PER_BAND, SIGNATURE_LEN},
         band_key,
     };
 

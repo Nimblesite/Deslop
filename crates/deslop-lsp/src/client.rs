@@ -109,15 +109,34 @@ impl Client {
 
     /// `window/showMessage`.
     pub async fn show_message(&self, typ: MessageType, message: impl Into<String>) {
-        let message = message.into();
-        self.notify_unchecked::<ShowMessage>(ShowMessageParams { typ, message })
-            .await;
+        self.message::<ShowMessage>(typ, message, |typ, message| ShowMessageParams {
+            typ,
+            message,
+        })
+        .await;
     }
 
     /// `window/logMessage`.
     pub async fn log_message(&self, typ: MessageType, message: impl Into<String>) {
-        let message = message.into();
-        self.notify_unchecked::<LogMessage>(LogMessageParams { typ, message })
+        self.message::<LogMessage>(typ, message, |typ, message| LogMessageParams {
+            typ,
+            message,
+        })
+        .await;
+    }
+
+    /// Sends the window message `N` in any lifecycle phase, `params`
+    /// building its payload from the type and text.
+    async fn message<N>(
+        &self,
+        typ: MessageType,
+        message: impl Into<String>,
+        params: impl FnOnce(MessageType, String) -> N::Params,
+    ) where
+        N: Notification,
+        N::Params: Serialize,
+    {
+        self.notify_unchecked::<N>(params(typ, message.into()))
             .await;
     }
 

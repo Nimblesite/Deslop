@@ -12,6 +12,9 @@ import {
   parseCompareUri,
 } from "../../compare/provider";
 import { occurrence } from "../cluster.helpers";
+import { assertCompareUnloadableDiagnostic } from "./comparison.helpers";
+
+const SELECTED_PAIR_LABEL = "selected-pair";
 
 async function tempSource(contents: string): Promise<string> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "deslop-compare-"));
@@ -78,7 +81,7 @@ suite("compare provider", () => {
         start: "NaN",
         end: "3",
         side: "b",
-        pair: "selected-pair",
+        pair: SELECTED_PAIR_LABEL,
       }),
     );
 
@@ -94,10 +97,6 @@ suite("compare provider", () => {
       buildCompareUri(occurrence(missing, 0, 4), "b"),
     );
 
-    assert.match(text, /Deslop could not load this compare occurrence/);
-    assert.match(text, /Pair: selected-pair/);
-    assert.match(text, /Side: B/);
-    assert.match(text, /Path:/);
-    assert.match(text, /Details:/);
+    assertCompareUnloadableDiagnostic(text, SELECTED_PAIR_LABEL);
   });
 });

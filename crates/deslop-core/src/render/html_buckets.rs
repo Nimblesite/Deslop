@@ -6,7 +6,7 @@ use crate::{
     buckets::ClusterKind,
     render::{html::write_cluster_card, html_snippets::SnippetLoader},
     report::ReportCluster,
-    report_facts::{NOT_COUNTED_MARKER, kind_counts_toward_total},
+    report_facts::{kind_counts_toward_total, NOT_COUNTED_MARKER},
 };
 
 /// Groups clusters by `key`, preserving mass order and first-seen group order.

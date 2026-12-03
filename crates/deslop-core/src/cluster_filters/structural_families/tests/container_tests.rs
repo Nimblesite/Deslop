@@ -23,6 +23,12 @@ fn placed_with_nodes(members: &[(u8, usize, usize, usize, usize)]) -> Vec<Finger
         .collect()
 }
 
+/// The families a fully connected component over `members` splits into.
+fn elected(members: &[(u8, usize, usize, usize)]) -> Vec<Vec<usize>> {
+    let fingerprints = placed_corpus(members);
+    member_lists(&elect(vec![fully_connected(members.len())], &fingerprints))
+}
+
 // [PIPELINE-CLUSTER-ELECT-CONTAINER] — `rank_structural_only_policy` in
 // miniature. Two class files hold seven shape-identical methods between
 // them. The singleton classes, and the windows spanning two consecutive
@@ -36,22 +42,20 @@ fn placed_with_nodes(members: &[(u8, usize, usize, usize, usize)]) -> Vec<Finger
 // the constructors and fields between the methods as duplicated.
 #[test]
 fn a_container_concatenating_a_larger_family_is_elected_out() {
-    let fingerprints = placed_corpus(&[
-        (SUM_HASH, 0, 100, 200),
-        (SUM_HASH, 0, 210, 310),
-        (SUM_HASH, 0, 320, 420),
-        (SUM_HASH, 1, 100, 200),
-        (SUM_HASH, 1, 210, 310),
-        (SUM_HASH, 1, 320, 420),
-        (SUM_HASH, 1, 430, 530),
-        (PRODUCT_HASH, 0, 100, 310),
-        (PRODUCT_HASH, 1, 100, 310),
-        (QUOTIENT_HASH, 0, 0, 430),
-        (REMAINDER_HASH, 1, 0, 540),
-    ]);
-
     assert_eq!(
-        member_lists(&elect(vec![fully_connected(11)], &fingerprints)),
+        elected(&[
+            (SUM_HASH, 0, 100, 200),
+            (SUM_HASH, 0, 210, 310),
+            (SUM_HASH, 0, 320, 420),
+            (SUM_HASH, 1, 100, 200),
+            (SUM_HASH, 1, 210, 310),
+            (SUM_HASH, 1, 320, 420),
+            (SUM_HASH, 1, 430, 530),
+            (PRODUCT_HASH, 0, 100, 310),
+            (PRODUCT_HASH, 1, 100, 310),
+            (QUOTIENT_HASH, 0, 0, 430),
+            (REMAINDER_HASH, 1, 0, 540),
+        ]),
         vec![vec![0, 1, 2, 3, 4, 5, 6]],
         "the seven methods are the duplication; the singleton class views \
          and the two-method windows concatenate them and must not glue \
@@ -67,17 +71,15 @@ fn a_container_concatenating_a_larger_family_is_elected_out() {
 // with statement noise.
 #[test]
 fn an_encloser_with_code_of_its_own_is_not_a_container() {
-    let fingerprints = placed_corpus(&[
-        (QUOTIENT_HASH, 0, 0, 600),
-        (QUOTIENT_HASH, 1, 0, 600),
-        (SUM_HASH, 0, 50, 150),
-        (SUM_HASH, 0, 200, 300),
-        (SUM_HASH, 1, 50, 150),
-        (SUM_HASH, 1, 200, 300),
-    ]);
-
     assert_eq!(
-        member_lists(&elect(vec![fully_connected(6)], &fingerprints)),
+        elected(&[
+            (QUOTIENT_HASH, 0, 0, 600),
+            (QUOTIENT_HASH, 1, 0, 600),
+            (SUM_HASH, 0, 50, 150),
+            (SUM_HASH, 0, 200, 300),
+            (SUM_HASH, 1, 50, 150),
+            (SUM_HASH, 1, 200, 300),
+        ]),
         vec![vec![0, 1, 2, 3, 4, 5]],
         "the statement family covers a third of each method, so the \
          methods carry code of their own and the component is a \
@@ -93,17 +95,15 @@ fn an_encloser_with_code_of_its_own_is_not_a_container() {
 // collapse and glues the scaffolding into the elected occurrence.
 #[test]
 fn a_padded_window_over_the_same_files_is_a_container() {
-    let fingerprints = placed_corpus(&[
-        (SUM_HASH, 0, 100, 200),
-        (SUM_HASH, 0, 210, 310),
-        (SUM_HASH, 1, 100, 200),
-        (SUM_HASH, 1, 210, 310),
-        (PRODUCT_HASH, 0, 80, 200),
-        (PRODUCT_HASH, 1, 80, 200),
-    ]);
-
     assert_eq!(
-        member_lists(&elect(vec![fully_connected(6)], &fingerprints)),
+        elected(&[
+            (SUM_HASH, 0, 100, 200),
+            (SUM_HASH, 0, 210, 310),
+            (SUM_HASH, 1, 100, 200),
+            (SUM_HASH, 1, 210, 310),
+            (PRODUCT_HASH, 0, 80, 200),
+            (PRODUCT_HASH, 1, 80, 200),
+        ]),
         vec![vec![0, 1, 2, 3]],
         "the padded window covers the same two files as the four-member \
          family, encloses one of its occurrences with the family \
@@ -147,17 +147,15 @@ fn an_idiom_sized_family_does_not_unseat_its_umbrella() {
 // publish the fragments in its place.
 #[test]
 fn a_window_wholly_containing_the_enclosed_family_is_kept() {
-    let fingerprints = placed_corpus(&[
-        (PRODUCT_HASH, 0, 0, 480),
-        (PRODUCT_HASH, 1, 0, 480),
-        (SUM_HASH, 0, 10, 240),
-        (SUM_HASH, 0, 242, 470),
-        (SUM_HASH, 1, 10, 240),
-        (SUM_HASH, 1, 242, 470),
-    ]);
-
     assert_eq!(
-        member_lists(&elect(vec![fully_connected(6)], &fingerprints)),
+        elected(&[
+            (PRODUCT_HASH, 0, 0, 480),
+            (PRODUCT_HASH, 1, 0, 480),
+            (SUM_HASH, 0, 10, 240),
+            (SUM_HASH, 0, 242, 470),
+            (SUM_HASH, 1, 10, 240),
+            (SUM_HASH, 1, 242, 470),
+        ]),
         vec![vec![0, 1, 2, 3, 4, 5]],
         "every occurrence of the nested shape sits inside a window \
          occurrence, so the window is the duplication and the shapes \

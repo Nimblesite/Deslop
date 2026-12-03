@@ -121,13 +121,13 @@ fn analysis_pass_surfaces_a_window_log_message() -> Result<()> {
     // Break the clone pair on disk. The watcher runs a fresh analysis
     // pass, which must announce itself on the LSP log channel.
     fs::write(live.path(BETA_FILE), unrelated_csharp())?;
-    let logged = recv_method(&live.frames, "window/logMessage", CHANGE_TIMEOUT)?;
-    let message_type = json_u64(&logged, "/params/type")?;
-    ensure!(
-        message_type == LOG_LEVEL_INFO,
-        "an analysis-pass log must be Info (LSP MessageType 3), got {message_type}: {logged}"
-    );
-    let message = json_str(&logged, "/params/message")?;
+    let message = message_of_type(
+        &live.frames,
+        "window/logMessage",
+        CHANGE_TIMEOUT,
+        LOG_LEVEL_INFO,
+        "an analysis-pass log must be Info (LSP MessageType 3)",
+    )?;
     ensure!(
         message.contains("Deslop") && message.contains("pass") && message.contains("removed"),
         "the analysis-pass log must name Deslop, the pass, and its cluster delta so the \
@@ -229,13 +229,13 @@ fn threshold_breach_pushes_non_blocking_warning_on_startup() -> Result<()> {
         &mut live.stdin,
         &notification("initialized", &serde_json::json!({}))?,
     )?;
-    let warning = recv_method(&live.frames, "window/showMessage", WARNING_TIMEOUT)?;
-    let message_type = json_u64(&warning, "/params/type")?;
-    ensure!(
-        message_type == SHOW_LEVEL_WARNING,
-        "a smashed budget must surface as a non-blocking Warning (type 2), got {message_type}: {warning}"
-    );
-    let message = json_str(&warning, "/params/message")?;
+    let message = message_of_type(
+        &live.frames,
+        "window/showMessage",
+        WARNING_TIMEOUT,
+        SHOW_LEVEL_WARNING,
+        "a smashed budget must surface as a non-blocking Warning (type 2)",
+    )?;
     ensure!(
         message.contains("smashed") && message.contains("5%") && message.contains(".deslop.toml"),
         "the warning must name the smashed 5% threshold and its .deslop.toml source: {message}"
@@ -414,6 +414,21 @@ fn recv_response(
             return Ok(frame);
         }
     }
+}
+
+/// The next `method` notification within `timeout`, required to carry
+/// `level` for `why`; returns its message text.
+fn message_of_type(
+    frames: &Receiver<FrameResult>,
+    method: &str,
+    timeout: Duration,
+    level: u64,
+    why: &str,
+) -> Result<String> {
+    let frame = recv_method(frames, method, timeout)?;
+    let message_type = json_u64(&frame, "/params/type")?;
+    ensure!(message_type == level, "{why}, got {message_type}: {frame}");
+    Ok(json_str(&frame, "/params/message")?.to_owned())
 }
 
 /// Waits until a notification with `method` arrives.

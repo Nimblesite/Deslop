@@ -4,17 +4,17 @@
 
 use std::path::Path;
 
-use anyhow::{Result, anyhow};
+use anyhow::{anyhow, Result};
 use serde_json::json;
 
 use super::{
-    ENGINE_ID, ENGINE_LABEL, GENERATED_AT, PASSED_HEADING, REGISTER, RUN, STEM, STRICT, Scoring,
-    UNGATED, WrittenScorecard, judged_run, unregistered_run, write, write_scorecard,
+    judged_run, unregistered_run, write, write_scorecard, Scoring, WrittenScorecard, ENGINE_ID,
+    ENGINE_LABEL, GENERATED_AT, PASSED_HEADING, REGISTER, RUN, STEM, STRICT, UNGATED,
 };
 use crate::corpus_score::{
-    CLEARLY_IN,
     run::nothing_judged,
-    tests::{FIRST_RANGE, SECOND_RANGE, register, report, the_pair},
+    tests::{register, report, the_pair, FIRST_RANGE, SECOND_RANGE},
+    CLEARLY_IN,
 };
 
 /// The verdict a register holding only undecided pairs records them under.

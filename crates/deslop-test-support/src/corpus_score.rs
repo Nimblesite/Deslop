@@ -16,7 +16,7 @@
 //! Every figure the scorecard prints is computed here. Nothing downstream
 //! recomputes a count, a percentage or a delta.
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{anyhow, Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -33,8 +33,8 @@ pub mod verdict;
 mod written_entry;
 
 use clone_type::CloneType;
-pub use coverage::RangeCoverage;
 use coverage::match_entry;
+pub use coverage::RangeCoverage;
 pub(crate) use coverage::{classification, is_clone_finding, is_informational_finding};
 
 use crate::{corpus_measure::ProcessCost, report_field::ReportField};

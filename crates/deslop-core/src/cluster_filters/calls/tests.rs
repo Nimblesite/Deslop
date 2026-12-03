@@ -11,7 +11,7 @@
 
 use std::{collections::HashMap, path::PathBuf};
 
-use super::super::{NoiseFilter, ParseCache, is_noise_pattern};
+use super::super::{is_noise_pattern, NoiseFilter, ParseCache};
 use crate::{
     ast::ByteRange,
     fingerprint::Fingerprint,

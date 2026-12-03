@@ -13,8 +13,8 @@ mod rename;
 pub(crate) use cache::{ContentMeasurer, ContentPair};
 use core_frontier::joined_content;
 use frontier::{
-    LiteralText, MemberContent, Population, frontiers_aligned, key_set_jaccard, member_content,
-    member_count, operator_contradiction, positional_agreement,
+    frontiers_aligned, key_set_jaccard, member_content, member_count, operator_contradiction,
+    positional_agreement, LiteralText, MemberContent, Population,
 };
 
 use crate::{ast::NormalizedNode, fingerprint::Fingerprint, state::FileId};

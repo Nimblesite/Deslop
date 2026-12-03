@@ -4,7 +4,7 @@ use super::super::{call_selector, covered_nodes};
 use super::*;
 use crate::{
     error::CoreError,
-    lang::{LanguageParser, typescript},
+    lang::{typescript, LanguageParser},
     state::FileRegistry,
 };
 

@@ -8,15 +8,15 @@
 
 use std::sync::Arc;
 
-use lspkit_server::{FramingError, Message, MessageWriter, jsonrpc::read_message};
+use lspkit_server::{jsonrpc::read_message, FramingError, Message, MessageWriter};
 use serde_json::Value;
 use tokio::{
     io::{AsyncRead, AsyncWrite, BufReader},
-    sync::{Semaphore, mpsc, watch},
+    sync::{mpsc, watch, Semaphore},
     task::JoinSet,
 };
 
-use super::{ClientSocket, EXIT_METHOD, ServeEnd, Session};
+use super::{ClientSocket, ServeEnd, Session, EXIT_METHOD};
 use crate::client::Phase;
 
 /// The base-protocol notification that cancels a request in flight.

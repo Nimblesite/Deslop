@@ -7,7 +7,7 @@
 use tree_sitter::Node;
 
 use super::{
-    super::constant_table::is_literal_value,
+    super::{constant_table::is_literal_value, helpers::kind_bytes},
     callee::{canonical_callee, CalleeDigest},
     ArgShape,
 };
@@ -222,12 +222,7 @@ fn keyword_name(node: Node<'_>, source: &[u8]) -> Option<Vec<u8>> {
 /// `interpolated_string_expression` so f-string template differences
 /// count as literal variation.
 fn string_literal_bytes(node: Node<'_>, source: &[u8]) -> Option<Vec<u8>> {
-    if !is_string_kind(node.kind()) {
-        return None;
-    }
-    source
-        .get(node.start_byte()..node.end_byte())
-        .map(<[u8]>::to_vec)
+    kind_bytes(node, source, is_string_kind)
 }
 
 /// Tree-sitter node kinds that spell a string literal in one of the

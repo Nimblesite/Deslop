@@ -14,7 +14,10 @@ use std::{collections::BTreeSet, fs, ops::RangeInclusive, path::Path};
 
 use anyhow::Result;
 
-use crate::common::{scan_dir::report_path, signals::assert_no_pair_surface_on_cluster, *};
+use crate::common::{
+    scan_dir::report_path, signals::assert_no_pair_surface_on_cluster, verdict::expect_candidates,
+    *,
+};
 
 /// The bytes of the wider authored view inside `ApplyStandard`.
 const STANDARD_VIEW_BYTES: u64 = 190;
@@ -29,8 +32,36 @@ const SHARED_PREFIX_RUN: &str = "policy.Stage(ticket);\n        policy.Validate(
 /// The 1-based lines `SHARED_LOGIC` occupies in both wrappers.
 const SHARED_LOGIC_LINES: RangeInclusive<u64> = 8..=13;
 
-fn run_report(tmp: &Path, scan_root: &Path) -> Result<serde_json::Value> {
-    report_with(tmp, scan_root, &["--min-nodes", "8", "--embeddings", "off"])
+/// The scan every collapse fixture gets unless a test says otherwise:
+/// the shared subtree floor, with embeddings off.
+const DEFAULT_SCAN_ARGS: [&str; 4] = ["--min-nodes", "8", "--embeddings", "off"];
+/// The default scan with only the embeddings switched off.
+const EMBEDDINGS_OFF_ARGS: [&str; 2] = ["--embeddings", "off"];
+
+/// Scans a fixture a test wrote into its own workspace, at the default floor.
+fn scan_written_fixture(tmp: &Path, scan_root: &Path) -> Result<serde_json::Value> {
+    report_with(tmp, scan_root, &DEFAULT_SCAN_ARGS)
+}
+
+/// Scans the named checked-in fixture in a throwaway workspace.
+fn fixture_report(fixture_name: &str, extra_args: &[&str]) -> Result<serde_json::Value> {
+    let tmp = tempfile::tempdir()?;
+    report_with(tmp.path(), &fixture(fixture_name), extra_args)
+}
+
+/// The clusters covering `file`, asserted non-empty with `why` and the report.
+fn reported_for(report: &serde_json::Value, file: &str, why: &str) -> Vec<serde_json::Value> {
+    let candidates = clusters_for_file(report, file);
+    assert!(!candidates.is_empty(), "{why}: {report:#}");
+    candidates
+}
+
+/// The byte length of each occurrence window, in report order.
+fn byte_spans(views: &[Occurrence]) -> Vec<u64> {
+    views
+        .iter()
+        .map(|occurrence| occurrence.end.saturating_sub(occurrence.start))
+        .collect()
 }
 
 /// One CLI run with `extra_args`, parsed from the JSON report.
@@ -181,16 +212,14 @@ fn padded_windows_straddling_a_verbatim_block_publish_the_block() -> Result<()> 
     let tmp = tempfile::tempdir()?;
     let scan_root = tmp.path().join("corpus");
     write_content_subsumption_fixture(&scan_root)?;
-    let report = run_report(tmp.path(), &scan_root)?;
+    let report = scan_written_fixture(tmp.path(), &scan_root)?;
     let candidates = clone_findings(&report);
-    assert_eq!(
-        candidates.len(),
+    let clone = expect_candidates(
+        &report,
+        &candidates,
         1,
-        "one shared block must be published once, not once per padded window: {report:#}"
-    );
-    let clone = candidates
-        .first()
-        .ok_or_else(|| anyhow::anyhow!("candidate count asserted to be one above"))?;
+        "one shared block must be published once, not once per padded window",
+    )?;
     let occurrences = cluster_occurrences(clone);
     assert_eq!(cluster_size(clone), 2, "the block must span both files");
     assert_eq!(occurrences.len(), 2, "both visible occurrences must render");
@@ -204,10 +233,7 @@ fn padded_windows_straddling_a_verbatim_block_publish_the_block() -> Result<()> 
         "the finding must preserve file coverage"
     );
     let block_bytes = u64::try_from(SHARED_LOGIC.len())?;
-    let spans: Vec<u64> = occurrences
-        .iter()
-        .map(|occurrence| occurrence.end.saturating_sub(occurrence.start))
-        .collect();
+    let spans = byte_spans(&occurrences);
     assert_eq!(
         spans,
         vec![block_bytes, block_bytes],
@@ -263,14 +289,12 @@ pub(crate) fn write_long_run_fixture(root: &Path) -> Result<()> {
 /// Pins the visible report, so fragments cannot satisfy the assertion.
 fn assert_long_run_report(root: &Path, report: &serde_json::Value) -> Result<()> {
     let findings = clone_findings(report);
-    assert_eq!(
-        findings.len(),
+    let clone = expect_candidates(
+        report,
+        &findings,
         LONG_RUN_CLUSTER_COUNT,
-        "one copied run must publish once: {report:#}"
-    );
-    let clone = findings
-        .first()
-        .ok_or_else(|| anyhow::anyhow!("the copied run must be reported"))?;
+        "one copied run must publish once",
+    )?;
     assert_long_run_identity(clone)?;
     assert_long_run_locations(root, clone)
 }
@@ -310,7 +334,7 @@ fn long_verbatim_statement_run_is_one_complete_clone() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let root = tmp.path().join(LONG_RUN_ROOT);
     write_long_run_fixture(&root)?;
-    let report = run_report(tmp.path(), &root)?;
+    let report = scan_written_fixture(tmp.path(), &root)?;
     assert_long_run_report(&root, &report)
 }
 
@@ -324,14 +348,11 @@ fn long_verbatim_statement_run_is_one_complete_clone() -> Result<()> {
 // single-file `structural_only` pattern suppressed by #197.
 #[test]
 fn fact_decorated_identical_methods_produce_one_cluster() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
-    let scan_root = fixture("csharp-fact-cross-cluster");
-    let report = run_report(tmp.path(), &scan_root)?;
-    let candidates = clusters_for_file(&report, "CodeLookupTests.cs");
-    assert!(
-        !candidates.is_empty(),
-        "fixture must produce at least one clone cluster covering the test \
-         methods: {report:#}"
+    let report = fixture_report("csharp-fact-cross-cluster", &DEFAULT_SCAN_ARGS)?;
+    let candidates = reported_for(
+        &report,
+        "CodeLookupTests.cs",
+        "fixture must produce at least one clone cluster covering the test methods",
     );
     assert!(
         candidates.len() <= 3,
@@ -350,35 +371,13 @@ fn fact_decorated_identical_methods_produce_one_cluster() -> Result<()> {
 // physical bytes at different AST depths and must collapse to one.
 #[test]
 fn no_two_clusters_cover_the_same_physical_bytes() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
-    let scan_root = fixture("csharp-fact-cross-cluster");
-    let report = run_report(tmp.path(), &scan_root)?;
+    let report = fixture_report("csharp-fact-cross-cluster", &DEFAULT_SCAN_ARGS)?;
     assert!(
         first_subsumed_pair(&report).is_none(),
         "cross-cluster overlap collapse missing: {}",
         first_subsumed_pair(&report).unwrap_or_default()
     );
     Ok(())
-}
-
-/// The default-settings report for a fixture directory, with embeddings
-/// off so the assertion turns on deterministic signals only.
-fn default_report(tmp: &Path, scan_root: &Path) -> Result<serde_json::Value> {
-    report_with(tmp, scan_root, &["--embeddings", "off"])
-}
-
-/// One line per published cluster covering `needle`, for failure output.
-fn rendered_clusters(report: &serde_json::Value, needle: &str) -> Vec<String> {
-    clusters_for_file(report, needle)
-        .iter()
-        .map(|cluster| {
-            let spans: Vec<String> = cluster_occurrences(cluster)
-                .iter()
-                .map(|occurrence| format!("{}..{}", occurrence.start, occurrence.end))
-                .collect();
-            format!("{} {}", cluster_id(cluster), spans.join(","))
-        })
-        .collect()
 }
 
 /// [PIPELINE-CLUSTER-EXACT-SCOPE] / [PIPELINE-CLUSTER-SUBSUME]: one
@@ -395,24 +394,19 @@ fn rendered_clusters(report: &serde_json::Value, needle: &str) -> Vec<String> {
 /// only (gh #492).
 #[test]
 fn widest_same_declaration_view_is_the_published_finding() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
-    let scan_root = fixture("csharp-merge-readafter");
-    let report = default_report(tmp.path(), &scan_root)?;
-    let candidates = clusters_for_file(&report, "Prefix.cs");
-    assert!(
-        !candidates.is_empty(),
-        "the fixture must report the duplicated prefix at all: {report:#}"
+    let report = fixture_report("csharp-merge-readafter", &EMBEDDINGS_OFF_ARGS)?;
+    let candidates = reported_for(
+        &report,
+        "Prefix.cs",
+        "the fixture must report the duplicated prefix at all",
     );
-
-    let rendered = rendered_clusters(&report, "Prefix.cs");
-    assert_eq!(
-        candidates.len(),
+    let clone = expect_candidates(
+        &report,
+        &candidates,
         1,
-        "one physical duplication must publish one canonical view: {rendered:#?}"
-    );
-    let clone = candidates
-        .first()
-        .ok_or_else(|| anyhow::anyhow!("candidate count asserted to be one above"))?;
+        "one physical duplication must publish one canonical view",
+    )?;
+    let scan_root = fixture("csharp-merge-readafter");
     let views = cluster_occurrences(clone);
     assert_eq!(
         views.len(),
@@ -437,19 +431,7 @@ fn widest_same_declaration_view_is_the_published_finding() -> Result<()> {
             "each method carries the byte-identical run the near-miss is built on",
         );
     }
-    let lines: Vec<(u64, u64)> = occurrences(clone)
-        .iter()
-        .map(|occurrence| {
-            Ok((
-                field(occurrence, "start_line")
-                    .as_u64()
-                    .ok_or_else(|| anyhow::anyhow!("start_line missing: {occurrence:#}"))?,
-                field(occurrence, "end_line")
-                    .as_u64()
-                    .ok_or_else(|| anyhow::anyhow!("end_line missing: {occurrence:#}"))?,
-            ))
-        })
-        .collect::<Result<_>>()?;
+    let lines = cluster_line_spans(clone);
     assert_eq!(
         lines,
         vec![
@@ -458,10 +440,7 @@ fn widest_same_declaration_view_is_the_published_finding() -> Result<()> {
         ],
         "each occurrence is the wider authored view, not the exact run inside it: {clone:#}"
     );
-    let spans: Vec<u64> = views
-        .iter()
-        .map(|occurrence| occurrence.end.saturating_sub(occurrence.start))
-        .collect();
+    let spans = byte_spans(&views);
     assert_eq!(
         spans,
         vec![STANDARD_VIEW_BYTES, PREMIUM_VIEW_BYTES],

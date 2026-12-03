@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use super::super::{NoiseFilter, ParseCache, is_noise_pattern};
+use super::super::{is_noise_pattern, NoiseFilter, ParseCache};
 use crate::{
     ast::ByteRange,
     fingerprint::Fingerprint,
@@ -56,16 +56,8 @@ fn chained_dict_assert_function_level_pair_is_convicted() {
 #[test]
 fn chained_dict_assert_run_windows_are_convicted() {
     let verdict = Corpus::new()
-        .member(
-            PATCH_MODULE,
-            PATCH_ASSERT_START,
-            PATCH_ASSERT_START + ASSERT_LINE_LEN,
-        )
-        .member(
-            OPENAPI_MODULE,
-            OPENAPI_ASSERT_START,
-            OPENAPI_ASSERT_START + ASSERT_LINE_LEN,
-        )
+        .assert_line(PATCH_MODULE, PATCH_ASSERT_START)
+        .assert_line(OPENAPI_MODULE, OPENAPI_ASSERT_START)
         .verdict();
     assert_eq!(
         verdict,
@@ -80,16 +72,8 @@ fn chained_dict_assert_run_windows_are_convicted() {
 #[test]
 fn single_file_assert_pair_is_not_convicted() {
     let verdict = Corpus::new()
-        .member(
-            PATCH_MODULE,
-            PATCH_ASSERT_START,
-            PATCH_ASSERT_START + ASSERT_LINE_LEN,
-        )
-        .member(
-            PATCH_MODULE,
-            PATCH_ASSERT_START,
-            PATCH_ASSERT_START + ASSERT_LINE_LEN,
-        )
+        .assert_line(PATCH_MODULE, PATCH_ASSERT_START)
+        .assert_line(PATCH_MODULE, PATCH_ASSERT_START)
         .verdict();
     assert_eq!(
         verdict, None,
@@ -129,6 +113,11 @@ impl Corpus {
             node_count: 20,
         });
         self
+    }
+
+    /// Offers the one assertion line at `start` of `source` as a member.
+    fn assert_line(self, source: &'static str, start: usize) -> Self {
+        self.member(source, start, start.saturating_add(ASSERT_LINE_LEN))
     }
 
     /// Runs the whole noise bank over the members.

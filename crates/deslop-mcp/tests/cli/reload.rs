@@ -10,8 +10,8 @@ use common::{
         structured_tool_result,
     },
     mcp_child::{
-        FIXTURE_MIN_NODES, McpChild, SECOND_FILE_NAME, mutate_two_and_notify,
-        poll_total_clusters_below, spawn_and_init, two_file_workspace_with_state,
+        mutate_two_and_notify, poll_total_clusters_below, spawn_and_init,
+        two_file_workspace_with_state, McpChild, FIXTURE_MIN_NODES, SECOND_FILE_NAME,
     },
     mcp_wire::{
         BROAD_RESULT_LIMIT, CSHARP_LANGUAGE, DEFAULT_MIN_NODES, DUPLICATES_TOOL, ID_FIELD,
@@ -23,7 +23,7 @@ use common::{
 
 use crate::common;
 
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 /// [MCP-TOOLS] `rescan` wraps the fresh page: `{ generation, summary, page }`.
 const RESCAN_TOTAL_CLUSTERS_POINTER: &str = "/page/total_clusters";

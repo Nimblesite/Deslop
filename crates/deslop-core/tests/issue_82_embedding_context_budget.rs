@@ -5,15 +5,15 @@ use std::{
     fs,
     path::Path,
     sync::{
-        Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
+        Arc, Mutex,
     },
 };
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{anyhow, Context, Result};
 use deslop_core::{
+    embedding::{EmbeddingMode, DEFAULT_MAX_INPUT_CHARS},
     EmbeddingProvenance, EmbeddingProvider, EmbeddingSpec, ProviderError, Report,
-    embedding::{DEFAULT_MAX_INPUT_CHARS, EmbeddingMode},
 };
 use deslop_test_support::pipeline::run_pipeline;
 
@@ -285,15 +285,13 @@ impl EmbeddingProvider for RecordingBudgetProvider {
 
     fn embed_batch(&self, inputs: &[String]) -> Result<Vec<Vec<f32>>, ProviderError> {
         let _previous = self.batch_calls.fetch_add(1, Ordering::SeqCst);
-        let mut lengths = self
-            .input_lengths
+        self.input_lengths
             .lock()
             .map_err(|_| ProviderError::Malformed {
                 provider_id: "issue-82".to_owned(),
                 message: "recorded length lock poisoned".to_owned(),
-            })?;
-        lengths.extend(inputs.iter().map(|input| input.chars().count()));
-        drop(lengths);
+            })?
+            .extend(inputs.iter().map(|input| input.chars().count()));
         Ok(inputs.iter().map(|_input| vec![1.0, 0.0, 0.0]).collect())
     }
 }

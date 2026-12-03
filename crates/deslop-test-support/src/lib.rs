@@ -46,8 +46,8 @@ use std::{
     process::{Child, ChildStdin, ChildStdout, Command, Stdio},
 };
 
-use anyhow::{Context, Result, anyhow};
-use serde::{Serialize, de::DeserializeOwned};
+use anyhow::{anyhow, Context, Result};
+use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
 
 /// Recursively copies the tree at `src` into `dst`, creating directories
@@ -128,6 +128,33 @@ pub fn assert_version_manifest(value: &Value, name: &str, kind: &str, version: &
     assert_eq!(value.get("kind"), Some(&Value::from(kind)));
     assert_eq!(value.get("language"), Some(&Value::from("rust")));
     assert_eq!(value.get("product"), Some(&Value::from("deslop")));
+}
+
+/// The workspace `package.version` every crate inherits: what `--version`
+/// prints for any binary built from this workspace.
+pub const WORKSPACE_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// [`assert_version_manifest`] for a binary built from this workspace, at
+/// [`WORKSPACE_VERSION`] — read once here instead of once per test crate.
+///
+/// # Panics
+///
+/// Panics (failing the test) when any manifest field is absent or does not
+/// match the expected value.
+pub fn assert_workspace_version_manifest(value: &Value, name: &str, kind: &str) {
+    assert_version_manifest(value, name, kind, WORKSPACE_VERSION);
+}
+
+/// `pairs` as owned `(String, String)` rows: the shape every registry
+/// (curated skips, conditional tests, skipped files) compares a scan's
+/// output against.
+pub fn owned_pairs<'a>(
+    pairs: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> Vec<(String, String)> {
+    pairs
+        .into_iter()
+        .map(|(left, right)| (left.to_owned(), right.to_owned()))
+        .collect()
 }
 
 /// Writes one LSP-framed (`Content-Length`) payload to a child's stdin.

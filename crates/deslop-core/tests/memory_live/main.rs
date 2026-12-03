@@ -14,7 +14,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{anyhow, Context, Result};
 use deslop_core::{
     embedding::test_support::StubProvider,
     live::{AnalysisSession, LiveService},
@@ -173,13 +173,35 @@ fn shape(session: &AnalysisSession) -> Result<(usize, usize, usize)> {
     ))
 }
 
+/// A measured workspace with its seeded session and the cold shape every
+/// round must restore.
+struct SeededWorkspace {
+    workspace: MeasuredWorkspace,
+    session: AnalysisSession,
+    cold: (usize, usize, usize),
+}
+
+/// Measures a fresh workspace of identical classes from cold.
+fn seeded_workspace() -> Result<SeededWorkspace> {
+    let workspace = MeasuredWorkspace::new()?;
+    let session = seeded_session(workspace.root())?;
+    let cold = shape(&session)?;
+    Ok(SeededWorkspace {
+        workspace,
+        session,
+        cold,
+    })
+}
+
 #[test]
 fn edit_delete_and_rename_save_rounds_return_the_heap_to_where_it_was() -> Result<()> {
-    let workspace = MeasuredWorkspace::new()?;
+    let SeededWorkspace {
+        workspace,
+        mut session,
+        cold,
+    } = seeded_workspace()?;
     let root = workspace.root();
-    let mut session = seeded_session(root)?;
     let all_files = RESIDENT_FILES.len() + 1;
-    let cold = shape(&session)?;
     assert_eq!(cold.0, all_files, "cold: every file is analysed");
     assert_eq!(cold.1, all_files, "cold: one handle per file");
     assert!(
@@ -206,7 +228,6 @@ fn edit_delete_and_rename_save_rounds_return_the_heap_to_where_it_was() -> Resul
         grown <= MAX_GROWTH_BYTES,
         "{MEASURED_ROUNDS} rounds that each restore the workspace left {grown} more heap bytes held (from {warm_heap}): past the {MAX_GROWTH_BYTES}-byte bound, so a round leaks"
     );
-    drop(workspace);
     Ok(())
 }
 
@@ -254,10 +275,12 @@ fn transient_round(session: &mut AnalysisSession, root: &Path, round: u32) -> Re
 /// files, renames).
 #[test]
 fn files_that_come_and_go_return_the_heap_to_where_it_was() -> Result<()> {
-    let workspace = MeasuredWorkspace::new()?;
+    let SeededWorkspace {
+        workspace,
+        mut session,
+        cold,
+    } = seeded_workspace()?;
     let root = workspace.root();
-    let mut session = seeded_session(root)?;
-    let cold = shape(&session)?;
     (0..WARM_ROUNDS).try_for_each(|round| transient_round(&mut session, root, round))?;
     assert_eq!(
         shape(&session)?,
@@ -277,7 +300,6 @@ fn files_that_come_and_go_return_the_heap_to_where_it_was() -> Result<()> {
         grown <= MAX_GROWTH_BYTES,
         "{MEASURED_ROUNDS} rounds that each add and delete one uniquely named duplicate left {grown} more heap bytes held (from {warm_heap}): past the {MAX_GROWTH_BYTES}-byte bound, so a departed file stays remembered"
     );
-    drop(workspace);
     Ok(())
 }
 
@@ -327,10 +349,12 @@ fn burst_and_restore(session: &mut AnalysisSession, root: &Path) -> Result<()> {
 /// must leave the heap where that burst found it.
 #[test]
 fn mid_corpus_burst_and_shard_growth_return_the_heap_to_where_it_was() -> Result<()> {
-    let workspace = MeasuredWorkspace::new()?;
+    let SeededWorkspace {
+        workspace,
+        mut session,
+        cold,
+    } = seeded_workspace()?;
     let root = workspace.root();
-    let mut session = seeded_session(root)?;
-    let cold = shape(&session)?;
 
     rounds(&mut session, root, WARM_ROUNDS)?;
     burst_and_restore(&mut session, root)?;
@@ -354,7 +378,6 @@ fn mid_corpus_burst_and_shard_growth_return_the_heap_to_where_it_was() -> Result
             "burst {burst}: adding and deleting {LEADING_BURST_FILES} leading files plus growing and restoring {EDITED_FILE} left {grown} more heap bytes held (from {warm_heap}): past the {MAX_GROWTH_BYTES}-byte bound, so CorpusStore, session maps or carried verdicts kept peak capacity"
         );
     }
-    drop(workspace);
     Ok(())
 }
 

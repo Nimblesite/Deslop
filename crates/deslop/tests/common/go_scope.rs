@@ -105,6 +105,27 @@ pub(crate) fn assert_no_occurrence_takes_the_file(cluster: &Value, label: &str) 
     }
 }
 
+/// No Go occurrence may carry `clause` at column zero: `what` says why
+/// the language, not the author, put it in every file.
+fn assert_no_top_level_clause(
+    scan_root: &Path,
+    cluster: &Value,
+    label: &str,
+    clause: &str,
+    what: &str,
+) -> Result<()> {
+    for occurrence in go_occurrences(cluster) {
+        let text = occurrence_text(scan_root, occurrence)?;
+        assert!(
+            !holds_top_level_clause(&text, clause),
+            "[PIPELINE-CLUSTER-EXACT-SCOPE] {label}: an occurrence swallows \
+             the `{clause}` {what}: {:?}",
+            go_spans(cluster)
+        );
+    }
+    Ok(())
+}
+
 /// No Go occurrence may carry the package clause its counterpart repeats
 /// only because the language demands it.
 pub(crate) fn assert_no_package_clause(
@@ -112,32 +133,25 @@ pub(crate) fn assert_no_package_clause(
     cluster: &Value,
     label: &str,
 ) -> Result<()> {
-    for occurrence in go_occurrences(cluster) {
-        let text = occurrence_text(scan_root, occurrence)?;
-        assert!(
-            !holds_top_level_clause(&text, GO_PACKAGE_CLAUSE),
-            "[PIPELINE-CLUSTER-EXACT-SCOPE] {label}: an occurrence swallows \
-             the `{GO_PACKAGE_CLAUSE}` clause, which every file in the \
-             package repeats and none of them copied: {:?}",
-            go_spans(cluster)
-        );
-    }
-    Ok(())
+    assert_no_top_level_clause(
+        scan_root,
+        cluster,
+        label,
+        GO_PACKAGE_CLAUSE,
+        "clause, which every file in the package repeats and none of them copied",
+    )
 }
 
 /// No Go occurrence may carry the import block.
 pub(crate) fn assert_no_import_block(scan_root: &Path, cluster: &Value, label: &str) -> Result<()> {
-    for occurrence in go_occurrences(cluster) {
-        let text = occurrence_text(scan_root, occurrence)?;
-        assert!(
-            !holds_top_level_clause(&text, GO_IMPORT_CLAUSE),
-            "[PIPELINE-CLUSTER-EXACT-SCOPE] {label}: an occurrence swallows \
-             the `{GO_IMPORT_CLAUSE}` block, so the report claims a file's \
-             dependency list is a copy of its counterpart's: {:?}",
-            go_spans(cluster)
-        );
-    }
-    Ok(())
+    assert_no_top_level_clause(
+        scan_root,
+        cluster,
+        label,
+        GO_IMPORT_CLAUSE,
+        "block, so the report claims a file's dependency list is a copy of its \
+         counterpart's",
+    )
 }
 
 /// Every Go occurrence opens an authored declaration, or none does. A
@@ -274,4 +288,19 @@ pub(crate) fn assert_every_occurrence_opens_a_declaration(
     crate::common::clone_findings(report)
         .iter()
         .try_for_each(|cluster| assert_cluster_opens_declarations(scan_root, cluster, label))
+}
+
+/// The whole authored-window contract for a fixture whose clones are whole
+/// same-shape functions: every cluster keeps an authored scope, every
+/// clone occurrence opens a declaration, and both halves of every pair
+/// cover the same rows. The one call such a suite makes on its report.
+pub(crate) fn assert_whole_declaration_pairs(
+    scan_root: &Path,
+    report: &Value,
+    label: &str,
+) -> Result<()> {
+    assert_go_authored_scope(scan_root, report, label)?;
+    assert_every_occurrence_opens_a_declaration(scan_root, report, label)?;
+    assert_symmetric_rows_everywhere(report, label);
+    Ok(())
 }

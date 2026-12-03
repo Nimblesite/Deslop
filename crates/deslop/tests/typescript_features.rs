@@ -12,16 +12,74 @@ use anyhow::Result;
 
 use crate::common::{verdict::duplicated_loc_for_path, *};
 
+/// `min-nodes` the decorated-class and generic fixtures are scanned at.
+const DECLARATION_MIN_NODES: u32 = 12;
+/// `min-nodes` the enum, type-keyword and named-type fixtures are scanned at.
+const TYPE_MIN_NODES: u32 = 10;
+/// `min-nodes` the qualified-type fixture is scanned at.
+const QUALIFIED_TYPE_MIN_NODES: u32 = 8;
+/// `min-nodes` the unrelated-interfaces control is scanned at.
+const INTERFACE_MIN_NODES: u32 = 10;
+
 const INTERFACE_FILE_COUNT: u64 = 2;
 const NO_CLUSTERS: usize = 0;
 const NO_DUPLICATED_LINES: u64 = 0;
 
-#[test]
-fn typescript_generic_functions_with_renamed_type_params_cluster() -> Result<()> {
+/// One renamed clone per TypeScript-only construct, and what each proves.
+const FEATURE_CLONES: [ClonedPair; 6] = [
     // Two generic container helpers, every type parameter and value
     // identifier renamed; the generic shape is preserved so the token layer
     // stays invariant and the clone is `nearly_identical`.
-    assert_bucketed_clone("ts-generics", 12, &["cache.ts", "store.ts"], false)
+    cloned_pair(
+        "ts-generics",
+        DECLARATION_MIN_NODES,
+        ["cache.ts", "store.ts"],
+    ),
+    cloned_pair(
+        "ts-decorators",
+        DECLARATION_MIN_NODES,
+        ["order.controller.ts", "user.controller.ts"],
+    ),
+    cloned_pair(
+        "ts-enums",
+        TYPE_MIN_NODES,
+        ["http-status.ts", "task-state.ts"],
+    ),
+    // The two functions differ only in their primitive type annotations
+    // (`string`/`number` vs `any`/`boolean`); `predefined_type` keywords
+    // normalise to one structural kind, so the bodies still match. Every
+    // name and literal agrees, so the content gate ([FUSED-CONTENT-GATE])
+    // confirms the pair as a genuine near-miss rather than the shape-only
+    // routing the token-layer fallback used to force.
+    cloned_pair(
+        "ts-type-keyword",
+        TYPE_MIN_NODES,
+        ["render-a.ts", "render-b.ts"],
+    ),
+    // `type Widget` vs `type Gadget`: a user-defined `type_identifier`
+    // collapses to a placeholder, so renaming the alias leaves the clone
+    // fully token-supported.
+    cloned_pair(
+        "ts-named-type-rename",
+        TYPE_MIN_NODES,
+        ["build-a.ts", "build-b.ts"],
+    ),
+    // `Intl.DateTimeFormat` vs `Temporal.Instant`: a qualified type name is
+    // a structural `nested_type_identifier` whose leaf segments collapse, so
+    // renaming both segments keeps the clone detectable — the behaviour the
+    // leaf-only identifier-collapse rule guarantees.
+    cloned_pair(
+        "ts-qualified-type-rename",
+        QUALIFIED_TYPE_MIN_NODES,
+        ["alpha.ts", "beta.ts"],
+    ),
+];
+
+// Implements [PIPELINE-NORMALIZE-AST] for TypeScript: every renamed pair
+// above clusters as a byte-distinct, act-now `nearly_identical` clone.
+#[test]
+fn typescript_renamed_clones_are_token_invariant() -> Result<()> {
+    assert_renamed_pairs(&FEATURE_CLONES)
 }
 
 #[test]
@@ -32,7 +90,7 @@ fn typescript_unrelated_interfaces_are_rejected_before_closure() -> Result<()> {
     // duplicate logic. Like renamed-field Rust structs (#224), the data-shape
     // pair-content gate rejects them before closure, so they never pollute
     // top-offenders even though both files are analysed.
-    let report = run_report(&fixture("ts-interfaces"), 10)?;
+    let report = run_report(&fixture("ts-interfaces"), INTERFACE_MIN_NODES)?;
     assert_eq!(
         field(&report, "files_analysed").as_u64(),
         Some(INTERFACE_FILE_COUNT),
@@ -61,62 +119,4 @@ fn typescript_unrelated_interfaces_are_rejected_before_closure() -> Result<()> {
         "a pre-closure rejection must not contribute repository duplicate LOC"
     );
     Ok(())
-}
-
-#[test]
-fn typescript_decorated_classes_clone_is_nearly_identical() -> Result<()> {
-    assert_bucketed_clone(
-        "ts-decorators",
-        12,
-        &["order.controller.ts", "user.controller.ts"],
-        false,
-    )
-}
-
-#[test]
-fn typescript_enums_with_renamed_members_cluster() -> Result<()> {
-    assert_bucketed_clone("ts-enums", 10, &["http-status.ts", "task-state.ts"], false)
-}
-
-#[test]
-fn typescript_primitive_type_annotation_difference_still_clusters() -> Result<()> {
-    // The two functions differ only in their primitive type annotations
-    // (`string`/`number` vs `any`/`boolean`); `predefined_type` keywords
-    // normalise to one structural kind, so the bodies still match. Every
-    // name and literal agrees, so the content gate ([FUSED-CONTENT-GATE])
-    // confirms the pair as a genuine near-miss rather than the shape-only
-    // routing the token-layer fallback used to force.
-    assert_bucketed_clone(
-        "ts-type-keyword",
-        10,
-        &["render-a.ts", "render-b.ts"],
-        false,
-    )
-}
-
-#[test]
-fn typescript_named_type_alias_rename_is_token_invariant() -> Result<()> {
-    // `type Widget` vs `type Gadget`: a user-defined `type_identifier`
-    // collapses to a placeholder, so renaming the alias leaves the clone
-    // fully token-supported.
-    assert_bucketed_clone(
-        "ts-named-type-rename",
-        10,
-        &["build-a.ts", "build-b.ts"],
-        false,
-    )
-}
-
-#[test]
-fn typescript_qualified_type_name_rename_is_token_invariant() -> Result<()> {
-    // `Intl.DateTimeFormat` vs `Temporal.Instant`: a qualified type name is
-    // a structural `nested_type_identifier` whose leaf segments collapse, so
-    // renaming both segments keeps the clone detectable — the behaviour the
-    // leaf-only identifier-collapse rule guarantees.
-    assert_bucketed_clone(
-        "ts-qualified-type-rename",
-        8,
-        &["alpha.ts", "beta.ts"],
-        false,
-    )
 }

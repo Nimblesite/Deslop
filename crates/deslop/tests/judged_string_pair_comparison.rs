@@ -16,7 +16,7 @@
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use deslop_core::report::PairEndpoint;
+use deslop_core::{embedding::EmbeddingMode, report::PairEndpoint};
 use deslop_test_support::corpus_score::{Range, ScoredEntry};
 use serde_json::Value;
 
@@ -115,8 +115,8 @@ fn explicit_comparison_admits_every_judged_string_copy_both_ways() -> Result<()>
     let mut refused = Vec::new();
     for entry in &score.entries {
         let [left, right] = answering_pair(&report, entry)?;
-        let forward = compare_pair(&root, MIN_NODES, left, right)?.evidence;
-        let backward = compare_pair(&root, MIN_NODES, right, left)?.evidence;
+        let forward = compare_pair(&root, MIN_NODES, left, right, EmbeddingMode::Off)?.evidence;
+        let backward = compare_pair(&root, MIN_NODES, right, left, EmbeddingMode::Off)?.evidence;
         let judged = &entry.occurrences;
         assert_eq!(forward.admitted, backward.admitted, "{judged:?}");
         assert_eq!(

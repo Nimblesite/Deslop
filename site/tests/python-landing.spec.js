@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import {expect, test} from '@playwright/test';
+import { playMuted } from './helpers/video.js';
 // [SITE-PYTHON-LANDING] The Python landing page: a direct install, real Click clones, the real film.
 const COPY = JSON.parse(fs.readFileSync(new URL('../src/_data/pythonLanding.json', import.meta.url), 'utf8'));
 const INSTALL = 'vscode:extension/Nimblesite.deslop-live';
@@ -40,8 +41,7 @@ for (const [lang, route] of Object.entries(ROUTES)) {
     await expect(page.locator('.py-hero video')).toHaveCount(1);
     await expect(page.locator('#py-film-title')).toHaveText(copy.filmTitle);
     expect((await page.request.get(FILM)).ok()).toBe(true);
-    await film.evaluate(video => { video.muted = true; return video.play(); });
-    await expect.poll(() => film.evaluate(video => video.currentTime)).toBeGreaterThan(0);
+    await playMuted(film);
   });
 
   test(`${lang}: clone cards, steps and FAQ render the copy and its structured data`, async ({page}) => {

@@ -8,8 +8,8 @@
 use anyhow::Result;
 
 use super::{
-    CPU_SAMPLE_WINDOW, CpuSample, Measurement, binary_sha256, cpu_seconds, measurement,
-    peak_cpu_percent, peak_rss_mb,
+    binary_sha256, cpu_seconds, measurement, peak_cpu_percent, peak_rss_mb, CpuSample, Measurement,
+    CPU_SAMPLE_WINDOW,
 };
 
 /// Peak memory both readings below describe.

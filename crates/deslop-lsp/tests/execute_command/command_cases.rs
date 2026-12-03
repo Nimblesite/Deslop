@@ -4,25 +4,25 @@
 
 use std::path::Path;
 
-use anyhow::{Result, anyhow};
+use anyhow::{anyhow, Result};
 use deslop_lsp::{
-    ClientSocket, Session,
     commands::{
         OPEN_CLUSTER, OPEN_REPORT, PICK_EMBEDDING_MODEL, REFRESH_REPORT, TOGGLE_INCREMENTAL,
     },
     jsonrpc::{INVALID_PARAMS, METHOD_NOT_FOUND},
     notifications::REPORT_CHANGED,
+    ClientSocket, Session,
 };
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 use super::{
-    BETA_FILE, CLUSTERS_REMOVED_POINTER, COMMAND_FIELD, NOTIFIED_GENERATION_POINTER,
-    NOTIFIED_REMOVED_POINTER,
     harness::{
         advertised_commands, assert_production_model_rows, assert_show_document,
         drain_client_frames, execute_in_process, execute_raw_in_process, only_show_request,
         response_error,
     },
+    BETA_FILE, CLUSTERS_REMOVED_POINTER, COMMAND_FIELD, NOTIFIED_GENERATION_POINTER,
+    NOTIFIED_REMOVED_POINTER,
 };
 use crate::common::{at, at_pointer, json_array, json_u64};
 
@@ -51,22 +51,29 @@ pub(super) async fn assert_open_report_command(
     Ok(())
 }
 
+/// Executes the string-returning `command` in process, requiring it to open
+/// no document, and returns what it rendered.
+async fn rendered_in_process(
+    service: &mut Session,
+    socket: &mut ClientSocket,
+    command: &str,
+) -> Result<String> {
+    let (response, shows) =
+        execute_in_process(service, socket, json!({ (COMMAND_FIELD): command })).await?;
+    assert!(shows.is_empty(), "{command} must not open documents");
+    response
+        .as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| anyhow!("{command} must return a string: {response}"))
+}
+
 pub(super) async fn assert_render_html_report_command(
     service: &mut Session,
     socket: &mut ClientSocket,
 ) -> Result<()> {
-    let (response, shows) = execute_in_process(
-        service,
-        socket,
-        json!({ (COMMAND_FIELD): "deslop.lsp.renderHtmlReport" }),
-    )
-    .await?;
-    assert!(shows.is_empty(), "render must not open documents");
-    let html = response
-        .as_str()
-        .ok_or_else(|| anyhow!("renderHtmlReport must return an HTML string: {response}"))?;
-    assert_well_formed_report_html(html);
-    assert_report_shows_real_clusters(html);
+    let html = rendered_in_process(service, socket, "deslop.lsp.renderHtmlReport").await?;
+    assert_well_formed_report_html(&html);
+    assert_report_shows_real_clusters(&html);
     Ok(())
 }
 
@@ -79,17 +86,8 @@ pub(super) async fn assert_report_json_command(
     service: &mut Session,
     socket: &mut ClientSocket,
 ) -> Result<()> {
-    let (response, shows) = execute_in_process(
-        service,
-        socket,
-        json!({ (COMMAND_FIELD): "deslop.lsp.reportJson" }),
-    )
-    .await?;
-    assert!(shows.is_empty(), "reportJson must not open documents");
-    let json = response
-        .as_str()
-        .ok_or_else(|| anyhow!("reportJson must return a JSON string: {response}"))?;
-    let report: Value = serde_json::from_str(json)?;
+    let json = rendered_in_process(service, socket, "deslop.lsp.reportJson").await?;
+    let report: Value = serde_json::from_str(&json)?;
     assert_report_json_shape(&report)
 }
 
@@ -138,7 +136,7 @@ pub(super) fn assert_report_shows_real_clusters(html: &str) {
     assert!(
         html.contains("2 occurrences"),
         "the csharp-small clone spans exactly two occurrences: {}",
-        html.get(..html.len().min(160)).unwrap_or_default()
+        html.get(..html.len().min(160)).unwrap_or(html)
     );
     assert!(
         html.contains("Alpha.cs") || html.contains("Beta.cs"),
@@ -152,7 +150,7 @@ pub(super) fn assert_well_formed_report_html(html: &str) {
     assert!(
         html.starts_with("<!doctype html"),
         "report must be a full HTML document: {}",
-        html.get(..html.len().min(48)).unwrap_or_default()
+        html.get(..html.len().min(48)).unwrap_or(html)
     );
     assert!(
         html.contains("data-theme=\"dark\""),

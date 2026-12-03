@@ -35,21 +35,22 @@
 
 use anyhow::Result;
 
-use crate::common::{negative_pin::assert_family_demoted_with_control, *};
+use crate::common::negative_pin::pin_family_hidden;
 
 /// The false-negative control.
 const CONTROL: [&str; 2] = ["control_clone_a.ts", "control_clone_b.ts"];
+/// `min-nodes` the fixture is scanned at.
+const MIN_NODES: u32 = 8;
 
 /// No diagnostic-scenario residual may remain visible.
 // [CLONE-NOISE-LITERAL-VARIATION-CALLS] gh #285.
 #[test]
 fn diagnostic_scenarios_stay_demoted_while_a_real_clone_survives() -> Result<()> {
-    let report = run_report(&fixture("ts-issue-285-diagnostic-scenarios"), 8)?;
-    assert_family_demoted_with_control(
-        &report,
+    pin_family_hidden(
+        "ts-issue-285-diagnostic-scenarios",
+        MIN_NODES,
         "gh #285 codec-diagnostic scenario family",
         &["rust-tdbin.test.ts"],
         &CONTROL,
-    )?;
-    Ok(())
+    )
 }

@@ -8,7 +8,7 @@ use std::{
 
 use super::*;
 use crate::{
-    cluster_fixtures::{family, tagged_fingerprints as fixture_fingerprints},
+    cluster_fixtures::{family, pair_keys as keys, tagged_fingerprints as fixture_fingerprints},
     pair::PairScore,
 };
 
@@ -100,10 +100,6 @@ fn candidate((left, right): (usize, usize)) -> CandidatePair {
             embedding_cos: NO_SCORE,
         },
     }
-}
-
-fn keys(pairs: &[CandidatePair]) -> Vec<(usize, usize)> {
-    pairs.iter().map(|pair| (pair.left, pair.right)).collect()
 }
 
 /// A weld that joins every pair and counts how often it was asked.

@@ -16,15 +16,15 @@ use std::{
 };
 
 use ignore::{
-    Match, WalkBuilder,
     gitignore::{Gitignore, GitignoreBuilder},
+    Match, WalkBuilder,
 };
 
 use crate::{
     config::ExclusionConfig,
     error::CoreError,
     lang::osprey_selection::OspreyProjects,
-    state::{FileId, FileRegistry, indexed_subtree_paths},
+    state::{indexed_subtree_paths, FileId, FileRegistry},
 };
 
 #[cfg(test)]

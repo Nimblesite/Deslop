@@ -15,14 +15,14 @@ use std::{
 use super::{
     super::{
         config::{EmbeddingSettings, PipelineConfig},
-        corpus::{CorpusBuildState, parse_one_file, parser_for_language, skip_reason},
-        open_buffers::{OpenBuffers, canonicalise_path},
+        corpus::{parse_one_file, parser_for_language, skip_reason, CorpusBuildState},
+        open_buffers::{canonicalise_path, OpenBuffers},
     },
     PipelineSession,
 };
 use crate::{
     boilerplate::collect_import_boilerplate_ranges,
-    discover::{DiscoveredFile, discover_files, discover_files_in},
+    discover::{discover_files, discover_files_in, DiscoveredFile},
     error::CoreError,
     report::CacheStats,
     state::FileId,
@@ -437,11 +437,7 @@ impl PipelineSession {
     /// canonicalise the parent and rejoin the leaf so removals still
     /// hit the registry.
     pub(super) fn canonicalise_reference(&self, path: &Path) -> PathBuf {
-        let joined = if path.is_absolute() {
-            path.to_path_buf()
-        } else {
-            self.root.join(path)
-        };
+        let joined = crate::paths::absolute_under(&self.root, path);
         canonicalise_path(&joined, |candidate| std::fs::canonicalize(candidate))
     }
 

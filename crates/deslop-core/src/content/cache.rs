@@ -7,8 +7,8 @@ use std::{
 };
 
 use super::{
-    ContentEvidence, MemberContent, PairScope, frontier::member_content, has_hard_contradiction,
-    measure_core_contents, pair_contradiction, pair_evidence, pair_gate_evidence,
+    frontier::member_content, has_hard_contradiction, measure_core_contents, pair_contradiction,
+    pair_evidence, pair_gate_evidence, ContentEvidence, MemberContent, PairScope,
 };
 use crate::{ast::NormalizedNode, fingerprint::Fingerprint, state::FileId};
 
@@ -174,15 +174,15 @@ mod tests {
     use std::{collections::HashMap, sync::Arc};
 
     use super::{
-        CONTENT_FRONTIER_HOT_MAX, CONTENT_FRONTIER_MEMO_MAX, ContentMeasurer, ContentPair,
+        ContentMeasurer, ContentPair, CONTENT_FRONTIER_HOT_MAX, CONTENT_FRONTIER_MEMO_MAX,
     };
     use crate::{
         ast::{ByteRange, NormalizedNode},
         content::{
-            ContentEvidence, MemberContent, PairScope, measure_aligned_core,
-            measure_pair_content_indexed,
+            measure_aligned_core, measure_pair_content_indexed, ContentEvidence, MemberContent,
+            PairScope,
         },
-        fingerprint::{Fingerprint, collect_fingerprints},
+        fingerprint::{collect_fingerprints, Fingerprint},
         lang::LanguageParser,
         registry_fixtures::rust_pair_ids,
         state::FileId,

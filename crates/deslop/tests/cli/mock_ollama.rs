@@ -17,15 +17,15 @@ use std::{
     io::{ErrorKind, Read, Write},
     net::{SocketAddr, TcpListener, TcpStream},
     sync::{
-        Arc,
         atomic::{AtomicBool, AtomicUsize, Ordering},
+        Arc,
     },
     thread::{self, JoinHandle},
     time::Duration,
 };
 
-use anyhow::{Result, anyhow};
-use serde_json::{Value, json};
+use anyhow::{anyhow, Result};
+use serde_json::{json, Value};
 
 /// How the mock answers `/api/embed` requests. The dimension probe always
 /// succeeds regardless, so the provider can still learn the vector width.
@@ -99,7 +99,7 @@ impl MockOllama {
     pub(crate) fn spawn_with(behavior: MockBehavior) -> Result<Self> {
         Self::spawn_configured(MockConfig {
             behavior,
-            semantic_groups: Arc::from([]),
+            semantic_groups: Vec::new().into(),
         })
     }
 
@@ -120,7 +120,7 @@ impl MockOllama {
             .collect();
         Self::spawn_configured(MockConfig {
             behavior: MockBehavior::Happy,
-            semantic_groups: Arc::from(owned),
+            semantic_groups: owned.into(),
         })
     }
 

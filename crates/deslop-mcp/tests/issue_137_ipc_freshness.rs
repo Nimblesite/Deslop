@@ -12,9 +12,9 @@ use std::{fs, time::Duration};
 
 use anyhow::{ensure, Context, Result};
 use common::{
-    call_tool, cluster_ids, copied_fixture, initialized_mcp, lsp_child::lsp_workspace_with_socket,
-    spawn_lsp_and_wait_for_socket, structured_content, u64_field, wait_for_path, McpHandle,
-    SOCKET_TIMEOUT,
+    call_tool, cluster_ids, initialized_mcp, lsp_child::lsp_workspace_with_socket,
+    lsp_with_seed_cache, spawn_lsp_and_wait_for_socket, structured_content, u64_field, McpHandle,
+    BETA_FILE,
 };
 use serde_json::{json, Value};
 
@@ -41,7 +41,7 @@ fn t1_report_get_reflects_lsp_state_immediately_after_rescan() -> Result<()> {
     );
 
     // Mutate Beta.cs so the cluster shape is forced to change.
-    let beta = workspace.path().join("Beta.cs");
+    let beta = workspace.path().join(BETA_FILE);
     fs::write(
         &beta,
         b"namespace Beta { public class Differ { public int Run(int x) { return x + 1; } } }\n",
@@ -119,16 +119,13 @@ fn t2_issue_137_report_hide_visible_via_mcp_after_lsp_reanalysis() -> Result<()>
 /// advance after the initial write settles.
 #[test]
 fn t6_seed_cache_does_not_advance_on_incremental_edits() -> Result<()> {
-    let workspace = copied_fixture()?;
-    let _lsp_guard = spawn_lsp_and_wait_for_socket(workspace.path())?;
-    let state_file = workspace.path().join(".deslop/cache/live-report.json");
-    wait_for_path(&state_file, SOCKET_TIMEOUT).context("wait for seed cache")?;
+    let (workspace, _lsp_guard, state_file) = lsp_with_seed_cache()?;
     // Let the initial-pass write settle before sampling mtime.
     std::thread::sleep(Duration::from_millis(200));
     let baseline_mtime = fs::metadata(&state_file)?.modified()?;
 
     let mut mcp = initialized_mcp(workspace.path())?;
-    let beta = workspace.path().join("Beta.cs");
+    let beta = workspace.path().join(BETA_FILE);
     let original = fs::read(&beta)?;
 
     // Make 5 distinct edits, each followed by a rescan so we know the

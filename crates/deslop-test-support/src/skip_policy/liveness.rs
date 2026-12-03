@@ -18,9 +18,9 @@ use anyhow::Result;
 use tree_sitter::Node;
 
 use super::{
+    attribute_path, child_of_kind, collect_rust_findings, scan_workspace_sources, text,
     ATTRIBUTE_ITEM, BLOCK_COMMENT, CFG_ATTRIBUTE, FUNCTION_ITEM, IDENTIFIER, LINE_COMMENT,
-    TEST_ATTRIBUTE, TOKEN_TREE, attribute_path, child_of_kind, collect_rust_findings,
-    scan_workspace_sources, text,
+    TEST_ATTRIBUTE, TOKEN_TREE,
 };
 
 /// The `cfg!` macro: the only form that reports a feature's state at run

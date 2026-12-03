@@ -1,47 +1,23 @@
 use super::support::*;
 use crate::{
-    common::signals::assert_no_pair_surface_on_cluster,
+    common::{
+        cluster_spanning, incremental::clear_completed_report,
+        signals::assert_no_pair_surface_on_cluster,
+    },
     mock_ollama::{MockOllama, MOCK_CONTEXT_TOKENS},
 };
+
+/// `--min-nodes` the two-run cache proofs scan `csharp-type4` at.
+const TYPE4_MIN_NODES: &str = "15";
+/// Embedding mode the two-run cache proofs run in.
+const REQUIRED_MODE: &str = "required";
+/// The two files whose Type-4 equivalence the mock embedder is told
+/// about: the cross-file cluster every cache proof must still find.
+const TYPE4_FILES: [&str; 2] = ["Recursive.cs", "Iterative.cs"];
 
 // different default. Reports are parsed via `serde_json` so the
 // assertions are schema-aware rather than substring-guessing.
 // ===========================================================================
-
-/// Walks every cluster in `json` and returns the first whose
-/// occurrences cover every file name in `required`. Used to pick
-/// out the cross-file Type-4 cluster (Recursive.cs + Iterative.cs)
-/// from the many within-file sibling-window clusters the fixture
-/// also produces.
-fn find_cross_file_cluster(
-    json: &serde_json::Value,
-    required: &[&str],
-) -> Option<serde_json::Value> {
-    let clusters = json.get("clusters")?.as_array()?;
-    clusters
-        .iter()
-        .find(|cluster| {
-            let Some(occurrences) = cluster.get("occurrences").and_then(|v| v.as_array()) else {
-                return false;
-            };
-            let names: std::collections::HashSet<&str> = occurrences
-                .iter()
-                .filter_map(|occ| occ.get("path").and_then(|p| p.as_str()))
-                .filter_map(|p| std::path::Path::new(p).file_name().and_then(|n| n.to_str()))
-                .collect();
-            required.iter().all(|needle| names.contains(needle))
-        })
-        .cloned()
-}
-
-/// Reads the JSON report at `path` and parses it into a
-/// `serde_json::Value`. Tests assert against the parsed value so
-/// trivial formatting changes in the renderer don't break them.
-fn load_report_json(path: &Path) -> Result<serde_json::Value> {
-    let raw = fs::read_to_string(path)?;
-    let value = serde_json::from_str(&raw)?;
-    Ok(value)
-}
 
 /// Creates a temp dir and seeds `<tmp>/src` from the named fixture,
 /// returning the live `TempDir` (kept alive by the caller) and the
@@ -127,6 +103,42 @@ fn run_ollama_scan(
     )
 }
 
+/// Seeds `csharp-type4` into a fresh temp scan root, runs the first
+/// required-mode scan into `<tmp>/first`, and returns the workspace, the
+/// scan root and that run's report: the opening of every two-run cache
+/// proof.
+fn first_type4_run() -> Result<(TempDir, PathBuf, Value)> {
+    let (tmp, scan_root) = seed_scan("csharp-type4")?;
+    let first = tmp.path().join("first");
+    run_ollama_scan(&scan_root, &first, TYPE4_MIN_NODES, REQUIRED_MODE)?;
+    let json = read_json_report(&with_ext(&first, "json"))?;
+    Ok((tmp, scan_root, json))
+}
+
+/// Runs one more required-mode scan into `<tmp>/<label>`, pins that
+/// run's `cache_stats` hit/miss counters, and returns its report.
+fn rerun_with_counters(
+    scan_root: &Path,
+    tmp: &Path,
+    label: &str,
+    hits: u64,
+    why_hits: &str,
+    misses: u64,
+    why_misses: &str,
+) -> Result<Value> {
+    run_ollama_scan(scan_root, &tmp.join(label), TYPE4_MIN_NODES, REQUIRED_MODE)?;
+    let json = read_json_report(&with_ext(&tmp.join(label), "json"))?;
+    assert_cache_counters(
+        &json,
+        &format!("{label} run missing cache_stats"),
+        hits,
+        why_hits,
+        misses,
+        why_misses,
+    )?;
+    Ok(json)
+}
+
 /// The behaviour-equivalence ground truth of the `csharp-type4`
 /// fixture, declared to the mock embedder.
 ///
@@ -197,7 +209,7 @@ fn issue_286_large_subtree_survives_when_the_model_declares_the_context() -> Res
         .assert()
         .success();
 
-    let json = load_report_json(&out.json)?;
+    let json = read_json_report(&out.json)?;
     let provenance = object_field(
         &json,
         "embedding_provenance",
@@ -241,8 +253,8 @@ fn issue_286_large_subtree_survives_when_the_model_declares_the_context() -> Res
 // in the public confidence range.
 #[test]
 fn ollama_type4_cross_file_cluster_has_positive_embedding_signal() -> Result<()> {
-    let (_tmp, out) = ollama_run("csharp-type4", "15", "required")?;
-    let json = load_report_json(&out.json)?;
+    let (_tmp, out) = ollama_run("csharp-type4", TYPE4_MIN_NODES, REQUIRED_MODE)?;
+    let json = read_json_report(&out.json)?;
     let provenance = object_field(
         &json,
         "embedding_provenance",
@@ -273,17 +285,16 @@ fn ollama_type4_cross_file_cluster_has_positive_embedding_signal() -> Result<()>
             .is_some_and(|d| d > 0),
         "dimensions must be positive: {provenance:?}",
     );
-    let cluster =
-        find_cross_file_cluster(&json, &["Recursive.cs", "Iterative.cs"]).ok_or_else(|| {
-            anyhow::anyhow!("no cross-file cluster spanning Recursive.cs + Iterative.cs: {json:#}")
-        })?;
+    let cluster = cluster_spanning(&json, &TYPE4_FILES).ok_or_else(|| {
+        anyhow::anyhow!("no cross-file cluster spanning Recursive.cs + Iterative.cs: {json:#}")
+    })?;
     // The mass-only wire carries no cluster `signals` object: admission
     // evidence is pair-scoped ([FUSED-PAIR-SIGNALS]). What proves the
     // embedding route reached the report is the cluster's mere presence
     // (a Type-4 pair clusters on embedding evidence alone), the
     // provenance triple above, and the clean surface — no pair-only
     // field may sit on the cluster.
-    assert_no_pair_surface_on_cluster(&cluster, "type-4 embedding cluster");
+    assert_no_pair_surface_on_cluster(cluster, "type-4 embedding cluster");
     assert!(
         cluster
             .get("mass")
@@ -310,7 +321,7 @@ fn ollama_type4_cross_file_cluster_has_positive_embedding_signal() -> Result<()>
 #[test]
 fn ollama_auto_mode_populates_provenance_when_reachable() -> Result<()> {
     let (_tmp, out) = ollama_run("csharp-small", "8", "auto")?;
-    let json = load_report_json(&out.json)?;
+    let json = read_json_report(&out.json)?;
     assert_eq!(
         provenance_str(
             &json,
@@ -333,24 +344,14 @@ fn ollama_auto_mode_populates_provenance_when_reachable() -> Result<()> {
 fn ollama_embedding_cache_persists_across_runs() -> Result<()> {
     use std::time::Instant;
 
-    let (tmp, scan_root) = seed_scan("csharp-type4")?;
-
-    run_ollama_scan(&scan_root, &tmp.path().join("first"), "15", "required")?;
+    let (tmp, scan_root, _first) = first_type4_run()?;
 
     let cache_root = scan_root
         .join(".deslop/cache")
         .join("embeddings")
         .join("ollama");
-    let model_dir = fs::read_dir(&cache_root)?
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .find(|path| path.is_dir())
-        .ok_or_else(|| anyhow::anyhow!("no model subdirectory under {}", cache_root.display()))?;
-    let version_dir = fs::read_dir(&model_dir)?
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .find(|path| path.is_dir())
-        .ok_or_else(|| anyhow::anyhow!("no version subdirectory under {}", model_dir.display()))?;
+    let model_dir = first_subdirectory(&cache_root, "model")?;
+    let version_dir = first_subdirectory(&model_dir, "version")?;
     let cached_blob_count = fs::read_dir(&version_dir)?
         .filter_map(Result::ok)
         .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "bin"))
@@ -362,14 +363,19 @@ fn ollama_embedding_cache_persists_across_runs() -> Result<()> {
     );
 
     let started = Instant::now();
-    run_ollama_scan(&scan_root, &tmp.path().join("second"), "15", "required")?;
+    run_ollama_scan(
+        &scan_root,
+        &tmp.path().join("second"),
+        TYPE4_MIN_NODES,
+        REQUIRED_MODE,
+    )?;
     let elapsed = started.elapsed();
     assert!(
         elapsed.as_secs() < 10,
         "second run took {elapsed:?} — cache is not being used (cold Ollama runs take 30s+)",
     );
 
-    let json = load_report_json(&tmp.path().join("second.json"))?;
+    let json = read_json_report(&with_ext(&tmp.path().join("second"), "json"))?;
     assert_eq!(
         provenance_str(&json, "second run lost provenance", "model_id")?,
         Some("nomic-embed-text"),
@@ -384,20 +390,8 @@ fn ollama_embedding_cache_persists_across_runs() -> Result<()> {
 // derived views against silent drift.
 #[test]
 fn ollama_provenance_surfaces_in_text_and_html() -> Result<()> {
-    let (_tmp, out) = ollama_run("csharp-small", "8", "required")?;
-    let text = fs::read_to_string(&out.txt)?;
-    assert_contains(
-        &text,
-        "embeddings: ollama/nomic-embed-text@",
-        "text renderer must carry the Ollama provenance line",
-    );
-    let html = fs::read_to_string(&out.html)?;
-    assert_contains(
-        &html,
-        "embeddings: ollama/nomic-embed-text@",
-        "html renderer must carry the Ollama provenance line",
-    );
-    Ok(())
+    let (_tmp, out) = ollama_run("csharp-small", "8", REQUIRED_MODE)?;
+    assert_provenance_in_views(&out)
 }
 
 // Implements [FUSED-EMBED-PROVIDER] × [PIPELINE-INCREMENTAL]: the
@@ -408,11 +402,7 @@ fn ollama_provenance_surfaces_in_text_and_html() -> Result<()> {
 // from disk, producing the same cross-file cluster as a cold run.
 #[test]
 fn ollama_incremental_plus_embeddings_second_run_hits_both_caches() -> Result<()> {
-    let (tmp, scan_root) = seed_scan("csharp-type4")?;
-
-    run_ollama_scan(&scan_root, &tmp.path().join("first"), "15", "required")?;
-
-    let first_json = load_report_json(&tmp.path().join("first.json"))?;
+    let (tmp, scan_root, first_json) = first_type4_run()?;
     assert_cache_counters(
         &first_json,
         "first run missing cache_stats",
@@ -422,19 +412,18 @@ fn ollama_incremental_plus_embeddings_second_run_hits_both_caches() -> Result<()
         "first incremental run must register both files as misses",
     )?;
 
-    crate::common::incremental::clear_completed_report(&scan_root)?;
-    run_ollama_scan(&scan_root, &tmp.path().join("second"), "15", "required")?;
-    let second_json = load_report_json(&tmp.path().join("second.json"))?;
-    assert_cache_counters(
-        &second_json,
-        "second run missing cache_stats",
+    clear_completed_report(&scan_root)?;
+    let second_json = rerun_with_counters(
+        &scan_root,
+        tmp.path(),
+        "second",
         2,
         "second run must hit the fingerprint cache for both files",
         0,
         "second run must have zero fingerprint-cache misses",
     )?;
 
-    let cluster = find_cross_file_cluster(&second_json, &["Recursive.cs", "Iterative.cs"])
+    let cluster = cluster_spanning(&second_json, &TYPE4_FILES)
         .ok_or_else(|| anyhow::anyhow!("cached run lost the cross-file cluster"))?;
     // Admission evidence is pair-scoped on the mass-only wire, so the
     // cached run proves the embedding route by the cluster's presence,
@@ -446,6 +435,17 @@ fn ollama_incremental_plus_embeddings_second_run_hits_both_caches() -> Result<()
             .is_some_and(|mass| mass > 0),
         "second run must preserve the embedding-admitted cluster with mass: {cluster:#}",
     );
-    assert_no_pair_surface_on_cluster(&cluster, "cached type-4 cluster");
+    assert_no_pair_surface_on_cluster(cluster, "cached type-4 cluster");
     Ok(())
+}
+
+/// The first directory inside `parent`, erroring with `what` when there
+/// is none: how the cache proofs locate the `ollama/<model>/<version>`
+/// layout without naming a model or version themselves.
+fn first_subdirectory(parent: &Path, what: &str) -> Result<PathBuf> {
+    fs::read_dir(parent)?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .find(|path| path.is_dir())
+        .ok_or_else(|| anyhow::anyhow!("no {what} subdirectory under {}", parent.display()))
 }

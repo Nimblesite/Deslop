@@ -22,7 +22,7 @@ use super::{
     errors::LiveError,
     freshness::FreshnessTracker,
     session_helpers::{live_batch_yield, persist_state_file},
-    watcher::{LiveExclusion, publish_exclusion},
+    watcher::{publish_exclusion, LiveExclusion},
     wire::{EmbeddingProgress, SessionConfig},
 };
 use crate::{
@@ -413,11 +413,7 @@ impl AnalysisSession {
 
     /// Asserts `path` is under the workspace root.
     pub(super) fn guard_path(&self, path: &Path) -> Result<(), LiveError> {
-        let resolved = if path.is_absolute() {
-            path.to_path_buf()
-        } else {
-            self.root.join(path)
-        };
+        let resolved = crate::paths::absolute_under(&self.root, path);
         // Canonicalize both sides so macOS `/var/...` ↔
         // `/private/var/...` resolves identically — without this the
         // MCP sends canonicalized paths and the LSP fails to match
@@ -443,17 +439,19 @@ impl AnalysisSession {
 /// ([LSP-NON-INTERFERENCE]).
 #[must_use]
 pub fn read_report_snapshot(handle: &RwLock<Arc<Report>>) -> Arc<Report> {
-    Arc::clone(
-        &handle
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner),
-    )
+    read_locked(handle)
 }
 
 /// Clones the buffers the current report analysed out of their lock-free
 /// handle, for the same callers as [`read_report_snapshot`].
 #[must_use]
 pub fn read_analysed_buffers(handle: &RwLock<Arc<OpenBuffers>>) -> Arc<OpenBuffers> {
+    read_locked(handle)
+}
+
+/// Clones the shared `T` behind a snapshot handle, reading through a
+/// poisoned lock rather than failing an editor surface.
+fn read_locked<T>(handle: &RwLock<Arc<T>>) -> Arc<T> {
     Arc::clone(
         &handle
             .read()

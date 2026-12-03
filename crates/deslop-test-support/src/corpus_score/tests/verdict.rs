@@ -10,19 +10,18 @@
 
 use std::collections::BTreeMap;
 
-use anyhow::{Result, anyhow};
-use serde_json::{Value, json};
+use anyhow::{anyhow, Result};
+use serde_json::{json, Value};
 
 use super::{
     super::{
-        RepoScore,
         checks::{CheckFailure, CheckOutcome},
         outcomes::{Ledger, Outcome, PairKey, PairOutcome, RecordedPair},
-        verdict::{FailureReason, verdict},
+        verdict::{verdict, FailureReason},
+        RepoScore,
     },
-    REPO, Scorecard, TargetScore,
-    card::{NEW_ENGINE, NEW_LABEL, OLD_ENGINE, card, checked_card, recorded_card},
-    found_and_missed, scorecard,
+    card::{card, checked_card, recorded_card, NEW_ENGINE, NEW_LABEL, OLD_ENGINE},
+    found_and_missed, scorecard, Scorecard, TargetScore, REPO,
 };
 
 /// The first line of every scorecard, by verdict, and where the JSON scorecard
@@ -44,9 +43,11 @@ pub(in crate::corpus_score) const KNOWN_FAILURES: &str = "corpus/known-failures.
 pub(in crate::corpus_score) const CAUTION: &str = "> [!CAUTION]";
 const QUOTED_BLANK: &str = ">";
 /// The block's summary line, by how many regressions the run recorded.
-const ONE_REGRESSION: &str = "> **🔴 FAILED** — **1 failure**. Every blocking failure is listed here; \
+const ONE_REGRESSION: &str =
+    "> **🔴 FAILED** — **1 failure**. Every blocking failure is listed here; \
                               the tables below give the detail.";
-const THREE_FAILURES: &str = "> **🔴 FAILED** — **3 failures**. Every blocking failure is listed here; \
+const THREE_FAILURES: &str =
+    "> **🔴 FAILED** — **3 failures**. Every blocking failure is listed here; \
                               the tables below give the detail.";
 /// What opens the note that lists known defects, and its summary line.
 const NOTE: &str = "> [!NOTE]";
@@ -83,7 +84,8 @@ const TRACKED_LINE: &str = "> - 🔴 **fixture** — `memory` (tracked in \
                             `corpus/known-failures.json`): peak RSS 9100MB exceeds the 9000MB \
                             ceiling";
 const NEW_LINE: &str = "> - 🔴 **fixture** — `wall`: scan took 400s the ceiling is 300s";
-pub(in crate::corpus_score) const UNRECORDED_LINE: &str = "> - 🔴 **fixture** — `false negative`: `src/one.rs:10-20` + \
+pub(in crate::corpus_score) const UNRECORDED_LINE: &str =
+    "> - 🔴 **fixture** — `false negative`: `src/one.rs:10-20` + \
                                `src/two.rs:30-40`: failing, and not on record as failing";
 /// A second repository, so the order failures are listed in is not an accident
 /// of there being one.
@@ -229,8 +231,8 @@ fn a_run_that_failed_nothing_is_headed_passed_and_lists_no_failure() -> Result<(
 }
 
 #[test]
-fn a_pair_that_passed_before_and_fails_now_fails_the_run_and_is_named_under_the_heading()
--> Result<()> {
+fn a_pair_that_passed_before_and_fails_now_fails_the_run_and_is_named_under_the_heading(
+) -> Result<()> {
     let (found, missed) = found_and_missed()?;
     let regressed = recorded_card(&found, &missed, BTreeMap::new(), &passing_record(&found));
     assert!(

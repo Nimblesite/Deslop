@@ -1,7 +1,7 @@
 //! JSON schemas for the canonical MCP tools.
 
 use deslop_core::{buckets::ClusterKind, pipeline::language_ids};
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
 /// Default cluster count returned by paginated tools.
 const DEFAULT_LIMIT: usize = 5;

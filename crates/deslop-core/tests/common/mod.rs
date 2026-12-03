@@ -16,9 +16,8 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{anyhow, Context, Result};
 use deslop_core::{
-    EmbeddingProvenance, ExclusionConfig, Report, ReportInputs,
     ast::ByteRange,
     cluster::Cluster,
     fingerprint::Fingerprint,
@@ -26,11 +25,12 @@ use deslop_core::{
     report::{CacheStats, ParseCache},
     report_metrics::AnalysedLines,
     state::{FileId, FileRegistry},
+    EmbeddingProvenance, ExclusionConfig, Report, ReportInputs,
 };
 use tracing::{
-    Event, Level, Metadata, Subscriber,
     field::{Field, Visit},
     span::{Attributes, Id, Record},
+    Event, Level, Metadata, Subscriber,
 };
 
 /// Returns the absolute fixture path used by the CLI tests.

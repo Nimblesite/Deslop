@@ -19,23 +19,23 @@ use std::{
     time::SystemTime,
 };
 
-use anyhow::{Result, anyhow};
+use anyhow::{anyhow, Result};
 use serde_json::Value;
 
 use super::{
-    RepoScore, RunCost,
     checks::CheckOutcome,
     gate::{
-        CorpusChange, CorpusTotals, Degradation, add_checks, add_costs, corpus_change, degradation,
-        totals,
+        add_checks, add_costs, corpus_change, degradation, totals, CorpusChange, CorpusTotals,
+        Degradation,
     },
     history, list,
-    outcomes::{self, Ledger, PairOutcome, standings},
-    render::{Engine, Scorecard, TargetScore, scorecard},
+    outcomes::{self, standings, Ledger, PairOutcome},
+    render::{scorecard, Engine, Scorecard, TargetScore},
     score_repo,
     source::Source,
     text,
     verdict::verdict,
+    RepoScore, RunCost,
 };
 use crate::{read_json, report_field::ReportField};
 

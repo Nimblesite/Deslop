@@ -4,7 +4,7 @@ import { FileNode, FolderNode } from "../../tree/providers";
 import { KindGroupNode, Node } from "../../tree/nodes";
 import { ReportStore } from "../../reportStore";
 import { CLUSTER_KINDS, INFORMATIONAL_FINDING, kindTitle } from "../../types/report";
-import { cluster, iconColorId, labelText, report, storeWith, tooltipText, topOffenders, withGroupBy } from "./tree.helpers";
+import { cluster, firstChildOf, iconColorId, labelText, report, storeWith, tooltipText, topOffenders, withGroupBy } from "./tree.helpers";
 import { KIND_THEME_COLOR } from "../../design";
 import { DEFAULT_OCCURRENCE_END_BYTE, IDENTICAL_KIND, STRUCTURAL_ONLY_KIND, HIGHEST_CLUSTER_MASS, HIGH_CLUSTER_MASS, MEDIUM_CLUSTER_MASS, TIED_CLUSTER_MASS, FILE_GROUPING_MODE, MIXED_FILE_PATH, REPO_A_PATH, REPO_B_PATH, ALPHA_FILE_PATH, FIRST_CLUSTER_ID, SECOND_CLUSTER_ID, BETA_FILE_PATH, CLUSTER_ROOT_REQUIRED, HEAVY_CLUSTER_ID, WHOLE_NUMBER_MASS, TWO_DECIMAL_MASS, FOLDER_GROUPING_MODE, THIRD_ITEM_INDEX, PAIR_COUNT, FILE_ROOT_COUNT, firstRootIn } from "./tree.topOffenders.fixtures";
 
@@ -240,18 +240,12 @@ suite("TopOffendersProvider groups", () => {
     const provider = topOffenders(store);
 
     await withGroupBy("cluster", () => {
-      const [clusterMode] = provider.getChildren();
-      assert.ok(clusterMode);
+      const clusterMode = firstChildOf(provider);
       assert.match(tooltipText(clusterMode), /\/repo\/src\/Mixed\.cs/);
     });
 
     await withGroupBy(FILE_GROUPING_MODE, () => {
-      const [fileRoot] = provider.getChildren();
-      assert.ok(fileRoot);
-      const [kindGroup] = provider.getChildren(fileRoot);
-      assert.ok(kindGroup);
-      const [fileModeCluster] = provider.getChildren(kindGroup);
-      assert.ok(fileModeCluster);
+      const fileModeCluster = firstChildOf(provider, firstChildOf(provider, firstChildOf(provider)));
       assert.match(tooltipText(fileModeCluster), /\/repo\/src\/Mixed\.cs/);
     });
   });
@@ -265,19 +259,11 @@ suite("TopOffendersProvider groups", () => {
 
     let clusterModeOccurrences: Node[] = [];
     await withGroupBy("cluster", () => {
-      const [clusterRoot] = provider.getChildren();
-      assert.ok(clusterRoot);
-      clusterModeOccurrences = provider.getChildren(clusterRoot);
+      clusterModeOccurrences = provider.getChildren(firstChildOf(provider));
     });
 
     await withGroupBy(FILE_GROUPING_MODE, () => {
-      const [fileRoot] = provider.getChildren();
-      assert.ok(fileRoot);
-      const [bucketGroup] = provider.getChildren(fileRoot);
-      assert.ok(bucketGroup);
-      const [fileClusterRoot] = provider.getChildren(bucketGroup);
-      assert.ok(fileClusterRoot);
-      const fileModeOccurrences = provider.getChildren(fileClusterRoot);
+      const fileModeOccurrences = provider.getChildren(firstChildOf(provider, firstChildOf(provider, firstChildOf(provider))));
       assert.equal(fileModeOccurrences.length, clusterModeOccurrences.length);
       assert.equal(
         labelText(fileModeOccurrences[0] as vscode.TreeItem),

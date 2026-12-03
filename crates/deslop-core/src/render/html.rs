@@ -19,10 +19,10 @@ use crate::{
         html_css::{REPORT_CSS, SITE_CSS},
         html_escape::escape,
         html_footer::write_run_details,
-        html_snippets::{SnippetLoader, render_snippet_body},
+        html_snippets::{render_snippet_body, SnippetLoader},
     },
-    report::{Report, ReportCluster, ReportOccurrence, canonical_language},
-    report_facts::{DiffDelta, included_kind_titles, repo_cluster_count, threshold_verdict},
+    report::{canonical_language, Report, ReportCluster, ReportOccurrence},
+    report_facts::{included_kind_titles, repo_cluster_count, threshold_verdict, DiffDelta},
     report_location::diff_badge,
     report_metrics::ThresholdSource,
 };

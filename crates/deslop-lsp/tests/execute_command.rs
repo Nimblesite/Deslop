@@ -54,6 +54,17 @@ fn session_config(lsp: &mut FixtureSession) -> Result<Value> {
     lsp.call(SESSION_CONFIG, &json!({}))
 }
 
+/// Executes `command` and requires the reply to name it.
+fn execute_named(lsp: &mut FixtureSession, command: &str) -> Result<Value> {
+    let reply = execute(
+        &mut lsp.stdin,
+        &mut lsp.stdout,
+        &json!({ COMMAND_FIELD: command }),
+    )?;
+    assert_eq!(at_pointer(&reply, RESULT_COMMAND_POINTER), command);
+    Ok(reply)
+}
+
 #[test]
 fn execute_command_provider_advertises_and_opens_virtual_documents() -> Result<()> {
     let mut lsp = FixtureSession::open(CSHARP_FIXTURE)?;
@@ -99,30 +110,14 @@ fn execute_command_dispatches_refresh_models_and_incremental_toggle() -> Result<
         true
     );
 
-    let toggled = execute(
-        &mut lsp.stdin,
-        &mut lsp.stdout,
-        &json!({ "command": TOGGLE_INCREMENTAL }),
-    )?;
-    assert_eq!(
-        at_pointer(&toggled, RESULT_COMMAND_POINTER),
-        TOGGLE_INCREMENTAL
-    );
+    let toggled = execute_named(&mut lsp, TOGGLE_INCREMENTAL)?;
     assert_eq!(at_pointer(&toggled, INCREMENTAL_POINTER), false);
     assert_eq!(
         at_pointer(&session_config(&mut lsp)?, INCREMENTAL_POINTER),
         false
     );
 
-    let refreshed = execute(
-        &mut lsp.stdin,
-        &mut lsp.stdout,
-        &json!({ "command": REFRESH_REPORT }),
-    )?;
-    assert_eq!(
-        at_pointer(&refreshed, RESULT_COMMAND_POINTER),
-        REFRESH_REPORT
-    );
+    let refreshed = execute_named(&mut lsp, REFRESH_REPORT)?;
     assert_eq!(
         at_pointer(&refreshed, "/result/generation"),
         REFRESHED_GENERATION
@@ -134,15 +129,7 @@ fn execute_command_dispatches_refresh_models_and_incremental_toggle() -> Result<
         );
     }
 
-    let models = execute(
-        &mut lsp.stdin,
-        &mut lsp.stdout,
-        &json!({ "command": PICK_EMBEDDING_MODEL }),
-    )?;
-    assert_eq!(
-        at_pointer(&models, RESULT_COMMAND_POINTER),
-        PICK_EMBEDDING_MODEL
-    );
+    let models = execute_named(&mut lsp, PICK_EMBEDDING_MODEL)?;
     assert_production_model_rows(json_array(&models, "/result/models")?);
 
     drop(lsp);

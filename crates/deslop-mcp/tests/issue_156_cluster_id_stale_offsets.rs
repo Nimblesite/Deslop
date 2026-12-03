@@ -14,13 +14,18 @@
 #![cfg(unix)]
 
 use anyhow::{anyhow, ensure, Context, Result};
-use common::{
-    array_field, call_tool, lsp_child::lsp_workspace_with_socket, rescan_call,
-    wait_for_state_then_init_mcp,
-};
+use common::{array_field, call_tool, live_mcp_with_baseline};
 use serde_json::{json, Value};
 
 use crate::common;
+
+/// The fixture files padded before the cluster is read again.
+const FIXTURE_FILES: [&str; 4] = ["Alpha.cs", "Beta.cs", "Gamma.cs", "Delta.cs"];
+/// Padding rounds written before reading the cluster, each shifting every
+/// offset further; several intervening edits are the reported failure.
+const PADDING_ROUNDS: u32 = 5;
+/// Padding lines per round, so one round shifts every offset by a page.
+const LINES_PER_ROUND: usize = 20;
 
 /// Issue #156: after rescanning, the cluster payload returned by
 /// `cluster-by-id` must contain occurrence byte ranges that map onto
@@ -28,23 +33,13 @@ use crate::common;
 /// values for at least one MCP cycle.
 #[test]
 fn issue_156_cluster_by_id_returns_post_edit_offsets() -> Result<()> {
-    let (workspace, _lsp_guard, _socket) = lsp_workspace_with_socket()?;
-    let mut mcp = wait_for_state_then_init_mcp(workspace.path())?;
-
-    // Force a refresh first so the baseline is deterministic.
-    let baseline = rescan_call(&mut mcp, &[])?;
-    let baseline_clusters = baseline
-        .pointer("/page/clusters")
-        .and_then(Value::as_array)
-        .ok_or_else(|| anyhow!("baseline rescan missing clusters: {baseline}"))?;
-    ensure!(
-        !baseline_clusters.is_empty(),
-        "fixture must produce at least one cluster: {baseline}",
-    );
+    let mut session = live_mcp_with_baseline("fixture must produce at least one cluster")?;
+    let baseline = &session.baseline;
 
     // Pick the first cluster's id and remember the alpha occurrence
     // bytes for the assertion message later.
-    let target_id = baseline_clusters
+    let target_id = session
+        .baseline_clusters
         .first()
         .and_then(|cluster| cluster.get("id"))
         .and_then(Value::as_str)
@@ -56,12 +51,12 @@ fn issue_156_cluster_by_id_returns_post_edit_offsets() -> Result<()> {
     // Make several rounds of edits before the next rescan — the
     // reported failure mode is that several intervening edits drift
     // the offsets without the LSP ever catching up.
-    let names = ["Alpha.cs", "Beta.cs", "Gamma.cs", "Delta.cs"];
+    let names = FIXTURE_FILES;
     let mut padding = String::new();
-    for round in 0..5_u32 {
-        padding.push_str(&format!("// padding round {round}\n").repeat(20));
+    for round in 0..PADDING_ROUNDS {
+        padding.push_str(&format!("// padding round {round}\n").repeat(LINES_PER_ROUND));
         for name in names {
-            let path = workspace.path().join(name);
+            let path = session.workspace.path().join(name);
             let original =
                 std::fs::read_to_string(&path).with_context(|| format!("read {name}"))?;
             // strip any prior padding lines so the cumulative
@@ -81,7 +76,11 @@ fn issue_156_cluster_by_id_returns_post_edit_offsets() -> Result<()> {
     // the agent has not explicitly forced a refresh between read
     // calls. Either re-resolve offsets at read time or invalidate
     // stale clusters; either fix keeps the agent from being misled.
-    let cluster = call_tool(&mut mcp, "cluster-by-id", &json!({ "id": target_id }))?;
+    let cluster = call_tool(
+        &mut session.mcp,
+        "cluster-by-id",
+        &json!({ "id": target_id }),
+    )?;
     let occurrences = array_field(&cluster, "occurrences")?;
     ensure!(
         !occurrences.is_empty(),
@@ -113,7 +112,7 @@ fn issue_156_cluster_by_id_returns_post_edit_offsets() -> Result<()> {
         // Read the file and assert the reported byte range still
         // lives inside the file — a stale end_byte often overshoots
         // the new file length and would corrupt agent context.
-        let on_disk_path = workspace.path().join(path);
+        let on_disk_path = session.workspace.path().join(path);
         let body = std::fs::read(&on_disk_path).with_context(|| format!("read on-disk {path}"))?;
         ensure!(
             end_usize <= body.len(),

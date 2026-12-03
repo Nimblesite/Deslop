@@ -27,20 +27,21 @@
 
 use anyhow::Result;
 
-use crate::common::{negative_pin::assert_family_demoted_with_control, *};
+use crate::common::negative_pin::pin_family_hidden;
 
 /// The false-negative control.
 const CONTROL: [&str; 2] = ["control_clone_a.py", "control_clone_b.py"];
+/// `min-nodes` the fixture is scanned at.
+const MIN_NODES: u32 = 8;
 
 // [CLONE-NOISE-LITERAL-VARIATION-CALLS] gh #103 class 3.
 #[test]
 fn helper_call_sites_stay_demoted_while_a_real_clone_survives() -> Result<()> {
-    let report = run_report(&fixture("python-issue-103-helper-call-sites"), 8)?;
-    assert_family_demoted_with_control(
-        &report,
+    pin_family_hidden(
+        "python-issue-103-helper-call-sites",
+        MIN_NODES,
         "gh #103 already-extracted helper call sites",
         &["test_turns.py"],
         &CONTROL,
-    )?;
-    Ok(())
+    )
 }

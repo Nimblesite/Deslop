@@ -9,9 +9,9 @@ use std::{collections::BTreeSet, sync::Arc};
 
 use tree_sitter::{Node, Tree};
 
-use super::snippets::{Snippet, parse_for};
+use super::snippets::{parse_for, Snippet};
 use crate::{
-    ast::{ByteRange, named_children, named_children_touching},
+    ast::{named_children, named_children_touching, ByteRange},
     state::FileId,
 };
 
@@ -177,6 +177,17 @@ pub(super) fn field_of_kind<'tree>(
 /// The bytes `node` spans in `source`.
 pub(super) fn node_bytes<'a>(node: Node<'_>, source: &'a [u8]) -> Option<&'a [u8]> {
     source.get(node.start_byte()..node.end_byte())
+}
+
+/// The bytes of `node` when its kind passes `is_kind`.
+pub(super) fn kind_bytes(
+    node: Node<'_>,
+    source: &[u8],
+    is_kind: fn(&str) -> bool,
+) -> Option<Vec<u8>> {
+    is_kind(node.kind())
+        .then(|| node_bytes(node, source).map(<[u8]>::to_vec))
+        .flatten()
 }
 
 /// The bytes of `node` when it is an identifier.

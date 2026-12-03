@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{
-    Range, ReportField, clone_type::CloneType, has_distinct_matches, occurrence_key, overlaps,
-    percent, visible,
+    clone_type::CloneType, has_distinct_matches, occurrence_key, overlaps, percent, visible, Range,
+    ReportField,
 };
 
 /// How much of a judged pair's source the matching cluster actually shows.

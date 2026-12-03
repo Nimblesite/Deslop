@@ -15,7 +15,7 @@ use tree_sitter::Node;
 
 use crate::{
     ast::ByteRange,
-    lang::{LanguageParser, shared::LITERAL_KIND},
+    lang::{shared::LITERAL_KIND, LanguageParser},
     refactor::{
         merge::gate::Hole,
         preconditions::OccurrenceScope,

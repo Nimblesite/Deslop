@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { playMuted } from './helpers/video.js';
 
 // [SITE-HOME-VIDEO] The narrated demo replaces the automatic marketing reel.
 const DEMO = '.hero video';
@@ -10,8 +11,7 @@ test('the real demo plays, pauses, seeks, exposes captions and stops at its end'
   await page.goto('/');
   const video = page.locator(DEMO);
   expect(await video.evaluate(element => element.paused)).toBe(true);
-  await video.evaluate(element => { element.muted = true; return element.play(); });
-  await expect.poll(() => video.evaluate(element => element.currentTime)).toBeGreaterThan(0);
+  await playMuted(video);
   await video.evaluate(element => element.pause());
   expect(await video.evaluate(element => element.paused)).toBe(true);
   await expect.poll(() => video.evaluate(element => element.buffered.length ? element.buffered.end(element.buffered.length - 1) : 0)).toBeGreaterThan(SEEK_SECONDS);

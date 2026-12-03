@@ -19,16 +19,16 @@ use std::{
     path::Path,
 };
 
-use anyhow::{Result, anyhow};
+use anyhow::{anyhow, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::write_json_pretty;
 
 use super::{
-    CLEARLY_IN, ScoredEntry,
     render::{Scorecard, TargetScore},
     source::Source,
     written_entry::what_failed,
+    ScoredEntry, CLEARLY_IN,
 };
 use crate::read_json;
 

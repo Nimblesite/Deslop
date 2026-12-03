@@ -1,44 +1,65 @@
 //! E2E coverage for noisy default-analysis classes.
 
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use std::path::PathBuf;
 
 use anyhow::{anyhow, Result};
-use assert_cmd::Command;
 use serde_json::Value;
 
-use crate::common::with_ext;
+use crate::common::{corpora::write_files, field, metric_field, occurrences, run_report};
+
+/// `min-nodes` the generated-only, dogfood and Python generated-suffix
+/// scans share.
+const DEFAULT_MIN_NODES: u32 = 8;
+
+/// A repo fixture with `files` written under `dir` inside it, scanned at
+/// `min_nodes`: the workspace (bind it), the scan root and the report.
+fn repo_scanned(
+    dir: &str,
+    files: &[(&str, &str)],
+    min_nodes: u32,
+) -> Result<(tempfile::TempDir, PathBuf, Value)> {
+    let (tmp, root) = repo_fixture()?;
+    write_files(&root.join(dir), files)?;
+    let report = run_report(&root, min_nodes)?;
+    Ok((tmp, root, report))
+}
+
+/// Asserts no cluster is visible and the hidden count is positive:
+/// `hidden_why` and `counted_why` name the family that must be hidden.
+fn assert_all_hidden(report: &Value, hidden_why: &str, counted_why: &str) -> Result<()> {
+    assert_eq!(clusters(report)?.len(), 0, "{hidden_why}: {report}");
+    assert!(
+        field(report, "clusters_hidden")
+            .as_u64()
+            .is_some_and(|count| count > 0),
+        "{counted_why}: {report}",
+    );
+    Ok(())
+}
 
 #[test]
 fn default_run_hides_generated_only_clusters_from_metrics() -> Result<()> {
-    let (tmp, root) = repo_fixture()?;
-    let generated = root.join("contracts/generated/csharp");
-    fs::create_dir_all(&generated)?;
-    fs::write(generated.join("Alpha.g.cs"), GENERATED_ALPHA)?;
-    fs::write(generated.join("Beta.g.cs"), GENERATED_BETA)?;
+    let (_tmp, _root, report) = repo_scanned(
+        "contracts/generated/csharp",
+        &[
+            ("Alpha.g.cs", GENERATED_ALPHA),
+            ("Beta.g.cs", GENERATED_BETA),
+        ],
+        DEFAULT_MIN_NODES,
+    )?;
 
-    let report = run_report(&root, tmp.path(), 8)?;
-
+    assert_all_hidden(
+        &report,
+        "generated-only clusters must be hidden",
+        "hidden generated clusters must be counted",
+    )?;
     assert_eq!(
-        clusters(&report)?.len(),
-        0,
-        "generated-only clusters must be hidden: {report}"
-    );
-    assert!(
-        field(&report, "clusters_hidden")
-            .as_u64()
-            .is_some_and(|count| count > 0),
-        "hidden generated clusters must be counted: {report}",
-    );
-    assert_eq!(
-        metrics_field(&report, "duplicated_loc").as_u64(),
+        metric_field(&report, "duplicated_loc").as_u64(),
         Some(0),
         "generated-only duplication must not inflate headline duplicated LOC: {report}",
     );
     assert_eq!(
-        metrics_field(&report, "duplication_percent").as_f64(),
+        metric_field(&report, "duplication_percent").as_f64(),
         Some(0.0),
         "generated-only duplication must not inflate headline percent: {report}",
     );
@@ -47,28 +68,29 @@ fn default_run_hides_generated_only_clusters_from_metrics() -> Result<()> {
 
 #[test]
 fn default_run_hides_intentional_test_fixture_corpora_from_dogfood_report() -> Result<()> {
-    let (tmp, root) = repo_fixture()?;
+    let (_tmp, root) = repo_fixture()?;
     let vscode_fixture = root.join("clients/vscode/src/test/fixtures/csharp-small");
     let cli_fixture = root.join("crates/deslop/tests/fixtures/csharp-small");
     let source = root.join("src/billing");
-    fs::create_dir_all(&vscode_fixture)?;
-    fs::create_dir_all(&cli_fixture)?;
-    fs::create_dir_all(&source)?;
-    let fixture_alpha = vscode_fixture.join("Alpha.cs");
-    let fixture_beta = cli_fixture.join("Beta.cs");
-    let source_alpha = source.join("InvoiceAlpha.cs");
-    let source_beta = source.join("InvoiceBeta.cs");
-    fs::write(&fixture_alpha, GENERATED_ALPHA)?;
-    fs::write(&fixture_beta, GENERATED_BETA)?;
-    fs::write(&source_alpha, DOGFOOD_SOURCE_ALPHA)?;
-    fs::write(&source_beta, DOGFOOD_SOURCE_BETA)?;
+    write_files(&vscode_fixture, &[("Alpha.cs", GENERATED_ALPHA)])?;
+    write_files(&cli_fixture, &[("Beta.cs", GENERATED_BETA)])?;
+    write_files(
+        &source,
+        &[
+            ("InvoiceAlpha.cs", DOGFOOD_SOURCE_ALPHA),
+            ("InvoiceBeta.cs", DOGFOOD_SOURCE_BETA),
+        ],
+    )?;
+    for (written, why) in [
+        (vscode_fixture.join("Alpha.cs"), "VSIX fixture clone"),
+        (cli_fixture.join("Beta.cs"), "CLI fixture clone"),
+        (source.join("InvoiceAlpha.cs"), "source clone A"),
+        (source.join("InvoiceBeta.cs"), "source clone B"),
+    ] {
+        assert!(written.is_file(), "{why} must exist");
+    }
 
-    assert!(fixture_alpha.is_file(), "VSIX fixture clone must exist");
-    assert!(fixture_beta.is_file(), "CLI fixture clone must exist");
-    assert!(source_alpha.is_file(), "source clone A must exist");
-    assert!(source_beta.is_file(), "source clone B must exist");
-
-    let report = run_report(&root, tmp.path(), 8)?;
+    let report = run_report(&root, DEFAULT_MIN_NODES)?;
     let visible_clusters = clusters(&report)?;
     assert_eq!(
         field(&report, "files_analysed").as_u64(),
@@ -97,31 +119,24 @@ fn default_run_hides_intentional_test_fixture_corpora_from_dogfood_report() -> R
     Ok(())
 }
 
+/// `min-nodes` the Alembic migration scan runs at.
+const ALEMBIC_MIN_NODES: u32 = 30;
+
 #[test]
 fn default_run_hides_alembic_migration_only_clusters() -> Result<()> {
-    let (tmp, root) = repo_fixture()?;
-    let versions = root.join("alembic").join("versions");
-    fs::create_dir_all(&versions)?;
-    fs::write(
-        versions.join("001_initial_schema.py"),
-        ALEMBIC_INITIAL_SCHEMA,
+    let (_tmp, _root, report) = repo_scanned(
+        "alembic/versions",
+        &[("001_initial_schema.py", ALEMBIC_INITIAL_SCHEMA)],
+        ALEMBIC_MIN_NODES,
     )?;
 
-    let report = run_report(&root, tmp.path(), 30)?;
-
+    assert_all_hidden(
+        &report,
+        "Alembic migration-only clusters must be hidden",
+        "hidden Alembic clusters must be counted",
+    )?;
     assert_eq!(
-        clusters(&report)?.len(),
-        0,
-        "Alembic migration-only clusters must be hidden: {report}"
-    );
-    assert!(
-        field(&report, "clusters_hidden")
-            .as_u64()
-            .is_some_and(|count| count > 0),
-        "hidden Alembic clusters must be counted: {report}",
-    );
-    assert_eq!(
-        metrics_field(&report, "duplicated_loc").as_u64(),
+        metric_field(&report, "duplicated_loc").as_u64(),
         Some(0),
         "Alembic migration-only duplication must not inflate headline duplicated LOC: {report}",
     );
@@ -130,18 +145,14 @@ fn default_run_hides_alembic_migration_only_clusters() -> Result<()> {
 
 #[test]
 fn default_run_hides_python_generated_suffix_clusters() -> Result<()> {
-    let (tmp, root) = repo_fixture()?;
-    fs::create_dir_all(root.join("src/agent_backend/api"))?;
-    fs::write(
-        root.join("src/agent_backend/api/schemas_generated.py"),
-        PYTHON_SCHEMAS_GENERATED,
+    let (_tmp, _root, report) = repo_scanned(
+        "src/agent_backend/api",
+        &[
+            ("schemas_generated.py", PYTHON_SCHEMAS_GENERATED),
+            ("handlers.py", PYTHON_HAND_WRITTEN_HANDLER),
+        ],
+        DEFAULT_MIN_NODES,
     )?;
-    fs::write(
-        root.join("src/agent_backend/api/handlers.py"),
-        PYTHON_HAND_WRITTEN_HANDLER,
-    )?;
-
-    let report = run_report(&root, tmp.path(), 8)?;
     let visible_clusters = clusters(&report)?;
 
     assert!(
@@ -165,7 +176,7 @@ fn default_run_hides_python_generated_suffix_clusters() -> Result<()> {
     assert!(
         visible_clusters
             .iter()
-            .flat_map(cluster_occurrences)
+            .flat_map(occurrences)
             .any(is_hidden_generated_python_occurrence),
         "mixed cluster must flag the generated Python occurrence as hidden: {report}",
     );
@@ -177,20 +188,23 @@ fn default_run_hides_python_generated_suffix_clusters() -> Result<()> {
     Ok(())
 }
 
+/// `min-nodes` the `FastAPI` route scan runs at.
+const FASTAPI_MIN_NODES: u32 = 20;
+
 #[test]
 fn default_run_does_not_cluster_distinct_fastapi_route_decorators() -> Result<()> {
-    let (tmp, root) = repo_fixture()?;
-    fs::create_dir_all(root.join("backend/src"))?;
-    fs::write(root.join("backend/src/routes.py"), FASTAPI_ROUTES)?;
-
-    let report = run_report(&root, tmp.path(), 20)?;
+    let (_tmp, _root, report) = repo_scanned(
+        "backend/src",
+        &[("routes.py", FASTAPI_ROUTES)],
+        FASTAPI_MIN_NODES,
+    )?;
 
     assert_eq!(
         clusters(&report)?.len(),
         0,
         "distinct FastAPI route declarations must not rank as duplicate code: {report}",
     );
-    assert_eq!(metrics_field(&report, "duplicated_loc").as_u64(), Some(0));
+    assert_eq!(metric_field(&report, "duplicated_loc").as_u64(), Some(0));
     Ok(())
 }
 
@@ -200,21 +214,8 @@ fn repo_fixture() -> Result<(tempfile::TempDir, PathBuf)> {
     Ok((tmp, root))
 }
 
-fn run_report(root: &Path, tmp: &Path, min_nodes: u32) -> Result<Value> {
-    let output = tmp.join("report");
-    let _assertion = Command::cargo_bin("deslop")?
-        .arg(root)
-        .arg("--min-nodes")
-        .arg(min_nodes.to_string())
-        .args(["--embeddings", "off"])
-        .arg("--output")
-        .arg(&output)
-        .assert()
-        .success();
-    let json = fs::read_to_string(with_ext(&output, "json"))?;
-    serde_json::from_str(&json).map_err(Into::into)
-}
-
+/// The report's `clusters` array, erroring when the member is absent so a
+/// report without it cannot pass a "nothing is visible" assertion.
 fn clusters(report: &Value) -> Result<&Vec<Value>> {
     report
         .get("clusters")
@@ -222,26 +223,10 @@ fn clusters(report: &Value) -> Result<&Vec<Value>> {
         .ok_or_else(|| anyhow!("clusters missing"))
 }
 
-fn metrics_field<'a>(report: &'a Value, key: &str) -> &'a Value {
-    field(field(report, "metrics"), key)
-}
-
-fn field<'a>(value: &'a Value, key: &str) -> &'a Value {
-    value.get(key).unwrap_or(&Value::Null)
-}
-
-fn cluster_occurrences(cluster: &Value) -> impl Iterator<Item = &Value> {
-    cluster
-        .get("occurrences")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-}
-
 fn has_hidden_and_visible_occurrences(cluster: &Value) -> bool {
     let mut hidden = false;
     let mut visible = false;
-    for occurrence in cluster_occurrences(cluster) {
+    for occurrence in occurrences(cluster) {
         match field(occurrence, "hidden").as_bool() {
             Some(true) => hidden = true,
             Some(false) => visible = true,
@@ -254,7 +239,7 @@ fn has_hidden_and_visible_occurrences(cluster: &Value) -> bool {
 fn all_occurrences_hidden(cluster: &Value) -> bool {
     let mut seen = false;
     let mut all_hidden = true;
-    for occurrence in cluster_occurrences(cluster) {
+    for occurrence in occurrences(cluster) {
         seen = true;
         all_hidden &= field(occurrence, "hidden").as_bool() == Some(true);
     }
@@ -267,7 +252,7 @@ fn is_hidden_generated_python_occurrence(occurrence: &Value) -> bool {
 }
 
 fn occurrence_path_contains(cluster: &Value, needle: &str) -> bool {
-    cluster_occurrences(cluster).any(|occurrence| {
+    occurrences(cluster).iter().any(|occurrence| {
         field(occurrence, "path")
             .as_str()
             .is_some_and(|path| path.contains(needle))

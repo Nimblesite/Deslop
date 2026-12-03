@@ -1,6 +1,7 @@
 //! Exact overlap certificates and their credited-mass preconditions.
 
 use super::*;
+use crate::cluster_fixtures::fingerprint_of;
 
 /// Zero-width grammar wrappers may share one byte position.
 const EMPTY_SPAN: ByteRange = ByteRange { start: 0, end: 0 };
@@ -49,13 +50,25 @@ fn zero_width_tree(root_kind: &'static str, file_id: FileId) -> NormalizedNode {
     )
 }
 
-/// The root's exact fingerprint, independent of ambiguous byte range.
-fn root_fingerprint(tree: &NormalizedNode) -> Fingerprint {
-    Fingerprint {
-        hash: subtree_hash(tree, &mut HashScratch::default()),
-        file_id: tree.file_id,
-        byte_range: tree.byte_range,
-        node_count: tree.subtree_node_count(),
+/// A zero-width pair: the two trees over the registered `left`/`right`
+/// files and their exact root fingerprints, independent of the ambiguous
+/// byte range they share.
+struct ZeroWidthPair {
+    trees: [NormalizedNode; 2],
+    fingerprints: [Fingerprint; 2],
+}
+
+/// The pair every zero-width test measures.
+fn zero_width_pair() -> ZeroWidthPair {
+    let (left_id, right_id) = rust_pair_ids();
+    let trees = [
+        zero_width_tree(LEFT_ROOT, left_id),
+        zero_width_tree(RIGHT_ROOT, right_id),
+    ];
+    let fingerprints = trees.each_ref().map(fingerprint_of);
+    ZeroWidthPair {
+        trees,
+        fingerprints,
     }
 }
 
@@ -64,12 +77,10 @@ fn root_fingerprint(tree: &NormalizedNode) -> Fingerprint {
 // have zero width. The fallback must not credit the same nodes twice.
 #[test]
 fn zero_width_nested_subtrees_are_not_credited_twice() -> Result<(), String> {
-    let (left_id, right_id) = rust_pair_ids();
-    let left = zero_width_tree(LEFT_ROOT, left_id);
-    let right = zero_width_tree(RIGHT_ROOT, right_id);
-    let left_fingerprint = root_fingerprint(&left);
-    let right_fingerprint = root_fingerprint(&right);
-    let trees = [left, right];
+    let ZeroWidthPair {
+        trees,
+        fingerprints: [left_fingerprint, right_fingerprint],
+    } = zero_width_pair();
     let (left_view, right_view) = endpoint_views(&trees, &left_fingerprint, &right_fingerprint)?;
     let aligned = aligned_shared_nodes(&left_view, &right_view);
     let credited = credit_shared_nodes(&left_view, &right_view);
@@ -97,8 +108,8 @@ fn matching_overlap_bounds_skip_exact_alignment() -> Result<(), String> {
         right_id,
         SHELL_SPAN,
     );
-    let left_fingerprint = root_fingerprint(&left);
-    let right_fingerprint = root_fingerprint(&right);
+    let left_fingerprint = fingerprint_of(&left);
+    let right_fingerprint = fingerprint_of(&right);
     let trees = [left, right];
     let (left_view, right_view) = endpoint_views(&trees, &left_fingerprint, &right_fingerprint)?;
     assert_eq!(aligned_shared_nodes(&left_view, &right_view), SHARED_NODES);
@@ -113,12 +124,10 @@ fn matching_overlap_bounds_skip_exact_alignment() -> Result<(), String> {
 // cannot certify an exact score and still needs ordered alignment.
 #[test]
 fn differing_overlap_bounds_keep_exact_alignment() {
-    let (left_id, right_id) = rust_pair_ids();
-    let left = zero_width_tree(LEFT_ROOT, left_id);
-    let right = zero_width_tree(RIGHT_ROOT, right_id);
-    let left_fingerprint = root_fingerprint(&left);
-    let right_fingerprint = root_fingerprint(&right);
-    let trees = [left, right];
+    let ZeroWidthPair {
+        trees,
+        fingerprints: [left_fingerprint, right_fingerprint],
+    } = zero_width_pair();
     let mut measurer = OverlapMeasurer::new(&trees);
     let overlap = measurer.rescue_overlap(&left_fingerprint, &right_fingerprint);
     assert_eq!(overlap.to_bits(), WRAPPED_OVERLAP.to_bits());

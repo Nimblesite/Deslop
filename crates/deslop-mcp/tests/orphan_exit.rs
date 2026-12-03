@@ -9,13 +9,13 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{ensure, Context, Result};
 use common::{
-    KILLABLE_PARENT_SCRIPT, fixture_root, pid_exists, read_mcp_pid,
-    rpc::{MCP_PROTOCOL_VERSION, StdioRpc},
-    terminate_pid, value_get, wait_for_pid_exit,
+    fixture_root, pid_exists, read_mcp_pid,
+    rpc::{StdioRpc, MCP_PROTOCOL_VERSION},
+    terminate_pid, value_get, wait_for_pid_exit, KILLABLE_PARENT_SCRIPT,
 };
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 use crate::common;
 

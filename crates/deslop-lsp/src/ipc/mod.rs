@@ -29,13 +29,16 @@
 mod dispatch;
 
 use std::{
-    io::{BufRead, BufReader, Write},
+    io::{BufRead, BufReader},
     path::{Path, PathBuf},
     sync::Arc,
 };
 
 use deslop_core::live::{
-    transport::{authenticate, IpcConnection, IpcMode, IpcServerListener, IpcStream},
+    transport::{
+        authenticate, IpcConnection, IpcMode, IpcServerListener, IpcStream, BUNDLED_MCP_FIELD,
+        ID_FIELD, JSON_RPC_FIELD, JSON_RPC_VERSION, PRODUCER_FIELD,
+    },
     LiveService, ReportChangedNotification,
 };
 use serde_json::{json, Value};
@@ -47,20 +50,6 @@ use tokio::{
 #[cfg(test)]
 mod tests;
 
-/// Envelope field declaring the JSON-RPC protocol version.
-const JSON_RPC_FIELD: &str = "jsonrpc";
-/// The only JSON-RPC protocol version this transport speaks.
-const JSON_RPC_VERSION: &str = "2.0";
-/// Envelope field carrying a request's correlation id.
-const ID_FIELD: &str = "id";
-/// [MCP-IPC-WIRE-MISMATCH] Envelope field stamping every reply with the
-/// version of the build that produced it, so a client from another build
-/// refuses the reply by name before reading a field of it.
-const PRODUCER_FIELD: &str = "tool_version";
-/// [MCP-IPC-WIRE-MISMATCH] Envelope field naming the `deslop-mcp` that
-/// ships beside this `deslop-lsp`, so a client from another build can tell
-/// the agent exactly which binary to register (gh #584).
-const BUNDLED_MCP_FIELD: &str = "deslop_mcp";
 /// The bundled MCP binary's file name on this platform.
 const BUNDLED_MCP_NAME: &str = if cfg!(windows) {
     "deslop-mcp.exe"
@@ -326,9 +315,7 @@ fn forward(
 
 /// Writes one line-delimited JSON frame to the client.
 fn write_frame(stream: &mut IpcStream, value: &Value) -> std::io::Result<()> {
-    let mut payload = serde_json::to_vec(value).unwrap_or_default();
-    payload.push(b'\n');
-    stream.write_all(&payload)
+    deslop_core::live::transport::write_json_frame(stream, value)
 }
 
 /// Wraps a [`ReportChangedNotification`] in a JSON-RPC notification

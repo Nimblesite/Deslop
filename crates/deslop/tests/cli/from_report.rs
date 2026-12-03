@@ -1,17 +1,14 @@
 use super::support::*;
 use crate::common::{cluster_id, clusters, occurrences, IDENTICAL_TITLE};
 
-#[path = "from_report/include.rs"]
-mod include;
-
-#[path = "from_report/required.rs"]
-mod required;
-
-#[path = "from_report/reuse.rs"]
-mod reuse;
-
 #[path = "from_report/freshness.rs"]
 mod freshness;
+#[path = "from_report/include.rs"]
+mod include;
+#[path = "from_report/required.rs"]
+mod required;
+#[path = "from_report/reuse.rs"]
+mod reuse;
 
 /// Writes `report_body` to `<tmp>/<file_name>`, runs the CLI in
 /// `--from-report` replay mode over it (adding `--no-color` when

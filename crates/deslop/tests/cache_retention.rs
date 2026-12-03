@@ -13,7 +13,10 @@
 //! scenario asserts the rendered report against the seeded truth —
 //! retention must never move a reported figure.
 
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use serde_json::Value;
 
@@ -44,6 +47,37 @@ fn plant_other_version_partition(scan_root: &Path) -> Result<std::path::PathBuf>
     Ok(other_root)
 }
 
+/// A seeded workspace after its cold pass: the temp dir (bind it — it
+/// owns the store), the scan root, and the cold report every later pass
+/// is compared against.
+struct SeededWorkspace {
+    tmp: tempfile::TempDir,
+    scan_root: PathBuf,
+    cold: Value,
+}
+
+/// The seeded corpus, cold-passed with the store on: the opening of every
+/// retention scenario.
+fn seeded_cold_workspace() -> Result<SeededWorkspace> {
+    let tmp = tempfile::tempdir()?;
+    let (scan_root, cold, _events) =
+        seeded_cold_pass(tmp.path(), seed_corpus, SEEDED_MIN_NODES, SEEDED_FILE_COUNT)?;
+    Ok(SeededWorkspace {
+        tmp,
+        scan_root,
+        cold,
+    })
+}
+
+/// One store-on pass into `out_dir`, asserted to be a fully warm pass over
+/// the seeded corpus; returns its report.
+fn warm_pass(scan_root: &Path, out_dir: &Path, label: &str) -> Result<Value> {
+    let (warm, warm_events) = run_store_on(scan_root, out_dir, SEEDED_MIN_NODES, &[])?;
+    assert_warm_pass(&warm, &warm_events, SEEDED_FILE_COUNT, label);
+    assert_seeded_corpus(&warm, label)?;
+    Ok(warm)
+}
+
 /// Asserts a report is byte-for-byte the seeded truth *and* its pass
 /// counters match `(hits, misses)` — retention scenarios must never
 /// move a reported figure.
@@ -66,19 +100,15 @@ fn assert_seeded_pass(
 // survive byte-identically, and the report is still the seeded truth.
 #[test]
 fn another_tool_versions_partition_survives_an_under_budget_sweep() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
-    let (scan_root, _cold, _cold_events) =
-        seeded_cold_pass(tmp.path(), seed_corpus, SEEDED_MIN_NODES, SEEDED_FILE_COUNT)?;
-    let live_before = blob_bytes(&scan_root)?;
-    let other_root = plant_other_version_partition(&scan_root)?;
+    let seeded = seeded_cold_workspace()?;
+    let scan_root = &seeded.scan_root;
+    let live_before = blob_bytes(scan_root)?;
+    let other_root = plant_other_version_partition(scan_root)?;
     let other_blob = other_root.join(OTHER_VERSION_BLOB);
     let other_bytes = fs::read(&other_blob)?;
 
-    let out_dir = tmp.path().join("warm");
-    let (warm, warm_events) = run_store_on(&scan_root, &out_dir, SEEDED_MIN_NODES, &[])?;
-
-    assert_warm_pass(&warm, &warm_events, SEEDED_FILE_COUNT, "post-sweep warm");
-    assert_seeded_corpus(&warm, "post-sweep warm")?;
+    let out_dir = seeded.tmp.path().join("warm");
+    let _warm = warm_pass(scan_root, &out_dir, "post-sweep warm")?;
     assert!(
         other_root.is_dir(),
         "another binary's version partition must survive an under-budget sweep: {}",
@@ -93,7 +123,7 @@ fn another_tool_versions_partition_survives_an_under_budget_sweep() -> Result<()
     let mut expected = live_before;
     expected.push(other_bytes);
     expected.sort();
-    let mut after = blob_bytes(&scan_root)?;
+    let mut after = blob_bytes(scan_root)?;
     after.sort();
     assert_eq!(
         after, expected,
@@ -113,10 +143,9 @@ fn another_tool_versions_partition_survives_an_under_budget_sweep() -> Result<()
 // ([PIPELINE-INCREMENTAL-ANALYSIS-EQUIVALENCE]).
 #[test]
 fn an_edit_cycle_keeps_the_orphan_and_the_revert_full_hits() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
-    let (scan_root, cold, _cold_events) =
-        seeded_cold_pass(tmp.path(), seed_corpus, SEEDED_MIN_NODES, SEEDED_FILE_COUNT)?;
-    let original_blobs = blob_paths(&scan_root)?;
+    let seeded = seeded_cold_workspace()?;
+    let scan_root = &seeded.scan_root;
+    let original_blobs = blob_paths(scan_root)?;
     assert_eq!(
         original_blobs.len(),
         3,
@@ -124,15 +153,15 @@ fn an_edit_cycle_keeps_the_orphan_and_the_revert_full_hits() -> Result<()> {
     );
 
     edit_preserving_offsets(
-        &scan_root,
+        scan_root,
         ALPHA,
         "the canonical copy.",
         "the canonical copy!",
     )?;
-    let edit_out = tmp.path().join("edit");
-    let (edited, edit_events) = run_store_on(&scan_root, &edit_out, SEEDED_MIN_NODES, &[])?;
+    let edit_out = seeded.tmp.path().join("edit");
+    let (edited, edit_events) = run_store_on(scan_root, &edit_out, SEEDED_MIN_NODES, &[])?;
     assert_seeded_pass(&edited, &edit_events, 2, 1, "edit pass")?;
-    let after_edit = blob_paths(&scan_root)?;
+    let after_edit = blob_paths(scan_root)?;
     assert_eq!(
         after_edit.len(),
         4,
@@ -148,16 +177,13 @@ fn an_edit_cycle_keeps_the_orphan_and_the_revert_full_hits() -> Result<()> {
     assert_log_mentions(&edit_out, "evicted_blobs=0", 1, "edit pass")?;
 
     edit_preserving_offsets(
-        &scan_root,
+        scan_root,
         ALPHA,
         "the canonical copy!",
         "the canonical copy.",
     )?;
-    let revert_out = tmp.path().join("revert");
-    let (reverted, revert_events) = run_store_on(&scan_root, &revert_out, SEEDED_MIN_NODES, &[])?;
-    assert_warm_pass(&reverted, &revert_events, SEEDED_FILE_COUNT, "revert pass");
-    assert_seeded_corpus(&reverted, "revert pass")?;
-    assert_reports_equal(&reverted, &cold, "revert pass vs original cold pass");
+    let reverted = warm_pass(scan_root, &seeded.tmp.path().join("revert"), "revert pass")?;
+    assert_reports_equal(&reverted, &seeded.cold, "revert pass vs original cold pass");
     Ok(())
 }
 
@@ -166,16 +192,13 @@ fn an_edit_cycle_keeps_the_orphan_and_the_revert_full_hits() -> Result<()> {
 // other-version partition and every blob byte exactly where they were.
 #[test]
 fn a_disabled_store_pass_never_sweeps_the_store() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
-    let (scan_root, _cold, _cold_events) =
-        seeded_cold_pass(tmp.path(), seed_corpus, SEEDED_MIN_NODES, SEEDED_FILE_COUNT)?;
-    let other_root = plant_other_version_partition(&scan_root)?;
-    let blobs_before = blob_bytes(&scan_root)?;
+    let seeded = seeded_cold_workspace()?;
+    let scan_root = &seeded.scan_root;
+    let other_root = plant_other_version_partition(scan_root)?;
+    let blobs_before = blob_bytes(scan_root)?;
 
-    let out_dir = tmp.path().join("disabled");
-    let (bytes, events) =
-        run_capturing_bytes(&scan_root, &out_dir, SEEDED_MIN_NODES, Store::Off, &[])?;
-    let report: Value = serde_json::from_slice(&bytes)?;
+    let out_dir = seeded.tmp.path().join("disabled");
+    let (report, events) = run_store_off(scan_root, &out_dir, SEEDED_MIN_NODES)?;
 
     events.assert_store_disabled("disabled pass");
     assert_seeded_corpus(&report, "disabled pass")?;
@@ -186,7 +209,7 @@ fn a_disabled_store_pass_never_sweeps_the_store() -> Result<()> {
         other_root.display()
     );
     assert_eq!(
-        blob_bytes(&scan_root)?,
+        blob_bytes(scan_root)?,
         blobs_before,
         "a disabled-store pass must leave every blob byte-identical"
     );

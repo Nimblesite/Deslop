@@ -53,11 +53,9 @@ fn informational_count_bound_keeps_every_potential_shape_pair() {
         .map(|found| found.members.as_slice())
         .collect();
     assert_eq!(retained, [INFO_NEAR_MEMBERS, INFO_MIXED_MEMBERS]);
-    assert!(
-        !eligible
-            .iter()
-            .any(|found| found.members == INFO_FAR_MEMBERS)
-    );
+    assert!(!eligible
+        .iter()
+        .any(|found| found.members == INFO_FAR_MEMBERS));
 }
 
 // [CLONE-BUCKETS-STRUCTURAL-ONLY-COUNT-BOUND] An unresolved member or

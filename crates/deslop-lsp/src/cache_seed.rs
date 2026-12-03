@@ -4,12 +4,12 @@ use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use crate::client::Client;
 use deslop_core::{
-    EmbeddingSettings, PipelineSession, ReportDelta,
     embedding::{EmbeddingMode, EmbeddingProvider},
     live::{
-        AnalysisSession, AnalysisState, ChangeSummary, Clock, LiveError, LiveService,
-        ReportChangedNotification, ReportChangedSender, SystemClock, broadcast_report_changed,
+        broadcast_report_changed, AnalysisSession, AnalysisState, ChangeSummary, Clock, LiveError,
+        LiveService, ReportChangedNotification, ReportChangedSender, SystemClock,
     },
+    EmbeddingSettings, PipelineSession, ReportDelta,
 };
 use tokio::sync::Mutex;
 

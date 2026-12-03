@@ -8,7 +8,7 @@
 
 use std::path::PathBuf;
 
-use super::{Lookup, PARSE_TREE_SOURCE_BUDGET_BYTES, TreeStore};
+use super::{Lookup, TreeStore, PARSE_TREE_SOURCE_BUDGET_BYTES};
 use crate::state::{FileId, FileRegistry};
 
 /// A file large enough that three of them cannot share the budget.
@@ -23,6 +23,12 @@ fn files(count: usize) -> Vec<FileId> {
     (0..count)
         .map(|index| registry.register(PathBuf::from(format!("file{index}.dart"))))
         .collect()
+}
+
+/// Two registered files, when `files` produced them.
+fn two_files() -> Option<(FileId, FileId)> {
+    let ids = files(2);
+    Some((*ids.first()?, *ids.get(1)?))
 }
 
 /// Whether `store` still holds `file`.
@@ -74,8 +80,7 @@ fn the_least_recently_asked_for_file_is_the_one_evicted() {
 /// almost nothing.
 #[test]
 fn storing_one_file_twice_does_not_charge_the_budget_twice() {
-    let ids = files(2);
-    let (Some(&raced), Some(&other)) = (ids.first(), ids.get(1)) else {
+    let Some((raced, other)) = two_files() else {
         return;
     };
     let mut store = TreeStore::default();
@@ -96,8 +101,7 @@ fn storing_one_file_twice_does_not_charge_the_budget_twice() {
 /// cluster it appears in.
 #[test]
 fn a_file_larger_than_the_whole_budget_is_still_kept() {
-    let ids = files(2);
-    let (Some(&giant), Some(&ordinary)) = (ids.first(), ids.get(1)) else {
+    let Some((giant, ordinary)) = two_files() else {
         return;
     };
     let mut store = TreeStore::default();
