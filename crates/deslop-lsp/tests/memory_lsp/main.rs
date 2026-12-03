@@ -8,7 +8,14 @@
 //! of files that enter and leave the workspace. After every round the workspace
 //! returns to its exact baseline bytes, so any heap growth is a leak.
 
-use std::{fs, path::Path};
+mod churn;
+mod ipc_subscribers;
+
+use std::{
+    fs,
+    path::Path,
+    sync::{Mutex, PoisonError},
+};
 
 use anyhow::{anyhow, Context, Result};
 use deslop_core::live::transport::IpcMode;
@@ -23,6 +30,9 @@ use serde_json::{json, Value};
 /// Counts every live heap byte across `deslop-lsp`, `deslop-core`, and `lspkit-server`.
 #[global_allocator]
 static ALLOCATOR: PeakAlloc = PeakAlloc;
+
+/// The allocator counts the whole process, so its tests take turns.
+static MEASURING: Mutex<()> = Mutex::new(());
 
 /// Resident duplicate files so the report holds a real cluster.
 const RESIDENT_FILES: [&str; 3] = ["Ledger.cs", "Journal.cs", "Statement.cs"];
@@ -169,6 +179,7 @@ async fn burst_round(session: &Session, root: &Path) -> Result<()> {
 
 #[test]
 fn lsp_session_returns_heap_to_baseline_after_edits_and_bursts() -> Result<()> {
+    let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()

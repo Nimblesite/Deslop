@@ -21,6 +21,8 @@ use deslop_core::{
 };
 use peak_alloc::PeakAlloc;
 
+mod churn;
+
 /// Counts every live heap byte.
 #[global_allocator]
 static ALLOCATOR: PeakAlloc = PeakAlloc;
