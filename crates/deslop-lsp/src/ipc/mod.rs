@@ -19,7 +19,8 @@
 //! Long-lived subscription:
 //! - `report/subscribe` — connection stays open; the server writes one
 //!   JSON-RPC notification frame per generation bump until the client
-//!   disconnects.
+//!   disconnects. A disconnect releases the subscription at once, not
+//!   at the next generation.
 //!
 //! Protocol: line-delimited JSON-RPC 2.0. TCP clients prepend one
 //! token line (from the discovery record), verified before any
@@ -38,7 +39,10 @@ use deslop_core::live::{
     LiveService, ReportChangedNotification,
 };
 use serde_json::{json, Value};
-use tokio::{runtime::Handle, sync::broadcast};
+use tokio::{
+    runtime::Handle,
+    sync::{broadcast, oneshot},
+};
 
 #[cfg(test)]
 mod tests;
@@ -175,7 +179,23 @@ fn handle_connection(
     let Some(request) = read_request(&mut reader, &mut writer) else {
         return;
     };
-    respond(&request, &mut writer, service, report_changed, handle);
+    let channels = Channels {
+        service,
+        report_changed,
+        handle,
+    };
+    respond(&request, &mut writer, reader, &channels);
+}
+
+/// What a connection's response reads: the live service, the
+/// `report/changed` fan-out and the runtime both are driven on.
+struct Channels<'conn> {
+    /// The live analysis service.
+    service: &'conn Arc<LiveService>,
+    /// `report/changed` broadcaster a subscription attaches to.
+    report_changed: &'conn broadcast::Sender<ReportChangedNotification>,
+    /// Runtime the blocking connection thread drives futures on.
+    handle: &'conn Handle,
 }
 
 /// Clones the connection into a write half and a buffered read half.
@@ -209,18 +229,17 @@ fn read_request(reader: &mut BufReader<IpcStream>, writer: &mut IpcStream) -> Op
 fn respond(
     request: &Value,
     writer: &mut IpcStream,
-    service: &Arc<LiveService>,
-    report_changed: &broadcast::Sender<ReportChangedNotification>,
-    handle: &Handle,
+    reader: BufReader<IpcStream>,
+    channels: &Channels<'_>,
 ) {
     let id = request.get(ID_FIELD).cloned().unwrap_or(Value::Null);
     let method = request.get("method").and_then(Value::as_str).unwrap_or("");
     if method == "report/subscribe" {
-        run_subscribe_loop(writer, &id, service, report_changed, handle);
+        run_subscribe_loop(writer, reader, &id, channels);
         return;
     }
     let params = request.get("params").cloned().unwrap_or(Value::Null);
-    let result = dispatch::dispatch(method, &params, service, handle);
+    let result = dispatch::dispatch(method, &params, channels.service, channels.handle);
     let response = json_rpc_response(&id, result);
     let _written = write_frame(writer, &response);
 }
@@ -229,17 +248,16 @@ fn respond(
 /// frame per [`ReportChangedNotification`] received. The ack frame
 /// carries the current generation so the subscriber can sync its
 /// own counter without a follow-up IPC call ([MCP-IPC-CLIENT]).
-/// Returns when the client disconnects (broken pipe) or the
-/// broadcast channel closes.
+/// Returns when the client disconnects or the broadcast channel
+/// closes, then closes the socket so the departure watch ends too.
 fn run_subscribe_loop(
     writer: &mut IpcStream,
+    reader: BufReader<IpcStream>,
     id: &Value,
-    service: &Arc<LiveService>,
-    report_changed: &broadcast::Sender<ReportChangedNotification>,
-    handle: &Handle,
+    channels: &Channels<'_>,
 ) {
-    let initial_generation = handle.block_on(async {
-        let session = service.session();
+    let initial_generation = channels.handle.block_on(async {
+        let session = channels.service.session();
         let guard = session.lock().await;
         guard.generation()
     });
@@ -247,24 +265,61 @@ fn run_subscribe_loop(
         id,
         Ok(json!({"subscribed": true, "generation": initial_generation})),
     );
-    if write_frame(writer, &ack).is_err() {
-        return;
+    if write_frame(writer, &ack).is_ok() {
+        let departed = watch_departure(reader, channels.handle);
+        forward_until_departed(writer, departed, channels);
     }
-    let mut receiver = report_changed.subscribe();
-    loop {
-        let next = handle.block_on(receiver.recv());
-        match next {
-            Ok(notification) => {
-                let frame = subscribe_notification_frame(&notification);
-                if write_frame(writer, &frame).is_err() {
-                    tracing::debug!("ipc_subscribe_client_disconnected");
-                    return;
-                }
-            }
-            Err(broadcast::error::RecvError::Closed) => return,
-            Err(broadcast::error::RecvError::Lagged(skipped)) => {
-                tracing::warn!(skipped, "ipc_subscribe_lagged");
-            }
+    let _closed = writer.shutdown_both();
+}
+
+/// [LIVE-IPC-SOCKET] Resolves once the client closes its end. A
+/// subscriber sends nothing after its request, so draining the read
+/// half until EOF is how its departure is seen without waiting for a
+/// frame to fail to write.
+fn watch_departure(mut reader: BufReader<IpcStream>, handle: &Handle) -> oneshot::Receiver<()> {
+    let (departed, departure) = oneshot::channel();
+    let _watch = handle.spawn_blocking(move || {
+        let _drained = std::io::copy(&mut reader, &mut std::io::sink());
+        let _sent = departed.send(());
+    });
+    departure
+}
+
+/// Forwards `report/changed` frames until the client departs, a frame
+/// fails to write, or the broadcast channel closes.
+fn forward_until_departed(
+    writer: &mut IpcStream,
+    mut departure: oneshot::Receiver<()>,
+    channels: &Channels<'_>,
+) {
+    let mut receiver = channels.report_changed.subscribe();
+    while let Some(next) = channels.handle.block_on(async {
+        tokio::select! {
+            _gone = &mut departure => None,
+            next = receiver.recv() => Some(next),
+        }
+    }) {
+        if !forward(writer, next) {
+            return;
+        }
+    }
+    tracing::debug!("ipc_subscribe_client_disconnected");
+}
+
+/// Writes one received notification; `false` ends the subscription.
+fn forward(
+    writer: &mut IpcStream,
+    next: Result<ReportChangedNotification, broadcast::error::RecvError>,
+) -> bool {
+    match next {
+        Ok(notification) => {
+            let written = write_frame(writer, &subscribe_notification_frame(&notification));
+            written.is_ok()
+        }
+        Err(broadcast::error::RecvError::Closed) => false,
+        Err(broadcast::error::RecvError::Lagged(skipped)) => {
+            tracing::warn!(skipped, "ipc_subscribe_lagged");
+            true
         }
     }
 }

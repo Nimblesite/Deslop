@@ -35,7 +35,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: "1.100.0"
+          toolchain: "1.100.1"
 
       - uses: actions/setup-node@v4
         with:

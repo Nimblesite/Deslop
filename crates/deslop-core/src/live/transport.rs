@@ -307,6 +307,20 @@ impl IpcStream {
             Self::Tcp(stream) => stream.shutdown(std::net::Shutdown::Write),
         }
     }
+
+    /// Closes both halves, waking any thread blocked reading a clone of
+    /// this connection ([LIVE-IPC-SOCKET]).
+    ///
+    /// # Errors
+    ///
+    /// Propagates the platform shutdown failure.
+    pub fn shutdown_both(&self) -> std::io::Result<()> {
+        match self {
+            #[cfg(unix)]
+            Self::Unix(stream) => stream.shutdown(std::net::Shutdown::Both),
+            Self::Tcp(stream) => stream.shutdown(std::net::Shutdown::Both),
+        }
+    }
 }
 
 impl Read for IpcStream {
