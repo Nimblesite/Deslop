@@ -1,8 +1,12 @@
 {
   "_agent_pmo": "9a71cbf",
   "name": "Deslop (Rust)",
-  "image": "mcr.microsoft.com/devcontainers/rust:1-bookworm",
+  "image": "mcr.microsoft.com/devcontainers/base:bookworm",
   "features": {
+    "ghcr.io/devcontainers/features/rust:1": {
+      "version": "1.100.1",
+      "profile": "minimal"
+    },
     "ghcr.io/devcontainers/features/github-cli:1": {}
   },
   "remoteUser": "vscode",
@@ -21,7 +25,11 @@
       ],
       "settings": {
         "rust-analyzer.check.command": "clippy",
-        "rust-analyzer.check.extraArgs": ["--", "-D", "warnings"],
+        "rust-analyzer.check.extraArgs": [
+          "--",
+          "-D",
+          "warnings"
+        ],
         "editor.formatOnSave": true,
         "[rust]": {
           "editor.defaultFormatter": "rust-lang.rust-analyzer"

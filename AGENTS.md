@@ -42,7 +42,7 @@ Deslop is a duplicate-code detector. **Accuracy-audit mode:** one measure outran
 - Files < 500 LOC, functions < 20 LOC. **Named constants, not literals** — in tests too; every threshold is a config-overridable default.
 - **Spec IDs, not issue numbers.** Hierarchical, non-numeric (`[GROUP-TOPIC-DETAIL]`), cited in spec, code and tests so `grep [RANK-` finds all three. Same-group sections sit adjacent. Only explicit regression tests may cite a GitHub issue.
 - **Global state** lives in `crates/deslop-core/src/state.rs` (one equivalent file per other language).
-- **Dependency versions stay in sync** across `Cargo.toml`, `.github/workflows/ci.yml`, `.devcontainer/`.
+- **Dependency versions stay in sync** across `Cargo.toml`, `.github/workflows/ci.yml`, `.devcontainer/`. Rust is pinned to one exact version everywhere ([DEPLOY-RUST-PIN]); `make lint` fails on drift.
 - **Auto-memory is off.** Durable rules = reviewed changes to this file.
 - **VSIX is the only distribution**, plus Homebrew/Scoop for the CLI. Build output under `target/`; ❌ `cargo install --path crates/deslop-*`.
 - **Docs point external MCP clients at the absolute VSIX path** `~/.vscode/extensions/nimblesite.deslop-live-<VERSION>-<platform>/bin/<platform>/deslop-mcp` (Windows likewise); a `PATH` binary drifts off the wire contract. Bare `deslop-mcp` = release-locked installs only: Homebrew, Scoop, or the published fail-closed curl installer ([DEPLOY-EXTERNAL-MCP-CONSUMER]).

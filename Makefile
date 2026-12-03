@@ -200,6 +200,7 @@ _ci-analyze: _typediagram-gen
 	@echo "==> Linting..."
 	cargo clippy --release --all-targets --workspace --features $(_TEST_FEATURES) -- -D warnings
 	@bash scripts/repository/taxonomy-gate.sh
+	@node scripts/repository/rust-pin-gate.mjs
 	@node scripts/actions/verify-env-path-writes.mjs
 
 # _ci-contract-tests: Test the repository's Node-based gates exactly once.

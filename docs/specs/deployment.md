@@ -152,6 +152,10 @@ A rebuild must also scrub *running* Deslop processes before it cleans anything. 
 
 Every recipe in the `Makefile` is POSIX shell, so Windows runs them under Git Bash, found by absolute path through the overridable `GIT_BASH` variable. Resolving `bash.exe` by name instead finds WSL's copy in `System32`, which mounts a different filesystem and cannot see the checkout; handing the recipes to `powershell.exe` cannot work either, since PowerShell parses none of the `case`, `for`, `[ -f ]`, or `||` the recipes are built from. The same gate asserts both, together with the POSIX spelling of the `RM` and `MKDIR` helpers that recipes interpolate into those constructs.
 
+### [DEPLOY-RUST-PIN] One exact Rust toolchain
+
+Every build uses the same exact Rust release, named once in `rust-toolchain.toml` (`channel = "1.100.1"`). `Cargo.toml`'s `rust-version`, every workflow's `dtolnay/rust-toolchain` step and the devcontainer's Rust feature name that same full version. A floating (`stable`, `1-bookworm`) or partial (`1.100`) pin fails `make lint` (`scripts/repository/rust-pin-gate.mjs`). Upgrading Rust means changing every pin in one commit.
+
 ### [DEPLOY-JETBRAINS-PACKAGE] JetBrains package contract
 
 The JetBrains plugin package must include `shipwright.json` at plugin root and verify `deslop-lsp` before creating or starting the LSP descriptor.
