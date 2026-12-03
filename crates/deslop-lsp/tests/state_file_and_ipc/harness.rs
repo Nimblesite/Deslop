@@ -8,12 +8,13 @@ use std::{
     io::{BufReader, Write},
     path::{Path, PathBuf},
     process::{ChildStdin, ChildStdout},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use anyhow::{anyhow, Result};
 
-use super::{ANALYSIS_TIMEOUT, POLL_INTERVAL, SEED_KEY_FILE, STATE_FILE};
+use super::{ANALYSIS_TIMEOUT, SEED_KEY_FILE, STATE_FILE};
+use crate::common::poll::poll_until;
 use crate::common::{
     call, cluster_count, copy_fixture, handshake, spawn_lsp_guarded, spawn_lsp_on_fixture_guarded,
     LspGuard,
@@ -117,21 +118,6 @@ pub(super) fn stdio_report_get(
     stdout: &mut BufReader<ChildStdout>,
 ) -> Result<serde_json::Value> {
     call(stdin, stdout, "deslop/reportGet", &serde_json::json!({}))
-}
-
-/// Calls `probe` every [`POLL_INTERVAL`] until it yields a value, or gives up
-/// once `timeout` has elapsed. Every wait in this suite polls on this clock.
-pub(super) fn poll_until<T>(timeout: Duration, mut probe: impl FnMut() -> Option<T>) -> Option<T> {
-    let start = Instant::now();
-    loop {
-        if let Some(observed) = probe() {
-            return Some(observed);
-        }
-        if start.elapsed() >= timeout {
-            return None;
-        }
-        std::thread::sleep(POLL_INTERVAL);
-    }
 }
 
 /// Polls until `path` exists or `timeout` elapses.

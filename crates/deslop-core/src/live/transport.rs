@@ -295,30 +295,18 @@ impl IpcStream {
         }
     }
 
-    /// Closes the write half so rejected clients observe EOF without a frame.
+    /// Closes `how` much of the connection: the write half lets a rejected
+    /// client observe EOF without a frame; both halves wake any thread
+    /// blocked reading a clone of this connection ([LIVE-IPC-SOCKET]).
     ///
     /// # Errors
     ///
     /// Propagates the platform shutdown failure.
-    pub fn shutdown_write(&self) -> std::io::Result<()> {
+    pub fn shutdown(&self, how: std::net::Shutdown) -> std::io::Result<()> {
         match self {
             #[cfg(unix)]
-            Self::Unix(stream) => stream.shutdown(std::net::Shutdown::Write),
-            Self::Tcp(stream) => stream.shutdown(std::net::Shutdown::Write),
-        }
-    }
-
-    /// Closes both halves, waking any thread blocked reading a clone of
-    /// this connection ([LIVE-IPC-SOCKET]).
-    ///
-    /// # Errors
-    ///
-    /// Propagates the platform shutdown failure.
-    pub fn shutdown_both(&self) -> std::io::Result<()> {
-        match self {
-            #[cfg(unix)]
-            Self::Unix(stream) => stream.shutdown(std::net::Shutdown::Both),
-            Self::Tcp(stream) => stream.shutdown(std::net::Shutdown::Both),
+            Self::Unix(stream) => stream.shutdown(how),
+            Self::Tcp(stream) => stream.shutdown(how),
         }
     }
 }

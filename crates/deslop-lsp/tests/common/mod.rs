@@ -4,6 +4,7 @@
 
 pub mod documents;
 pub mod json;
+pub mod poll;
 pub mod reports;
 pub mod session;
 

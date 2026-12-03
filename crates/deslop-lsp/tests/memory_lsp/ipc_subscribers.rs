@@ -14,7 +14,7 @@ use std::{
     os::unix::net::UnixStream,
     path::Path,
     sync::{Arc, PoisonError},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use anyhow::{ensure, Context, Result};
@@ -26,7 +26,7 @@ use deslop_core::{
 use deslop_lsp::ipc::IpcServer;
 use tokio::sync::{broadcast, Mutex as AsyncMutex};
 
-use super::{ALLOCATOR, MEASURING, MIN_NODES, RESIDENT_FILES, SETTLED};
+use super::{poll::poll_until, ALLOCATOR, MEASURING, MIN_NODES, RESIDENT_FILES, SETTLED};
 
 /// Subscribers that connect, read their acknowledgement and disconnect.
 const SUBSCRIBER_CYCLES: usize = 24;
@@ -38,9 +38,6 @@ const MAX_GROWTH_BYTES: usize = 4096;
 /// How long a disconnected subscriber has to be released before the test
 /// calls it retained.
 const RELEASE_DEADLINE: Duration = Duration::from_secs(10);
-
-/// Gap between checks of the broadcast receiver count.
-const POLL_INTERVAL: Duration = Duration::from_millis(25);
 
 /// The subscribe request a long-lived IPC client opens with.
 const SUBSCRIBE_REQUEST: &[u8] =
@@ -65,20 +62,6 @@ fn subscribe_and_disconnect(root: &Path) -> Result<()> {
     drop(reader);
     ensure!(acknowledged, "subscribe acknowledgement: {acknowledgement}");
     Ok(())
-}
-
-/// Runs `probe` until it yields, stopping once `deadline` has elapsed.
-fn poll_until<T>(deadline: Duration, mut probe: impl FnMut() -> Option<T>) -> Option<T> {
-    let start = Instant::now();
-    loop {
-        if let Some(observed) = probe() {
-            return Some(observed);
-        }
-        if start.elapsed() >= deadline {
-            return None;
-        }
-        std::thread::sleep(POLL_INTERVAL);
-    }
 }
 
 /// A service over a seeded workspace, and the root it serves.

@@ -10,6 +10,8 @@
 
 mod churn;
 mod ipc_subscribers;
+#[path = "../common/poll.rs"]
+mod poll;
 
 use std::{
     fs,

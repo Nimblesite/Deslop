@@ -13,7 +13,7 @@ mod startups;
 use std::{
     fs,
     path::Path,
-    sync::{Arc, LazyLock, Mutex, PoisonError},
+    sync::{LazyLock, Mutex, PoisonError},
 };
 
 use anyhow::{Context, Result};
@@ -24,12 +24,19 @@ use deslop_core::{
 };
 
 use super::{
-    apply, class_source, seeded_session, shape, ALLOCATOR, EDITED, MAX_GROWTH_BYTES,
-    MEASURED_ROUNDS, MEASURING, RESIDENT_FILES, SETTLED, WARM_ROUNDS,
+    apply, class_source, seeded_session, shape, EDITED, MAX_GROWTH_BYTES, MEASURED_ROUNDS,
+    MEASURING, RESIDENT_FILES, SETTLED, WARM_ROUNDS,
 };
 
-/// One round over a session: `count` times, restoring the workspace each time.
+/// Round number `index` over a session, restoring the workspace: the number
+/// keeps fresh-name scenarios from reusing a name.
 type Round = fn(&mut AnalysisSession, &Path, u32) -> Result<()>;
+
+/// How many rounds warm the session, then how many are measured.
+type Rounds = (u32, u32);
+
+/// The warm and measured block sizes most scenarios run.
+const STANDARD_ROUNDS: Rounds = (WARM_ROUNDS, MEASURED_ROUNDS);
 
 /// Padding every unsaved buffer carries, so a retained copy dwarfs allocator noise.
 const BUFFER_PADDING_BYTES: usize = 16_384;
@@ -38,8 +45,7 @@ const BUFFER_PADDING_BYTES: usize = 16_384;
 const LARGE_CLUSTER_METHODS: u32 = 48;
 
 /// Rounds the large-cluster scenario runs; each pass re-pairs a wide family.
-const LARGE_WARM_ROUNDS: u32 = 3;
-const LARGE_MEASURED_ROUNDS: u32 = 6;
+const LARGE_ROUNDS: Rounds = (3, 6);
 
 /// Files the rotating-edit scenario touches, resident plus two extras.
 const ROTATION_FILES: [&str; 5] = [
@@ -56,12 +62,33 @@ const CONFIG_FILE: &str = ".deslop.toml";
 const CONFIG_EXCLUDING_REGISTER: &str = "[defaults]\nexclude = [\"Register.cs\"]\n";
 const CONFIG_EXCLUDING_NOTHING: &str = "[defaults]\nexclude = []\n";
 
-/// Heap the measured block added after the warm block: the leak figure under test.
-fn heap_growth(session: &mut AnalysisSession, root: &Path, round: Round) -> Result<usize> {
-    round(session, root, WARM_ROUNDS)?;
-    let warm_heap = ALLOCATOR.current_usage();
-    round(session, root, MEASURED_ROUNDS)?;
-    Ok(ALLOCATOR.current_usage().saturating_sub(warm_heap))
+/// Heap the measured block added after the warm block: the leak figure under
+/// test. Every round runs under its own number.
+fn heap_growth(
+    session: &mut AnalysisSession,
+    root: &Path,
+    round: Round,
+    rounds: Rounds,
+) -> Result<usize> {
+    super::growth_after_warmup(rounds, |index| round(session, root, index))
+}
+
+/// Seeds a session over `workspace`, runs `round` warm then measured, and
+/// requires the same report shape and no retained heap afterwards.
+fn assert_scenario_steady(
+    workspace: &tempfile::TempDir,
+    round: Round,
+    rounds: Rounds,
+    scenario: &str,
+) -> Result<()> {
+    let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
+    let root = workspace.path();
+    let mut session = seeded_session(root)?;
+    let cold = shape(&session)?;
+    let grown = heap_growth(&mut session, root, round, rounds)?;
+    assert_steady_shape(&mut session, cold)?;
+    assert_steady(grown, scenario, rounds.1);
+    Ok(())
 }
 
 /// Requires `grown` to sit within the bound, naming the scenario that produced it.
@@ -91,7 +118,6 @@ fn padded_source(stem: &str, body: &str) -> String {
     )
 }
 
-/// Opens, edits and discards a buffer for the file `round` rotates onto.
 /// Hands each successive rotation round the next file, in file order.
 static ROTATION: LazyLock<Mutex<std::iter::Cycle<std::slice::Iter<'static, &'static str>>>> =
     LazyLock::new(|| Mutex::new(ROTATION_FILES.iter().cycle()));
@@ -106,7 +132,6 @@ fn rotation_file() -> Result<&'static str> {
         .context("the rotation cycle always yields a file")
 }
 
-/// Opens, edits and discards a buffer for the file `round` rotates onto.
 /// A whole-buffer replacement of `stem`'s class carrying `body`, padded.
 fn buffer_edit(stem: &str, body: &str) -> BufferEdit {
     BufferEdit {
@@ -115,6 +140,7 @@ fn buffer_edit(stem: &str, body: &str) -> BufferEdit {
     }
 }
 
+/// Opens, edits and discards a buffer for the file the rotation is on.
 fn buffer_cycle(session: &mut AnalysisSession, root: &Path, _round: u32) -> Result<()> {
     let name = rotation_file()?;
     let path = root.join(name);
@@ -148,19 +174,12 @@ fn rotation_root() -> Result<tempfile::TempDir> {
 /// copy, version or acknowledgement outlives `didClose`.
 #[test]
 fn unsaved_buffer_cycles_across_files_return_the_heap_to_where_it_was() -> Result<()> {
-    let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
-    let workspace = rotation_root()?;
-    let root = workspace.path();
-    let mut session = seeded_session(root)?;
-    let cold = shape(&session)?;
-    let grown = heap_growth(&mut session, root, buffer_cycle)?;
-    assert_steady_shape(&mut session, cold)?;
-    assert_steady(
-        grown,
+    assert_scenario_steady(
+        &rotation_root()?,
+        buffer_cycle,
+        STANDARD_ROUNDS,
         "open, edit and discard unsaved buffers across files",
-        MEASURED_ROUNDS,
-    );
-    Ok(())
+    )
 }
 
 /// Writes `.deslop.toml` to exclude `Register.cs`, applies, then re-admits it.
@@ -183,24 +202,12 @@ fn config_cycle(session: &mut AnalysisSession, root: &Path, _round: u32) -> Resu
 /// matcher nor the re-evaluated corpus may keep the other scope's memory.
 #[test]
 fn config_rescope_rounds_return_the_heap_to_where_it_was() -> Result<()> {
-    let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
-    let workspace = tempfile::tempdir().context("tempdir")?;
-    let root = workspace.path();
-    let mut session = seeded_session(root)?;
-    let cold = shape(&session)?;
-    let grown = heap_growth(&mut session, root, config_cycle)?;
-    assert_eq!(
-        shape(&session)?,
-        cold,
-        "the same workspace gives the same report"
-    );
-    fs::remove_file(root.join(CONFIG_FILE)).context("remove config")?;
-    assert_steady(
-        grown,
+    assert_scenario_steady(
+        &tempfile::tempdir().context("tempdir")?,
+        config_cycle,
+        STANDARD_ROUNDS,
         "exclude and re-admit a file through .deslop.toml",
-        MEASURED_ROUNDS,
-    );
-    Ok(())
+    )
 }
 
 /// Bytes that are not valid UTF-8, then a class tree-sitter cannot parse.
@@ -226,23 +233,12 @@ fn failure_cycle(session: &mut AnalysisSession, root: &Path, round: u32) -> Resu
 /// round used, neither the skip entry nor its reason may outlive the file.
 #[test]
 fn failed_passes_under_fresh_names_return_the_heap_to_where_it_was() -> Result<()> {
-    let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
-    let workspace = tempfile::tempdir().context("tempdir")?;
-    let root = workspace.path();
-    let mut session = seeded_session(root)?;
-    let cold = shape(&session)?;
-    let grown = heap_growth(&mut session, root, failure_cycle)?;
-    assert_eq!(
-        shape(&session)?,
-        cold,
-        "the same workspace gives the same report"
-    );
-    assert_steady(
-        grown,
+    assert_scenario_steady(
+        &tempfile::tempdir().context("tempdir")?,
+        failure_cycle,
+        STANDARD_ROUNDS,
         "break and repair a freshly named file",
-        MEASURED_ROUNDS,
-    );
-    Ok(())
+    )
 }
 
 /// Renames `Register.cs` to a fresh name and back, applying both ends each time.
@@ -260,19 +256,12 @@ fn rename_cycle(session: &mut AnalysisSession, root: &Path, round: u32) -> Resul
 /// ignore-rule entries under the departed name must go with them.
 #[test]
 fn rename_rounds_return_the_heap_to_where_it_was() -> Result<()> {
-    let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
-    let workspace = tempfile::tempdir().context("tempdir")?;
-    let root = workspace.path();
-    let mut session = seeded_session(root)?;
-    let cold = shape(&session)?;
-    let grown = heap_growth(&mut session, root, rename_cycle)?;
-    assert_eq!(
-        shape(&session)?,
-        cold,
-        "the same workspace gives the same report"
-    );
-    assert_steady(grown, "rename a file away and back", MEASURED_ROUNDS);
-    Ok(())
+    assert_scenario_steady(
+        &tempfile::tempdir().context("tempdir")?,
+        rename_cycle,
+        STANDARD_ROUNDS,
+        "rename a file away and back",
+    )
 }
 
 /// Appends an extra method to the file `round` rotates onto, then removes it.
@@ -294,19 +283,12 @@ fn rotation_cycle(session: &mut AnalysisSession, root: &Path, _round: u32) -> Re
 /// nor the carried verdicts may keep the rotation's peak capacity.
 #[test]
 fn rotating_edits_across_files_return_the_heap_to_where_it_was() -> Result<()> {
-    let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
-    let workspace = rotation_root()?;
-    let root = workspace.path();
-    let mut session = seeded_session(root)?;
-    let cold = shape(&session)?;
-    let grown = heap_growth(&mut session, root, rotation_cycle)?;
-    assert_steady_shape(&mut session, cold)?;
-    assert_steady(
-        grown,
+    assert_scenario_steady(
+        &rotation_root()?,
+        rotation_cycle,
+        STANDARD_ROUNDS,
         "append and remove a method across rotating files",
-        MEASURED_ROUNDS,
-    );
-    Ok(())
+    )
 }
 
 /// A class holding `count` near-identical methods whose loops carry `body`.
@@ -342,40 +324,20 @@ fn large_cluster_cycle(session: &mut AnalysisSession, root: &Path, _round: u32) 
     apply(session, root, &[LARGE_CLUSTER_FILE])
 }
 
-/// [CLONE-KIND-FOLD] A family of hundreds of near-identical members exercises
-/// the pair-kind memo, the overlap endpoint facts and the carried folds on
-/// every edit; a memo keyed on anything that outlives its generation would
-/// grow with every swap of the family's bodies.
-/// Heap `rounds` body swaps of the large family leave behind, after `warm` more.
-fn large_cluster_growth(
-    session: &mut AnalysisSession,
-    root: &Path,
-    warm: u32,
-    rounds: u32,
-) -> Result<usize> {
-    large_cluster_cycle(session, root, warm)?;
-    let warm_heap = ALLOCATOR.current_usage();
-    large_cluster_cycle(session, root, rounds)?;
-    Ok(ALLOCATOR.current_usage().saturating_sub(warm_heap))
-}
-
+/// [CLONE-KIND-FOLD] A family of near-identical members exercises the
+/// pair-kind memo, the overlap endpoint facts and the carried folds on every
+/// edit; a memo keyed on anything that outlives its generation would grow
+/// with every swap of the family's bodies.
 #[test]
 fn large_cluster_body_swaps_return_the_heap_to_where_it_was() -> Result<()> {
-    let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
     let workspace = tempfile::tempdir().context("tempdir")?;
-    let root = workspace.path();
-    let mut session = seeded_session(root)?;
-    write_many(root, SETTLED)?;
-    apply(&mut session, root, &[LARGE_CLUSTER_FILE])?;
-    let cold = shape(&session)?;
-    let grown = large_cluster_growth(&mut session, root, LARGE_WARM_ROUNDS, LARGE_MEASURED_ROUNDS)?;
-    assert_steady_shape(&mut session, cold)?;
-    assert_steady(
-        grown,
+    write_many(workspace.path(), SETTLED)?;
+    assert_scenario_steady(
+        &workspace,
+        large_cluster_cycle,
+        LARGE_ROUNDS,
         "swap a large near-identical family's bodies",
-        LARGE_MEASURED_ROUNDS,
-    );
-    Ok(())
+    )
 }
 
 /// The first cluster's first two occurrences as an explicit pair comparison.
@@ -453,9 +415,6 @@ fn served_query_round(
     runtime.block_on(query_report_reads(service))
 }
 
-/// [LIVE-QUERY-API] The read surface between edits clones clusters, parses
-/// snippets and measures pairs; nothing a query allocates may be retained by
-/// the session it read from.
 /// A current-thread runtime the served scenarios drive by hand.
 fn current_thread_runtime() -> Result<tokio::runtime::Runtime> {
     tokio::runtime::Builder::new_current_thread()
@@ -463,24 +422,19 @@ fn current_thread_runtime() -> Result<tokio::runtime::Runtime> {
         .context("runtime")
 }
 
-/// Heap `count` served query rounds leave behind after `warm` of them.
-fn served_query_growth(service: &LiveService, root: &Path, warm: u32, count: u32) -> Result<usize> {
-    let runtime = current_thread_runtime()?;
-    let rounds =
-        |rounds: u32| (0..rounds).try_for_each(|_| served_query_round(&runtime, service, root));
-    rounds(warm)?;
-    let warm_heap = ALLOCATOR.current_usage();
-    rounds(count)?;
-    Ok(ALLOCATOR.current_usage().saturating_sub(warm_heap))
-}
-
+/// [LIVE-QUERY-API] The read surface between edits clones clusters, parses
+/// snippets and measures pairs; nothing a query allocates may be retained by
+/// the session it read from.
 #[test]
 fn query_rounds_between_edits_return_the_heap_to_where_it_was() -> Result<()> {
     let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
     let workspace = tempfile::tempdir().context("tempdir")?;
     let root = workspace.path();
-    let service = LiveService::new(Arc::new(tokio::sync::Mutex::new(seeded_session(root)?)));
-    let grown = served_query_growth(&service, root, WARM_ROUNDS, MEASURED_ROUNDS)?;
+    let service = super::seeded_service(root)?;
+    let runtime = current_thread_runtime()?;
+    let grown = super::growth_after_warmup(STANDARD_ROUNDS, |_| {
+        served_query_round(&runtime, &service, root)
+    })?;
     assert_steady(
         grown,
         "edit, then read every query surface",
