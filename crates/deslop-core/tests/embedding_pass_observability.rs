@@ -4,17 +4,17 @@ use std::{
     fs,
     path::Path,
     sync::{
-        atomic::{AtomicUsize, Ordering},
         Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
     },
     thread,
     time::Duration,
 };
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use deslop_core::{
-    embedding::{EmbeddingCache, EmbeddingMode},
     EmbeddingProvider, EmbeddingSpec, ProviderError,
+    embedding::{EmbeddingCache, EmbeddingMode},
 };
 use deslop_test_support::pipeline::run_pipeline as analyse;
 
@@ -201,6 +201,7 @@ impl EmbeddingProvider for ObservabilityProvider {
             message: "input lock poisoned".to_owned(),
         })?;
         recorded.extend(inputs.iter().cloned());
+        drop(recorded);
         Ok(inputs.iter().map(|input| vector_for(input)).collect())
     }
 }

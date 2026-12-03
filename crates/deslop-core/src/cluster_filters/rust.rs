@@ -15,9 +15,9 @@ use std::collections::BTreeSet;
 use tree_sitter::Node;
 
 use super::{
-    enclosing_kind, is_multi_member_language_cluster, language_cluster_shapes,
-    node_search::KindSearch, parse_for, raw_snippet_texts_differ, spans_multiple_files,
-    trimmed_snippet_range, Snippet,
+    Snippet, enclosing_kind, helpers::aspects_differ, is_multi_member_language_cluster,
+    language_cluster_shapes, node_search::KindSearch, parse_for, raw_snippet_texts_differ,
+    spans_multiple_files, trimmed_snippet_range,
 };
 use crate::ast::ByteRange;
 
@@ -34,7 +34,7 @@ mod struct_fields;
 /// Rust, so the cluster is not actionable.
 pub(super) fn is_rust_top_level_decl_cluster(snippets: &[Snippet<'_>]) -> bool {
     language_cluster_shapes(snippets, "rust", decl_signature)
-        .is_some_and(|signatures| decl_identifiers_differ(&signatures))
+        .is_some_and(|signatures| aspects_differ(&signatures, |signature| &signature.identifier))
 }
 
 /// Detects [CLONE-NOISE-RUST-ITER-COLLECT]: the
@@ -103,18 +103,6 @@ fn decl_identifier_bytes(node: Node<'_>, source: &[u8]) -> Option<Vec<u8>> {
     source
         .get(inner.start_byte()..inner.end_byte())
         .map(<[u8]>::to_vec)
-}
-
-/// Returns true when at least two declarations differ in their
-/// identifier text — the signal that distinguishes scaffolding from
-/// genuine copy-paste of one identical declaration.
-fn decl_identifiers_differ(signatures: &[DeclSignature]) -> bool {
-    let Some(first) = signatures.first() else {
-        return false;
-    };
-    signatures
-        .iter()
-        .any(|signature| signature.identifier != first.identifier)
 }
 
 /// Detects **** [CLONE-NOISE-RUST-MATCH-DISPATCH]: clusters

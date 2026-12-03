@@ -9,8 +9,8 @@ use super::{
 use crate::{
     ast::NormalizedNode,
     buckets::ClusterKind,
-    cluster::{build_ranked_fused_clusters_reusing, Cluster, ClusterBuildInputs, ClusterKindJudge},
-    content::{tree_index_of, ContentMeasurer},
+    cluster::{Cluster, ClusterBuildInputs, ClusterKindJudge, build_ranked_fused_clusters_reusing},
+    content::{ContentMeasurer, tree_index_of},
     fingerprint::Fingerprint,
     overlap::endpoint_count_bound,
     pair::FusedCluster,

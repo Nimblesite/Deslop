@@ -17,17 +17,17 @@ use std::{
     path::Path,
 };
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use serde::{Deserialize, Serialize};
 use sysinfo::{CpuRefreshKind, System};
 
 use super::{
+    RunCost,
     gate::CorpusTotals,
     outcomes::{Outcome, PairKey, PairOutcome, Standing},
     render::{Scorecard, TargetScore},
     source::Source,
     verdict::FailureReason,
-    RunCost,
 };
 
 /// What a backslide is called in the verdict.

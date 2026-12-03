@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{percent, RangeCoverage, RepoScore, CLEARLY_IN};
+use super::{CLEARLY_IN, RangeCoverage, RepoScore, percent};
 
 /// Whether one engine lost ground against another on the same register.
 ///

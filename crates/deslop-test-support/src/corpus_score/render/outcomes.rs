@@ -4,9 +4,9 @@
 //! pairs answered wrongly are listed again, with why, under the defects that
 //! follow.
 
-use super::cells::{header, row};
 use super::Scorecard;
-use crate::corpus_score::outcomes::{Outcome, PairOutcome, Standing, OUTCOMES_PATH};
+use super::cells::{header, row};
+use crate::corpus_score::outcomes::{OUTCOMES_PATH, Outcome, PairOutcome, Standing};
 
 /// What the section says when no repository in the run has a clone register.
 const NO_RECORD: &str = "**No judged pairs** — no repository in this run has a clone register, \
@@ -14,8 +14,7 @@ const NO_RECORD: &str = "**No judged pairs** — no repository in this run has a
 /// What it says when no pair on record as passing fails now.
 const RECORD_PASS: &str = "**PASS** — every failed judged pair is explicitly accepted on record.";
 /// What it says when one does.
-const RECORD_FAIL: &str =
-    "**FAIL** — an unaccepted judged pair fails or a passing pair regressed. \
+const RECORD_FAIL: &str = "**FAIL** — an unaccepted judged pair fails or a passing pair regressed. \
                            Each one is listed at the top of this scorecard and below.";
 
 /// The record section: what it holds, whether the run kept to it, and every

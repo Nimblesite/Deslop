@@ -16,7 +16,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard},
 };
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::{protocol::JSONRPC_VERSION, resources::REPORT_URI};
 
@@ -71,6 +71,7 @@ impl NotificationSender {
         if let Some(subscribed) = subscription {
             output.report_subscribed = subscribed;
         }
+        drop(output);
         Ok(())
     }
 }

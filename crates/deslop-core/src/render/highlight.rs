@@ -234,7 +234,7 @@ fn render_spans(source: &str, spans: &[Span]) -> String {
         if let Some(prefix) = bytes.get(cursor..span.start) {
             push_escaped(&mut out, prefix);
         }
-        let _ = write!(out, "<span class=\"tok-{class}\">", class = span.class);
+        write!(out, "<span class=\"tok-{class}\">", class = span.class).unwrap_or_default();
         if let Some(slice) = bytes.get(span.start..span.end) {
             push_escaped(&mut out, slice);
         }

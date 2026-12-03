@@ -9,12 +9,12 @@
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use deslop_core::lang::{rust_lang, shared::parse_source, LanguageParser};
+use deslop_core::lang::{LanguageParser, rust_lang, shared::parse_source};
 use tree_sitter::Node;
 
 use super::{
-    manifest::{top_level, RUST_EXTENSION},
     Reached,
+    manifest::{RUST_EXTENSION, top_level},
 };
 use crate::syntax::{child_of_kind, text};
 

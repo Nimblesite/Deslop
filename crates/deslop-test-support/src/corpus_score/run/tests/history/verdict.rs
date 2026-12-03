@@ -2,9 +2,9 @@
 
 use super::super::check_outcome;
 use super::{
-    judged_run, last, manifest, pinned_sha, report, run, the_pair, write, write_scorecard,
-    CheckOutcome, Path, Result, RunRecord, WrittenScorecard, CHECKS, FAILED_HEADING, FAILING_CHECK,
-    FAILURE_DETAIL, FIRST_RUN, HELD, REGISTER, REPORT, RUN, STEM, TIMING,
+    CHECKS, CheckOutcome, FAILED_HEADING, FAILING_CHECK, FAILURE_DETAIL, FIRST_RUN, HELD, Path,
+    REGISTER, REPORT, RUN, Result, RunRecord, STEM, TIMING, WrittenScorecard, judged_run, last,
+    manifest, pinned_sha, report, run, the_pair, write, write_scorecard,
 };
 use serde_json::json;
 
@@ -22,10 +22,12 @@ fn assert_unaccepted_history(written: &WrittenScorecard, recorded: &RunRecord) {
         recorded.known_defects, ONE_DEFECT,
         "the incorrect judgment is still counted"
     );
-    assert!(recorded
-        .judgments
-        .iter()
-        .all(|judgment| !judgment.regression));
+    assert!(
+        recorded
+            .judgments
+            .iter()
+            .all(|judgment| !judgment.regression)
+    );
 }
 
 #[test]

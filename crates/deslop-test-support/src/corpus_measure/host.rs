@@ -13,7 +13,7 @@ use std::{
     time::Duration,
 };
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
 use super::cpu::descends_from;
@@ -73,7 +73,8 @@ impl MeasureLock {
     fn acquire_at(path: PathBuf) -> Result<Self> {
         let mut announced = false;
         loop {
-            match OpenOptions::new().write(true).create_new(true).open(&path) {
+            let opened = OpenOptions::new().write(true).create_new(true).open(&path);
+            match opened {
                 Ok(mut file) => {
                     write!(file, "{}", std::process::id())
                         .with_context(|| format!("writing {}", path.display()))?;

@@ -1,10 +1,10 @@
 use tree_sitter::Node;
 
 use super::{
-    super::{node_intersects_range, parse_for, trimmed_snippet_range, Snippet},
+    super::{Snippet, node_intersects_range, parse_for, trimmed_snippet_range},
     struct_fields,
 };
-use crate::ast::{named_children, ByteRange};
+use crate::ast::{ByteRange, named_children};
 
 /// Kinds that carry no logic of their own: a bare name handing the bound
 /// idiom back, and comments.

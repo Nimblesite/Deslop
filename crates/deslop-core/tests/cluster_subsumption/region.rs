@@ -1,7 +1,7 @@
 //! [PIPELINE-CLUSTER-SUBSUME] The region predicate: the two shapes that
 //! collapse, and every shape that must not.
 
-use super::{published, published_across, spans, Cluster, View};
+use super::{Cluster, View, published, published_across, spans};
 use deslop_core::state::FileRegistry;
 
 const REPEATED_FILE: &str = "circuit.cs";
@@ -26,26 +26,24 @@ fn published_same_file(first: &[(usize, usize)], second: &[(usize, usize)]) -> V
     published_across(&views)
 }
 
+/// Requires the two same-file views to publish as two findings, `second`
+/// ranked first.
+fn assert_two_distinct_views(first: &[(usize, usize)], second: &[(usize, usize)]) {
+    let clusters = published_same_file(first, second);
+    assert_eq!(clusters.len(), DISTINCT_VIEWS);
+    assert_eq!(spans(&clusters), vec![second.to_vec(), first.to_vec()]);
+}
+
 /// [PIPELINE-CLUSTER-SUBSUME] One broad occurrence cannot stand in for two copies.
 #[test]
 fn one_enclosing_window_does_not_erase_two_distinct_copies() {
-    let clusters = published_same_file(&BROAD_PAIR, &THREE_COPIES);
-    assert_eq!(clusters.len(), DISTINCT_VIEWS);
-    assert_eq!(
-        spans(&clusters),
-        vec![THREE_COPIES.to_vec(), BROAD_PAIR.to_vec()]
-    );
+    assert_two_distinct_views(&BROAD_PAIR, &THREE_COPIES);
 }
 
 /// [PIPELINE-CLUSTER-SUBSUME] Equal counts still need a one-to-one pairing.
 #[test]
 fn equal_counts_do_not_hide_a_split_and_merge() {
-    let clusters = published_same_file(&SPLIT_PAIR, &MERGED_PAIR);
-    assert_eq!(clusters.len(), DISTINCT_VIEWS);
-    assert_eq!(
-        spans(&clusters),
-        vec![MERGED_PAIR.to_vec(), SPLIT_PAIR.to_vec()]
-    );
+    assert_two_distinct_views(&SPLIT_PAIR, &MERGED_PAIR);
 }
 
 /// [PIPELINE-CLUSTER-SUBSUME] A window that holds the same two copies in

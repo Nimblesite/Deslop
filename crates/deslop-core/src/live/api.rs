@@ -11,7 +11,7 @@ use async_trait::async_trait;
 use tokio::sync::Mutex;
 
 use super::{
-    embedding_refresh::{run_embedding_refresh, EmbeddingRefreshJob},
+    embedding_refresh::{EmbeddingRefreshJob, run_embedding_refresh},
     errors::LiveError,
     session::AnalysisSession,
     wire::{EmbeddingModelInfo, FileReport, FindSimilarRequest, FindSimilarResult, SessionConfig},
@@ -228,6 +228,7 @@ impl LiveApi for LiveService {
         let prev = history
             .get(&since)
             .map(|report| (since, report.as_ref().clone()));
+        drop(history);
         let mut delta = ReportDelta::between(
             prev.as_ref()
                 .map(|(generation, report)| (*generation, report)),
@@ -276,7 +277,9 @@ impl LiveApi for LiveService {
     ) -> Result<crate::wire_generated::MergePlan, LiveError> {
         let mut guard = self.inner.lock().await;
         guard.refresh_if_stale();
-        crate::live::merge::merge_plan_for(&guard, cluster_id)
+        let plan = crate::live::merge::merge_plan_for(&guard, cluster_id);
+        drop(guard);
+        plan
     }
 
     async fn find_similar(
@@ -334,6 +337,7 @@ async fn disable_embeddings(
         let previous_generation = guard.generation();
         let previous_report = guard.report();
         let delta = guard.disable_embeddings()?;
+        drop(guard);
         (previous_generation, previous_report, delta.to_generation)
     };
     service
@@ -355,6 +359,7 @@ async fn remember(
     while history.len() > DELTA_HISTORY_GENERATIONS {
         let _released = history.pop_first();
     }
+    drop(history);
 }
 
 /// Runs one refresh job on a blocking worker and commits its report if

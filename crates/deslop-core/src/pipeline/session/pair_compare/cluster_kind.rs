@@ -3,23 +3,23 @@
 //! Rejected comparisons do not become Similar, and unrelated members cannot hide copies.
 
 use std::{
-    collections::{hash_map::RandomState, HashMap, HashSet},
+    collections::{HashMap, HashSet, hash_map::RandomState},
     sync::{Arc, Mutex, PoisonError},
 };
 
 use super::{
-    same_source_bytes_and_language, AdmissionFacts, AxesShared, Measurements, PairAxes,
-    ResolvedEndpoint, ResolvedPair,
+    AdmissionFacts, AxesShared, Measurements, PairAxes, ResolvedEndpoint, ResolvedPair,
+    same_source_bytes_and_language,
 };
 use crate::{
     ast::NormalizedNode,
     buckets::ClusterKind,
-    cluster::{scope::DeclarationScopes, ClusterKindJudge},
+    cluster::{ClusterKindJudge, scope::DeclarationScopes},
     embedding::pairs::EmbeddingPair,
     fingerprint::Fingerprint,
     overlap::RescueContext,
     pair::{
-        CandidatePair, CROSS_LANGUAGE_MIN_JACCARD, FUSED_THRESHOLD, SHARED_SUBTREE_MIN_JACCARD,
+        CROSS_LANGUAGE_MIN_JACCARD, CandidatePair, FUSED_THRESHOLD, SHARED_SUBTREE_MIN_JACCARD,
         SHARED_SUBTREE_MIN_OVERLAP,
     },
     pipeline::PipelineSession,
@@ -222,12 +222,12 @@ impl<'corpus> ClusterKindMeasurer<'corpus> {
         let Some(key) = canonical.index.zip(member.index) else {
             return self.classify_pair(canonical, member, axes);
         };
-        if let PairKindLookup::Seen(known) = self
+        let lookup = self
             .kinds
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .get(key)
-        {
+            .get(key);
+        if let PairKindLookup::Seen(known) = lookup {
             return known;
         }
         let kind = self.classify_pair(canonical, member, axes);

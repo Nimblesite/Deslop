@@ -16,7 +16,10 @@
 
 use tree_sitter::Node;
 
-use super::{enclosing_kind, function_kinds, parse_for, trimmed_snippet_range, Snippet};
+use super::{
+    Snippet, enclosing_kind, function_kinds,
+    helpers::{aspects_differ, each_or_none, parse_member},
+};
 use crate::ast::named_children;
 
 /// Top-level construct role a cluster member resolves to.
@@ -42,12 +45,10 @@ pub(super) fn is_role_incompatible_embedding_match(snippets: &[Snippet<'_>]) -> 
     if snippets.len() < 2 {
         return false;
     }
-    let roles: Option<Vec<MemberRole>> = snippets.iter().map(member_role).collect();
-    let Some(roles) = roles else { return false };
-    let Some(first) = roles.first() else {
+    let Some(roles) = each_or_none(snippets, member_role) else {
         return false;
     };
-    roles.iter().any(|role| role != first)
+    aspects_differ(&roles, |role| role)
 }
 
 /// Resolves the innermost enclosing top-level construct role for one
@@ -56,8 +57,7 @@ pub(super) fn is_role_incompatible_embedding_match(snippets: &[Snippet<'_>]) -> 
 /// when the language has no registered grammar or the range is not
 /// inside any such construct.
 fn member_role(snippet: &Snippet<'_>) -> Option<MemberRole> {
-    let tree = parse_for(snippet)?;
-    let range = trimmed_snippet_range(snippet).unwrap_or(snippet.range);
+    let (tree, range) = parse_member(snippet)?;
     let node = enclosing_kind(tree.root_node(), range, &role_kinds(snippet.language))?;
     role_of(node, snippet.language)
 }

@@ -4,13 +4,12 @@
 use std::collections::HashMap;
 
 use super::{
-    core_verdict,
+    RescueContext, core_verdict,
     shard_equivalence_tests::{eligible_pair, parse, run_shard},
-    RescueContext,
 };
 use crate::{
     content::{ContentContradiction, ContentMeasurer},
-    overlap::{core::CoreVerdict, tally::RescueTally, OverlapMeasurer},
+    overlap::{OverlapMeasurer, core::CoreVerdict, tally::RescueTally},
     registry_fixtures::rust_pair_ids,
     state::FileId,
 };
@@ -29,17 +28,20 @@ const CORE_FLOOR: usize = 1;
 const LEFT_INDEX: usize = 0;
 const RIGHT_INDEX: usize = 1;
 
-fn measure_pair(
-    right_source: &str,
-) -> Result<
-    (
-        crate::pair::CandidatePair,
-        RescueTally,
-        crate::overlap::MeasureStats,
-        CoreVerdict,
-    ),
-    String,
-> {
+/// What measuring one fixture pair produced: the pair after rescue, the
+/// rescue tallies, the measurer's work counts and the direct core verdict.
+struct Measured {
+    /// The candidate pair after the rescue pass.
+    pair: crate::pair::CandidatePair,
+    /// Rescue-pass counters.
+    tally: RescueTally,
+    /// Overlap measurer's work counts.
+    stats: crate::overlap::MeasureStats,
+    /// The canonical content judgement of the aligned core, measured directly.
+    core: CoreVerdict,
+}
+
+fn measure_pair(right_source: &str) -> Result<Measured, String> {
     let (left_id, right_id) = rust_pair_ids();
     let left = parse(LEFT_SOURCE, left_id)?;
     let right = parse(right_source, right_id)?;
@@ -74,87 +76,126 @@ fn measure_pair(
         &mut contents,
     );
     let (tally, stats) = run_shard(&mut pairs, &fingerprints, &trees, &sources, &languages);
-    Ok((pairs[LEFT_INDEX], tally, stats, direct_core))
+    Ok(Measured {
+        pair: pairs[LEFT_INDEX],
+        tally,
+        stats,
+        core: direct_core,
+    })
 }
 
-#[test]
-fn changed_operator_needs_no_alignment_and_stays_refused() -> Result<(), String> {
-    let (pair, tally, stats, core) = measure_pair(OPERATOR_DRIFT_SOURCE)?;
-    assert!(
-        !core.copy,
-        "direct core judgement refuses the operator change"
-    );
-    assert_eq!(
-        core.evidence.contradiction,
-        ContentContradiction::OperatorSubstitution
-    );
-    assert_eq!(
-        stats.alignments, NO_ALIGNMENTS,
-        "a terminal hard contradiction must not pay for tree alignment"
-    );
-    assert_eq!(
-        pair.shared_subtree_overlap.to_bits(),
-        ZERO_OVERLAP.to_bits(),
-        "the changed computation must not survive rescue"
-    );
-    assert_eq!(
-        tally.rescued, NO_RESCUES,
-        "operator drift is not an accepted copy"
-    );
-    assert_eq!(
-        tally.hard_content_skipped, ONE_SKIP,
-        "one terminal content refusal is counted"
-    );
-    Ok(())
+/// What one fixture pair must produce, measured directly and through the
+/// rescue pass.
+struct Case {
+    /// The fixture's name, prefixed to every assertion.
+    name: &'static str,
+    /// The right endpoint's source; the left is always [`LEFT_SOURCE`].
+    right_source: &'static str,
+    /// Whether the direct core judgement accepts the aligned core.
+    copy: bool,
+    /// The contradiction the direct judgement reads.
+    contradiction: ContentContradiction,
+    /// Tree alignments the measurement pays for.
+    alignments: u64,
+    /// Why that many alignments is right.
+    alignments_why: &'static str,
+    /// Whether the pair keeps its measured overlap above the rescue floor.
+    survives: bool,
+    /// Pairs the rescue pass admits.
+    rescued: u64,
+    /// Pairs refused before alignment by a hard whole-endpoint contradiction.
+    hard_content_skipped: u64,
+    /// Pairs refused before alignment by the canonical core verdict.
+    core_preflight_skipped: u64,
 }
 
-#[test]
-fn copied_extension_still_aligns_and_survives() -> Result<(), String> {
-    let (pair, tally, stats, core) = measure_pair(COPIED_EXTENSION_SOURCE)?;
-    assert!(
-        core.copy,
-        "direct core judgement accepts the copied extension"
-    );
-    assert_eq!(core.evidence.contradiction, ContentContradiction::None);
-    assert_eq!(
-        stats.alignments, ONE_ALIGNMENT,
-        "a true edited copy still reaches exact alignment"
-    );
-    assert!(
-        pair.shared_subtree_overlap >= crate::pair::SHARED_SUBTREE_MIN_OVERLAP,
-        "the true copy keeps its measured overlap"
-    );
-    assert_eq!(
-        tally.rescued, ONE_RESCUE,
-        "the copied extension remains admitted"
-    );
-    assert_eq!(
-        tally.hard_content_skipped, NO_RESCUES,
-        "no copied core may be preflight-refused"
-    );
-    assert_eq!(tally.core_preflight_skipped, NO_RESCUES);
-    Ok(())
+/// The three fixtures: a terminal operator change, a true edited copy and
+/// a soft core refusal.
+fn cases() -> [Case; 3] {
+    [
+        Case {
+            name: "operator drift",
+            right_source: OPERATOR_DRIFT_SOURCE,
+            copy: false,
+            contradiction: ContentContradiction::OperatorSubstitution,
+            alignments: NO_ALIGNMENTS,
+            alignments_why: "a terminal hard contradiction must not pay for tree alignment",
+            survives: false,
+            rescued: NO_RESCUES,
+            hard_content_skipped: ONE_SKIP,
+            core_preflight_skipped: NO_RESCUES,
+        },
+        Case {
+            name: "copied extension",
+            right_source: COPIED_EXTENSION_SOURCE,
+            copy: true,
+            contradiction: ContentContradiction::None,
+            alignments: ONE_ALIGNMENT,
+            alignments_why: "a true edited copy still reaches exact alignment",
+            survives: true,
+            rescued: ONE_RESCUE,
+            hard_content_skipped: NO_RESCUES,
+            core_preflight_skipped: NO_RESCUES,
+        },
+        // [FUSED-SHARED-SUBTREE-CORE-PREFLIGHT] An aligned core that fails
+        // the canonical content verdict cannot be rescued even by high tree
+        // overlap.
+        Case {
+            name: "soft core refusal",
+            right_source: SOFT_REFUSAL_SOURCE,
+            copy: false,
+            contradiction: ContentContradiction::None,
+            alignments: NO_ALIGNMENTS,
+            alignments_why: "refused core avoids the tree DP",
+            survives: false,
+            rescued: NO_RESCUES,
+            hard_content_skipped: NO_RESCUES,
+            core_preflight_skipped: ONE_SKIP,
+        },
+    ]
 }
 
-// [FUSED-SHARED-SUBTREE-CORE-PREFLIGHT] An aligned core that fails the
-// canonical content verdict cannot be rescued even by high tree overlap.
+/// [FUSED-SHARED-SUBTREE-HARD-CONTENT] A hard whole-endpoint contradiction
+/// is terminal and pays for no alignment; a copied core aligns and
+/// survives; a soft core refusal skips the exact alignment.
 #[test]
-fn soft_core_refusal_skips_exact_alignment() -> Result<(), String> {
-    let (pair, tally, stats, core) = measure_pair(SOFT_REFUSAL_SOURCE)?;
-    assert!(
-        !core.copy,
-        "changed authored values are not a copied core: {core:?}"
-    );
-    assert_eq!(core.evidence.contradiction, ContentContradiction::None);
-    assert_eq!(
-        stats.alignments, NO_ALIGNMENTS,
-        "refused core avoids the tree DP"
-    );
-    assert_eq!(
-        pair.shared_subtree_overlap.to_bits(),
-        ZERO_OVERLAP.to_bits()
-    );
-    assert_eq!(tally.rescued, NO_RESCUES);
-    assert_eq!(tally.core_preflight_skipped, ONE_SKIP);
+fn direct_core_verdicts_cost_and_survive_as_documented() -> Result<(), String> {
+    for case in cases() {
+        let name = case.name;
+        let Measured {
+            pair,
+            tally,
+            stats,
+            core,
+        } = measure_pair(case.right_source)?;
+        assert_eq!(core.copy, case.copy, "{name}: the direct core judgement");
+        assert_eq!(core.evidence.contradiction, case.contradiction, "{name}");
+        assert_eq!(
+            stats.alignments, case.alignments,
+            "{name}: {}",
+            case.alignments_why
+        );
+        if case.survives {
+            assert!(
+                pair.shared_subtree_overlap >= crate::pair::SHARED_SUBTREE_MIN_OVERLAP,
+                "{name}: the true copy keeps its measured overlap"
+            );
+        } else {
+            assert_eq!(
+                pair.shared_subtree_overlap.to_bits(),
+                ZERO_OVERLAP.to_bits(),
+                "{name}: the changed computation must not survive rescue"
+            );
+        }
+        assert_eq!(tally.rescued, case.rescued, "{name}: rescue admissions");
+        assert_eq!(
+            tally.hard_content_skipped, case.hard_content_skipped,
+            "{name}: hard-content refusals"
+        );
+        assert_eq!(
+            tally.core_preflight_skipped, case.core_preflight_skipped,
+            "{name}: core-preflight refusals"
+        );
+    }
     Ok(())
 }

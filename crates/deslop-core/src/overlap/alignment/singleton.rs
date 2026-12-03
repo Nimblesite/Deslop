@@ -1,6 +1,6 @@
 //! Exact constant-time paths for one-node keyroot spans.
 
-use super::{kind_at, small, write, ForestSpan, PostNode};
+use super::{ForestSpan, PostNode, kind_at, small, write};
 
 /// Writes exact distances when either keyroot span is a one-node tree.
 ///
@@ -20,35 +20,83 @@ pub(super) fn write_distances(span: ForestSpan<'_>, tree_dist: &mut [u32]) -> bo
 
 /// Writes a singleton-left span against every right leftmost-spine subtree.
 fn write_left(span: ForestSpan<'_>, tree_dist: &mut [u32]) -> bool {
-    let Some(tree) = span_nodes(span.right, span.right_leaf, span.right_root) else {
-        return false;
-    };
-    write_against_tree(
-        kind_at(span.left, span.left_root),
-        tree,
+    write_singleton(
+        Side::left(span),
+        Side::right(span),
+        span,
+        left_slot,
         tree_dist,
-        |position| left_slot(span, position),
-    );
-    true
+    )
 }
 
 /// Writes every left leftmost-spine subtree against a singleton right span.
 fn write_right(span: ForestSpan<'_>, tree_dist: &mut [u32]) -> bool {
-    let Some(tree) = span_nodes(span.left, span.left_leaf, span.left_root) else {
-        return false;
-    };
-    write_against_tree(
-        kind_at(span.right, span.right_root),
-        tree,
+    write_singleton(
+        Side::right(span),
+        Side::left(span),
+        span,
+        right_slot,
         tree_dist,
-        |position| right_slot(span, position),
-    );
-    true
+    )
 }
 
-/// Post-order nodes covered by one keyroot span.
-fn span_nodes(nodes: &[PostNode], leaf: usize, root: usize) -> Option<&[PostNode]> {
-    nodes.get(leaf.saturating_sub(1)..root)
+/// One side of a keyroot span: its post-order nodes, leaf and root.
+#[derive(Clone, Copy)]
+struct Side<'seq> {
+    /// The sequence the keyroot indexes into.
+    nodes: &'seq [PostNode],
+    /// Leftmost leaf of the keyroot (1-based).
+    leaf: usize,
+    /// The keyroot (1-based).
+    root: usize,
+}
+
+impl<'seq> Side<'seq> {
+    /// The span's left keyroot.
+    fn left(span: ForestSpan<'seq>) -> Self {
+        Self {
+            nodes: span.left,
+            leaf: span.left_leaf,
+            root: span.left_root,
+        }
+    }
+
+    /// The span's right keyroot.
+    fn right(span: ForestSpan<'seq>) -> Self {
+        Self {
+            nodes: span.right,
+            leaf: span.right_leaf,
+            root: span.right_root,
+        }
+    }
+
+    /// The kind at the keyroot; empty when the index is out of range.
+    fn root_kind(self) -> &'static str {
+        kind_at(self.nodes, self.root)
+    }
+
+    /// Post-order nodes covered by the keyroot span.
+    fn subtree(self) -> Option<&'seq [PostNode]> {
+        self.nodes.get(self.leaf.saturating_sub(1)..self.root)
+    }
+}
+
+/// Writes the one-node `singleton` against every leftmost-spine subtree
+/// of `tree`, each cell at the slot `slot` names.
+fn write_singleton(
+    singleton: Side<'_>,
+    tree: Side<'_>,
+    span: ForestSpan<'_>,
+    slot: fn(ForestSpan<'_>, usize) -> usize,
+    tree_dist: &mut [u32],
+) -> bool {
+    let Some(tree_nodes) = tree.subtree() else {
+        return false;
+    };
+    write_against_tree(singleton.root_kind(), tree_nodes, tree_dist, |position| {
+        slot(span, position)
+    });
+    true
 }
 
 /// Tree-distance slot for a singleton-left subtree pair.

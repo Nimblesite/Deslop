@@ -3,12 +3,12 @@
 //! floor cannot see, and keep the loop a moved statement crossed.
 
 use super::super::{
-    tests::{parse_pair, ACCUMULATE, AGGREGATE_WITH_INSERTION},
     OverlapMeasurer,
+    tests::{ACCUMULATE, AGGREGATE_WITH_INSERTION, parse_pair},
 };
 use crate::{
     ast::ByteRange,
-    fingerprint::{collect_fingerprints, Fingerprint},
+    fingerprint::{Fingerprint, collect_fingerprints},
 };
 
 /// One core, one verdict, whichever surface asks

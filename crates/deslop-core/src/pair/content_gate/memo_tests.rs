@@ -5,7 +5,7 @@ use std::{collections::HashMap, path::PathBuf};
 use super::*;
 use crate::{
     fingerprint::collect_fingerprints,
-    lang::{rust_lang::PARSER, LanguageParser},
+    lang::{LanguageParser, rust_lang::PARSER},
     state::FileRegistry,
 };
 

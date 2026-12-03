@@ -17,7 +17,7 @@
 
 use super::{Aligner, PostNode};
 use crate::overlap::{
-    shapes::{forest_nodes, generate, postorder, Lcg, RefTree, SEED},
+    shapes::{Lcg, RefTree, SEED, forest_nodes, generate, postorder},
     view::EndpointView,
 };
 

@@ -24,8 +24,8 @@ pub(super) enum GateVerdict {
     },
     /// Measured against the scope-specific floor.
     Measured {
-        /// The pair's content evidence.
-        evidence: ContentEvidence,
+        /// The pair's content evidence, boxed so every other verdict stays small.
+        evidence: Box<ContentEvidence>,
         /// The floor the evidence had to clear.
         floor: f64,
         /// A strongly aligned core already passed with only Async-suffix edits.

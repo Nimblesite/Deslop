@@ -9,9 +9,9 @@ use std::{collections::HashMap, path::PathBuf};
 use tree_sitter::Node;
 
 use crate::{
-    ast::{named_children, ByteRange},
-    lang::{shared::parse_source, LanguageParser},
-    refactor::{consolidate::DefinitionSite, preconditions::node_text, RefactorError},
+    ast::{ByteRange, named_children},
+    lang::{LanguageParser, shared::parse_source},
+    refactor::{RefactorError, consolidate::DefinitionSite, preconditions::node_text},
     report::{ReportCluster, ReportOccurrence},
 };
 

@@ -65,7 +65,7 @@ pub fn resolve_cluster_by_id_prefix<'a>(
 
 #[cfg(test)]
 mod tests {
-    use super::{resolve_cluster_by_id_prefix, MIN_CLUSTER_ID_PREFIX_LEN};
+    use super::{MIN_CLUSTER_ID_PREFIX_LEN, resolve_cluster_by_id_prefix};
     use crate::{live::errors::LiveError, report::ReportCluster};
 
     /// Builds a `ReportCluster` with just the canonical id populated.
@@ -92,7 +92,9 @@ mod tests {
             cluster_with_id("ffffffffaaaaaaaa"),
             cluster_with_id("00112233aabbccdd"),
         ];
-        let slug = &canonical[..MIN_CLUSTER_ID_PREFIX_LEN];
+        let slug = canonical
+            .get(..MIN_CLUSTER_ID_PREFIX_LEN)
+            .unwrap_or_default();
         assert_eq!(
             slug.len(),
             7,

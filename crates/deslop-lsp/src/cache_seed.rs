@@ -4,12 +4,12 @@ use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use crate::client::Client;
 use deslop_core::{
+    EmbeddingSettings, PipelineSession, ReportDelta,
     embedding::{EmbeddingMode, EmbeddingProvider},
     live::{
-        broadcast_report_changed, AnalysisSession, AnalysisState, ChangeSummary, Clock, LiveError,
-        LiveService, ReportChangedNotification, ReportChangedSender, SystemClock,
+        AnalysisSession, AnalysisState, ChangeSummary, Clock, LiveError, LiveService,
+        ReportChangedNotification, ReportChangedSender, SystemClock, broadcast_report_changed,
     },
-    EmbeddingSettings, PipelineSession, ReportDelta,
 };
 use tokio::sync::Mutex;
 
@@ -212,6 +212,8 @@ async fn report_refresh_error(
 pub(crate) async fn push_initial_state(client: &Client, startup_state: &Mutex<AnalysisState>) {
     let state = startup_state.lock().await;
     push_state(client, state.clone()).await;
+    // Held through delivery, so a late state cannot overtake this one.
+    drop(state);
 }
 
 /// Serializes retained state and notification delivery with late initialization.
@@ -223,6 +225,8 @@ async fn publish_state(
     let mut current = startup_state.lock().await;
     *current = state.clone();
     push_state(client, state).await;
+    // Held through delivery, serializing it with late initialization.
+    drop(current);
 }
 
 /// Pushes a `deslop/analysisState` notification carrying the tagged

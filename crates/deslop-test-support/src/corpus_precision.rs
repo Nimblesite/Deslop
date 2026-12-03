@@ -15,16 +15,16 @@
 
 use std::path::Path;
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use deslop_core::{
-    lang::{parser_for_path, shared::parse_source, LanguageParser},
+    lang::{LanguageParser, parser_for_path, shared::parse_source},
     pipeline::default_parsers,
 };
 use serde_json::Value;
 
 use crate::{
-    corpus::{array, u64_field, CorpusRun, Failure},
-    enclosure::{span_of, Span},
+    corpus::{CorpusRun, Failure, array, u64_field},
+    enclosure::{Span, span_of},
     report_field::ReportField,
     syntax::language_entry,
 };

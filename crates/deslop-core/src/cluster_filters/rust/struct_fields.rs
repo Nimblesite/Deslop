@@ -1,9 +1,9 @@
 use tree_sitter::Node;
 
 use super::super::{
-    enclosing_kind, node_intersects_range, parse_for, trimmed_snippet_range, Snippet,
+    Snippet, enclosing_kind, node_intersects_range, parse_for, trimmed_snippet_range,
 };
-use crate::ast::{named_children, ByteRange};
+use crate::ast::{ByteRange, named_children};
 
 /// Returns true when `snippet.range` covers only Rust struct field
 /// declarations — a run of sibling fields inside one `field_declaration_list`,

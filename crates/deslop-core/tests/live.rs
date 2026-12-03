@@ -9,21 +9,22 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::{
+        Arc, Mutex as StdMutex,
         atomic::{AtomicBool, AtomicUsize, Ordering},
-        mpsc, Arc, Mutex as StdMutex,
+        mpsc,
     },
     time::Duration,
 };
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 use deslop_core::{
-    config::ConfigBaseline,
-    embedding::{test_support::StubProvider, EmbeddingMode},
-    live::{
-        live_exclusion, AnalysisSession, Clock, Debouncer, FindSimilarInput, FindSimilarRequest,
-        LiveApi, LiveError, LiveService, LiveWatcher, Scheduler,
-    },
     EmbeddingProvider, EmbeddingSpec, ExclusionConfig, ProviderError,
+    config::ConfigBaseline,
+    embedding::{EmbeddingMode, test_support::StubProvider},
+    live::{
+        AnalysisSession, Clock, Debouncer, FindSimilarInput, FindSimilarRequest, LiveApi,
+        LiveError, LiveService, LiveWatcher, Scheduler, live_exclusion,
+    },
 };
 use deslop_test_support::pipeline::run_pipeline;
 use tokio::sync::{Semaphore, SemaphorePermit};
@@ -252,8 +253,14 @@ async fn live_session_first_report_matches_batch_run() -> Result<()> {
     let _slot = live_slot().await;
     let tmp = copy_fixture("csharp-small")?;
     let provider = Arc::new(StubProvider::new());
-    let session = AnalysisSession::new(tmp.path().to_path_buf(), 15, false, None, provider.clone())
-        .context("session")?;
+    let session = AnalysisSession::new(
+        tmp.path().to_path_buf(),
+        15,
+        false,
+        None,
+        Arc::<StubProvider>::clone(&provider),
+    )
+    .context("session")?;
     let live_report = session.report();
     let batch_provider = StubProvider::new();
     let batch_report = run_pipeline(
@@ -591,7 +598,7 @@ async fn find_similar_on_below_min_nodes_snippet_returns_below_min_nodes_flag() 
 async fn debouncer_coalesces_burst_and_flushes_at_cap() -> Result<()> {
     let _slot = live_slot().await;
     let clock = Arc::new(MockClock::new(0));
-    let mut debouncer = Debouncer::new(clock.clone());
+    let mut debouncer = Debouncer::new(Arc::<MockClock>::clone(&clock));
     assert!(
         !debouncer.has_pending(),
         "fresh debouncer has no pending paths"
@@ -748,6 +755,7 @@ async fn live_service_round_trip_covers_the_query_surface() -> Result<()> {
         // string is discarded — the assertion is just on the invariant
         // that the impl exists and doesn't panic.
         let debug_repr = format!("{:?}", *guard);
+        drop(guard);
         assert!(debug_repr.contains("AnalysisSession"));
     }
     exercise_embedding_swap(&service).await?;
@@ -843,6 +851,7 @@ async fn exercise_session_config(
     let guard = session_lock.lock().await;
     assert_eq!(guard.root(), root, "root accessor should match");
     let generation = guard.generation();
+    drop(guard);
     assert!(generation >= 1);
     Ok(generation)
 }
@@ -1032,11 +1041,13 @@ async fn embedding_refresh_keeps_latest_report_readable_while_provider_is_blocke
         );
         guard.report()
     };
-    assert!(current
-        .clusters
-        .iter()
-        .flat_map(|cluster| &cluster.occurrences)
-        .all(|occurrence| !occurrence.path.ends_with(EDITED_FILE)));
+    assert!(
+        current
+            .clusters
+            .iter()
+            .flat_map(|cluster| &cluster.occurrences)
+            .all(|occurrence| !occurrence.path.ends_with(EDITED_FILE))
+    );
     release.send(()).context("release blocking provider")?;
     tokio::time::timeout(Duration::from_secs(5), completed.notified())
         .await
@@ -1119,6 +1130,7 @@ impl MockClock {
             .lock()
             .map_err(|_poisoned| anyhow!("MockClock mutex poisoned"))?;
         *guard = guard.saturating_add(by_ms);
+        drop(guard);
         Ok(())
     }
 }
@@ -1251,7 +1263,7 @@ async fn live_session_initial_report_does_not_run_embeddings() -> Result<()> {
     let (_events, completed) = record_embedding_progress(&service).await;
     let counting = Arc::new(CountingProvider::new("counting-test", "counting-model"));
     let queued = service
-        .embedding_set_provider(counting.clone())
+        .embedding_set_provider(Arc::<CountingProvider>::clone(&counting))
         .await
         .context("set_embedding_model")?;
     assert!(
@@ -1325,6 +1337,7 @@ async fn embedding_running_progress_reaches_total_with_duplicate_snippets() -> R
         .filter(|event| event.phase == deslop_core::live::EmbeddingPhase::Running)
         .cloned()
         .collect();
+    drop(recorded);
     assert!(
         !running.is_empty(),
         "embedding pass must emit at least one Running event with duplicates present"

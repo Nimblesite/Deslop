@@ -25,11 +25,11 @@ use std::{collections::HashMap, path::PathBuf};
 use tree_sitter::Node;
 
 use crate::{
-    ast::{named_children, ByteRange},
-    lang::{shared::parse_source, LanguageParser},
+    ast::{ByteRange, named_children},
+    lang::{LanguageParser, shared::parse_source},
     refactor::{
-        preconditions::{node_text, raw_slices_equivalent},
         RefactorError,
+        preconditions::{node_text, raw_slices_equivalent},
     },
     report::ReportCluster,
 };
@@ -86,6 +86,12 @@ struct DefinitionSite {
     name: String,
     /// Whether the definition carries a visibility marker.
     visible: bool,
+}
+
+/// The canonical definition of every group — its first site — in
+/// group order.
+fn canonical_sites(groups: &[Vec<DefinitionSite>]) -> impl Iterator<Item = &DefinitionSite> {
+    groups.iter().filter_map(|group| group.first())
 }
 
 /// Computes the consolidation for a cross-file identical-definition
@@ -190,9 +196,7 @@ fn plan_record(
     edits: Vec<PlannedFileEdit>,
 ) -> ConsolidatePlan {
     ConsolidatePlan {
-        symbols: groups
-            .iter()
-            .filter_map(|group| group.first())
+        symbols: canonical_sites(groups)
             .map(|site| site.name.clone())
             .collect(),
         canonical_path: canonical.path.clone(),

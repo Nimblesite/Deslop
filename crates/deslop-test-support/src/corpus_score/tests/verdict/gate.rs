@@ -1,11 +1,11 @@
 //! [CORPUS-REPORT-VERDICT] Incorrect answers require explicit acceptance.
 
 use super::super::{
-    register, report, score_repo, the_pair, CLEARLY_OUT, FIRST_RANGE, REPO, SECOND_RANGE,
+    CLEARLY_OUT, FIRST_RANGE, REPO, SECOND_RANGE, register, report, score_repo, the_pair,
 };
 use super::{
-    card, checked_by, checked_card, found_and_missed, scorecard, tracked_failure, Result,
-    Scorecard, FAILED_HEADING, KNOWN_FAILURES, MISSED_DEFECT, NEW_ENGINE, TRACKED_CHECK,
+    FAILED_HEADING, KNOWN_FAILURES, MISSED_DEFECT, NEW_ENGINE, Result, Scorecard, TRACKED_CHECK,
+    card, checked_by, checked_card, found_and_missed, scorecard, tracked_failure,
 };
 
 const FALSE_POSITIVE: &str = "false positive";

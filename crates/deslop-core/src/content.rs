@@ -13,8 +13,8 @@ mod rename;
 pub(crate) use cache::{ContentMeasurer, ContentPair};
 use core_frontier::joined_content;
 use frontier::{
-    frontiers_aligned, key_set_jaccard, member_content, member_count, operator_contradiction,
-    positional_agreement, LiteralText, MemberContent, Population,
+    LiteralText, MemberContent, Population, frontiers_aligned, key_set_jaccard, member_content,
+    member_count, operator_contradiction, positional_agreement,
 };
 
 use crate::{ast::NormalizedNode, fingerprint::Fingerprint, state::FileId};
@@ -270,21 +270,13 @@ fn pair_gate_evidence<S: BuildHasher>(
     let Some((left, right)) = pair else {
         return ContentEvidence::unmeasured();
     };
-    let contradiction =
-        pair_contradiction(left, right, sources).unwrap_or(ContentContradiction::None);
-    let mut evidence = ContentEvidence {
-        agreement: pair_agreement(left, right, sources),
-        exact: left.keys == right.keys,
-        measured: true,
-        contradiction,
-        ..ContentEvidence::unmeasured()
-    };
+    let mut evidence = whole_pair_axes(left, right, sources);
     if evidence.clears(floor) || !evidence.clears_contradiction() {
         return evidence;
     }
     let (rename_consistency, consistent) = rename::rename_axes(left, right, sources, scope);
     evidence.rename_consistency = rename_consistency;
-    evidence.consistent_rename = contradiction == ContentContradiction::None && consistent;
+    evidence.consistent_rename = evidence.contradiction == ContentContradiction::None && consistent;
     evidence
 }
 
@@ -297,18 +289,31 @@ fn pair_evidence<S: BuildHasher>(
     let Some((left, right)) = pair else {
         return ContentEvidence::unmeasured();
     };
-
-    let contradiction =
-        pair_contradiction(left, right, sources).unwrap_or(ContentContradiction::None);
+    let whole = whole_pair_axes(left, right, sources);
     let (rename_consistency, consistent) = rename::rename_axes(left, right, sources, scope);
+    ContentEvidence {
+        rename_consistency,
+        consistent_rename: whole.contradiction == ContentContradiction::None && consistent,
+        literal_fraction: pair_literal_fraction(left, right),
+        ..whole
+    }
+}
+
+/// The whole-pair axes every measurement shares: agreement, exactness
+/// and the hard contradiction. The rename axes and the literal share
+/// stay unmeasured.
+fn whole_pair_axes<S: BuildHasher>(
+    left: &MemberContent,
+    right: &MemberContent,
+    sources: &HashMap<FileId, Vec<u8>, S>,
+) -> ContentEvidence {
     ContentEvidence {
         agreement: pair_agreement(left, right, sources),
         exact: left.keys == right.keys,
-        rename_consistency,
-        consistent_rename: contradiction == ContentContradiction::None && consistent,
-        literal_fraction: pair_literal_fraction(left, right),
         measured: true,
-        contradiction,
+        contradiction: pair_contradiction(left, right, sources)
+            .unwrap_or(ContentContradiction::None),
+        ..ContentEvidence::unmeasured()
     }
 }
 

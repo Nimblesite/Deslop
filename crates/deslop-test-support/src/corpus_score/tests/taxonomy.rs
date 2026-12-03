@@ -1,11 +1,11 @@
 //! [CORPUS-SCORE] Informational findings cannot answer judged clone pairs.
 
-use anyhow::{anyhow, Result};
-use serde_json::{json, Value};
+use anyhow::{Result, anyhow};
+use serde_json::{Value, json};
 
 use super::{
-    first_entry, occurrence, register, score_repo, the_pair, CLEARLY_IN, CLEARLY_OUT, FIRST_RANGE,
-    PATH, REPO, SECOND_RANGE,
+    CLEARLY_IN, CLEARLY_OUT, FIRST_RANGE, PATH, REPO, SECOND_RANGE, first_entry, occurrence,
+    register, score_repo, the_pair,
 };
 
 const INFORMATION_ID: &str = "information";

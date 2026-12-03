@@ -16,8 +16,9 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use deslop_core::{
+    EmbeddingProvenance, ExclusionConfig, Report, ReportInputs,
     ast::ByteRange,
     cluster::Cluster,
     fingerprint::Fingerprint,
@@ -25,12 +26,11 @@ use deslop_core::{
     report::{CacheStats, ParseCache},
     report_metrics::AnalysedLines,
     state::{FileId, FileRegistry},
-    EmbeddingProvenance, ExclusionConfig, Report, ReportInputs,
 };
 use tracing::{
+    Event, Level, Metadata, Subscriber,
     field::{Field, Visit},
     span::{Attributes, Id, Record},
-    Event, Level, Metadata, Subscriber,
 };
 
 /// Returns the absolute fixture path used by the CLI tests.
@@ -450,6 +450,7 @@ impl ReportFixture {
     pub(crate) fn render(&self, clusters: &[Cluster]) -> deslop_core::Report {
         let exclusion = ExclusionConfig::empty();
         let parse_cache = ParseCache::new();
+        let parsers = deslop_core::pipeline::default_parsers();
         render_report(ReportInputs {
             shape_families: &[],
             clusters,
@@ -460,7 +461,7 @@ impl ReportFixture {
             min_nodes: 15,
             scan_root: &self.scan_root,
             exclusion: &exclusion,
-            parsers: &deslop_core::pipeline::default_parsers(),
+            parsers: &parsers,
             embedding_provenance: Some(EmbeddingProvenance {
                 provider_id: "stub".to_owned(),
                 model_id: "report-fixture".to_owned(),

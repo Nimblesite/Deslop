@@ -33,6 +33,24 @@ impl Fingerprint {
     pub fn covers(&self, inner: &Self) -> bool {
         self.file_id == inner.file_id && self.byte_range.covers(inner.byte_range)
     }
+
+    /// Whether `other` shares at least one byte with this occurrence, in
+    /// the same file.
+    #[must_use]
+    pub fn overlaps(&self, other: &Self) -> bool {
+        self.file_id == other.file_id && self.byte_range.overlaps(other.byte_range)
+    }
+}
+
+/// Both endpoints of the pair indexing `fingerprints` at `left` and
+/// `right`, or `None` when either index falls outside it.
+#[must_use]
+pub(crate) fn endpoint_pair(
+    fingerprints: &[Fingerprint],
+    left: usize,
+    right: usize,
+) -> Option<(&Fingerprint, &Fingerprint)> {
+    Some((fingerprints.get(left)?, fingerprints.get(right)?))
 }
 
 /// Returns fingerprints for every subtree in `root` whose size is

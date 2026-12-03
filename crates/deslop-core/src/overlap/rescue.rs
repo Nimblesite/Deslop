@@ -23,15 +23,15 @@
 
 use std::{collections::HashMap, hash::BuildHasher, num::NonZeroUsize};
 
-use super::{bounds::endpoint_count_bound, core::CoreVerdict, tally::RescueTally, OverlapMeasurer};
+use super::{OverlapMeasurer, bounds::endpoint_count_bound, core::CoreVerdict, tally::RescueTally};
 use crate::{
     ast::NormalizedNode,
     cluster::scope::DeclarationScopes,
     content::{ContentContradiction, ContentMeasurer},
-    fingerprint::{ranges_overlap, Fingerprint},
+    fingerprint::{Fingerprint, endpoint_pair, ranges_overlap},
     pair::{
-        alignment_required, crosses_files, CandidatePair, ExactClones,
-        SHARED_SUBTREE_MIN_NODE_COUNT, SHARED_SUBTREE_MIN_OVERLAP,
+        CandidatePair, ExactClones, SHARED_SUBTREE_MIN_NODE_COUNT, SHARED_SUBTREE_MIN_OVERLAP,
+        alignment_required, crosses_files,
     },
     state::FileId,
 };
@@ -301,8 +301,7 @@ fn measure_one<S: BuildHasher, L: BuildHasher>(
     if !alignment_required(pair) {
         return;
     }
-    let (Some(left), Some(right)) = (fingerprints.get(pair.left), fingerprints.get(pair.right))
-    else {
+    let Some((left, right)) = endpoint_pair(fingerprints, pair.left, pair.right) else {
         return;
     };
     tally.eligible();

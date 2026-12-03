@@ -8,15 +8,15 @@ use std::{path::Path, sync::Arc, time::Duration};
 
 use anyhow::{Context, Result};
 use deslop_core::{
-    embedding::{test_support::StubProvider, EmbeddingProvider},
+    embedding::{EmbeddingProvider, test_support::StubProvider},
     live::{AnalysisSession, LiveService},
     report::Report,
 };
 
 use super::{
     super::{
-        growth_after_warmup, seeded_service, seeded_session, write, MeasuredWorkspace, ALLOCATOR,
-        EDITED_FILE, MEASURED_ROUNDS, MIN_NODES, RESIDENT_FILES, SETTLED,
+        ALLOCATOR, EDITED_FILE, MEASURED_ROUNDS, MIN_NODES, MeasuredWorkspace, RESIDENT_FILES,
+        SETTLED, growth_after_warmup, seeded_service, seeded_session, write,
     },
     assert_steady,
 };
@@ -70,6 +70,7 @@ fn sessions_built_and_dropped_in_turn_return_the_heap_to_where_it_was() -> Resul
         fresh_session(workspace.root(), &provider).map(drop)
     })?;
     assert_steady(grown, "construct and drop a whole session", MEASURED_ROUNDS);
+    drop(workspace);
     Ok(())
 }
 
@@ -132,6 +133,7 @@ fn cache_seeded_startups_in_turn_return_the_heap_to_where_it_was() -> Result<()>
         "seed from cache, replay seed-window edits, install the cold pipeline",
         MEASURED_ROUNDS,
     );
+    drop(workspace);
     Ok(())
 }
 
@@ -220,5 +222,6 @@ fn embedding_refresh_jobs_return_the_heap_to_where_it_was() -> Result<()> {
         "queue, run and commit a selected-model embedding refresh",
         REFRESH_MEASURED_ROUNDS,
     );
+    drop(workspace);
     Ok(())
 }

@@ -17,7 +17,7 @@
 
 use std::{collections::HashMap, hash::BuildHasher};
 
-use super::frontier::{member_count, LiteralText};
+use super::frontier::{LiteralText, member_count};
 use crate::{
     ast::{ByteRange, NormalizedNode},
     buckets::CONTENT_SUPPORT_FLOOR,
@@ -213,7 +213,7 @@ fn shingle_overlap(left: &[u64], right: &[u64]) -> f64 {
 mod tests {
     use std::collections::HashMap;
 
-    use super::{carried_text_differs, near_copies, shingles, HeaviestLiteral};
+    use super::{HeaviestLiteral, carried_text_differs, near_copies, shingles};
 
     fn shingle_overlap(left: &[u8], right: &[u8]) -> f64 {
         super::shingle_overlap(&shingles(left), &shingles(right))

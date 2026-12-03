@@ -9,7 +9,7 @@ use std::{
     time::Duration,
 };
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use assert_cmd::Command;
 use serde_json::Value;
 
@@ -227,8 +227,8 @@ fn exits_when_initialized_parent_process_disappears() -> Result<()> {
     );
     let exit = wait_for_exit(&mut child, Duration::from_secs(5))?;
     if exit.is_none() {
-        let _ = child.kill();
-        let _ = child.wait();
+        drop(child.kill());
+        drop(child.wait());
     }
     assert!(
         exit.is_some(),

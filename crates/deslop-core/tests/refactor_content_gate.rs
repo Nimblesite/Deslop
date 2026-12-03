@@ -4,7 +4,7 @@
 
 use std::{fs, path::Path};
 
-use anyhow::{anyhow, ensure, Context, Result};
+use anyhow::{Context, Result, anyhow, ensure};
 use deslop_core::{
     refactor::{self, preconditions},
     report::ReportCluster,
@@ -93,7 +93,10 @@ fn byte_proven_same_file_clone_reaches_verbatim_extract() -> Result<()> {
     assert_eq!(plan.edits.len(), 3);
     assert_eq!(
         plan.method_name,
-        format!("ExtractedFromCluster_{}", &cluster.id[..6])
+        format!(
+            "ExtractedFromCluster_{}",
+            cluster.id.get(..6).unwrap_or_default()
+        )
     );
     Ok(())
 }

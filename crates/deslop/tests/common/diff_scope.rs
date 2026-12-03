@@ -15,7 +15,7 @@ use anyhow::Context as _;
 use assert_cmd::Command;
 use serde_json::Value;
 
-use super::{clusters, field, fixture, load_json, occurrences, Result};
+use super::{Result, clusters, field, fixture, load_json, occurrences};
 
 /// New-side added-line spans the committed `change.patch` carries for
 /// files inside the scan root, keyed by scan-root-relative path.
@@ -95,7 +95,7 @@ pub(crate) fn occurrence_at<'a>(cluster: &'a Value, path: &str) -> Result<&'a Va
 pub(crate) fn mechanical_metrics(report: &Value) -> Value {
     let mut metrics = field(report, "metrics").clone();
     if let Some(map) = metrics.as_object_mut() {
-        let _ = map.remove("diff");
+        drop(map.remove("diff"));
     }
     metrics
 }

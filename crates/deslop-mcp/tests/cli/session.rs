@@ -6,7 +6,7 @@ use std::fs;
 
 use anyhow::Result;
 use common::{
-    assert_production_embedding_models, at_pointer,
+    PROVIDER_ID_FIELD, STUB_PROVIDER, assert_production_embedding_models, at_pointer,
     mcp_calls::{
         assert_tool_rejects_invalid_params, call_tool, init_and_tool_payload,
         init_and_tool_response, structured_tool_result, tool_response_on_root,
@@ -16,12 +16,12 @@ use common::{
         CSHARP_LANGUAGE, DEFAULT_MIN_NODES, EMBEDDING_PROVENANCE_POINTER, LANGUAGES_POINTER,
         SESSION_TOOL,
     },
-    value_array, value_u64, PROVIDER_ID_FIELD, STUB_PROVIDER,
+    value_array, value_u64,
 };
 
 use crate::common;
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 /// JSON field: the session action discriminator.
 const ACTION_FIELD: &str = "action";
@@ -64,7 +64,7 @@ fn swap_arguments(provider: &str, model: &str, endpoint: Option<&str>) -> Value 
         (USER_INITIATED_FIELD.to_owned(), json!(true)),
     ]);
     if let Some(endpoint) = endpoint {
-        let _ = fields.insert(ENDPOINT_FIELD.to_owned(), json!(endpoint));
+        drop(fields.insert(ENDPOINT_FIELD.to_owned(), json!(endpoint)));
     }
     Value::Object(fields)
 }

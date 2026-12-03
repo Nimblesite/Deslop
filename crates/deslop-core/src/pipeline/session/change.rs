@@ -15,14 +15,14 @@ use std::{
 use super::{
     super::{
         config::{EmbeddingSettings, PipelineConfig},
-        corpus::{parse_one_file, parser_for_language, skip_reason, CorpusBuildState},
-        open_buffers::{canonicalise_path, OpenBuffers},
+        corpus::{CorpusBuildState, parse_one_file, parser_for_language, skip_reason},
+        open_buffers::{OpenBuffers, canonicalise_path},
     },
     PipelineSession,
 };
 use crate::{
     boilerplate::collect_import_boilerplate_ranges,
-    discover::{discover_files, discover_files_in, DiscoveredFile},
+    discover::{DiscoveredFile, discover_files, discover_files_in},
     error::CoreError,
     report::CacheStats,
     state::FileId,

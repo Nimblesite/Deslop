@@ -1,7 +1,7 @@
 //! JSON schemas for the canonical MCP tools.
 
 use deslop_core::{buckets::ClusterKind, pipeline::language_ids};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 /// Default cluster count returned by paginated tools.
 const DEFAULT_LIMIT: usize = 5;
@@ -65,12 +65,8 @@ pub(super) fn schema_compare_pair() -> Value {
 
 /// Schema for one cluster drill-in.
 pub(super) fn schema_cluster_by_id() -> Value {
-    let mut properties = Map::new();
-    let _old = properties.insert("id".to_owned(), json!({"type": "string", "minLength": 1}));
-    let _old = properties.insert(
-        "offset".to_owned(),
-        json!({"type": "integer", "minimum": 0, "default": 0}),
-    );
+    let mut properties = id_properties();
+    let _old = properties.insert("offset".to_owned(), offset_property());
     object_schema(&properties, &["id"])
 }
 
@@ -103,9 +99,19 @@ pub(super) fn schema_session() -> Value {
 
 /// Schema for the read-only merge planner.
 pub(super) fn schema_merge_plan() -> Value {
+    object_schema(&id_properties(), &["id"])
+}
+
+/// The properties every cluster-addressed tool shares: its required `id`.
+fn id_properties() -> Map<String, Value> {
     let mut properties = Map::new();
     let _old = properties.insert("id".to_owned(), json!({"type": "string", "minLength": 1}));
-    object_schema(&properties, &["id"])
+    properties
+}
+
+/// The zero-based `offset` every paged input continues from.
+fn offset_property() -> Value {
+    json!({"type": "integer", "minimum": 0, "default": 0})
 }
 
 /// Shared cluster-owned filter block.
@@ -138,10 +144,7 @@ fn filter_properties() -> Map<String, Value> {
 /// Shared pagination and detail block.
 fn page_properties() -> Map<String, Value> {
     let mut properties = Map::new();
-    let _old = properties.insert(
-        "offset".to_owned(),
-        json!({"type": "integer", "minimum": 0, "default": 0}),
-    );
+    let _old = properties.insert("offset".to_owned(), offset_property());
     let _old = properties.insert(
         "limit".to_owned(),
         json!({"type": "integer", "minimum": 1, "default": DEFAULT_LIMIT}),

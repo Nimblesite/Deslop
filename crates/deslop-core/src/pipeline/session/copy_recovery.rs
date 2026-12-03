@@ -6,8 +6,8 @@ use crate::{
     cluster_filters::ParseCache,
     fingerprint::Fingerprint,
     pair::{
-        recover_copy_pairs_reusing, CandidatePair, CopyProbe, FusedCluster, GateShared,
-        GatedCopyWeld, PairGate, Recovery,
+        CandidatePair, CopyProbe, FusedCluster, GateShared, GatedCopyWeld, PairGate, Recovery,
+        recover_copy_pairs_reusing,
     },
     pipeline::PipelineSession,
 };

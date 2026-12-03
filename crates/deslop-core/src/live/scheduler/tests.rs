@@ -290,7 +290,7 @@ async fn costly_pass(
 #[tokio::test]
 async fn a_costly_pass_holds_the_next_one_back_for_its_rest() -> Result<()> {
     let clock = Arc::new(StepClock::default());
-    let shared: Arc<dyn Clock> = clock.clone();
+    let shared: Arc<dyn Clock> = Arc::<StepClock>::clone(&clock);
     let (mut task, mut inputs) = scheduler_fixture_on(tempfile::tempdir()?, shared)?;
     let ended = costly_pass(&mut task, &clock, &mut inputs).await?;
     let rested = ended.saturating_add(REST_FACTOR.saturating_mul(PASS_COST_MS));

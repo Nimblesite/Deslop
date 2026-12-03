@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
-use super::{suite_crates, suite_scan, wiring, Reached};
+use super::{Reached, suite_crates, suite_scan, wiring};
 use crate::corpus::repo_root;
 
 /// The crates known to funnel their integration tests through a suite root

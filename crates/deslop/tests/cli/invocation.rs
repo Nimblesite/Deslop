@@ -256,7 +256,7 @@ fn long_clone_html_caps_inline_preview_and_folds_rest() -> Result<()> {
 fn build_long_clone_body(statements: usize) -> String {
     let mut body = String::new();
     for index in 0..statements {
-        let _ = writeln!(body, "        var v{index} = {index} + {index};");
+        writeln!(body, "        var v{index} = {index} + {index};").unwrap_or_default();
     }
     body
 }

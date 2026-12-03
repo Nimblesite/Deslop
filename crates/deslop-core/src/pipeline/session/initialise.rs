@@ -1,12 +1,12 @@
 //! Initial analysis from disk and editor sources ([LIVE-OPEN-BUFFERS]).
 
-use super::{build_store, load_exclusion, log_discovery_summary, PipelineSession};
+use super::{PipelineSession, build_store, load_exclusion, log_discovery_summary};
 use crate::{
-    discover::{discover_files, IgnoreMatcher},
+    discover::{IgnoreMatcher, discover_files},
     error::CoreError,
     pipeline::{
-        corpus::{build_extension_map, default_parsers, fingerprint_corpus},
         EmbeddingSettings, OpenBuffers, PipelineConfig,
+        corpus::{build_extension_map, default_parsers, fingerprint_corpus},
     },
     report::Report,
     state::{FileId, LivePaths},

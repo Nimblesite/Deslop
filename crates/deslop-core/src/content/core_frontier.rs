@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use super::{
     call_targets::CallTarget,
-    frontier::{frontiers_aligned, LeafKey, MemberContent},
+    frontier::{LeafKey, MemberContent, frontiers_aligned},
 };
 use crate::{ast::ByteRange, fingerprint::Fingerprint, state::FileId};
 

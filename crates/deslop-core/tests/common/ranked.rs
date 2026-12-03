@@ -4,10 +4,10 @@ use std::collections::HashMap;
 
 use deslop_core::{
     ast::ByteRange,
-    cluster::{build_ranked_fused_clusters, Cluster, ClusterBuildInputs},
+    cluster::{Cluster, ClusterBuildInputs, build_ranked_fused_clusters},
     fingerprint::Fingerprint,
     pair::FusedCluster,
-    report_fixtures::{UniformKind, FIXTURE_KIND},
+    report_fixtures::{FIXTURE_KIND, UniformKind},
     state::{FileId, FileRegistry},
 };
 

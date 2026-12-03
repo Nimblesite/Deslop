@@ -5,8 +5,8 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{anyhow, ensure, Context, Result};
-use deslop_test_support::enclosure::{strictly_encloses, Span};
+use anyhow::{Context, Result, anyhow, ensure};
+use deslop_test_support::enclosure::{Span, strictly_encloses};
 
 /// The enclosure spans of one rendered cluster.
 fn spans(cluster: &deslop_core::report::ReportCluster) -> Result<Vec<Span>> {

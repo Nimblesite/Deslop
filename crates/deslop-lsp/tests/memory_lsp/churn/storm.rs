@@ -7,9 +7,10 @@ use deslop_lsp::server::Session;
 
 use super::{
     super::MEASURING,
-    connected, drain_frames,
+    ALLOCATOR, EDITED_FILE, FIRST_ROUND_ID, MAX_GROWTH_BYTES, WORKER_THREADS, connected,
+    drain_frames,
     reads::{editor_reads, report_get, report_reads},
-    seeded_root, ALLOCATOR, EDITED_FILE, FIRST_ROUND_ID, MAX_GROWTH_BYTES, WORKER_THREADS,
+    seeded_root,
 };
 
 /// Requests the warm block issues before the heap is measured.

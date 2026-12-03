@@ -60,13 +60,13 @@ fn rescue_can_read_core(measured: Measurements, smaller_nodes: usize) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{admission::classify_admitted, CoreCopy, Measurements, SourceIdentity};
+    use super::super::{CoreCopy, Measurements, SourceIdentity, admission::classify_admitted};
     use super::required;
     use crate::{
         config::RoutingTuning,
         content::{ContentContradiction, ContentEvidence},
         pair::{
-            PairScore, EMBEDDING_SUPPORT_FLOOR, SHARED_SUBTREE_MIN_JACCARD,
+            EMBEDDING_SUPPORT_FLOOR, PairScore, SHARED_SUBTREE_MIN_JACCARD,
             SHARED_SUBTREE_MIN_NODE_COUNT, SHARED_SUBTREE_MIN_OVERLAP,
         },
         report::{PairClassification, PairTextIdentity},

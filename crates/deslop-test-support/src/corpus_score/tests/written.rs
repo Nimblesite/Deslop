@@ -3,11 +3,11 @@
 //! the scorer's working.
 
 use anyhow::Result;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::{
-    first_entry, pinned_sha, register, report, score_repo, the_pair, CLEARLY_IN, CLEARLY_OUT,
-    CLUSTER_ID, FIRST_RANGE, REPO, SECOND_RANGE,
+    CLEARLY_IN, CLEARLY_OUT, CLUSTER_ID, FIRST_RANGE, REPO, SECOND_RANGE, first_entry, pinned_sha,
+    register, report, score_repo, the_pair,
 };
 
 /// Outcomes as the record writes them.

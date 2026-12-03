@@ -3,9 +3,9 @@
 use std::{path::Path, time::Duration};
 
 use anyhow::Result;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use super::{check_outcome, run_manifest, Record, CHECKS_FILE, REPORT_FILE, TIMING_FILE};
+use super::{CHECKS_FILE, REPORT_FILE, Record, TIMING_FILE, check_outcome, run_manifest};
 use crate::{
     corpus::{Baseline, Failure},
     corpus_measure::{HostLoad, ProcessCost},

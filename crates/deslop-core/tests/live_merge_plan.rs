@@ -5,15 +5,15 @@
 
 use std::sync::Arc;
 
-use anyhow::{anyhow, ensure, Context, Result};
+use anyhow::{Context, Result, anyhow, ensure};
 use deslop_core::{
-    live::{merge::merge_plan_for, AnalysisSession, LiveError},
+    NoopProvider,
+    live::{AnalysisSession, LiveError, merge::merge_plan_for},
     report::ReportCluster,
     wire_generated::{MergePlan, MergeVerdict},
-    NoopProvider,
 };
 
-use crate::common::{copy_fixture as fixture_workspace, REFACTOR_MIN_NODES as MIN_NODES};
+use crate::common::{REFACTOR_MIN_NODES as MIN_NODES, copy_fixture as fixture_workspace};
 
 /// Builds a live session over a fixture.
 fn live_session(name: &str) -> Result<(tempfile::TempDir, AnalysisSession)> {
@@ -107,7 +107,7 @@ fn cache_seed_window_refuses_with_reason() -> Result<()> {
         MIN_NODES,
         false,
         None,
-        provider.clone(),
+        std::sync::Arc::<dyn deslop_core::EmbeddingProvider>::clone(&provider),
     )
     .map_err(|error| anyhow!("warm session: {error}"))?;
     warm.persist_seed_cache();

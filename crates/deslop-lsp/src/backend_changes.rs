@@ -6,9 +6,9 @@
 use std::path::{Path, PathBuf};
 
 use deslop_core::{
+    ReportDelta,
     live::{AnalysisSession, ChangeSummary, LiveError, ReportChangedNotification},
     wire_generated::AnalysedBuffer,
-    ReportDelta,
 };
 
 use super::LspBackend;
@@ -63,8 +63,11 @@ impl LspBackend {
         let outcome = {
             let session = self.service.session();
             let mut guard = session.lock().await;
-            self.commit_change(&mut guard, change, analysed_buffer)
-                .await
+            let committed = self
+                .commit_change(&mut guard, change, analysed_buffer)
+                .await;
+            drop(guard);
+            committed
         };
         match outcome {
             Ok(Some(notification)) => {

@@ -78,11 +78,10 @@
 use tree_sitter::Node;
 
 use super::{
-    is_multi_member_language_cluster, node_intersects_range, node_search::KindSearch, parse_for,
-    python::python_function_name_starts_with, raw_snippet_texts_differ, spans_multiple_files,
-    trimmed_snippet_range, Snippet,
+    Snippet, helpers::distinct_cross_file_cluster, node_intersects_range, node_search::KindSearch,
+    parse_for, python::python_function_name_starts_with, trimmed_snippet_range,
 };
-use crate::ast::{named_children, ByteRange};
+use crate::ast::{ByteRange, named_children};
 
 /// Detects [CLONE-NOISE-PY-DICT-ASSERT]: the chained
 /// `assert <var>[k1][k2] == V` shape across at least two unrelated
@@ -92,12 +91,7 @@ use crate::ast::{named_children, ByteRange};
 /// copy of a test is real duplication whatever idiom it is written in,
 /// and this filter exists for tests that merely *rhyme*.
 pub(super) fn is_chained_dict_assert_cluster(snippets: &[Snippet<'_>]) -> bool {
-    if !is_multi_member_language_cluster(snippets, "python") {
-        return false;
-    }
-    spans_multiple_files(snippets.iter().map(|snippet| snippet.file_id))
-        && raw_snippet_texts_differ(snippets)
-        && snippets.iter().all(is_chained_dict_assert_snippet)
+    distinct_cross_file_cluster(snippets, "python", is_chained_dict_assert_snippet)
 }
 
 /// Returns true when every `test_*` function the reported range touches

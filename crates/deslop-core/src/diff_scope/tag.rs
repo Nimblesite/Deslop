@@ -81,6 +81,7 @@ mod tests {
     use anyhow::{Context as _, Result};
 
     use super::*;
+    use crate::report_fixtures::fixture_report;
 
     /// The `index`-th occurrence of `cluster`, or an error naming the
     /// position the assertion expected to find.
@@ -138,7 +139,7 @@ mod tests {
     }
 
     fn information_diff_report() -> Report {
-        use crate::{buckets::ClusterKind, report_fixtures::fixture_report};
+        use crate::buckets::ClusterKind;
         const PATHS: [&str; 2] = ["src/new.rs", "src/old.rs"];
         let kinds = [ClusterKind::Identical, ClusterKind::StructuralOnly];
         let findings = kinds
@@ -219,27 +220,7 @@ mod tests {
         let mut untouched = cluster(vec![occurrence("src/old.rs", 1, 5, false)]);
         tag_cluster(&mut touched, &scope);
         tag_cluster(&mut untouched, &scope);
-        let mut report = Report {
-            tool_version: "test".to_owned(),
-            min_nodes: 30,
-            files_analysed: 2,
-            files_skipped: Vec::new(),
-            clusters_hidden: 0,
-            cache_stats: crate::wire_generated::CacheStats::default(),
-            metrics: crate::report_metrics::RepoMetrics::empty(),
-            routing: crate::config::RoutingTuning::default(),
-            schema_doc: String::new(),
-            boilerplate_hints: Vec::new(),
-            embedding_provenance: None,
-            clusters: vec![touched, untouched],
-            clusters_outside_diff: None,
-            literal_findings: Vec::new(),
-            literal_findings_total: 0,
-            literal_findings_hidden: 0,
-            literal_findings_capped: false,
-            literal_max_findings: 0,
-            analysed_buffers: None,
-        };
+        let mut report = fixture_report(vec![touched, untouched]);
         report.metrics.clusters_total = 2;
         apply_only_changed(&mut report);
         assert_eq!(report.clusters.len(), 1);

@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use anyhow::Result;
 use serde_json::Value;
 
-use super::{repo_root, Failure};
+use super::{Failure, repo_root};
 
 /// Environment variable that switches the suite from strict mode (any failure
 /// fails the test) to baseline mode (only *new* failures fail).

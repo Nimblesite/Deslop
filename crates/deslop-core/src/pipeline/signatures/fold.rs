@@ -6,7 +6,7 @@
 //! the parent module, which owns the tree walk and member emission.
 
 use crate::{
-    lsh::{minhash_signature, Signature, SIGNATURE_LEN},
+    lsh::{SIGNATURE_LEN, Signature, minhash_signature},
     tokens::KGRAM_WIDTH,
 };
 
@@ -15,30 +15,57 @@ use crate::{
 /// junction-spanning k-gram can read.
 pub(super) const EDGE_LEN: usize = KGRAM_WIDTH - 1;
 
-/// The first/last [`EDGE_LEN`] tokens of a token sequence, stored inline
-/// so [`TokenState`] stays copyable and allocation-free. Unused slots hold
-/// `""`, which no normalised kind ever is.
-#[derive(Debug, Clone, Copy, Default)]
-pub(super) struct TokenEnds {
-    /// The edge tokens, padded with `""`.
-    tokens: [&'static str; EDGE_LEN],
+/// The first/last [`EDGE_LEN`] tokens of a token sequence: a
+/// [`TokenWindow`] stored inline so [`TokenState`] stays copyable and
+/// allocation-free.
+pub(super) type TokenEnds = TokenWindow<EDGE_LEN>;
+
+/// An inline, fixed-capacity run of tokens. Unused slots hold `""`, which no
+/// normalised kind ever is.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct TokenWindow<const N: usize> {
+    /// The tokens, padded with `""`.
+    tokens: [&'static str; N],
     /// How many slots are real tokens.
     len: usize,
+}
+
+impl<const N: usize> Default for TokenWindow<N> {
+    fn default() -> Self {
+        Self {
+            tokens: [""; N],
+            len: 0,
+        }
+    }
+}
+
+impl<const N: usize> TokenWindow<N> {
+    /// Appends `token` when a slot is free, returning whether it was; a full
+    /// window keeps its tokens.
+    fn push(&mut self, token: &'static str) -> bool {
+        let Some(slot) = self.tokens.get_mut(self.len) else {
+            return false;
+        };
+        *slot = token;
+        self.len = self.len.saturating_add(1);
+        true
+    }
+
+    /// Appends `tokens` in order until the window is full.
+    fn extend(&mut self, tokens: impl IntoIterator<Item = &'static str>) {
+        for token in tokens {
+            if !self.push(token) {
+                break;
+            }
+        }
+    }
 }
 
 impl TokenEnds {
     /// The `count` leading tokens of `self` followed by `next`'s, truncated
     /// to [`EDGE_LEN`].
     fn prefix_joined(mut self, next: Self) -> Self {
-        for token in next.tokens.into_iter().take(next.len) {
-            match self.tokens.get_mut(self.len) {
-                Some(slot) => {
-                    *slot = token;
-                    self.len = self.len.saturating_add(1);
-                }
-                None => break,
-            }
-        }
+        self.extend(next.tokens.into_iter().take(next.len));
         self
     }
 
@@ -47,30 +74,23 @@ impl TokenEnds {
     /// `self`'s trailing tokens followed by all of `next`'s — in sequence
     /// order, unlike the prefix which truncates from the right.
     fn suffix_joined(self, next: Self) -> Self {
-        let mut tokens = [""; EDGE_LEN];
-        let mut len = 0_usize;
         let needed = EDGE_LEN.saturating_sub(next.len);
         let from = self.len.saturating_sub(needed);
-        for token in self.tokens.into_iter().take(self.len).skip(from) {
-            match tokens.get_mut(len) {
-                Some(slot) => {
-                    *slot = token;
-                    len = len.saturating_add(1);
-                }
-                None => break,
-            }
-        }
-        for token in next.tokens.into_iter().take(next.len) {
-            match tokens.get_mut(len) {
-                Some(slot) => {
-                    *slot = token;
-                    len = len.saturating_add(1);
-                }
-                None => break,
-            }
-        }
-        TokenEnds { tokens, len }
+        tail_then_head(self, next, from)
     }
+}
+
+/// The first `N` tokens of `tail`'s run from its `from`-th onwards, followed
+/// by all of `head`'s.
+fn tail_then_head<const E: usize, const N: usize>(
+    tail: TokenWindow<E>,
+    head: TokenWindow<E>,
+    from: usize,
+) -> TokenWindow<N> {
+    let mut joined = TokenWindow::<N>::default();
+    joined.extend(tail.tokens.into_iter().take(tail.len).skip(from));
+    joined.extend(head.tokens.into_iter().take(head.len));
+    joined
 }
 
 /// One subtree's composable token-stream measurement state: the `MinHash`
@@ -185,22 +205,5 @@ fn junction_gram(
     head: TokenEnds,
     junction_start: usize,
 ) -> [&'static str; KGRAM_WIDTH] {
-    let mut gram = [""; KGRAM_WIDTH];
-    let mut filled = 0_usize;
-    for token in tail.tokens.into_iter().take(tail.len).skip(junction_start) {
-        if let Some(slot) = gram.get_mut(filled) {
-            *slot = token;
-            filled = filled.saturating_add(1);
-        }
-    }
-    for token in head.tokens.into_iter().take(head.len) {
-        if filled >= KGRAM_WIDTH {
-            break;
-        }
-        if let Some(slot) = gram.get_mut(filled) {
-            *slot = token;
-            filled = filled.saturating_add(1);
-        }
-    }
-    gram
+    tail_then_head::<EDGE_LEN, KGRAM_WIDTH>(tail, head, junction_start).tokens
 }

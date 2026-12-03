@@ -22,11 +22,11 @@ use crate::{
     boilerplate::BoilerplateRange,
     discover::DiscoveredFile,
     error::CoreError,
-    fingerprint::{collect_non_boilerplate_fingerprints, Fingerprint},
-    fpcache::{sweep_store, CachedFile, FingerprintCache},
+    fingerprint::{Fingerprint, collect_non_boilerplate_fingerprints},
+    fpcache::{CachedFile, FingerprintCache, sweep_store},
     lang::LanguageParser,
     report::CacheStats,
-    report_metrics::{count_analysed_lines, AnalysedLines},
+    report_metrics::{AnalysedLines, count_analysed_lines},
     sibling::collect_non_boilerplate_sibling_fingerprints,
     state::FileId,
 };
@@ -48,7 +48,7 @@ pub use registry::{
     watched_source_extensions,
 };
 pub use shards::skip_reason;
-use shards::{absorb_file_work, parallel_file_work, serial_file_work, AbsorbTarget, PassState};
+use shards::{AbsorbTarget, PassState, absorb_file_work, parallel_file_work, serial_file_work};
 pub use stats::{CorpusBuildState, CorpusBuildStats};
 
 /// Files between corpus-build progress records
@@ -135,12 +135,7 @@ fn fingerprint_corpus_with_workers(
     // store's canonical order ([PIPELINE-DETERMINISM]) — computed
     // *before* parsing so each file's records append directly onto the
     // flat vectors. No per-file map, no second copy, no re-flatten.
-    let mut ordered: Vec<&DiscoveredFile> = files.iter().collect();
-    ordered.sort_by(|left, right| {
-        left.path
-            .cmp(&right.path)
-            .then(left.file_id.cmp(&right.file_id))
-    });
+    let ordered = DiscoveredFile::in_canonical_order(files);
     // [PERF-FLUTTER-TODO-CORPUS] A cold, non-incremental build parses
     // and folds each file independently — the dominant wall cost
     // (parse + fingerprint + signature, ~80 s on the Flutter corpus) —

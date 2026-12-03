@@ -5,10 +5,10 @@
 
 use std::path::PathBuf;
 
-use super::{collect_fingerprints, collect_non_boilerplate_fingerprints, Fingerprint};
+use super::{Fingerprint, collect_fingerprints, collect_non_boilerplate_fingerprints};
 use crate::{
     ast::NormalizedNode,
-    lang::{go, python, LanguageParser},
+    lang::{LanguageParser, go, python},
     state::FileRegistry,
 };
 

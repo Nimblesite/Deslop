@@ -4,12 +4,12 @@
 use deslop_core::{
     live::{ChangeSummary, LiveApi, LiveError, ReportChangedNotification},
     render::render_html,
-    report::{Report, LIVE_WIRE_OCCURRENCE_CAP},
+    report::{LIVE_WIRE_OCCURRENCE_CAP, Report},
 };
 use lsp_types::{
     ExecuteCommandOptions, ExecuteCommandParams, ShowDocumentParams, Uri, WorkDoneProgressOptions,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::{
     backend::LspBackend,
@@ -93,6 +93,7 @@ async fn refresh_report(backend: &LspBackend) -> LspResult<Option<Value>> {
         let previous_generation = guard.generation();
         let previous_report = guard.report();
         let delta = guard.refresh_full().map_err(|error| live_error(&error))?;
+        drop(guard);
         (previous_generation, previous_report, delta)
     };
     backend

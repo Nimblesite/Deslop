@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use super::{changed, CallTarget, CallTargetChange};
+use super::{CallTarget, CallTargetChange, changed};
 use crate::{
     ast::ByteRange,
     content::frontier::{LeafKey, MemberContent, Population},

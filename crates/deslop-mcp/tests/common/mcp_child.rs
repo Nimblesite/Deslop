@@ -16,12 +16,12 @@ use std::{
 };
 
 use super::{
-    copied_fixture, fixture_root, rpc::StdioRpc, spawn_lsp_and_wait_for_socket, value_get,
-    ChildKillOnDrop,
+    ChildKillOnDrop, copied_fixture, fixture_root, rpc::StdioRpc, spawn_lsp_and_wait_for_socket,
+    value_get,
 };
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use deslop_test_support::workspace_bin;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tempfile::TempDir;
 
 use super::mcp_wire::{PATHS_FIELD, ROOT_FLAG, TOTAL_CLUSTERS_POINTER};
@@ -144,7 +144,7 @@ impl McpChild {
             .ok()
             .flatten()
             .unwrap_or_else(|| {
-                let _ = child.kill();
+                drop(child.kill());
                 child
                     .wait()
                     .unwrap_or_else(|_| std::process::ExitStatus::default())
@@ -174,8 +174,8 @@ impl McpChild {
         } = self;
         drop(rpc);
         child.wait_timeout(duration)?.ok_or_else(|| {
-            let _ = child.kill();
-            let _ = child.wait();
+            drop(child.kill());
+            drop(child.wait());
             anyhow!("deslop-mcp did not exit within {duration:?} after stdin closed")
         })
     }
@@ -277,7 +277,7 @@ pub fn init_session(child: &mut McpChild) -> Result<Value> {
 /// the steady-state setup every read-tool test shares.
 pub fn spawn_and_init() -> Result<McpChild> {
     let mut child = McpChild::spawn(fixture_root(), &[])?;
-    let _ = init_session(&mut child)?;
+    drop(init_session(&mut child)?);
     Ok(child)
 }
 
@@ -297,7 +297,7 @@ pub fn two_file_workspace_with_state() -> Result<(TempDir, McpChild)> {
     )?;
     generate_state_file(temp.path(), FIXTURE_MIN_NODES)?;
     let mut child = McpChild::spawn(temp.path(), &[])?;
-    let _ = init_session(&mut child)?;
+    drop(init_session(&mut child)?);
     Ok((temp, child))
 }
 
@@ -326,6 +326,6 @@ pub fn workspace_with_extra_file(leaf: &str, contents: &str) -> Result<(TempDir,
     let workspace = copied_fixture()?;
     std::fs::write(workspace.path().join(leaf), contents)?;
     let mut child = McpChild::spawn(workspace.path(), &[])?;
-    let _ = init_session(&mut child)?;
+    drop(init_session(&mut child)?);
     Ok((workspace, child))
 }

@@ -7,8 +7,8 @@ use std::{
 };
 
 use super::{
-    super::frontier::{leaf_bytes, MemberContent, Population},
-    affirming_literal_count, rename_mapping, LiteralEchoes, RenameInputs, RenameMapping,
+    super::frontier::{MemberContent, Population, leaf_bytes},
+    LiteralEchoes, RenameInputs, RenameMapping, affirming_literal_count, rename_mapping,
 };
 use crate::{content::PairScope, state::FileId};
 

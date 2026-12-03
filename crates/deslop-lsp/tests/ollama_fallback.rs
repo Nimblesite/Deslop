@@ -16,7 +16,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use common::{call, request, spawn_lsp_on_fixture, write_frame};
 use serde_json::json;
 
@@ -60,7 +60,7 @@ fn lsp_survives_when_configured_ollama_endpoint_is_unreachable() -> Result<()> {
     let deadline = Instant::now() + LIVENESS_WINDOW;
     while Instant::now() < deadline {
         if let Some(status) = child.try_wait()? {
-            let _ = child.kill();
+            drop(child.kill());
             return Err(anyhow!(
                 "deslop-lsp exited with status {status:?} — the LSP must stay \
                  alive when the configured Ollama endpoint is unreachable",

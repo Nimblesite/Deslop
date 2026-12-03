@@ -8,10 +8,10 @@
 
 use std::collections::HashMap;
 
-use super::{alignment::PostNode, subsequence::KindPositions, SHARED_SUBTREE_MIN_CREDIT_NODES};
+use super::{SHARED_SUBTREE_MIN_CREDIT_NODES, alignment::PostNode, subsequence::KindPositions};
 use crate::{
     ast::NormalizedNode,
-    fingerprint::{collect_fingerprints, Fingerprint},
+    fingerprint::{Fingerprint, collect_fingerprints},
     state::FileId,
     tokens::resolve_fingerprint_nodes,
 };

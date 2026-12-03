@@ -18,8 +18,8 @@ use anyhow::Context as _;
 use serde_json::Value;
 
 use crate::common::{
-    assert_contains, assert_not_contains, clusters, diff_scope::*, field, fixture, load_json,
-    occurrences, signals::has_verbatim_pair, Result,
+    Result, assert_contains, assert_not_contains, clusters, diff_scope::*, field, fixture,
+    load_json, occurrences, signals::has_verbatim_pair,
 };
 
 // [OUTPUT-SCHEMA-DIFF-TAGS] Without --diff, no diff field may appear —
@@ -189,7 +189,7 @@ fn only_changed_filters_untouched_clusters_and_renders_the_delta() -> Result<()>
     assert_eq!(field(&full_metrics, "clusters_total"), 3);
     for metrics in [&mut full_metrics, &mut filtered_metrics] {
         if let Some(map) = metrics.as_object_mut() {
-            let _ = map.remove("clusters_total");
+            drop(map.remove("clusters_total"));
         }
     }
     assert_eq!(

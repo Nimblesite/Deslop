@@ -6,10 +6,10 @@ use std::{
 };
 
 use super::{
-    frontier::{frontiers_aligned, leaf_bytes, population, MemberContent, Population},
+    frontier::{MemberContent, Population, frontiers_aligned, leaf_bytes, population},
     rename::Corroboration,
 };
-use crate::fingerprint::{subtree_hash, HashScratch};
+use crate::fingerprint::{HashScratch, subtree_hash};
 use crate::{
     ast::{ByteRange, NormalizedNode},
     lang::shared::IDENTIFIER_KIND,

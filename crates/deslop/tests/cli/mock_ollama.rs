@@ -17,15 +17,15 @@ use std::{
     io::{ErrorKind, Read, Write},
     net::{SocketAddr, TcpListener, TcpStream},
     sync::{
-        atomic::{AtomicBool, AtomicUsize, Ordering},
         Arc,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     thread::{self, JoinHandle},
     time::Duration,
 };
 
-use anyhow::{anyhow, Result};
-use serde_json::{json, Value};
+use anyhow::{Result, anyhow};
+use serde_json::{Value, json};
 
 /// How the mock answers `/api/embed` requests. The dimension probe always
 /// succeeds regardless, so the provider can still learn the vector width.
@@ -61,7 +61,7 @@ struct MockConfig {
     /// How embed requests succeed or fail.
     behavior: MockBehavior,
     /// Declared behaviour-equivalence groups ([`MockOllama::spawn_semantic`]).
-    semantic_groups: Arc<Vec<Vec<String>>>,
+    semantic_groups: Arc<[Vec<String>]>,
 }
 
 /// In-process mock Ollama HTTP server that returns deterministic
@@ -99,7 +99,7 @@ impl MockOllama {
     pub(crate) fn spawn_with(behavior: MockBehavior) -> Result<Self> {
         Self::spawn_configured(MockConfig {
             behavior,
-            semantic_groups: Arc::new(Vec::new()),
+            semantic_groups: Arc::from([]),
         })
     }
 
@@ -114,13 +114,13 @@ impl MockOllama {
     /// (`embedding_role_mismatch`). Unmarked snippets
     /// keep the honest shingle vector (#369).
     pub(crate) fn spawn_semantic(groups: &[&[&str]]) -> Result<Self> {
-        let owned = groups
+        let owned: Vec<Vec<String>> = groups
             .iter()
             .map(|group| group.iter().map(ToString::to_string).collect())
             .collect();
         Self::spawn_configured(MockConfig {
             behavior: MockBehavior::Happy,
-            semantic_groups: Arc::new(owned),
+            semantic_groups: Arc::from(owned),
         })
     }
 
@@ -190,9 +190,9 @@ impl MockOllama {
 impl Drop for MockOllama {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        let _ = TcpStream::connect(self.addr);
+        drop(TcpStream::connect(self.addr));
         if let Some(handle) = self.handle.take() {
-            let _ = handle.join();
+            drop(handle.join());
         }
     }
 }
@@ -210,7 +210,7 @@ fn serve(
             Ok((stream, _addr)) => {
                 // Switch accepted stream to blocking so read_request never gets
                 // WouldBlock on large (> 1 024 B) request bodies — issue #57.
-                let _ = stream.set_nonblocking(false);
+                drop(stream.set_nonblocking(false));
                 let answered_probe = handle_stream(
                     stream,
                     max_embed_batch_len,
@@ -252,7 +252,7 @@ fn handle_stream(
         embed_truncation_enabled,
         config,
     );
-    let _ = stream.write_all(response.as_bytes());
+    drop(stream.write_all(response.as_bytes()));
     request.path == "/api/embed" && is_dimension_probe(&request.body)
 }
 

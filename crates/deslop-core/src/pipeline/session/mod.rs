@@ -33,8 +33,8 @@ use store::CorpusStore;
 use super::{config::EmbeddingSettings, corpus::FingerprintCorpus, open_buffers::OpenBuffers};
 use crate::{
     boilerplate::BoilerplateRange,
-    config::{is_config_path, watched_config_paths, ExclusionConfig},
-    discover::{is_ignore_rule_path, DiscoveredFile, DiscoveryResult, IgnoreMatcher},
+    config::{ExclusionConfig, is_config_path, watched_config_paths},
+    discover::{DiscoveredFile, DiscoveryResult, IgnoreMatcher, is_ignore_rule_path},
     error::CoreError,
     lang::LanguageParser,
     report::{CacheStats, Report},
@@ -359,12 +359,7 @@ fn build_store(
     // Entries in the corpus loop's processed order (ascending
     // `(path, file id)`); `processed` is a subsequence of the same
     // ordering over the discovery list, so one zip walks both.
-    let mut ordered: Vec<&DiscoveredFile> = files.iter().collect();
-    ordered.sort_by(|left, right| {
-        left.path
-            .cmp(&right.path)
-            .then(left.file_id.cmp(&right.file_id))
-    });
+    let ordered = DiscoveredFile::in_canonical_order(files);
     let mut processed = std::mem::take(&mut corpus.per_file).into_iter().peekable();
     let mut entries = Vec::with_capacity(ordered.len());
     for discovered in ordered {

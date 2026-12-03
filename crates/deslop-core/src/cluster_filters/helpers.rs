@@ -5,13 +5,13 @@
 //! span two files, is every member one language — so the answers live
 //! here once and the per-language modules stay about their own shapes.
 
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, sync::Arc};
 
-use tree_sitter::Node;
+use tree_sitter::{Node, Tree};
 
-use super::snippets::Snippet;
+use super::snippets::{Snippet, parse_for};
 use crate::{
-    ast::{named_children, named_children_touching, ByteRange},
+    ast::{ByteRange, named_children, named_children_touching},
     state::FileId,
 };
 
@@ -112,13 +112,76 @@ pub(super) fn trim_ascii_start(bytes: &[u8]) -> &[u8] {
 
 /// Walks `node` looking for an identifier with the requested bytes.
 pub(super) fn node_contains_identifier(node: Node<'_>, source: &[u8], needle: &[u8]) -> bool {
-    if node.kind() == "identifier" && source.get(node.start_byte()..node.end_byte()) == Some(needle)
-    {
-        return true;
-    }
-    named_children(node)
-        .into_iter()
-        .any(|child| node_contains_identifier(child, source, needle))
+    identifier_bytes(node, source) == Some(needle)
+        || named_children(node)
+            .into_iter()
+            .any(|child| node_contains_identifier(child, source, needle))
+}
+
+/// Whether `items` disagree on `aspect`: any item reads differently from
+/// the first. Fewer than two items cannot disagree.
+pub(super) fn aspects_differ<T, Aspect: PartialEq>(
+    items: &[T],
+    aspect: impl Fn(&T) -> &Aspect,
+) -> bool {
+    let Some(first) = items.first() else {
+        return false;
+    };
+    items.iter().any(|item| aspect(item) != aspect(first))
+}
+
+/// A multi-member cluster of one `language` spanning several files whose
+/// raw texts all differ, where every member satisfies `member`: the gate
+/// every distinct-but-lexically-similar scaffolding filter shares.
+pub(super) fn distinct_cross_file_cluster(
+    snippets: &[Snippet<'_>],
+    language: &str,
+    member: impl Fn(&Snippet<'_>) -> bool,
+) -> bool {
+    is_multi_member_language_cluster(snippets, language)
+        && spans_multiple_files(snippets.iter().map(|snippet| snippet.file_id))
+        && raw_snippet_texts_differ(snippets)
+        && snippets.iter().all(member)
+}
+
+/// `aspect` of every snippet, or `None` when any snippet lacks it.
+pub(super) fn each_or_none<Aspect>(
+    snippets: &[Snippet<'_>],
+    aspect: impl FnMut(&Snippet<'_>) -> Option<Aspect>,
+) -> Option<Vec<Aspect>> {
+    snippets.iter().map(aspect).collect()
+}
+
+/// The member's parse tree and the reported range its nodes are matched
+/// against, trimmed of surrounding whitespace.
+pub(super) fn parse_member(snippet: &Snippet<'_>) -> Option<(Arc<Tree>, ByteRange)> {
+    let tree = parse_for(snippet)?;
+    let range = trimmed_snippet_range(snippet).unwrap_or(snippet.range);
+    Some((tree, range))
+}
+
+/// `node` when it is a `kind` node.
+pub(super) fn of_kind<'tree>(node: Node<'tree>, kind: &str) -> Option<Node<'tree>> {
+    (node.kind() == kind).then_some(node)
+}
+
+/// The child of `node` in field `field`, when it is a `kind` node.
+pub(super) fn field_of_kind<'tree>(
+    node: Node<'tree>,
+    field: &str,
+    kind: &str,
+) -> Option<Node<'tree>> {
+    of_kind(node.child_by_field_name(field)?, kind)
+}
+
+/// The bytes `node` spans in `source`.
+pub(super) fn node_bytes<'a>(node: Node<'_>, source: &'a [u8]) -> Option<&'a [u8]> {
+    source.get(node.start_byte()..node.end_byte())
+}
+
+/// The bytes of `node` when it is an identifier.
+pub(super) fn identifier_bytes<'a>(node: Node<'_>, source: &'a [u8]) -> Option<&'a [u8]> {
+    node_bytes(of_kind(node, "identifier")?, source)
 }
 
 /// Walks `root` looking for the smallest descendant of `kinds` whose

@@ -2,9 +2,9 @@
 //! and peak memory, per engine, beside — never inside — the accuracy figures.
 
 use super::{
+    Scorecard, TargetScore,
     cells::{cpu, cpu_rate, megabytes, or_absent, seconds, signed, signed_amount, signed_fraction},
-    engine_cells, measure_headers, repo_cell, row, standing_row, table_section, Scorecard,
-    TargetScore,
+    engine_cells, measure_headers, repo_cell, row, standing_row, table_section,
 };
 use crate::{
     corpus_measure::CPU_SAMPLE_WINDOW,

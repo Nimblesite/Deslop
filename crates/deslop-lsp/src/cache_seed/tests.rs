@@ -4,7 +4,7 @@ mod readiness;
 use std::{path::Path, sync::Arc};
 
 use deslop_core::{embedding::test_support::StubProvider, live::LiveService};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::*;
 use crate::notifications::{ANALYSIS_STATE, REPORT_CHANGED};
@@ -47,8 +47,8 @@ fn live_batch_yield_tracks_embedding_mode() {
 }
 
 #[tokio::test]
-async fn background_initialise_and_commit_pushes_report_and_idle_state(
-) -> Result<(), Box<dyn std::error::Error>> {
+async fn background_initialise_and_commit_pushes_report_and_idle_state()
+-> Result<(), Box<dyn std::error::Error>> {
     let temp = tempfile::tempdir()?;
     let mut fixture = refresh_fixture(temp.path(), new_startup_state(true))?;
     assert!(
@@ -93,8 +93,8 @@ async fn background_initialise_and_commit_pushes_report_and_idle_state(
 }
 
 #[tokio::test]
-async fn background_initialise_builds_an_edit_capable_pipeline(
-) -> Result<(), Box<dyn std::error::Error>> {
+async fn background_initialise_builds_an_edit_capable_pipeline()
+-> Result<(), Box<dyn std::error::Error>> {
     let temp = tempfile::tempdir()?;
     let fixture = refresh_fixture(temp.path(), new_startup_state(true))?;
     let (pipeline, _report) = initialise_in_background(&fixture.task).await?;
@@ -106,8 +106,8 @@ async fn background_initialise_builds_an_edit_capable_pipeline(
 }
 
 #[tokio::test]
-async fn spawn_refresh_pushes_running_then_report_then_idle(
-) -> Result<(), Box<dyn std::error::Error>> {
+async fn spawn_refresh_pushes_running_then_report_then_idle()
+-> Result<(), Box<dyn std::error::Error>> {
     // Drives the detached deferred-refresh task end-to-end (the test
     // above only exercises the inner `initialise_in_background` /
     // `commit_refresh` helpers directly). Asserts the full

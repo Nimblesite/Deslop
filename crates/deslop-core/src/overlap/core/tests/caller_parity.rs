@@ -20,7 +20,7 @@ use tempfile::TempDir;
 use crate::{
     ast::{ByteRange, NormalizedNode},
     embedding::EmbeddingMode,
-    lang::{python, LanguageParser},
+    lang::{LanguageParser, python},
     pipeline::{EmbeddingSettings, PipelineSession},
     registry_fixtures::python_pair_ids,
     report::{PairComparison, PairComparisonParams, PairEndpoint, ReportCluster},

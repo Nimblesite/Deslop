@@ -2,13 +2,13 @@
 //! manifest on disk: a clean measured run opens with its passing verdict, and
 //! a judged run fails on any unaccepted incorrect pair.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::{
-    check_outcome, judged_run, one_untracked_failure, report, the_pair, unregistered_run, write,
-    write_scorecard, Result, WrittenScorecard, CAUTION, CHECKS, FAILED_HEADING, KNOWN_DEFECT,
-    MISSED_DEFECT, PASSED_HEADING, PASSING_CHECK, RECORD_FAIL, RECORD_PASS, REPO, RUN, STEM,
-    STRICT, UNGATED, UNRECORDED_DETAIL, VERDICT_FAILURES,
+    CAUTION, CHECKS, FAILED_HEADING, KNOWN_DEFECT, MISSED_DEFECT, PASSED_HEADING, PASSING_CHECK,
+    RECORD_FAIL, RECORD_PASS, REPO, RUN, Result, STEM, STRICT, UNGATED, UNRECORDED_DETAIL,
+    VERDICT_FAILURES, WrittenScorecard, check_outcome, judged_run, one_untracked_failure, report,
+    the_pair, unregistered_run, write, write_scorecard,
 };
 
 /// [CORPUS-REPORT-VERDICT] The caution line naming an unaccepted failure.

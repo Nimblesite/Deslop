@@ -7,7 +7,7 @@
 use std::{path::Path, sync::Arc};
 
 use deslop_core::live::{LiveApi, LiveService};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tokio::runtime::Handle;
 
 use crate::jsonrpc::{INTERNAL_ERROR, INVALID_PARAMS, METHOD_NOT_FOUND};
@@ -176,6 +176,7 @@ fn dispatch_refresh_report(service: &Arc<LiveService>, handle: &Handle) -> Resul
             let delta = guard
                 .refresh_full()
                 .map_err(|error| rpc_error(INTERNAL_ERROR, error.to_string()))?;
+            drop(guard);
             (previous_generation, previous_report, delta)
         };
         service

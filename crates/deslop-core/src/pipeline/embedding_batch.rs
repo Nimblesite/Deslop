@@ -4,8 +4,8 @@ use std::collections::HashMap;
 
 use crate::{
     ast::ByteRange,
-    embedding::{cosine_similarity, embedding_pairs, EmbeddingPair, EmbeddingSpec},
-    fingerprint::Fingerprint,
+    embedding::{EmbeddingPair, EmbeddingSpec, cosine_similarity, embedding_pairs},
+    fingerprint::{Fingerprint, endpoint_pair},
     report::EmbeddingProvenance,
     state::FileId,
 };
@@ -305,10 +305,7 @@ pub(super) fn provenance_from(spec: EmbeddingSpec, batch: &EmbeddingBatch) -> Em
 /// transitive component. Cross-file pairs and disjoint same-file pairs are
 /// valid clone evidence; ancestor/descendant ranges are not.
 fn ranges_do_not_overlap(pair: &EmbeddingPair, fingerprints: &[Fingerprint]) -> bool {
-    let Some(left) = fingerprints.get(pair.left) else {
-        return false;
-    };
-    let Some(right) = fingerprints.get(pair.right) else {
+    let Some((left, right)) = endpoint_pair(fingerprints, pair.left, pair.right) else {
         return false;
     };
     left.file_id != right.file_id

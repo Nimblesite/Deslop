@@ -5,9 +5,9 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 use deslop_lsp::server::Session;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use super::{request, uri_string, EDITED_FILE};
+use super::{EDITED_FILE, request, uri_string};
 
 /// The live report as JSON, read through `deslop/reportGet`.
 pub(super) async fn report_get(session: &Session, next_id: &mut i64) -> Result<Value> {

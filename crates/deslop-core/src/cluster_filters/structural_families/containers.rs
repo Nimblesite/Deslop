@@ -22,7 +22,9 @@ use super::{
     MIN_FAMILY_MEMBERS,
 };
 use crate::{
-    cluster::VERBATIM_OVERTURN_MIN_NODES, fingerprint::Fingerprint, pair::FusedCluster,
+    cluster::VERBATIM_OVERTURN_MIN_NODES,
+    fingerprint::{Fingerprint, endpoint_pair},
+    pair::FusedCluster,
     state::FileId,
 };
 
@@ -277,14 +279,8 @@ fn family_overflows(
 fn family_self_overlaps(family: &[usize], fingerprints: &[Fingerprint]) -> bool {
     family.iter().enumerate().any(|(position, left)| {
         family.iter().skip(position.saturating_add(1)).any(|right| {
-            match (fingerprints.get(*left), fingerprints.get(*right)) {
-                (Some(left), Some(right)) => {
-                    left.file_id == right.file_id
-                        && left.byte_range.start < right.byte_range.end
-                        && right.byte_range.start < left.byte_range.end
-                }
-                _ => false,
-            }
+            endpoint_pair(fingerprints, *left, *right)
+                .is_some_and(|(left, right)| left.overlaps(right))
         })
     })
 }

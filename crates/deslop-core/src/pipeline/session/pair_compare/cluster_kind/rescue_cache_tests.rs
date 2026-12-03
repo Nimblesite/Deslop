@@ -9,9 +9,9 @@ use crate::{
     ast::{ByteRange, NormalizedNode},
     embedding::EmbeddingMode,
     fingerprint::Fingerprint,
-    lang::{python, LanguageParser},
+    lang::{LanguageParser, python},
     overlap::OverlapMeasurer,
-    pair::{CandidatePair, PairScore, FUSED_THRESHOLD, SHARED_SUBTREE_MIN_OVERLAP},
+    pair::{CandidatePair, FUSED_THRESHOLD, PairScore, SHARED_SUBTREE_MIN_OVERLAP},
     pipeline::{EmbeddingSettings, PipelineSession},
     state::FileId,
 };

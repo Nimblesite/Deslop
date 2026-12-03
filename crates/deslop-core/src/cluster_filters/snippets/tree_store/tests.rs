@@ -8,7 +8,7 @@
 
 use std::path::PathBuf;
 
-use super::{Lookup, TreeStore, PARSE_TREE_SOURCE_BUDGET_BYTES};
+use super::{Lookup, PARSE_TREE_SOURCE_BUDGET_BYTES, TreeStore};
 use crate::state::{FileId, FileRegistry};
 
 /// A file large enough that three of them cannot share the budget.

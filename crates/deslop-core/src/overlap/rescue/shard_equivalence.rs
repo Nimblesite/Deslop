@@ -5,16 +5,16 @@
 //! (`docs/reports/release-audit.md`, "parallel rescue").
 
 use super::super::{
-    rescue::{apply_shared_subtree_rescue, measure_chunk, RescueContext, MIN_SHARD_WORK},
+    rescue::{MIN_SHARD_WORK, RescueContext, apply_shared_subtree_rescue, measure_chunk},
     tally::RescueTally,
 };
 use crate::{
     ast::NormalizedNode,
     content::ContentMeasurer,
-    fingerprint::{subtree_hash, Fingerprint, HashScratch},
+    fingerprint::{Fingerprint, HashScratch, subtree_hash},
     lang::LanguageParser,
     pair::{
-        CandidatePair, PairScore, FUSED_THRESHOLD, LSH_ONLY_MIN_JACCARD, LSH_ONLY_MIN_NODE_COUNT,
+        CandidatePair, FUSED_THRESHOLD, LSH_ONLY_MIN_JACCARD, LSH_ONLY_MIN_NODE_COUNT, PairScore,
         SHARED_SUBTREE_MIN_JACCARD,
     },
     registry_fixtures::rust_pair_ids,

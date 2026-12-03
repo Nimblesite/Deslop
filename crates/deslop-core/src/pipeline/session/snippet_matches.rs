@@ -12,7 +12,7 @@ use crate::{
     fingerprint::Fingerprint,
     report::ReportOccurrence,
     report_hide::{MemberFile, ReportHide},
-    report_render::{located_occurrence, LineIndex, Located},
+    report_render::{LineIndex, Located, located_occurrence},
 };
 
 impl PipelineSession {

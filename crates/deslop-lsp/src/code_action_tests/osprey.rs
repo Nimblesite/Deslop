@@ -19,7 +19,8 @@ fn recorded_osprey_identity_controls_python_shaped_actions() -> Result<()> {
     let control = fixture.actions(selection);
     ensure!(single_action(&control)?.title == EXTRACT_ACTION_TITLE);
     select_osprey(&mut fixture.report);
-    assert_osprey_action(&fixture.actions(selection))
+    let actions = fixture.actions(selection);
+    assert_osprey_action(&actions)
 }
 
 /// Preserve manifest/buffer-selected identity on every occurrence.

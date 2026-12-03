@@ -7,7 +7,7 @@
 
 use std::{fs, path::Path};
 
-use anyhow::{anyhow, ensure, Context, Result};
+use anyhow::{Context, Result, anyhow, ensure};
 use deslop_core::{
     ast::ByteRange,
     refactor::{self, merge},

@@ -5,22 +5,21 @@
 
 use std::{fs, path::Path};
 
-use anyhow::{anyhow, Result};
-use serde_json::{json, Value};
+use anyhow::{Result, anyhow};
+use serde_json::{Value, json};
 
 use super::{
-    judged_run, write, ENGINE_LABEL, RECORD_FAIL, RECORD_PASS, REGISTER, REPO, RUN, SOURCE_COMMIT,
-    STEM, STRICT,
+    ENGINE_LABEL, RECORD_FAIL, RECORD_PASS, REGISTER, REPO, RUN, SOURCE_COMMIT, STEM, STRICT,
+    judged_run, write,
 };
 use crate::corpus_score::{
-    outcomes::{Standing, OUTCOMES_PATH},
-    run::{write_scorecard, Scoring, WrittenScorecard},
-    tests::{
-        pinned_sha, report, the_pair,
-        verdict::{FAILED_HEADING, PASSED_HEADING},
-        FIRST_RANGE, SECOND_RANGE,
-    },
     CLEARLY_IN,
+    outcomes::{OUTCOMES_PATH, Standing},
+    run::{Scoring, WrittenScorecard, write_scorecard},
+    tests::{
+        FIRST_RANGE, SECOND_RANGE, pinned_sha, report, the_pair,
+        verdict::{FAILED_HEADING, PASSED_HEADING},
+    },
 };
 
 /// The run manifest fields a run's timestamp and its engine's release version
@@ -74,8 +73,7 @@ const MIXED_FIXED_ROW: &str = "| flutter | clearly_in | `src/one.rs:10-20` + `sr
                                ✅ pass | fixed — commit the record |";
 const MIXED_REGRESSED_ROW: &str = "| flutter | clearly_in | `src/three.rs:50-60` + \
                                    `src/two.rs:70-80` | 🔴 fail | 🔴 regressed — fails the run |";
-const MIXED_FIXED_LINE: &str =
-    "- ✅ **FIXED** flutter — `src/one.rs:10-20` + `src/two.rs:30-40` — \
+const MIXED_FIXED_LINE: &str = "- ✅ **FIXED** flutter — `src/one.rs:10-20` + `src/two.rs:30-40` — \
                                 fixed; on record as failing since 2026-10-01T00:00:00Z";
 const EVERY_PAIR_RESULT_MARK: &str = "| flutter | clearly_in | ";
 

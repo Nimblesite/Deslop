@@ -11,7 +11,7 @@ use std::{
 
 use super::{
     super::{body_shape::OwnedShapeToken, calls::CallShape, polymorphic::OwnedSubject},
-    locked, CallSequence, ParseCache, Snippet, SnippetKey,
+    CallSequence, ParseCache, Snippet, SnippetKey, locked,
 };
 
 /// Most cells each cache may retain. Beyond the cap a value is
@@ -45,7 +45,7 @@ fn memo_entry<T>(
 
 /// [`memo_entry`] for a value already shared: the cell holds the same
 /// allocation the compute returned, so cells of many keys can point at one.
-fn memo_shared<T>(
+fn memo_shared<T: ?Sized>(
     map: &Mutex<HashMap<SnippetKey, Option<Arc<T>>>>,
     key: SnippetKey,
     cap: usize,
@@ -113,12 +113,12 @@ impl ParseCache {
         &self,
         snippet: &Snippet<'_>,
         compute: impl FnOnce() -> Option<Vec<OwnedShapeToken>>,
-    ) -> Option<Arc<Vec<OwnedShapeToken>>> {
-        memo_entry(
+    ) -> Option<Arc<[OwnedShapeToken]>> {
+        memo_shared(
             &self.signature_shapes,
             (snippet.file_id, snippet.range.start, snippet.range.end),
             SIGNATURE_SHAPE_MEMO_MAX,
-            compute,
+            || compute().map(Arc::from),
         )
     }
 

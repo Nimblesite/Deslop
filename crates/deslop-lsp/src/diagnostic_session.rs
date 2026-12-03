@@ -4,17 +4,17 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, Ordering},
         Arc, RwLock,
+        atomic::{AtomicBool, Ordering},
     },
 };
 
 use deslop_core::{
-    live::{read_report_snapshot, report_for_file_in, ReportChangedNotification},
+    live::{ReportChangedNotification, read_report_snapshot, report_for_file_in},
     report::Report,
 };
 use lsp_types::{Diagnostic, InitializeParams, MessageType};
-use tokio::sync::{broadcast, Mutex};
+use tokio::sync::{Mutex, broadcast};
 
 use crate::{
     backend::path_to_uri,
@@ -154,7 +154,8 @@ impl DiagnosticSession {
         } else {
             self.root.join(path)
         };
-        if let Some(uri) = path_to_uri(&absolute) {
+        let uri = path_to_uri(&absolute);
+        if let Some(uri) = uri {
             client.publish_diagnostics(uri, items, None).await;
         } else {
             tracing::error!("diagnostic file could not be represented as a URI");
@@ -186,7 +187,11 @@ impl DiagnosticSession {
     ) {
         let session = Arc::clone(self);
         let _task = tokio::spawn(async move {
-            while let Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) = reports.recv().await {
+            loop {
+                let received = reports.recv().await;
+                let (Ok(_) | Err(broadcast::error::RecvError::Lagged(_))) = received else {
+                    break;
+                };
                 session.refresh(&client).await;
             }
         });

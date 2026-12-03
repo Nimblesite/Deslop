@@ -34,7 +34,10 @@ use std::collections::HashMap;
 
 use super::CandidatePair;
 use crate::{
-    ast::ByteRange, cluster::scope::DeclarationScopes, fingerprint::Fingerprint, state::FileId,
+    ast::ByteRange,
+    cluster::scope::DeclarationScopes,
+    fingerprint::{Fingerprint, endpoint_pair},
+    state::FileId,
 };
 
 mod families;
@@ -206,8 +209,7 @@ fn admitted_endpoints<'a>(
     admits: &'a impl Fn(&Fingerprint, &Fingerprint) -> bool,
 ) -> impl Iterator<Item = (&'a Fingerprint, &'a Fingerprint)> + 'a {
     pairs.iter().filter_map(move |pair| {
-        let left = fingerprints.get(pair.left)?;
-        let right = fingerprints.get(pair.right)?;
+        let (left, right) = endpoint_pair(fingerprints, pair.left, pair.right)?;
         (left.hash == right.hash && admits(left, right)).then_some((left, right))
     })
 }

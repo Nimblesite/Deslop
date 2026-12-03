@@ -2,12 +2,11 @@
 
 use super::{Measurements, ResolvedPair};
 use crate::{
-    buckets::{content_support, CONTENT_PROMOTE_FLOOR, CONTENT_SUPPORT_FLOOR},
+    buckets::{CONTENT_PROMOTE_FLOOR, CONTENT_SUPPORT_FLOOR, content_support},
     pair::{
-        async_core_satisfies_content, PairScore, CROSS_LANGUAGE_MIN_JACCARD,
-        EMBEDDING_SUPPORT_FLOOR, FUSED_THRESHOLD, LSH_ONLY_MIN_JACCARD, LSH_ONLY_MIN_NODE_COUNT,
-        MAX_ENDPOINT_NODE_RATIO, SHARED_SUBTREE_MIN_JACCARD, SHARED_SUBTREE_MIN_NODE_COUNT,
-        SHARED_SUBTREE_MIN_OVERLAP,
+        CROSS_LANGUAGE_MIN_JACCARD, EMBEDDING_SUPPORT_FLOOR, FUSED_THRESHOLD, LSH_ONLY_MIN_JACCARD,
+        LSH_ONLY_MIN_NODE_COUNT, MAX_ENDPOINT_NODE_RATIO, PairScore, SHARED_SUBTREE_MIN_JACCARD,
+        SHARED_SUBTREE_MIN_NODE_COUNT, SHARED_SUBTREE_MIN_OVERLAP, async_core_satisfies_content,
     },
     pipeline::PipelineSession,
     report::{PairClassification, PairTextIdentity},

@@ -14,7 +14,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use deslop_core::{
     embedding::test_support::StubProvider,
     live::{AnalysisSession, LiveService},
@@ -206,6 +206,7 @@ fn edit_delete_and_rename_save_rounds_return_the_heap_to_where_it_was() -> Resul
         grown <= MAX_GROWTH_BYTES,
         "{MEASURED_ROUNDS} rounds that each restore the workspace left {grown} more heap bytes held (from {warm_heap}): past the {MAX_GROWTH_BYTES}-byte bound, so a round leaks"
     );
+    drop(workspace);
     Ok(())
 }
 
@@ -227,6 +228,7 @@ fn served_edit_rounds_release_past_reports_and_return_the_heap_to_where_it_was()
         grown <= MAX_GROWTH_BYTES,
         "{MEASURED_ROUNDS} served rounds that each restore the workspace left {grown} more heap bytes held: past the {MAX_GROWTH_BYTES}-byte bound, so the LSP keeps every past report"
     );
+    drop(workspace);
     Ok(())
 }
 
@@ -275,6 +277,7 @@ fn files_that_come_and_go_return_the_heap_to_where_it_was() -> Result<()> {
         grown <= MAX_GROWTH_BYTES,
         "{MEASURED_ROUNDS} rounds that each add and delete one uniquely named duplicate left {grown} more heap bytes held (from {warm_heap}): past the {MAX_GROWTH_BYTES}-byte bound, so a departed file stays remembered"
     );
+    drop(workspace);
     Ok(())
 }
 
@@ -351,6 +354,7 @@ fn mid_corpus_burst_and_shard_growth_return_the_heap_to_where_it_was() -> Result
             "burst {burst}: adding and deleting {LEADING_BURST_FILES} leading files plus growing and restoring {EDITED_FILE} left {grown} more heap bytes held (from {warm_heap}): past the {MAX_GROWTH_BYTES}-byte bound, so CorpusStore, session maps or carried verdicts kept peak capacity"
         );
     }
+    drop(workspace);
     Ok(())
 }
 
@@ -392,5 +396,6 @@ fn closing_a_saved_buffer_releases_its_analysed_buffer_copy() -> Result<()> {
         grown <= MAX_GROWTH_BYTES,
         "opening, saving, closing, and restoring a {LARGE_BUFFER_PADDING_BYTES}B buffer left {grown} more heap bytes held (from {warm_heap}): past the {MAX_GROWTH_BYTES}-byte bound"
     );
+    drop(workspace);
     Ok(())
 }

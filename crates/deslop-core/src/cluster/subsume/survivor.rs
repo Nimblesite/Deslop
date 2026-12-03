@@ -3,8 +3,8 @@
 use std::cmp::Ordering;
 
 use super::{
-    super::Cluster, covers_every_file, occurrences_describe_one_location, strictly_encloses,
-    Nesting,
+    super::Cluster, Nesting, covers_every_file, occurrences_describe_one_location,
+    strictly_encloses,
 };
 use crate::fingerprint::Fingerprint;
 

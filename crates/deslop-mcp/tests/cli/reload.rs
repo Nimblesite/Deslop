@@ -10,8 +10,8 @@ use common::{
         structured_tool_result,
     },
     mcp_child::{
-        mutate_two_and_notify, poll_total_clusters_below, spawn_and_init,
-        two_file_workspace_with_state, McpChild, FIXTURE_MIN_NODES, SECOND_FILE_NAME,
+        FIXTURE_MIN_NODES, McpChild, SECOND_FILE_NAME, mutate_two_and_notify,
+        poll_total_clusters_below, spawn_and_init, two_file_workspace_with_state,
     },
     mcp_wire::{
         BROAD_RESULT_LIMIT, CSHARP_LANGUAGE, DEFAULT_MIN_NODES, DUPLICATES_TOOL, ID_FIELD,
@@ -23,7 +23,7 @@ use common::{
 
 use crate::common;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// [MCP-TOOLS] `rescan` wraps the fresh page: `{ generation, summary, page }`.
 const RESCAN_TOTAL_CLUSTERS_POINTER: &str = "/page/total_clusters";
@@ -77,7 +77,7 @@ fn mark_changed_is_idempotent_across_second_session() -> Result<()> {
     )?;
     common::mcp_child::generate_state_file(temp.path(), FIXTURE_MIN_NODES)?;
     let mut second = McpChild::spawn(temp.path(), &[])?;
-    let _ = common::mcp_child::init_session(&mut second)?;
+    drop(common::mcp_child::init_session(&mut second)?);
     let rerun_count = broad_cluster_count(&mut second)?;
     assert!(
         rerun_count < first_count,
@@ -156,7 +156,7 @@ fn issue_89_rescan_tool_reloads_state_file_and_returns_fresh_duplicates() -> Res
     // only way to influence the LSP under the new architecture.
     let workspace = common::copied_fixture()?;
     let mut child = McpChild::spawn(workspace.path(), &[])?;
-    let _ = common::mcp_child::init_session(&mut child)?;
+    drop(common::mcp_child::init_session(&mut child)?);
     // Flush the LSP cold-pass install before measuring `before` so
     // the post-mutation rescan does not race a delayed background
     // commit that would re-introduce the stale cluster.

@@ -23,8 +23,8 @@ use crate::{
     cluster::Folded,
     cluster_filters::ParseCache,
     fingerprint::Fingerprint,
-    overlap::{apply_shared_subtree_rescue_in, RescueContext},
-    pair::{apply_pair_content_gate, CandidatePair, FusedCluster, Recovery},
+    overlap::{RescueContext, apply_shared_subtree_rescue_in},
+    pair::{CandidatePair, FusedCluster, Recovery, apply_pair_content_gate},
     state::FileId,
 };
 

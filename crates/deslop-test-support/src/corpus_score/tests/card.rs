@@ -13,12 +13,12 @@ use std::collections::BTreeMap;
 use super::{
     super::{
         checks::CheckOutcome,
-        gate::{add_checks, CorpusTotals},
-        outcomes::{standings, Ledger},
+        gate::{CorpusTotals, add_checks},
+        outcomes::{Ledger, standings},
         verdict::verdict,
     },
-    add_costs, corpus_change, degradation, pinned_sha, totals, Engine, RepoScore, RunCost,
-    Scorecard, TargetScore, REPO,
+    Engine, REPO, RepoScore, RunCost, Scorecard, TargetScore, add_costs, corpus_change,
+    degradation, pinned_sha, totals,
 };
 
 pub(super) const OLD_ENGINE: &str = "old";

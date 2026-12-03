@@ -10,7 +10,7 @@
 use serde::Serialize;
 
 use super::{
-    outcomes::{Outcome, PairOutcome, Standing, OUTCOMES_PATH},
+    outcomes::{OUTCOMES_PATH, Outcome, PairOutcome, Standing},
     render::{Engine, TargetScore},
 };
 use crate::corpus::KNOWN_FAILURES_PATH;

@@ -386,10 +386,10 @@ fn synthetic_corpus_scale_smoke_test() -> Result<()> {
         source.push_str(&file_index.to_string());
         source.push_str(" {\n");
         for method_index in 0..methods_per_file {
-            let _ = writeln!(
+            writeln!(
                 &mut source,
                 "    public int Method{method_index}(int a, int b) {{ int x = a + b; int y = x * 2; if (y > 0) {{ return y; }} return x - a; }}",
-            );
+            ).unwrap_or_default();
         }
         source.push_str("}\n");
         fs::write(corpus.join(format!("Class{file_index}.cs")), source)?;

@@ -6,15 +6,15 @@
 use std::{path::Path, process::Command};
 
 use super::{fixture_root, value_get};
-use anyhow::{anyhow, Result};
-use serde_json::{json, Value};
+use anyhow::{Result, anyhow};
+use serde_json::{Value, json};
 
-use super::mcp_child::{spawn_and_init, McpChild};
+use super::NAME_FIELD;
+use super::mcp_child::{McpChild, spawn_and_init};
 use super::mcp_wire::{
     ARGUMENTS_FIELD, DUPLICATES_TOOL, ERROR_CODE_POINTER, ERROR_FIELD, LIMIT_PARAM, OFFSET_PARAM,
     ROOT_FLAG, TOOLS_CALL_METHOD, TOOLS_LIST_METHOD, TOOLS_LIST_POINTER, TOTAL_CLUSTERS_POINTER,
 };
-use super::NAME_FIELD;
 
 /// Magnitude of the JSON-RPC invalid-params error code (the wire code
 /// is negative).
@@ -114,7 +114,7 @@ pub fn tool_response_on_root(
     arguments: &Value,
 ) -> Result<(McpChild, Value)> {
     let mut child = McpChild::spawn(root, &[])?;
-    let _ = super::mcp_child::init_session(&mut child)?;
+    drop(super::mcp_child::init_session(&mut child)?);
     let response = tools_call_response(&mut child, tool, arguments)?;
     Ok((child, response))
 }

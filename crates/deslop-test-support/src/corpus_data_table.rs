@@ -28,8 +28,8 @@
 //! every breach as "0 occurrences" because it read a field the report does not
 //! carry.
 
-use anyhow::{anyhow, Result};
-use deslop_core::{lang::shared::parse_source, pipeline::default_parsers};
+use anyhow::{Result, anyhow};
+use deslop_core::{ast::named_children, lang::shared::parse_source, pipeline::default_parsers};
 use serde_json::Value;
 use tree_sitter::{Language, Node};
 
@@ -37,7 +37,7 @@ use crate::{corpus::Failure, report_field::ReportField, syntax::language_entry};
 
 mod grammar;
 
-use grammar::{TableGrammar, TABLE_GRAMMARS};
+use grammar::{TABLE_GRAMMARS, TableGrammar};
 
 /// Number of top-ranked clusters subjected to the language-agnostic precision
 /// checks. Ranking is the product, so the head of the report is where a false
@@ -224,12 +224,6 @@ fn unwrap_wrappers<'tree>(node: Node<'tree>, grammar: &TableGrammar) -> Node<'tr
         }
     }
     current
-}
-
-/// Every named child of `node`.
-fn named_children(node: Node<'_>) -> Vec<Node<'_>> {
-    let mut cursor = node.walk();
-    node.named_children(&mut cursor).collect()
 }
 
 /// Every node in the tree, root included.

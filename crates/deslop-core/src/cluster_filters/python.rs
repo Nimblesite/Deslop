@@ -17,12 +17,15 @@ use std::collections::BTreeSet;
 use tree_sitter::Node;
 
 use super::{
-    enclosing_kind, is_multi_member_language_cluster, language_cluster_shapes, node_contains_kind,
-    node_intersects_range, node_search::KindSearch, parse_for, raw_snippet_texts_differ,
-    spans_multiple_files, trimmed_snippet_range, Snippet,
+    Snippet, enclosing_kind,
+    helpers::{aspects_differ, distinct_cross_file_cluster, parse_member},
+    is_multi_member_language_cluster, language_cluster_shapes, node_contains_kind,
+    node_intersects_range,
+    node_search::KindSearch,
+    parse_for, spans_multiple_files, trimmed_snippet_range,
 };
 use crate::{
-    ast::{named_children, ByteRange},
+    ast::{ByteRange, named_children},
     state::FileId,
 };
 
@@ -105,12 +108,7 @@ fn is_fixture_decorator_expression(expression: Node<'_>, source: &[u8]) -> bool 
 /// is intentionally repetitive, but the concrete asserted paths and
 /// values differ.
 pub(super) fn is_python_assertion_only_cluster(snippets: &[Snippet<'_>]) -> bool {
-    if !is_multi_member_language_cluster(snippets, "python") {
-        return false;
-    }
-    spans_multiple_files(snippets.iter().map(|snippet| snippet.file_id))
-        && raw_snippet_texts_differ(snippets)
-        && snippets.iter().all(is_python_assertion_only_snippet)
+    distinct_cross_file_cluster(snippets, "python", is_python_assertion_only_snippet)
 }
 
 /// Returns true when one snippet's enclosing Python function body contains
@@ -171,7 +169,7 @@ pub(super) fn python_function_name_starts_with(
 pub(super) fn is_test_dict_literal_cluster(snippets: &[Snippet<'_>]) -> bool {
     language_cluster_shapes(snippets, "python", test_dict_literal_shape).is_some_and(|shapes| {
         spans_multiple_files(shapes.iter().map(|shape| shape.file_id))
-            && dict_literal_key_sets_differ(&shapes)
+            && aspects_differ(&shapes, |shape| &shape.keys)
     })
 }
 
@@ -190,8 +188,7 @@ struct DictLiteralShape {
 /// range — `enclosing_kind` cannot find a node smaller than the range
 /// itself.
 fn test_dict_literal_shape(snippet: &Snippet<'_>) -> Option<DictLiteralShape> {
-    let tree = parse_for(snippet)?;
-    let range = trimmed_snippet_range(snippet).unwrap_or(snippet.range);
+    let (tree, range) = parse_member(snippet)?;
     let root = tree.root_node();
     let function = enclosing_kind(root, range, &["function_definition"])?;
     if !python_function_name_starts_with(function, snippet.source, b"test_") {
@@ -235,12 +232,4 @@ fn dict_literal_top_level_keys(dict: Node<'_>, source: &[u8]) -> BTreeSet<Vec<u8
         }
     }
     keys
-}
-
-/// Returns true when at least two members declare different key sets.
-fn dict_literal_key_sets_differ(shapes: &[DictLiteralShape]) -> bool {
-    let Some(first) = shapes.first() else {
-        return false;
-    };
-    shapes.iter().any(|shape| shape.keys != first.keys)
 }

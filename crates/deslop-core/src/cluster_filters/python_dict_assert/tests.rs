@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use super::super::{is_noise_pattern, NoiseFilter, ParseCache};
+use super::super::{NoiseFilter, ParseCache, is_noise_pattern};
 use crate::{
     ast::ByteRange,
     fingerprint::Fingerprint,

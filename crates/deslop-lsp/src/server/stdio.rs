@@ -8,15 +8,15 @@
 
 use std::sync::Arc;
 
-use lspkit_server::{jsonrpc::read_message, FramingError, Message, MessageWriter};
+use lspkit_server::{FramingError, Message, MessageWriter, jsonrpc::read_message};
 use serde_json::Value;
 use tokio::{
     io::{AsyncRead, AsyncWrite, BufReader},
-    sync::{mpsc, watch, Semaphore},
+    sync::{Semaphore, mpsc, watch},
     task::JoinSet,
 };
 
-use super::{ClientSocket, ServeEnd, Session, EXIT_METHOD};
+use super::{ClientSocket, EXIT_METHOD, ServeEnd, Session};
 use crate::client::Phase;
 
 /// The base-protocol notification that cancels a request in flight.
@@ -110,9 +110,11 @@ impl Link {
     /// Reads frames until one ends the session or the stream closes.
     async fn read<R: AsyncRead + Unpin>(&mut self, mut reader: BufReader<R>) -> ServeEnd {
         loop {
-            match read_message(&mut reader).await {
+            let read = read_message(&mut reader).await;
+            match read {
                 Ok(message) => {
-                    if let Some(end) = self.accept(message).await {
+                    let accepted = self.accept(message).await;
+                    if let Some(end) = accepted {
                         return end;
                     }
                 }

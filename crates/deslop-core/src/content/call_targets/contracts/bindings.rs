@@ -1,6 +1,6 @@
 //! [FUSED-CONTENT-GATE-CALL-TARGET-CONTRACT] Guard evidence follows one unchanged binding.
 
-use super::{bytes, NormalizedNode, IDENTIFIER_KIND};
+use super::{IDENTIFIER_KIND, NormalizedNode, bytes};
 
 /// A declaration's name belongs to its parent scope, unlike an expression's name.
 pub(super) const FUNCTION_DECLARATION: &str = "function_declaration";

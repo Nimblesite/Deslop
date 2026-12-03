@@ -53,7 +53,9 @@ async fn late_initialization_preserves_the_cold_refresh_error() -> TestResult {
     assert_failure(&mut fixture.socket, &expected).await?;
     assert!(session.lock().await.is_seed_only());
     push_initial_state(&client, &startup).await;
-    assert_failure(&mut fixture.socket, &expected).await
+    let failed = assert_failure(&mut fixture.socket, &expected).await;
+    drop((client, fixture.socket, session, startup, root));
+    failed
 }
 
 /// Opens a persisted seed so the cold pass must install its real pipeline.

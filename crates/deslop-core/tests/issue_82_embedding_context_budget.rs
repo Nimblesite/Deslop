@@ -5,15 +5,15 @@ use std::{
     fs,
     path::Path,
     sync::{
-        atomic::{AtomicUsize, Ordering},
         Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
     },
 };
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use deslop_core::{
-    embedding::{EmbeddingMode, DEFAULT_MAX_INPUT_CHARS},
     EmbeddingProvenance, EmbeddingProvider, EmbeddingSpec, ProviderError, Report,
+    embedding::{DEFAULT_MAX_INPUT_CHARS, EmbeddingMode},
 };
 use deslop_test_support::pipeline::run_pipeline;
 
@@ -293,6 +293,7 @@ impl EmbeddingProvider for RecordingBudgetProvider {
                 message: "recorded length lock poisoned".to_owned(),
             })?;
         lengths.extend(inputs.iter().map(|input| input.chars().count()));
+        drop(lengths);
         Ok(inputs.iter().map(|_input| vec![1.0, 0.0, 0.0]).collect())
     }
 }

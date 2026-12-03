@@ -31,10 +31,9 @@ use std::{
 };
 
 use super::{
-    all_occurrences_overlap, log_subsumption, occurrences_overlap, strictly_encloses,
-    survivor::{outranks, same_region_survivor, Preference},
+    Cluster, all_occurrences_overlap, log_subsumption, strictly_encloses,
+    survivor::{Preference, outranks, same_region_survivor},
     tally::SubsumeTally,
-    Cluster,
 };
 use crate::{cluster::copied_runs::copied_union, state::FileId};
 
@@ -201,12 +200,10 @@ impl<'a> Region<'a> {
 fn exclusive_clone(outer: &Cluster, rival: &Cluster, witness: &Cluster) -> bool {
     witness.kind.is_clone()
         && strictly_encloses(&outer.members, &witness.members)
-        && witness.members.iter().all(|member| {
-            rival
-                .members
-                .iter()
-                .all(|other| !occurrences_overlap(member, other))
-        })
+        && witness
+            .members
+            .iter()
+            .all(|member| rival.members.iter().all(|other| !member.overlaps(other)))
 }
 
 /// Which straddling window lacks independently copied overhang content.

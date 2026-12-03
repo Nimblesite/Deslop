@@ -55,7 +55,7 @@ fn coalesce(holes: &[Hole], roles: &[HoleRole]) -> Vec<ParameterSlot> {
         let HoleRole::Parameter { type_name } = role else {
             continue;
         };
-        let tuple: Vec<String> = hole.per_site.iter().map(|site| site.text.clone()).collect();
+        let tuple = hole.site_texts();
         if let Some(slot_index) = by_tuple.get(&tuple) {
             if let Some(slot) = slots.get_mut(*slot_index) {
                 slot.hole_indexes.push(index);

@@ -4,14 +4,13 @@
 use std::collections::HashMap;
 
 use super::{
-    core_verdict,
+    RescueContext, core_verdict,
     shard_equivalence_tests::{eligible_pair, parse, run_shard},
-    RescueContext,
 };
 use crate::{
     ast::NormalizedNode,
     content::ContentMeasurer,
-    fingerprint::{subtree_hash, Fingerprint, HashScratch},
+    fingerprint::{Fingerprint, HashScratch, subtree_hash},
     overlap::OverlapMeasurer,
     pair::{CandidatePair, SHARED_SUBTREE_MIN_NODE_COUNT, SHARED_SUBTREE_MIN_OVERLAP},
     registry_fixtures::rust_pair_ids,

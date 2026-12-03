@@ -13,12 +13,12 @@
 
 use std::{fs, path::PathBuf, time::Duration};
 
-use anyhow::{bail, Context, Result};
-use serde_json::{json, Value};
+use anyhow::{Context, Result, bail};
+use serde_json::{Value, json};
 
 use super::{super::check_boilerplate_not_ranked_first, FLAT_DECLARATION, STATELESS_WIDGET};
 use crate::{
-    corpus::{repo_root, CorpusRun, Failure},
+    corpus::{CorpusRun, Failure, repo_root},
     corpus_measure::{HostLoad, ProcessCost},
 };
 

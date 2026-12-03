@@ -12,9 +12,9 @@
 //! Every reason is compared to the value the *compiler* sees, not to the
 //! literal as written, because the policy gate matches tokens inside it.
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 
-use super::{ignored_tests_in, IgnoredTest};
+use super::{IgnoredTest, ignored_tests_in};
 
 /// Stand-in path for the parsed fragments, so failures name a source.
 const FILE: &str = "crates/example/tests/example.rs";

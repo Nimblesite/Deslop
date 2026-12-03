@@ -12,15 +12,15 @@ use std::{
 
 use super::{
     super::{
-        construction_survives, rescue_eligible, CandidatePair, PairScore,
-        CROSS_LANGUAGE_MIN_JACCARD, FUSED_THRESHOLD, LSH_ONLY_MIN_JACCARD, LSH_ONLY_MIN_NODE_COUNT,
+        CROSS_LANGUAGE_MIN_JACCARD, CandidatePair, FUSED_THRESHOLD, LSH_ONLY_MIN_JACCARD,
+        LSH_ONLY_MIN_NODE_COUNT, PairScore, construction_survives, rescue_eligible,
     },
     candidate_ranges_are_valid, endpoint_node_counts, jaccard_for, order, same_language_indexes,
 };
 use crate::{
     embedding::EmbeddingPair,
     fingerprint::Fingerprint,
-    lsh::{SignatureLookup, BANDS},
+    lsh::{BANDS, SignatureLookup, equal_run_end},
     state::FileId,
 };
 
@@ -171,14 +171,7 @@ impl<'corpus, S: BuildHasher> PairBuilder<'corpus, S> {
         let mut buckets = 0_u64;
         let mut largest_bucket = 0_usize;
         while let Some((run_hash, _)) = tagged.get(run_start).copied() {
-            let run_end = tagged
-                .get(run_start.saturating_add(1)..)
-                .unwrap_or(&[])
-                .iter()
-                .position(|(hash, _)| *hash != run_hash)
-                .map_or(tagged.len(), |offset| {
-                    run_start.saturating_add(1).saturating_add(offset)
-                });
+            let run_end = equal_run_end(&tagged, run_start, &run_hash);
             let run: Vec<usize> = tagged
                 .get(run_start..run_end)
                 .unwrap_or(&[])

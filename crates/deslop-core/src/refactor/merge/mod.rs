@@ -14,11 +14,12 @@ use std::path::Path;
 
 use crate::{
     ast::{ByteRange, NormalizedNode},
-    lang::{shared::parse_source, LanguageParser},
+    lang::{LanguageParser, shared::parse_source},
     refactor::{
+        RefactorError,
         emit::PlannedEdit,
         preconditions::{self, OccurrenceScope},
-        wire_edit, RefactorError,
+        wire_edit,
     },
     report::ReportCluster,
     wire_generated::{MergeParameter, MergePlan, MergeVerdict},
@@ -232,22 +233,15 @@ fn assemble(
     helper_body: String,
     outcome: MergeEmitOutcome,
 ) -> MergePlan {
-    let mut edits: Vec<PlannedEdit> = context
+    let call_sites = context
         .spans
         .iter()
         .zip(&outcome.call_texts)
-        .map(|(span, call)| PlannedEdit {
-            start_byte: span.start,
-            end_byte: span.end,
-            new_text: call.clone(),
-        })
-        .collect();
-    edits.push(PlannedEdit {
-        start_byte: outcome.insertion_offset,
-        end_byte: outcome.insertion_offset,
-        new_text: outcome.insertion_text,
-    });
-    edits.sort_unstable_by_key(|edit| std::cmp::Reverse(edit.start_byte));
+        .map(|(span, call)| (*span, call.clone()));
+    let edits = PlannedEdit::assembled(
+        call_sites,
+        (outcome.insertion_offset, outcome.insertion_text),
+    );
     let file = wire_edit::FileEdits {
         absolute_path: context.absolute_path.to_path_buf(),
         source: context.source,

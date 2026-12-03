@@ -102,6 +102,6 @@ fn interpolated_template_modules_still_surface() -> Result<()> {
         "both templated modules must be parsed, so the absence is an \
          admission decision, never a scan that never looked: {report:#}"
     );
-    let _ = scan_root;
+    drop(scan_root);
     Ok(())
 }

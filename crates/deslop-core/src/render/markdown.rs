@@ -12,7 +12,7 @@ where
 {
     let mut out = String::new();
     write_header(&mut out, cluster);
-    let _ = writeln!(out, "## Occurrences\n");
+    writeln!(out, "## Occurrences\n").unwrap_or_default();
     for (index, occurrence) in cluster.occurrences.iter().enumerate() {
         write_occurrence(&mut out, index.saturating_add(1), occurrence, &source_of);
     }
@@ -21,29 +21,32 @@ where
 
 /// Writes the cluster facts: its kind, mass, occurrences and extent.
 fn write_header(out: &mut String, cluster: &ReportCluster) {
-    let _ = writeln!(out, "# Deslop cluster `{}`\n", cluster.id);
-    let _ = writeln!(
+    writeln!(out, "# Deslop cluster `{}`\n", cluster.id).unwrap_or_default();
+    writeln!(
         out,
         "- kind: {} (`{}`)",
         cluster.kind.labels().title,
         cluster.kind.wire_label()
-    );
+    )
+    .unwrap_or_default();
     if !cluster.kind.is_clone() {
-        let _ = writeln!(
+        writeln!(
             out,
             "\n{}\n\n- matches: `{}`\n",
             super::INFORMATIONAL_FINDING_NOTE,
             cluster.occurrence_count
-        );
+        )
+        .unwrap_or_default();
         return;
     }
-    let _ = writeln!(out, "- mass: `{}`", cluster.mass);
-    let _ = writeln!(out, "- occurrences: `{}`", cluster.occurrence_count);
-    let _ = writeln!(
+    writeln!(out, "- mass: `{}`", cluster.mass).unwrap_or_default();
+    writeln!(out, "- occurrences: `{}`", cluster.occurrence_count).unwrap_or_default();
+    writeln!(
         out,
         "- canonical nodes: `{}`\n",
         cluster.canonical_node_count
-    );
+    )
+    .unwrap_or_default();
 }
 
 /// Writes one occurrence heading and optional source snippet.
@@ -53,7 +56,7 @@ where
 {
     let path = occurrence.path.to_string_lossy();
     let Some(body) = source_of(&path) else {
-        let _ = writeln!(out, "### {rank}. `{path}` _line unavailable_\n");
+        writeln!(out, "### {rank}. `{path}` _line unavailable_\n").unwrap_or_default();
         return;
     };
     let (start_line, start_col) = byte_position(&body, occurrence.start_byte);
@@ -64,11 +67,12 @@ where
     } else {
         String::new()
     };
-    let _ = writeln!(
+    writeln!(
         out,
         "### {rank}. `{path}:{start_line}:{start_col}` → `{end_line}:{end_col}`{hidden}\n"
-    );
-    let _ = writeln!(out, "```\n{}\n```\n", snippet.trim_end_matches('\n'));
+    )
+    .unwrap_or_default();
+    writeln!(out, "```\n{}\n```\n", snippet.trim_end_matches('\n')).unwrap_or_default();
 }
 
 /// Converts a byte offset into a one-based line and byte column.

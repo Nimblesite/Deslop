@@ -2,7 +2,7 @@
 
 use super::{
     directories::{
-        assert_clone, assert_membership, CLONE_FILES, FIRST_SOURCE, FIXTURE, SECOND_SOURCE,
+        CLONE_FILES, FIRST_SOURCE, FIXTURE, SECOND_SOURCE, assert_clone, assert_membership,
     },
     *,
 };

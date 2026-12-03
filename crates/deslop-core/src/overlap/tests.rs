@@ -10,15 +10,15 @@
 use std::{path::PathBuf, sync::Arc};
 
 use super::{
-    alignment::aligned_shared_nodes, build_view, credit::credit_shared_nodes,
-    kind_shared_upper_bound, EndpointView, OverlapMeasurer, ALIGNMENT_MAX_NODES,
-    ENDPOINT_VIEW_MEMO_MAX, EXACT_RESULT_MEMO_MAX,
+    ALIGNMENT_MAX_NODES, ENDPOINT_VIEW_MEMO_MAX, EXACT_RESULT_MEMO_MAX, EndpointView,
+    OverlapMeasurer, alignment::aligned_shared_nodes, build_view, credit::credit_shared_nodes,
+    kind_shared_upper_bound,
 };
 use crate::{
     ast::{ByteRange, NormalizedNode},
-    fingerprint::{collect_fingerprints, subtree_hash, Fingerprint, HashScratch},
+    fingerprint::{Fingerprint, HashScratch, collect_fingerprints, subtree_hash},
     lang::LanguageParser,
-    registry_fixtures::{pair_ids, rust_pair_ids, ABSENT_RS, LEFT_RS, WIDE_LEFT_RS, WIDE_RIGHT_RS},
+    registry_fixtures::{ABSENT_RS, LEFT_RS, WIDE_LEFT_RS, WIDE_RIGHT_RS, pair_ids, rust_pair_ids},
     state::{FileId, FileRegistry},
 };
 

@@ -5,7 +5,7 @@
 //! a healthy report, so neither half can be satisfied by a check that
 //! always fires or a check that never does.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::check_scan_scope;
 use crate::corpus::Failure;

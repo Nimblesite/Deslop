@@ -168,7 +168,10 @@ impl NormalizedNode {
 impl Drop for NormalizedNode {
     fn drop(&mut self) {
         let mut stack = std::mem::take(&mut self.children);
-        while let Some(mut node) = stack.pop() {
+        loop {
+            let Some(mut node) = stack.pop() else {
+                break;
+            };
             stack.append(&mut node.children);
         }
     }
@@ -176,12 +179,13 @@ impl Drop for NormalizedNode {
 
 /// Named children of `node` in source order.
 ///
-/// The one place the crate spells the tree-sitter cursor dance. Every
-/// raw-tree walk — language parsing, the merge engine, the cluster
-/// noise filters — reads children through here, so a walk never
-/// open-codes `node.walk()` and the borrow of the cursor never leaks
-/// into a caller's control flow.
-pub(crate) fn named_children(node: Node<'_>) -> Vec<Node<'_>> {
+/// The one place the workspace spells the tree-sitter cursor dance.
+/// Every raw-tree walk — language parsing, the merge engine, the
+/// cluster noise filters, the corpus fixtures — reads children through
+/// here, so a walk never open-codes `node.walk()` and the borrow of the
+/// cursor never leaks into a caller's control flow.
+#[must_use]
+pub fn named_children(node: Node<'_>) -> Vec<Node<'_>> {
     let mut cursor = node.walk();
     node.named_children(&mut cursor).collect()
 }
@@ -297,8 +301,8 @@ mod tests {
     }
 
     #[test]
-    fn named_children_touching_matches_the_filtered_full_walk(
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    fn named_children_touching_matches_the_filtered_full_walk()
+    -> Result<(), Box<dyn std::error::Error>> {
         let tree = parsed(&tree_sitter_python::LANGUAGE.into(), THREE_STATEMENTS)?;
         let root = tree.root_node();
         for range in [
@@ -344,8 +348,8 @@ mod tests {
     }
 
     #[test]
-    fn named_children_touching_agrees_on_every_node_of_a_dart_class(
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    fn named_children_touching_agrees_on_every_node_of_a_dart_class()
+    -> Result<(), Box<dyn std::error::Error>> {
         let tree = parsed(&tree_sitter_dart::LANGUAGE.into(), DART_WIDGET)?;
         let whole = ByteRange {
             start: 0,

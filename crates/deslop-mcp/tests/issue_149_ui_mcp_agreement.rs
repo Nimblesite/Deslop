@@ -14,12 +14,12 @@ use std::{
     process::Command,
 };
 
-use anyhow::{anyhow, ensure, Context, Result};
+use anyhow::{Context, Result, anyhow, ensure};
 use common::{
-    array_field, call_tool, initialized_mcp, lsp_child::lsp_workspace_with_socket, str_field,
-    structured_content, McpHandle,
+    McpHandle, array_field, call_tool, initialized_mcp, lsp_child::lsp_workspace_with_socket,
+    str_field, structured_content,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::common;
 
@@ -110,7 +110,7 @@ fn cli_cluster_slug(root: &Path, full_id: &str) -> Result<String> {
         .output()?;
     ensure!(output.status.success(), "CLI failed: {output:?}");
     let summary = String::from_utf8(output.stderr)?;
-    let expected = &full_id[..SLUG_LEN];
+    let expected = full_id.get(..SLUG_LEN).unwrap_or_default();
     let slug = summary
         .lines()
         .filter_map(|line| line.split_whitespace().next())

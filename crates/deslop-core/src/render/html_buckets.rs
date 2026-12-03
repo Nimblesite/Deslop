@@ -6,7 +6,7 @@ use crate::{
     buckets::ClusterKind,
     render::{html::write_cluster_card, html_snippets::SnippetLoader},
     report::ReportCluster,
-    report_facts::{kind_counts_toward_total, NOT_COUNTED_MARKER},
+    report_facts::{NOT_COUNTED_MARKER, kind_counts_toward_total},
 };
 
 /// Groups clusters by `key`, preserving mass order and first-seen group order.
@@ -51,14 +51,15 @@ fn write_group_header(out: &mut String, kind: ClusterKind, groups: usize, counte
             "",
         )
     };
-    let _ = write!(
+    write!(
         out,
         "<details class=\"clone-group clone-group--{suffix}{modifier}\"{open_attr}>\
          <summary title=\"{taxonomy}\">{title} — {groups} group(s){marker}</summary>",
         suffix = labels.css_suffix,
         taxonomy = labels.taxonomy,
         title = labels.title,
-    );
+    )
+    .unwrap_or_default();
 }
 
 /// Every kind with whether the total counts it: the kinds that count
@@ -144,19 +145,21 @@ pub(super) fn write_facet_controls(out: &mut String, clusters: &[ReportCluster])
         return;
     }
     for chip in &chips {
-        let _ = write!(
+        write!(
             out,
             "<input type=\"checkbox\" id=\"{0}\" class=\"facet-input {0}\" checked>",
             chip.input_class
-        );
+        )
+        .unwrap_or_default();
     }
     out.push_str("<div class=\"facet-bar\"><span class=\"facet-bar__label\">Show:</span>");
     for chip in &chips {
-        let _ = write!(
+        write!(
             out,
             "<label class=\"facet-chip\" for=\"{}\">{}</label>",
             chip.input_class, chip.label
-        );
+        )
+        .unwrap_or_default();
     }
     out.push_str("</div>");
 }
@@ -164,7 +167,7 @@ pub(super) fn write_facet_controls(out: &mut String, clusters: &[ReportCluster])
 /// Returns CSS for the active diff facets.
 pub(super) fn facet_css(clusters: &[ReportCluster]) -> String {
     facet_chips(clusters).into_iter().fold(String::new(), |mut css, chip| {
-        let _ = write!(css, ".{0}:not(:checked)~section {1}{{display:none;}}.{0}:checked~.facet-bar>[for={0}]{{background:var(--secondary-container);color:var(--on-secondary-container);}}", chip.input_class, chip.hide_target);
+        write!(css, ".{0}:not(:checked)~section {1}{{display:none;}}.{0}:checked~.facet-bar>[for={0}]{{background:var(--secondary-container);color:var(--on-secondary-container);}}", chip.input_class, chip.hide_target).unwrap_or_default();
         css
     })
 }

@@ -13,7 +13,7 @@ use crate::{
     error::CoreError,
     fingerprint::Fingerprint,
     lsh::{Signature, SignatureLookup},
-    pipeline::{embedding_batch::snippet_for, PipelineSession},
+    pipeline::{PipelineSession, embedding_batch::snippet_for},
     report::{PairComparisonParams, PairEndpoint, PairTextIdentity},
     state::FileId,
 };

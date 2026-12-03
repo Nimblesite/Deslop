@@ -79,7 +79,7 @@ fn write_fixture(src: &Path) -> Result<()> {
         ("fetchSupplierCodes", "supplier", "supplier-codes"),
         ("fetchAuditTrails", "audit", "audit-trails"),
     ] {
-        let _ = write!(inventory, "{}", api_method(name, prefix, endpoint));
+        write!(inventory, "{}", api_method(name, prefix, endpoint)).unwrap_or_default();
     }
     inventory.push_str("}\n");
     fs::write(src.join("inventory_api.dart"), inventory)?;
@@ -93,7 +93,7 @@ fn write_fixture(src: &Path) -> Result<()> {
         ("fetchPricingTiers", "pricing", "pricing-tiers"),
         ("fetchSeasonLabels", "season", "season-labels"),
     ] {
-        let _ = write!(catalog, "{}", api_method(name, prefix, endpoint));
+        write!(catalog, "{}", api_method(name, prefix, endpoint)).unwrap_or_default();
     }
     catalog.push_str("}\n");
     fs::write(src.join("catalog_api.dart"), catalog)?;

@@ -26,15 +26,15 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use super::{endpoint_key, retain_endpoint, OverlapMeasurer};
+use super::{OverlapMeasurer, endpoint_key, retain_endpoint};
 use crate::{
     ast::NormalizedNode,
     buckets::CONTENT_SUPPORT_FLOOR,
     content::{
-        literal_bound::{heaviest_literal, HeaviestLiteral},
         ContentEvidence,
+        literal_bound::{HeaviestLiteral, heaviest_literal},
     },
-    fingerprint::{is_literal_data_subtree, is_viewless_root, visit_fingerprints, Fingerprint},
+    fingerprint::{Fingerprint, is_literal_data_subtree, is_viewless_root, visit_fingerprints},
     state::FileId,
     tokens::resolve_fingerprint_nodes,
 };

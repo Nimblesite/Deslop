@@ -9,7 +9,7 @@ use crate::{
     cluster_fixtures,
     config::RoutingTuning,
     content::{ContentMeasurer, PairScope},
-    fingerprint::{subtree_hash, HashScratch},
+    fingerprint::{HashScratch, subtree_hash},
     lang::shared::IDENTIFIER_KIND,
     state::FileRegistry,
 };

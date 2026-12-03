@@ -46,8 +46,8 @@ use std::{
     process::{Child, ChildStdin, ChildStdout, Command, Stdio},
 };
 
-use anyhow::{anyhow, Context, Result};
-use serde::{de::DeserializeOwned, Serialize};
+use anyhow::{Context, Result, anyhow};
+use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
 /// Recursively copies the tree at `src` into `dst`, creating directories
@@ -232,11 +232,12 @@ pub fn write_dart_data_table_fixture(src: &Path) -> Result<()> {
         ("Christ Redeemer", "Brazil", "Brazilian", "1931 AD"),
     ];
     for (index, (title, wonder, culture, date)) in rows.iter().enumerate() {
-        let _ = writeln!(
+        writeln!(
             table,
             "  HighlightData(title: \"{title}\", wonder: \"{wonder}\", \
              artifactId: \"a{index}\", culture: \"{culture}\", date: \"{date}\"),"
-        );
+        )
+        .unwrap_or_default();
     }
     table.push_str("];\n");
     std::fs::write(src.join("highlight_data.dart"), table)?;

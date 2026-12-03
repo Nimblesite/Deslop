@@ -3,7 +3,10 @@
 
 use std::sync::OnceLock;
 
-use crate::{fingerprint::Fingerprint, pair::CandidatePair};
+use crate::{
+    fingerprint::{Fingerprint, endpoint_pair},
+    pair::CandidatePair,
+};
 
 /// The Merkle-equal candidate pairs of one corpus generation. An explicit
 /// comparison reads them instead of running discovery again; their indices
@@ -41,9 +44,7 @@ fn exact(
     pairs
         .into_iter()
         .filter(|pair| {
-            fingerprints
-                .get(pair.left)
-                .zip(fingerprints.get(pair.right))
+            endpoint_pair(fingerprints, pair.left, pair.right)
                 .is_some_and(|(left, right)| left.hash == right.hash)
         })
         .collect()

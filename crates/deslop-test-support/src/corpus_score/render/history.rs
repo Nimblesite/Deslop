@@ -3,8 +3,8 @@
 //! judgments, and every judged pair that went backwards against an earlier run.
 
 use super::{
-    cells::{cost_row, counted, header, megabytes, or_absent, score_cell},
     Scorecard,
+    cells::{cost_row, counted, header, megabytes, or_absent, score_cell},
 };
 use crate::corpus_score::{
     history::{Backslide, Host, RepoRecord},

@@ -233,7 +233,7 @@ fn parse_dump_line(line: &str) -> Option<DumpNode> {
     let (start, end) = span.trim_end_matches(']').split_once("..")?;
     Some(DumpNode {
         depth: line.len().saturating_sub(body.len()) / 2,
-        kind: body[..open].to_owned(),
+        kind: body.get(..open)?.to_owned(),
         start: start.parse().ok()?,
         end: end.parse().ok()?,
     })

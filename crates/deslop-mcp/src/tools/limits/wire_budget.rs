@@ -1,11 +1,11 @@
 //! [MCP-RESULT-SIZE-CAP] Request identifiers consume the complete response budget.
 
 use super::{
-    cap_tool_result_for_request, tests::near_budget_cluster_page, MAX_TOOL_RESULT_BYTES,
-    REQUEST_ID_BUDGET_MESSAGE,
+    MAX_TOOL_RESULT_BYTES, REQUEST_ID_BUDGET_MESSAGE, cap_tool_result_for_request,
+    tests::near_budget_cluster_page,
 };
 use crate::{
-    protocol::{jsonrpc_response_ok, ErrorCode, RequestId},
+    protocol::{ErrorCode, RequestId, jsonrpc_response_ok},
     tools::wrap_tool_result,
 };
 use anyhow::{Context, Result};

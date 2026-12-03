@@ -4,31 +4,29 @@
 
 use std::{fs, path::Path};
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 
 use super::{
-    judged_run, manifest,
+    CHECKS, CheckOutcome, ELAPSED_MS, FAILING_CHECK, FAILURE_DETAIL, PEAK_RSS_MB, REGISTER, REPO,
+    REPORT, RUN, SOURCE_COMMIT, STEM, STRICT, TIMING, judged_run, manifest,
     record::{
-        holding, scored, scored_as, seed, the_engine, FIRST_RUN, FOURTH_RUN, SECOND_RUN, THIRD_RUN,
+        FIRST_RUN, FOURTH_RUN, SECOND_RUN, THIRD_RUN, holding, scored, scored_as, seed, the_engine,
     },
-    write, CheckOutcome, CHECKS, ELAPSED_MS, FAILING_CHECK, FAILURE_DETAIL, PEAK_RSS_MB, REGISTER,
-    REPO, REPORT, RUN, SOURCE_COMMIT, STEM, STRICT, TIMING,
+    write,
 };
 use crate::corpus_score::{
+    CLEARLY_IN,
     history::{
-        self,
+        self, BACKSLIDE, Host, RunRecord,
         store::{self, LOG_PATH, RUNS_DIR},
-        Host, RunRecord, BACKSLIDE,
     },
     outcomes::{Outcome, Standing},
-    run::{write_scorecard, Scoring, WrittenScorecard},
+    run::{Scoring, WrittenScorecard, write_scorecard},
     source::Source,
     tests::{
-        pinned_sha, report, the_pair,
+        FIRST_RANGE, SECOND_RANGE, pinned_sha, report, the_pair,
         verdict::{FAILED_HEADING, PASSED_HEADING},
-        FIRST_RANGE, SECOND_RANGE,
     },
-    CLEARLY_IN,
 };
 
 /// A release the fixture engine is built from in one run.
@@ -45,22 +43,17 @@ const SOURCE_LINE: &str = "Source: commit `1111111111111111111111111111111111111
 const RELEASE_LINE: &str = "Source: **v9.9.9**, commit `1111111111111111111111111111111111111111`.";
 /// How `HISTORY.md` lists each run: its time, its source, its result, its
 /// score and its cost. The machine follows, and is this machine's.
-const LOG_FIRST_ROW: &str =
-    "| 2026-10-01T00:00:00Z | `111111111111` | ✅ passed | 1/1 | 100.0% | 0 \
+const LOG_FIRST_ROW: &str = "| 2026-10-01T00:00:00Z | `111111111111` | ✅ passed | 1/1 | 100.0% | 0 \
                              | 0 | 295.00 s | 1210.50 s | 7947 MB |";
-const LOG_SECOND_ROW: &str =
-    "| 2026-10-02T00:00:00Z | `111111111111` | 🔴 failed | 0/1 | 0.0% | 1 \
+const LOG_SECOND_ROW: &str = "| 2026-10-02T00:00:00Z | `111111111111` | 🔴 failed | 0/1 | 0.0% | 1 \
                               | 0 | 295.00 s | 1210.50 s | 7947 MB |";
-const LOG_RELEASE_ROW: &str =
-    "| 2026-10-04T00:00:00Z | **v9.9.9** (`111111111111`) | ✅ passed | 0/1 \
+const LOG_RELEASE_ROW: &str = "| 2026-10-04T00:00:00Z | **v9.9.9** (`111111111111`) | ✅ passed | 0/1 \
                                | 0.0% | 0 | 1 | 295.00 s | 1210.50 s | 7947 MB |";
-const LOG_REPO_ROW: &str =
-    "| 2026-10-02T00:00:00Z | `111111111111` | 🔴 no | 0/1 (0.0%) | 0/1 | 0/0 \
+const LOG_REPO_ROW: &str = "| 2026-10-02T00:00:00Z | `111111111111` | 🔴 no | 0/1 (0.0%) | 0/1 | 0/0 \
                             | 1 | 0 | 295.00 s | 1210.50 s | 781% | 7947 MB |";
 const LOG_REGRESSION: &str = "  - 🔴 **flutter** — false negative — `src/one.rs:10-20` + \
                               `src/two.rs:30-40` — passed in the run of 2026-10-01T00:00:00Z";
-const LOG_KNOWN_DEFECT: &str =
-    "- ⚠️ defect without a prior pass — **flutter** — false negative, not reported \
+const LOG_KNOWN_DEFECT: &str = "- ⚠️ defect without a prior pass — **flutter** — false negative, not reported \
                                 — `src/one.rs:10-20` + `src/two.rs:30-40`";
 /// The JSON scorecard's sections, in key order: each judged pair is written
 /// once, under its repository, and never again in a list of its own.

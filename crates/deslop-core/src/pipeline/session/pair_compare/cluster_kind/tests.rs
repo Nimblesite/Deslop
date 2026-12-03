@@ -7,7 +7,7 @@ use crate::{
     ast::{ByteRange, NormalizedNode},
     buckets::CONTENT_SUPPORT_FLOOR,
     content::{ContentMeasurer, PairScope},
-    fingerprint::{subtree_hash, Fingerprint, HashScratch},
+    fingerprint::{Fingerprint, HashScratch, subtree_hash},
     lang::shared::IDENTIFIER_KIND,
     state::{FileId, FileRegistry},
 };

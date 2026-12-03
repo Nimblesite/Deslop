@@ -9,13 +9,13 @@
 
 use std::path::Path;
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use serde_json::Value;
 
 use crate::{
-    corpus::{array, baseline_mode, classify, Baseline, Failure, ScanCrashed},
+    corpus::{Baseline, Failure, ScanCrashed, array, baseline_mode, classify},
     corpus_measure::ProcessCost,
-    corpus_record::{check_outcome, publish, Record},
+    corpus_record::{Record, check_outcome, publish},
 };
 
 /// Checks the main gate evaluates. Used to scope baseline reconciliation so

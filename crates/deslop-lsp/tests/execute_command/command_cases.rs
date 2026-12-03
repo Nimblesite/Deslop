@@ -4,25 +4,25 @@
 
 use std::path::Path;
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use deslop_lsp::{
+    ClientSocket, Session,
     commands::{
         OPEN_CLUSTER, OPEN_REPORT, PICK_EMBEDDING_MODEL, REFRESH_REPORT, TOGGLE_INCREMENTAL,
     },
     jsonrpc::{INVALID_PARAMS, METHOD_NOT_FOUND},
     notifications::REPORT_CHANGED,
-    ClientSocket, Session,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::{
+    BETA_FILE, CLUSTERS_REMOVED_POINTER, COMMAND_FIELD, NOTIFIED_GENERATION_POINTER,
+    NOTIFIED_REMOVED_POINTER,
     harness::{
         advertised_commands, assert_production_model_rows, assert_show_document,
         drain_client_frames, execute_in_process, execute_raw_in_process, only_show_request,
         response_error,
     },
-    BETA_FILE, CLUSTERS_REMOVED_POINTER, COMMAND_FIELD, NOTIFIED_GENERATION_POINTER,
-    NOTIFIED_REMOVED_POINTER,
 };
 use crate::common::{at, at_pointer, json_array, json_u64};
 
@@ -138,7 +138,7 @@ pub(super) fn assert_report_shows_real_clusters(html: &str) {
     assert!(
         html.contains("2 occurrences"),
         "the csharp-small clone spans exactly two occurrences: {}",
-        &html[..html.len().min(160)]
+        html.get(..html.len().min(160)).unwrap_or_default()
     );
     assert!(
         html.contains("Alpha.cs") || html.contains("Beta.cs"),
@@ -152,7 +152,7 @@ pub(super) fn assert_well_formed_report_html(html: &str) {
     assert!(
         html.starts_with("<!doctype html"),
         "report must be a full HTML document: {}",
-        &html[..html.len().min(48)]
+        html.get(..html.len().min(48)).unwrap_or_default()
     );
     assert!(
         html.contains("data-theme=\"dark\""),

@@ -28,10 +28,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use sha2::{Digest, Sha256};
 
-pub use cpu::{peak_cpu_percent, CpuSample, CPU_SAMPLE_WINDOW};
+pub use cpu::{CPU_SAMPLE_WINDOW, CpuSample, peak_cpu_percent};
 use host::{Deadline, NICE_PROGRAM, SCAN_NICENESS};
 pub use host::{HostLoad, MeasureLock, SCAN_DEADLINE};
 

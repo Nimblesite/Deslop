@@ -10,14 +10,15 @@
 //! Results are taken with `?` rather than `expect`, so a broken fixture fails
 //! by name instead of through a panic the workspace lint denies.
 
-use anyhow::{anyhow, Result};
-use serde_json::{json, Value};
+use anyhow::{Result, anyhow};
+use serde_json::{Value, json};
 
 use super::{
+    CLEARLY_IN, CLEARLY_OUT, Range, RepoScore, RunCost,
     gate::{add_costs, corpus_change, degradation, totals},
     percent,
-    render::{scorecard, Engine, Scorecard, TargetScore},
-    score_repo, Range, RepoScore, RunCost, CLEARLY_IN, CLEARLY_OUT,
+    render::{Engine, Scorecard, TargetScore, scorecard},
+    score_repo,
 };
 
 mod card;

@@ -1,15 +1,15 @@
 //! Explicit endpoint-to-endpoint evidence measurement ([FUSED-PAIR-SIGNALS]).
 
 use std::{
-    collections::{hash_map::RandomState, HashMap},
+    collections::{HashMap, hash_map::RandomState},
     sync::Arc,
 };
 
 use super::PipelineSession;
 use crate::{
     ast::NormalizedNode,
-    content::{tree_index_of, ContentContradiction, ContentMeasurer, PairScope},
-    embedding::{cosine_similarity, EmbeddingProvider},
+    content::{ContentContradiction, ContentMeasurer, PairScope, tree_index_of},
+    embedding::{EmbeddingProvider, cosine_similarity},
     error::CoreError,
     lsh::estimate_jaccard,
     overlap::{OverlapMeasurer, RescueContext},
@@ -32,8 +32,8 @@ mod core_need;
 mod endpoints;
 use endpoints::{ResolvedEndpoint, ResolvedPair};
 mod text_identity;
-pub(super) use text_identity::same_source_bytes_and_language;
 use text_identity::SourceIdentity;
+pub(super) use text_identity::same_source_bytes_and_language;
 
 impl PipelineSession {
     /// Recomputes evidence for exactly the two requested occurrences.

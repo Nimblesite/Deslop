@@ -8,7 +8,7 @@ use std::{collections::BTreeSet, path::PathBuf};
 use tree_sitter::{Node, Tree};
 
 use crate::{
-    ast::{named_children, ByteRange},
+    ast::{ByteRange, named_children},
     lang::LanguageParser,
     refactor::{consolidate::DefinitionSite, preconditions::node_text, tables::BindingKind},
 };

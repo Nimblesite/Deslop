@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 
-use super::{candidate_pairs, candidate_pairs_for_language_policy, CandidatePair, LshPairs};
+use super::{CandidatePair, LshPairs, candidate_pairs, candidate_pairs_for_language_policy};
 use crate::{
     ast::ByteRange,
     fingerprint::Fingerprint,

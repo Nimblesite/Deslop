@@ -14,10 +14,10 @@ use std::collections::HashMap;
 
 use crate::{
     ast::NormalizedNode,
-    content::{measure_aligned_core, tree_index_of, PairScope},
-    fingerprint::{collect_fingerprints, Fingerprint},
-    lang::{python, LanguageParser},
-    overlap::{judge_core, OverlapMeasurer},
+    content::{PairScope, measure_aligned_core, tree_index_of},
+    fingerprint::{Fingerprint, collect_fingerprints},
+    lang::{LanguageParser, python},
+    overlap::{OverlapMeasurer, judge_core},
     registry_fixtures::python_pair_ids,
     state::FileId,
 };
@@ -269,8 +269,9 @@ fn assert_paired_statement(
     (ours, theirs): (&NormalizedNode, &NormalizedNode),
 ) {
     assert!(
-        core.iter().any(|(span, partner)| span.byte_range == ours.byte_range
-            && partner.byte_range == theirs.byte_range),
+        core.iter()
+            .any(|(span, partner)| span.byte_range == ours.byte_range
+                && partner.byte_range == theirs.byte_range),
         "the loop statement both copies share verbatim must be one core pair; core: {:?}; shared statements: {ours:?} against {theirs:?}",
         describe_core(core, roots),
     );

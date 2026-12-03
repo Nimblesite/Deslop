@@ -11,7 +11,7 @@
 
 use std::{collections::HashMap, path::PathBuf};
 
-use super::super::{is_noise_pattern, NoiseFilter, ParseCache};
+use super::super::{NoiseFilter, ParseCache, is_noise_pattern};
 use crate::{
     ast::ByteRange,
     fingerprint::Fingerprint,
@@ -142,6 +142,83 @@ struct Pin {
     why: &'static str,
 }
 
+impl Pin {
+    /// Builds a pin.
+    const fn new(
+        cut: Cut,
+        sources: [&'static str; 2],
+        needle: &'static str,
+        language: &'static str,
+        expected: Option<NoiseFilter>,
+        why: &'static str,
+    ) -> Self {
+        Self {
+            cut,
+            sources,
+            needle,
+            language,
+            expected,
+            why,
+        }
+    }
+
+    /// A whole-statement pair the noise bank must convict as
+    /// literal-variation scaffolding.
+    const fn convicted_statement(
+        sources: [&'static str; 2],
+        needle: &'static str,
+        language: &'static str,
+        why: &'static str,
+    ) -> Self {
+        Self::new(
+            Cut::Statement,
+            sources,
+            needle,
+            language,
+            Some(NoiseFilter::LiteralCalls),
+            why,
+        )
+    }
+
+    /// A whole-statement pair the noise bank must let publish.
+    const fn published_statement(
+        sources: [&'static str; 2],
+        needle: &'static str,
+        language: &'static str,
+        why: &'static str,
+    ) -> Self {
+        Self::new(Cut::Statement, sources, needle, language, None, why)
+    }
+
+    /// A bare-call pair the noise bank must let publish.
+    const fn published_call(
+        sources: [&'static str; 2],
+        needle: &'static str,
+        language: &'static str,
+        why: &'static str,
+    ) -> Self {
+        Self::new(Cut::Call, sources, needle, language, None, why)
+    }
+
+    /// An expression-cut pair the noise bank must convict.
+    const fn convicted_expression(
+        cut: Cut,
+        sources: [&'static str; 2],
+        needle: &'static str,
+        language: &'static str,
+        why: &'static str,
+    ) -> Self {
+        Self::new(
+            cut,
+            sources,
+            needle,
+            language,
+            Some(NoiseFilter::LiteralCalls),
+            why,
+        )
+    }
+}
+
 /// A plain-literal two-member pair at the Split stage is exactly the
 /// scaffolding shape the filter names: same callee and arity, every
 /// literal-bearing position differing, so the family must be convicted.
@@ -195,93 +272,75 @@ struct Pin {
 /// A literal-free adapter may name a different helper in each member:
 /// the scaffold is the produce-then-assert idiom, not the producer.
 const STATEMENT_PINS: &[Pin] = &[
-    Pin {
-        cut: Cut::Statement,
-        sources: [PLAIN_A, PLAIN_B],
-        needle: "greet(",
-        language: PYTHON,
-        expected: Some(NoiseFilter::LiteralCalls),
-        why: "a two-member family varying one plain string literal over a \
-              shared callee is [CLONE-NOISE-LITERAL-VARIATION-CALLS] \
-              scaffolding and must be convicted at the Split stage",
-    },
-    Pin {
-        cut: Cut::Statement,
-        sources: [INTERP_A, INTERP_B],
-        needle: "describe(",
-        language: PYTHON,
-        expected: None,
-        why: "the differing argument is authored interpolation — code choosing \
-              data — so the pair is a copy-paste pair and must publish",
-    },
-    Pin {
-        cut: Cut::Statement,
-        sources: [SAME_A, SAME_B],
-        needle: "greet(",
-        language: PYTHON,
-        expected: None,
-        why: "members whose literals all agree are a byte-identical copy and \
-              must not be convicted by the literal-variation filter",
-    },
-    Pin {
-        cut: Cut::Statement,
-        sources: [TS_SCENARIO_A, TS_SCENARIO_B],
-        needle: "encodeTdbin",
-        language: TYPESCRIPT,
-        expected: Some(NoiseFilter::LiteralCalls),
-        why: "the two-member scenario family must be convicted through the \
-              full noise bank",
-    },
-    Pin {
-        cut: Cut::Statement,
-        sources: [RECEIVER_FLOW_A, RECEIVER_FLOW_B],
-        needle: "generateRust(",
-        language: TYPESCRIPT,
-        expected: Some(NoiseFilter::LiteralCalls),
-        why: "the invariant `generateRust` adapter binds `generated`, which the \
-              varying `expect(generated).toContain(…)` consumes as its receiver; \
-              a value flowing into the callee is still flowing into the call, so \
-              the scenario pair is literal-variation scaffolding",
-    },
-    Pin {
-        cut: Cut::Statement,
-        sources: [RUST_REGISTRY_A, RUST_REGISTRY_B],
-        needle: "registry.register(",
-        language: RUST,
-        expected: Some(NoiseFilter::LiteralCalls),
-        why: "the invariant `FileRegistry::new()` binds `registry` through a Rust \
-              `let`, and every varying registration consumes that binding as its \
-              method receiver; the run is call scaffolding, not a clone",
-    },
-    Pin {
-        cut: Cut::Statement,
-        sources: [WRAPPER_CALLEE_A, WRAPPER_CALLEE_B],
-        needle: "buildRequest(",
-        language: TYPESCRIPT,
-        expected: None,
-        why: "the two members hand the same string to different constructors; \
-              the difference is which code runs, not the data it is given, so \
-              the pair must publish",
-    },
-    Pin {
-        cut: Cut::Statement,
-        sources: [OVERLOADS_COMMAND, OVERLOADS_GROUP],
-        needle: "t.TypeVar(",
-        language: PYTHON,
-        expected: None,
-        why: "the members are runs of overload definitions renamed throughout, not \
-              one call varying its literal",
-    },
-    Pin {
-        cut: Cut::Statement,
-        sources: [PRODUCER_RUST, PRODUCER_TYPESCRIPT],
-        needle: "loadFixture(",
-        language: TYPESCRIPT,
-        expected: Some(NoiseFilter::LiteralCalls),
-        why: "the producer position carries no literal and its result flows into \
-              the varying assertion, so a different producer name is plumbing, \
-              not logic",
-    },
+    Pin::convicted_statement(
+        [PLAIN_A, PLAIN_B],
+        "greet(",
+        PYTHON,
+        "a two-member family varying one plain string literal over a \
+        shared callee is [CLONE-NOISE-LITERAL-VARIATION-CALLS] \
+        scaffolding and must be convicted at the Split stage",
+    ),
+    Pin::published_statement(
+        [INTERP_A, INTERP_B],
+        "describe(",
+        PYTHON,
+        "the differing argument is authored interpolation — code choosing \
+        data — so the pair is a copy-paste pair and must publish",
+    ),
+    Pin::published_statement(
+        [SAME_A, SAME_B],
+        "greet(",
+        PYTHON,
+        "members whose literals all agree are a byte-identical copy and \
+        must not be convicted by the literal-variation filter",
+    ),
+    Pin::convicted_statement(
+        [TS_SCENARIO_A, TS_SCENARIO_B],
+        "encodeTdbin",
+        TYPESCRIPT,
+        "the two-member scenario family must be convicted through the \
+        full noise bank",
+    ),
+    Pin::convicted_statement(
+        [RECEIVER_FLOW_A, RECEIVER_FLOW_B],
+        "generateRust(",
+        TYPESCRIPT,
+        "the invariant `generateRust` adapter binds `generated`, which the \
+        varying `expect(generated).toContain(…)` consumes as its receiver; \
+        a value flowing into the callee is still flowing into the call, so \
+        the scenario pair is literal-variation scaffolding",
+    ),
+    Pin::convicted_statement(
+        [RUST_REGISTRY_A, RUST_REGISTRY_B],
+        "registry.register(",
+        RUST,
+        "the invariant `FileRegistry::new()` binds `registry` through a Rust \
+        `let`, and every varying registration consumes that binding as its \
+        method receiver; the run is call scaffolding, not a clone",
+    ),
+    Pin::published_statement(
+        [WRAPPER_CALLEE_A, WRAPPER_CALLEE_B],
+        "buildRequest(",
+        TYPESCRIPT,
+        "the two members hand the same string to different constructors; \
+        the difference is which code runs, not the data it is given, so \
+        the pair must publish",
+    ),
+    Pin::published_statement(
+        [OVERLOADS_COMMAND, OVERLOADS_GROUP],
+        "t.TypeVar(",
+        PYTHON,
+        "the members are runs of overload definitions renamed throughout, not \
+        one call varying its literal",
+    ),
+    Pin::convicted_statement(
+        [PRODUCER_RUST, PRODUCER_TYPESCRIPT],
+        "loadFixture(",
+        TYPESCRIPT,
+        "the producer position carries no literal and its result flows into \
+        the varying assertion, so a different producer name is plumbing, \
+        not logic",
+    ),
 ];
 
 /// A call carrying a statement-bearing argument is judged by that body,
@@ -292,24 +351,20 @@ const STATEMENT_PINS: &[Pin] = &[
 /// The same rule one level up: a `group` wrapper carries a body, so its
 /// name is not payload and the wrapper pair must publish.
 const CALL_PINS: &[Pin] = &[
-    Pin {
-        cut: Cut::Call,
-        sources: [TS_TEST_A, TS_TEST_B],
-        needle: "it(",
-        language: TYPESCRIPT,
-        expected: None,
-        why: "the members' bodies are byte-identical statements, so the differing \
-              test name is not literal-variation payload",
-    },
-    Pin {
-        cut: Cut::Call,
-        sources: [DART_GROUP_A, DART_GROUP_B],
-        needle: "group(",
-        language: DART,
-        expected: None,
-        why: "a wrapper whose argument carries statements is authored logic, \
-              never scaffolding varying a literal",
-    },
+    Pin::published_call(
+        [TS_TEST_A, TS_TEST_B],
+        "it(",
+        TYPESCRIPT,
+        "the members' bodies are byte-identical statements, so the differing \
+        test name is not literal-variation payload",
+    ),
+    Pin::published_call(
+        [DART_GROUP_A, DART_GROUP_B],
+        "group(",
+        DART,
+        "a wrapper whose argument carries statements is authored logic, \
+        never scaffolding varying a literal",
+    ),
 ];
 
 /// A member that is the `await` of one call and has no enclosing call
@@ -320,25 +375,23 @@ const CALL_PINS: &[Pin] = &[
 /// may not judge it; the member is judged by the one call it holds,
 /// whose selector varies.
 const EXPRESSION_PINS: &[Pin] = &[
-    Pin {
-        cut: Cut::Expression(".boundingBox()"),
-        sources: [AWAITED_IN_HELPER_A, AWAITED_IN_HELPER_B],
-        needle: "await page",
-        language: TYPESCRIPT,
-        expected: Some(NoiseFilter::LiteralCalls),
-        why: "no call encloses the awaited expression, so nothing but the call it \
-              holds can judge it, and that call varies only its selector",
-    },
-    Pin {
-        cut: Cut::Expression(".boundingBox()"),
-        sources: [AWAITED_LOCATOR_A, AWAITED_LOCATOR_B],
-        needle: "await page",
-        language: TYPESCRIPT,
-        expected: Some(NoiseFilter::LiteralCalls),
-        why: "the awaited call is `page.locator(SELECTOR).boundingBox()` in both \
-              members and only the selector differs; the test case around it is \
-              not the member",
-    },
+    Pin::convicted_expression(
+        Cut::Expression(".boundingBox()"),
+        [AWAITED_IN_HELPER_A, AWAITED_IN_HELPER_B],
+        "await page",
+        TYPESCRIPT,
+        "no call encloses the awaited expression, so nothing but the call it \
+        holds can judge it, and that call varies only its selector",
+    ),
+    Pin::convicted_expression(
+        Cut::Expression(".boundingBox()"),
+        [AWAITED_LOCATOR_A, AWAITED_LOCATOR_B],
+        "await page",
+        TYPESCRIPT,
+        "the awaited call is `page.locator(SELECTOR).boundingBox()` in both \
+        members and only the selector differs; the test case around it is \
+        not the member",
+    ),
 ];
 
 // Every pin, through the whole noise bank, returns its verdict.

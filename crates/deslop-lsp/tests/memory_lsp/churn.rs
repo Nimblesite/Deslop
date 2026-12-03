@@ -21,14 +21,14 @@ use anyhow::{Context, Result};
 use deslop_core::live::transport::IpcMode;
 use deslop_lsp::{
     backend::{LspBackend, LspEmbeddingConfig},
-    server::{connect, ClientSocket, Session},
+    server::{ClientSocket, Session, connect},
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tokio::task::JoinHandle;
 
 use super::{
-    class_source, notify, request, uri_string, write_class, ALLOCATOR, EDITED, MAX_GROWTH_BYTES,
-    MEASURED_ROUNDS, MEASURING, MIN_NODES, RESIDENT_FILES, SETTLED, WARM_ROUNDS,
+    ALLOCATOR, EDITED, MAX_GROWTH_BYTES, MEASURED_ROUNDS, MEASURING, MIN_NODES, RESIDENT_FILES,
+    SETTLED, WARM_ROUNDS, class_source, notify, request, uri_string, write_class,
 };
 use reads::{editor_reads, report_get, request_surface};
 
@@ -348,10 +348,12 @@ async fn inadmissible_round(session: &Session, root: &Path, next_id: &mut i64) -
     std::fs::remove_file(&notes).context("remove unsupported file")?;
     let report = report_get(session, next_id).await?;
     editor_reads(session, next_id, &notes, &report).await?;
-    let (_outside, outside_file) = outside_workspace_file()?;
+    let (outside, outside_file) = outside_workspace_file()?;
     let text = padded(&class_source("Outside", SETTLED));
     edit_by_range(session, &outside_file, &text, EDITED).await?;
-    editor_reads(session, next_id, &outside_file, &report).await
+    let read = editor_reads(session, next_id, &outside_file, &report).await;
+    drop(outside);
+    read
 }
 
 /// An open buffer for a file the extension, exclusion or workspace gate

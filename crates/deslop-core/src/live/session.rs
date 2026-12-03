@@ -22,7 +22,7 @@ use super::{
     errors::LiveError,
     freshness::FreshnessTracker,
     session_helpers::{live_batch_yield, persist_state_file},
-    watcher::{publish_exclusion, LiveExclusion},
+    watcher::{LiveExclusion, publish_exclusion},
     wire::{EmbeddingProgress, SessionConfig},
 };
 use crate::{
@@ -159,6 +159,7 @@ impl AnalysisSession {
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         *guard = report;
+        drop(guard);
         *self
             .analysed_buffers
             .write()

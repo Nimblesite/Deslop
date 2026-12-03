@@ -6,7 +6,7 @@ use super::RescueContext;
 use crate::{
     content::{ContentMeasurer, PairScope},
     fingerprint::Fingerprint,
-    overlap::{core::CoreVerdict, judge_core, OverlapMeasurer},
+    overlap::{OverlapMeasurer, core::CoreVerdict, judge_core},
     pair::crosses_files,
 };
 

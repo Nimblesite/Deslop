@@ -11,7 +11,7 @@ use std::sync::Arc;
 use super::{
     body_shape,
     helpers::enclosing_kind,
-    snippets::{parse_for, ParseCache, Snippet},
+    snippets::{ParseCache, Snippet, parse_for},
 };
 
 /// Detects **** [CLONE-NOISE-SIGNATURE-ONLY]: every cluster
@@ -33,7 +33,7 @@ pub(super) fn is_signature_only_cluster(snippets: &[Snippet<'_>], cache: &ParseC
     if snippets.len() < 2 {
         return false;
     }
-    let shapes: Option<Vec<Arc<Vec<body_shape::OwnedShapeToken>>>> = snippets
+    let shapes: Option<Vec<Arc<[body_shape::OwnedShapeToken]>>> = snippets
         .iter()
         .map(|snippet| {
             cache.signature_shape(snippet, || {

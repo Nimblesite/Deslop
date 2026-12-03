@@ -7,7 +7,7 @@
 
 use anyhow::Result;
 
-use super::{assert_built, assert_gated, assert_says_nothing, scan, REGRESSION_FILE};
+use super::{REGRESSION_FILE, assert_built, assert_gated, assert_says_nothing, scan};
 
 /// A `#[path]` module declaration for the regression file.
 const WIRED_MODULE: &str = "#[path = \"regression.rs\"]\nmod regression;\n";

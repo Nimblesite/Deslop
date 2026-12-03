@@ -11,7 +11,7 @@ use std::{collections::BTreeMap, path::PathBuf};
 
 use super::PipelineSession;
 use crate::{
-    diff_scope::{build_diff_scope, ParsedDiff},
+    diff_scope::{ParsedDiff, build_diff_scope},
     error::CoreError,
     report_render::relative_to_scan_root,
 };
