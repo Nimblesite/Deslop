@@ -1,13 +1,11 @@
 ---
 name: release
-description: Drives the current branch all the way to a live Deslop release — CI prep, PR, CI babysitting with root-cause fixes, squash merge, adversarial release review — and loops until the review finds no regressions, then tags and verifies the published release. Use when the user says "release", "ship a release", "get a release live", or "cut a release".
+description: Drives the current branch to a live Deslop release — CI prep, PR, CI babysitting with root-cause fixes, squash merge, adversarial release review — looping until the review finds no regressions, then tags and verifies the published release. Use when the user says "release", "ship a release", "get a release live", or "cut a release".
 ---
 
 # Release
 
-Get a release live. Work through every stage below in order, and loop the whole cycle until `/release-review` finds no regressions. Act autonomously: no questions, no pausing for confirmation. Stop only for an accuracy-quarantine STOP (AGENTS.md).
-
-## The loop
+Run every stage in order; loop until `/release-review` is clean. Autonomous: stop only for an accuracy-quarantine STOP (AGENTS.md).
 
 ```
 ci-prep → submit-pr → watch CI, fix root causes → squash merge on green
@@ -17,55 +15,55 @@ ci-prep → submit-pr → watch CI, fix root causes → squash merge on green
 
 ### 1. `/ci-prep`
 
-Run the `ci-prep` skill. You may skip it only when you have high confidence the PR CI will pass: the diff is docs-only, or `make ci` passed locally on this exact HEAD. Write down why you skipped it in the PR body.
+Skip only with high confidence the PR CI will pass (docs-only diff, or `make ci` green on this exact HEAD); state why in the PR body.
 
 ### 2. `/submit-pr`
 
-Run the `submit-pr` skill. If the branch already has an open PR, update its body instead of opening a second one. No closing keywords (`fixes #n`, `closes #n`): issues close only after the released binaries are verified (step 7).
+If a PR exists, update its body. No closing keywords (`fixes #n`, `closes #n`): issues close only after step 7.
 
-### 3. Watch CI and fix root causes
+### 3. Watch CI, fix root causes
 
-- **Freeze the branch first.** Register on Too Many Cooks, `lock` the branch name (e.g. `branch:chore/foo`), and `message` every active agent: "CI run in progress on <branch> — no pushes until I release the lock." Check `status` for agents already working in this repo and get an acknowledgement from each before you rely on the freeze. One stray push cancels or invalidates the run.
-- Watch with `gh pr checks <pr> --watch` (or `gh run watch <run-id>`). Don't busy-poll.
-- On a failure: `gh run view <run-id> --log-failed`, then find the **root cause**. Follow the `fix-bug` skill. Banned: retrying until it goes green, skipping or weakening a test, raising a threshold, adding a lint `allow`, or wrapping a step in `continue-on-error`. A flake is a bug: find the nondeterminism and remove it.
-- Commit the fix while you still hold the lock, push once, and watch the new run. Release the lock and tell the other agents when CI is green.
+- **Freeze the branch.** On Too Many Cooks: `lock` the branch (`branch:<name>`), `message` every active agent (`status`) "CI run on <branch> — no pushes until I release the lock", and get each to acknowledge. A stray push invalidates the run.
+- Watch with `gh pr checks <pr> --watch`; no busy-polling.
+- On failure: `gh run view <run-id> --log-failed`, then fix the **root cause** via `fix-bug`. ❌ retry-until-green, skipping or weakening tests, raising thresholds, lint `allow`s, `continue-on-error`. A flake is a bug: remove the nondeterminism.
+- Holding the lock, commit, push once, watch again. Release the lock and notify agents when green.
 
-### 4. Squash merge when green
+### 4. Squash merge on green
 
-Only when every required check is green: `gh pr merge <pr> --squash --delete-branch`. Then `git checkout main && git pull`. Never merge on a red, pending or skipped required check, and never use admin overrides.
+All required checks green, then `gh pr merge <pr> --squash --delete-branch` and `git checkout main && git pull`. ❌ merging red, pending or skipped checks; ❌ admin overrides.
 
 ### 5. `/release-review`
 
-Run the `release-review` skill against `main`, including its corpus comparison. Every regression it confirms is a defect in this release.
+Against `main`, corpus comparison included. Every confirmed regression is a release defect.
 
 ### 6. Loop or tag
 
-- **Regressions found:** branch off `main`, fix each one by its root cause with a pinning test (accuracy defects go through the AGENTS.md quarantine), then go back to step 1. Repeat until a review comes back clean.
-- **Clean review:** pick the next version from the last tag (`gh release view --json tagName -q .tagName`): bump the minor version for features, the patch version for fixes only. Tag `main`'s HEAD and push the tag: `git tag vX.Y.Z && git push origin vX.Y.Z`. `release.yml` publishes from the tag. Watch that run exactly as in step 3, and fix any failure by its root cause.
+- **Regressions:** branch off `main`, fix each by root cause with a pinning test (accuracy defects follow the quarantine), return to step 1.
+- **Clean:** from the last tag (`gh release view --json tagName -q .tagName`) bump minor for features, patch for fixes only. `git tag vX.Y.Z && git push origin vX.Y.Z`; `release.yml` publishes. Watch that run as in step 3.
 
 ### 7. Verify the published release
 
-Install the **released** artefacts, not a dev build: the Marketplace VSIX, the Homebrew formula and the Scoop manifest. Check `deslop --version` and the VSIX version both report `X.Y.Z`. Run each issue's repro steps against the released binaries, and only then close the issue, with the version, steps, inputs and observed result written on the ticket.
+Install the **released** Marketplace VSIX, Homebrew and Scoop builds; never a dev build. Confirm `deslop --version` and the VSIX report `X.Y.Z`. Run each issue's repro against them, then close it with version, steps, inputs and observed result on the ticket.
 
-## Pi agents: use them, never trust them
+## Pi agents: use, never trust
 
-Offload bounded legwork to pi agents (fixing a batch of lint errors, extending a fixture, chasing one failing test). **You own every line they produce.**
+Offload bounded legwork (a lint batch, a fixture, one failing test). **You own every line they produce.**
 
-- **Legal models only:** `zai/glm-5.4` and `kimi-coding/k3.1-pro`. Run `pi auth check --model <id>` first. A 429 or quota error means switching to the other model, not waiting.
-- **Tight leash:** one narrow, file-scoped task per pi, with a `timeout`, and a log you actually read. Tell it explicitly: no commits, no pushes, no stash/reset/checkout, no `.deslop.toml` or threshold edits, no lint suppressions, never delete or weaken a test.
-- **It must respond on Too Many Cooks.** Each pi registers as `PiDeslop<Task><N>`, locks every file before editing it, and posts its status there. Message it on TMC; if it doesn't answer, it's off the leash. Kill it, revert or redo its work, and relaunch with a narrower task. A pi that edits without holding the lock gets the same treatment.
-- **Correct every mistake.** After each pi exits (or while it runs), read its whole diff yourself and check:
-  - it compiles and passes clippy with `-D warnings`, and tsc/eslint for TS;
-  - the number of test cases and assertions didn't drop (merged table-driven tests must keep every case);
-  - no `#[allow]`, `.skip`, `#[ignore]` or `eslint-disable` was added, and no `unwrap_or_default()` swallows an error;
-  - production behaviour is unchanged unless the task was a fix. For anything touching detection, score the same tree with the old and new binary and require the reports to be identical;
-  - no stray files, and no edits outside its area.
-  Fix every defect yourself before committing. Never commit a pi's output unreviewed, and never let a pi push.
-- Delete each pi's TMC registration after it exits. Record model, date and result in `~/Documents/Code/PiNotes`.
+- **Legal models only:** `zai/glm-5.4`, `kimi-coding/k3.1-pro`. `pi auth check --model <id>` first; on 429/quota, switch models.
+- **Tight leash:** one narrow, file-scoped task per pi, run under `timeout`, log read. Forbid: commits, pushes, stash/reset/checkout, `.deslop.toml` or threshold edits, lint suppressions, deleting or weakening tests.
+- **Must respond on Too Many Cooks:** registers as `PiDeslop<Task><N>`, locks each file before editing, posts status. Silent or editing unlocked = off the leash: kill it, revert or redo its work, relaunch narrower.
+- **Correct every mistake.** Read its whole diff and check:
+  - clippy `-D warnings`, tsc and eslint clean;
+  - test cases and assertions didn't drop (table-driven merges keep every case);
+  - no new `#[allow]`, `.skip`, `#[ignore]`, `eslint-disable`, or error-swallowing `unwrap_or_default()`;
+  - production behaviour unchanged unless the task is a fix; for detection code, old and new binaries must score the same tree identically;
+  - no stray files or edits outside its area.
+  Fix every defect yourself before committing. ❌ committing unreviewed pi output; ❌ pi pushes.
+- After exit: remove its TMC registration; record model, date and result in `~/Documents/Code/PiNotes`.
 
 ## Rules
 
-- One branch, one worktree. Commit after every step and push, except during a CI freeze, where only the lock holder pushes.
-- Fix root causes only. Never back off a test, a gate or a threshold to get green.
+- One branch, one worktree. Commit and push after every step; during a freeze only the lock holder pushes.
+- Root causes only; never back off a test, gate or threshold.
 - Never kill a VS Code process.
-- Report in headlines: the PR, the merge commit, the review verdict, the tag, the release URL, and the issues verified.
+- Report headlines: PR, merge commit, review verdict, tag, release URL, issues verified.
