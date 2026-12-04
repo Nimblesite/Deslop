@@ -15,7 +15,6 @@ use std::time::Instant;
 use super::{
     super::{
         config::PipelineConfig,
-        corpus::parser_for_language,
         embedding_pass::{run_embedding_pass, CorpusView},
     },
     pair_ledger::{PairLedger, StoreChanges},
@@ -27,16 +26,18 @@ use crate::{
     error::CoreError,
     pair::cluster_by_transitive_closure,
     report::{render_report, CacheStats, Report, ReportInputs},
-    state::FileId,
 };
 
 #[path = "copy_recovery.rs"]
 mod copy_recovery;
+#[path = "lazy_trees.rs"]
+mod lazy_trees;
 #[path = "information.rs"]
 mod information;
 #[path = "stage_ledger.rs"]
 mod stage_ledger;
 
+use lazy_trees::LazyTrees;
 use stage_ledger::StageLedger;
 
 impl PipelineSession {
@@ -84,24 +85,19 @@ impl PipelineSession {
         // analysis a single computation per run
         // ([PERF-FLUTTER-TODO-CORPUS]).
         let parse_cache = ParseCache::new();
+        // [PIPELINE-INCREMENTAL-ANALYSIS-TREES] Trees parse on first use, so
+        // an edit parses only the files whose pairs it re-measures.
+        let trees = LazyTrees::new(&self.sources, &self.file_languages, &self.parsers);
         let stage_started = Instant::now();
         let PairingOutcome {
-            trees,
             mut pairs,
             embedding_outcome,
             pair_ledger,
             fed,
             carried,
-        } = self.build_candidate_pairs(config, &signatures, previous, changes)?;
+        } = self.build_candidate_pairs(config, &signatures, previous, changes, &trees)?;
         self.store.anchors().publish(&pairs, fingerprints);
         ledger.record("candidate_pairs", fed, pairs.len(), stage_started);
-        // Trees for every measurement stage, materialised once, now that
-        // the pair-construction allocations are behind us — unless the
-        // cross-language audit already materialised them above.
-        let trees = match trees {
-            Some(already) => already,
-            None => self.materialize_trees()?,
-        };
         // Rescue annotates exact high-overlap candidates before ranking
         // builds its memoising pair measurer. A live edit measures only
         // the pairs it could have changed ([PIPELINE-INCREMENTAL-ANALYSIS-VERDICTS]).
@@ -142,9 +138,19 @@ impl PipelineSession {
         };
         let clusters = self.ranked_clusters(&ranked, &judge, &mut ledger, &mut verdicts);
         let pair_ledger = pair_ledger.map(|ledger| ledger.with_verdicts(verdicts.finish()));
+        // A file the corpus build parsed that no longer parses would leave a
+        // measurement without its tree: fail the render, never guess.
+        if trees.failed() {
+            return Err(CoreError::ParseFailed {
+                language: "unknown",
+            });
+        }
         tracing::info!(
             ranked_clusters = clusters.len(),
             fingerprints = fingerprints.len(),
+            trees_parsed = trees.parsed(),
+            trees_available = trees.files(),
+            footprint_mib = crate::observe::footprint_mib(),
             "render complete"
         );
         ledger.log_summary();
@@ -186,7 +192,7 @@ impl PipelineSession {
     fn partition_and_split(
         &self,
         mut pairs: Vec<crate::pair::CandidatePair>,
-        trees: &[crate::ast::NormalizedNode],
+        trees: &dyn crate::ast::TreeSource,
         parse_cache: &ParseCache,
         ledger: &mut StageLedger,
         verdicts: &mut VerdictPass,
@@ -278,27 +284,18 @@ impl PipelineSession {
         (clones, families, shape_families)
     }
 
-    /// The LSH/pair construction half of the render: materialises trees
-    /// (early only in cross-language audit mode), builds the candidate
-    /// pairs.
+    /// The LSH/pair construction half of the render: builds the candidate
+    /// pairs, reading trees first only in cross-language audit mode.
     fn build_candidate_pairs(
         &self,
         config: &PipelineConfig<'_>,
         signatures: &crate::lsh::SignatureIndex<'_>,
         previous: Option<PairLedger>,
         changes: &StoreChanges,
+        trees: &LazyTrees<'_>,
     ) -> Result<PairingOutcome, crate::CoreError> {
-        // [PERF-FLUTTER-TODO-MEMORY] Trees are re-materialised from
-        // sources only when a consumer needs them — after the LSH/pair
-        // stage whose allocations are the run's other memory peak, so
-        // the tree population and the pair population never coincide.
-        // The cross-language audit mode reads trees before pairing; the
-        // default path defers to the rescue in `render`.
         let fingerprints = self.store.fingerprints();
         let cross_language = self.exclusion.allows_cross_language_comparison();
-        let trees = cross_language
-            .then(|| self.materialize_trees())
-            .transpose()?;
         let view = CorpusView {
             fingerprints,
             sources: &self.sources,
@@ -309,9 +306,9 @@ impl PipelineSession {
         // re-paired per bucket: embedding and cross-language pairs, and
         // every one-shot run, pair the whole corpus on the lean path.
         if !self.takes_edits || cross_language || !embedding_outcome.pairs.is_empty() {
-            let pairs = self.whole_corpus_pairs(signatures, trees.as_deref(), &embedding_outcome);
+            let audit_trees: Option<&dyn crate::ast::TreeSource> = cross_language.then_some(trees);
+            let pairs = self.whole_corpus_pairs(signatures, audit_trees, &embedding_outcome);
             return Ok(PairingOutcome {
-                trees,
                 pairs,
                 embedding_outcome,
                 pair_ledger: None,
@@ -321,7 +318,6 @@ impl PipelineSession {
         }
         let live = self.live_pairs(previous, changes, signatures);
         Ok(PairingOutcome {
-            trees,
             pairs: live.pairs,
             embedding_outcome,
             pair_ledger: Some(live.ledger),
@@ -329,98 +325,11 @@ impl PipelineSession {
             carried: live.carried,
         })
     }
-
-    /// Re-parses every held source into a normalised tree population,
-    /// in parallel, deterministically ordered by file id
-    /// ([PERF-FLUTTER-TODO-MEMORY]). The store retains no trees, so the
-    /// measurement stages materialise exactly one population at the
-    /// moment they need it — after the pair-construction allocations
-    /// have peaked — instead of holding gigabytes beside the signature
-    /// list for the whole scan. Parsing is a pure function of the held
-    /// bytes, so every tree is identical to the one the corpus build
-    /// produced and dropped.
-    fn materialize_trees(&self) -> Result<Vec<crate::ast::NormalizedNode>, crate::CoreError> {
-        let started = Instant::now();
-        let mut jobs: Vec<(FileId, &'static str, &[u8])> = self
-            .sources
-            .iter()
-            .filter_map(|(file_id, source)| {
-                let language = self.file_languages.get(file_id).copied()?;
-                Some((*file_id, language, source.as_slice()))
-            })
-            .collect();
-        jobs.sort_unstable_by_key(|(file_id, _, _)| *file_id);
-        let workers = crate::state::worker_budget();
-        // `chunks_mut` demands a non-zero size — an empty corpus has no
-        // jobs at all, and even one job must yield a whole shard.
-        let shard = jobs.len().div_ceil(workers).max(1);
-        tracing::debug!(
-            workers = jobs.len().div_ceil(shard),
-            trees = jobs.len(),
-            "materialize_workers"
-        );
-        let mut slots: Vec<Option<crate::ast::NormalizedNode>> =
-            std::iter::repeat_with(|| None).take(jobs.len()).collect();
-        let join_result = std::thread::scope(|scope| {
-            let mut handles = Vec::with_capacity(workers);
-            for (slot_base, chunk) in slots.chunks_mut(shard).enumerate() {
-                let jobs = &jobs;
-                let parsers = &self.parsers;
-                let base = slot_base.saturating_mul(shard);
-                handles.push(scope.spawn(move || {
-                    for (offset, slot) in chunk.iter_mut().enumerate() {
-                        let index = base.saturating_add(offset);
-                        let Some((file_id, language, source)) = jobs.get(index).copied() else {
-                            continue;
-                        };
-                        let Some(parser) = parser_for_language(parsers, language) else {
-                            continue;
-                        };
-                        *slot = Some(parser.parse_and_normalize(source, file_id)?);
-                    }
-                    Ok(())
-                }));
-            }
-            let mut outcomes = Vec::with_capacity(handles.len());
-            for handle in handles {
-                // A panicked parse worker must fail the render, never
-                // silently omit its files.
-                let joined = handle.join().map_err(|_| crate::CoreError::ParseFailed {
-                    language: "unknown",
-                });
-                outcomes.push(joined);
-            }
-            outcomes
-                .into_iter()
-                .collect::<Result<Result<(), crate::CoreError>, crate::CoreError>>()
-                .and_then(std::convert::identity)
-        });
-        join_result?;
-        // Every job had a registered parser and parseable source (both
-        // proven during the corpus build), so every slot is filled; a
-        // `None` would mean a file vanished between stages.
-        let mut trees: Vec<crate::ast::NormalizedNode> = Vec::with_capacity(jobs.len());
-        for slot in slots {
-            trees.push(slot.ok_or(crate::CoreError::ParseFailed {
-                language: "unknown",
-            })?);
-        }
-        tracing::info!(
-            files = trees.len(),
-            elapsed_ms = crate::observe::elapsed_ms(started),
-            "normalised trees materialised"
-        );
-        Ok(trees)
-    }
 }
 
 /// Everything the LSH/pair-construction half of a render produces for
 /// the measurement stages ([PERF-FLUTTER-TODO-MEMORY]).
 struct PairingOutcome {
-    /// Re-materialised normalised trees, when the cross-language audit
-    /// needed them before pairing; otherwise `None` and the caller
-    /// materialises them after pair construction.
-    trees: Option<Vec<crate::ast::NormalizedNode>>,
     /// The admission-gated candidate pairs.
     pairs: Vec<crate::pair::CandidatePair>,
     /// The embedding pass outcome (empty when embeddings are off).

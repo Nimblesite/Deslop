@@ -12,7 +12,6 @@ use super::{alignment::PostNode, subsequence::KindPositions, SHARED_SUBTREE_MIN_
 use crate::{
     ast::NormalizedNode,
     fingerprint::{collect_fingerprints, Fingerprint},
-    state::FileId,
     tokens::resolve_fingerprint_nodes,
 };
 
@@ -86,10 +85,10 @@ impl EndpointView {
 /// token stream and content walks use — so every signal sees the same
 /// code, including synthetic sibling windows.
 pub(super) fn build_view(
-    tree_index: &HashMap<FileId, &NormalizedNode>,
+    tree_index: &dyn crate::ast::TreeSource,
     endpoint: &Fingerprint,
 ) -> Option<EndpointView> {
-    let root = tree_index.get(&endpoint.file_id)?;
+    let root = tree_index.tree(endpoint.file_id)?;
     let members = resolve_fingerprint_nodes(root, endpoint)?;
     let mut postorder: Vec<PostNode> = Vec::new();
     for member in &members {

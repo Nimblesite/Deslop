@@ -1,21 +1,20 @@
 //! Explicit endpoint-to-endpoint evidence measurement ([FUSED-PAIR-SIGNALS]).
 
 use std::{
-    collections::{hash_map::RandomState, HashMap},
+    collections::hash_map::RandomState,
     sync::Arc,
 };
 
 use super::PipelineSession;
 use crate::{
     ast::NormalizedNode,
-    content::{tree_index_of, ContentContradiction, ContentMeasurer, PairScope},
+    content::{ContentContradiction, ContentMeasurer, PairScope},
     embedding::{cosine_similarity, EmbeddingProvider},
     error::CoreError,
     lsh::estimate_jaccard,
     overlap::{OverlapMeasurer, RescueContext},
     pair::{CandidatePair, PairScore},
     report::{ContentMeasurement, PairComparison, PairComparisonParams, PairEvidence},
-    state::FileId,
 };
 
 /// An explicit comparison measures the whole endpoints the caller named,
@@ -188,7 +187,7 @@ impl PipelineSession {
         &self,
         pair: &ResolvedPair<'_>,
         merkle_equal: bool,
-        trees: &HashMap<FileId, &NormalizedNode>,
+        trees: &dyn crate::ast::TreeSource,
     ) -> f64 {
         if merkle_equal {
             return 1.0;
@@ -207,7 +206,7 @@ impl PipelineSession {
     fn cross_language_jaccard(
         &self,
         pair: &ResolvedPair<'_>,
-        trees: &HashMap<FileId, &NormalizedNode>,
+        trees: &dyn crate::ast::TreeSource,
     ) -> f64 {
         let signature = |endpoint: ResolvedEndpoint<'_>| {
             super::super::signatures::cross_language_signature(
@@ -316,7 +315,7 @@ struct PairAxes<'corpus> {
 /// by every worker of the cluster fold, whose memos are per worker.
 pub(super) struct AxesShared<'corpus> {
     /// `FileId → normalised root` for the content axes.
-    trees: HashMap<FileId, &'corpus NormalizedNode>,
+    trees: &'corpus dyn crate::ast::TreeSource,
     /// Original candidate anchors preserve rescue scope and container checks.
     rescue: RescueContext<'corpus, RandomState, RandomState>,
     /// Each file's comment extents ([CLONE-BUCKETS-IDENTICAL]).
@@ -326,7 +325,7 @@ pub(super) struct AxesShared<'corpus> {
 impl<'corpus> AxesShared<'corpus> {
     /// Indexes `trees` and the candidate anchors once.
     pub(super) fn new(
-        trees: &'corpus [NormalizedNode],
+        trees: &'corpus dyn crate::ast::TreeSource,
         session: &'corpus PipelineSession,
         pairs: &[CandidatePair],
     ) -> Self {
@@ -345,11 +344,11 @@ impl<'corpus> AxesShared<'corpus> {
 
     /// Indexes `trees` around a `rescue` context already built.
     pub(super) fn with_rescue(
-        trees: &'corpus [NormalizedNode],
+        trees: &'corpus dyn crate::ast::TreeSource,
         rescue: RescueContext<'corpus, RandomState, RandomState>,
     ) -> Self {
         Self {
-            trees: tree_index_of(trees),
+            trees,
             rescue,
             comments: CommentSpans::default(),
         }
@@ -359,7 +358,7 @@ impl<'corpus> AxesShared<'corpus> {
 impl<'corpus> PairAxes<'corpus> {
     /// Indexes `trees` for every measurement that follows.
     fn new(
-        trees: &'corpus [NormalizedNode],
+        trees: &'corpus dyn crate::ast::TreeSource,
         session: &'corpus PipelineSession,
         pairs: &[CandidatePair],
     ) -> Self {
@@ -367,7 +366,7 @@ impl<'corpus> PairAxes<'corpus> {
     }
 
     /// Empty memos over an index already built: one set per worker.
-    fn fresh(trees: &'corpus [NormalizedNode], shared: Arc<AxesShared<'corpus>>) -> Self {
+    fn fresh(trees: &'corpus dyn crate::ast::TreeSource, shared: Arc<AxesShared<'corpus>>) -> Self {
         Self {
             overlap: OverlapMeasurer::new(trees),
             content: ContentMeasurer::default(),

@@ -1,0 +1,109 @@
+//! [PIPELINE-INCREMENTAL-ANALYSIS-TREES] One render's normalised trees,
+//! parsed on first use.
+//!
+//! The session holds sources, never trees: a tree is several times its
+//! source, about 0.4 GB on osprey. A full pass reads every file's tree; a
+//! live edit re-measures only the pairs it could have changed, so it parses
+//! only those pairs' files. Parsing is a pure function of the held bytes, so
+//! a tree parsed late is identical to one parsed up front.
+
+use std::{
+    collections::HashMap,
+    sync::{
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        OnceLock,
+    },
+};
+
+use crate::{
+    ast::{NormalizedNode, TreeSource},
+    lang::LanguageParser,
+    pipeline::corpus::parser_for_language,
+    state::FileId,
+};
+
+/// One file's source and its tree, once parsed.
+struct Slot<'a> {
+    /// The file's language id.
+    language: &'static str,
+    /// The file's held bytes.
+    source: &'a [u8],
+    /// The parsed tree; `None` inside when the parse failed.
+    tree: OnceLock<Option<NormalizedNode>>,
+}
+
+/// Trees for one render, parsed the first time a stage asks for one.
+pub(super) struct LazyTrees<'a> {
+    /// Every analysed file's slot.
+    slots: HashMap<FileId, Slot<'a>>,
+    /// The session's parsers.
+    parsers: &'a [Box<dyn LanguageParser>],
+    /// Trees parsed so far.
+    parsed: AtomicUsize,
+    /// Whether any parse failed; the render then fails rather than measure
+    /// with a tree missing.
+    failed: AtomicBool,
+}
+
+impl<'a> LazyTrees<'a> {
+    /// Slots for every file that has both held bytes and a language.
+    pub(super) fn new(
+        sources: &'a HashMap<FileId, Vec<u8>>,
+        languages: &HashMap<FileId, &'static str>,
+        parsers: &'a [Box<dyn LanguageParser>],
+    ) -> Self {
+        let slots = sources
+            .iter()
+            .filter_map(|(file, source)| {
+                let language = languages.get(file).copied()?;
+                let slot = Slot {
+                    language,
+                    source: source.as_slice(),
+                    tree: OnceLock::new(),
+                };
+                Some((*file, slot))
+            })
+            .collect();
+        Self {
+            slots,
+            parsers,
+            parsed: AtomicUsize::new(0),
+            failed: AtomicBool::new(false),
+        }
+    }
+
+    /// Files this source can parse.
+    pub(super) fn files(&self) -> usize {
+        self.slots.len()
+    }
+
+    /// Trees parsed so far.
+    pub(super) fn parsed(&self) -> usize {
+        self.parsed.load(Ordering::Relaxed)
+    }
+
+    /// Whether any parse failed.
+    pub(super) fn failed(&self) -> bool {
+        self.failed.load(Ordering::Relaxed)
+    }
+
+    /// Parses one slot's source.
+    fn parse(&self, file: FileId, slot: &Slot<'_>) -> Option<NormalizedNode> {
+        let _previous = self.parsed.fetch_add(1, Ordering::Relaxed);
+        let tree = parser_for_language(self.parsers, slot.language)
+            .and_then(|parser| parser.parse_and_normalize(slot.source, file).ok());
+        if tree.is_none() {
+            self.failed.store(true, Ordering::Relaxed);
+        }
+        tree
+    }
+}
+
+impl TreeSource for LazyTrees<'_> {
+    fn tree(&self, file: FileId) -> Option<&NormalizedNode> {
+        let slot = self.slots.get(&file)?;
+        slot.tree
+            .get_or_init(|| self.parse(file, slot))
+            .as_ref()
+    }
+}

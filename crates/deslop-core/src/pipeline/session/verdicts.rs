@@ -19,7 +19,7 @@ use std::{
 
 use super::PipelineSession;
 use crate::{
-    ast::{ByteRange, NormalizedNode},
+    ast::ByteRange,
     cluster::Folded,
     cluster_filters::ParseCache,
     fingerprint::Fingerprint,
@@ -507,7 +507,7 @@ impl PipelineSession {
     pub(super) fn rescue_carrying(
         &self,
         pairs: &mut Vec<CandidatePair>,
-        trees: &[NormalizedNode],
+        trees: &dyn crate::ast::TreeSource,
         context: &RescueContext<'_, RandomState, RandomState>,
         pass: &mut VerdictPass,
     ) -> usize {
@@ -525,7 +525,7 @@ impl PipelineSession {
     pub(super) fn gate_carrying(
         &self,
         pairs: &mut Vec<CandidatePair>,
-        trees: &[NormalizedNode],
+        trees: &dyn crate::ast::TreeSource,
         parse_cache: &ParseCache,
         pass: &mut VerdictPass,
     ) -> usize {

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use super::*;
 use crate::{
-    ast::ByteRange,
+    ast::{ByteRange, NormalizedNode},
     buckets::CONTENT_SUPPORT_FLOOR,
     cluster_fixtures,
     config::RoutingTuning,

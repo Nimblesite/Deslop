@@ -23,6 +23,9 @@ use tree_sitter::Node;
 
 use crate::state::FileId;
 
+mod trees;
+pub use trees::{tree_index_of, TreeSource};
+
 /// Half-open byte range `[start, end)` into a source file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ByteRange {

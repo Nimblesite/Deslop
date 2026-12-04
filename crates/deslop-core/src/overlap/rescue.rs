@@ -25,7 +25,6 @@ use std::{collections::HashMap, hash::BuildHasher, num::NonZeroUsize};
 
 use super::{bounds::endpoint_count_bound, core::CoreVerdict, tally::RescueTally, OverlapMeasurer};
 use crate::{
-    ast::NormalizedNode,
     cluster::scope::DeclarationScopes,
     content::{ContentContradiction, ContentMeasurer},
     fingerprint::{endpoint_pair, ranges_overlap, Fingerprint},
@@ -44,7 +43,7 @@ use core_verdict::core_verdict;
 /// resolved once per pass and shared read-only by every shard.
 pub(crate) struct RescueContext<'a, S, L: BuildHasher> {
     /// Every member's normalised tree by file, for content agreement.
-    tree_index: HashMap<FileId, &'a NormalizedNode>,
+    tree_index: &'a dyn crate::ast::TreeSource,
     /// Raw source per file.
     sources: &'a HashMap<FileId, Vec<u8>, S>,
     /// Language per file.
@@ -70,7 +69,7 @@ impl<'a, S: BuildHasher, L: BuildHasher> RescueContext<'a, S, L> {
     pub(crate) fn new(
         pairs: &[CandidatePair],
         fingerprints: &[Fingerprint],
-        trees: &'a [NormalizedNode],
+        trees: &'a dyn crate::ast::TreeSource,
         sources: &'a HashMap<FileId, Vec<u8>, S>,
         languages: &'a HashMap<FileId, &'static str, L>,
         core_floor: usize,
@@ -79,7 +78,7 @@ impl<'a, S: BuildHasher, L: BuildHasher> RescueContext<'a, S, L> {
         let anchors = ExactClones::whole_functions_across_files(pairs, fingerprints, &scopes);
 
         Self {
-            tree_index: trees.iter().map(|tree| (tree.file_id, tree)).collect(),
+            tree_index: trees,
             sources,
             languages,
             anchors,
@@ -177,7 +176,7 @@ const RESCUE_CHUNK_PAIRS: usize = 512;
 pub fn apply_shared_subtree_rescue<S: BuildHasher + Sync, L: BuildHasher + Sync>(
     pairs: &mut [CandidatePair],
     fingerprints: &[Fingerprint],
-    trees: &[NormalizedNode],
+    trees: &dyn crate::ast::TreeSource,
     sources: &HashMap<FileId, Vec<u8>, S>,
     languages: &HashMap<FileId, &'static str, L>,
     min_nodes: usize,
@@ -199,7 +198,7 @@ pub(crate) fn apply_shared_subtree_rescue_in<S: BuildHasher + Sync, L: BuildHash
     fresh: usize,
     context: &RescueContext<'_, S, L>,
     fingerprints: &[Fingerprint],
-    trees: &[NormalizedNode],
+    trees: &dyn crate::ast::TreeSource,
 ) {
     let pairs = pairs.get_mut(..fresh).unwrap_or_default();
     let workers = crate::shard::worker_count(pairs.len(), MIN_SHARD_WORK);

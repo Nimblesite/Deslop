@@ -295,7 +295,7 @@ fn same_range_fingerprints_keep_distinct_overlap_views() -> Result<(), String> {
     let fingerprints = collect_fingerprints(&parsed.tree, EVERY_SUBTREE);
     let pair = same_range_pair(&fingerprints)?;
     for (first, second) in [pair, (pair.1, pair.0)] {
-        let mut measurer = OverlapMeasurer::new(std::slice::from_ref(&parsed.tree));
+        let mut measurer = OverlapMeasurer::new(std::array::from_ref(&parsed.tree));
         let first_view = measurer.view(first).ok_or("first view resolves")?;
         let second_view = measurer.view(second).ok_or("second view resolves")?;
         assert_eq!(first_view.total(), first.node_count);
@@ -369,7 +369,7 @@ fn fill_memo(
 fn endpoint_views_remain_reusable_after_the_memo_fills() -> Result<(), String> {
     let tree = memo_tree(rust_pair_ids().0);
     let fingerprints = collect_fingerprints(&tree, MEMO_LEAF_NODES);
-    let mut measurer = OverlapMeasurer::new(std::slice::from_ref(&tree));
+    let mut measurer = OverlapMeasurer::new(std::array::from_ref(&tree));
     fill_memo(&mut measurer, &fingerprints)?;
     let last = fingerprints.last().ok_or("later endpoint exists")?;
     let first = measurer.view(last).ok_or("later endpoint resolves")?;

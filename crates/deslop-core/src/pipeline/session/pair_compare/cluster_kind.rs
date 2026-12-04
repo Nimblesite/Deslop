@@ -12,7 +12,6 @@ use super::{
     ResolvedEndpoint, ResolvedPair,
 };
 use crate::{
-    ast::NormalizedNode,
     buckets::ClusterKind,
     cluster::{scope::DeclarationScopes, ClusterKindJudge},
     embedding::pairs::EmbeddingPair,
@@ -115,7 +114,7 @@ pub(crate) struct ClusterKindMeasurer<'corpus> {
     /// The tree index and rescue context every worker's memos read.
     shared: Arc<AxesShared<'corpus>>,
     /// Normalised trees, for a worker's fresh overlap measurer.
-    trees: &'corpus [NormalizedNode],
+    trees: &'corpus dyn crate::ast::TreeSource,
     /// Rescue alignments at or above the floor, as `(left, right,
     /// score)`, replayed into every fresh memo set so no worker repeats
     /// an alignment the rescue already ran ([FUSED-SHARED-SUBTREE-MEMO]).
@@ -143,7 +142,7 @@ impl<'corpus> ClusterKindMeasurer<'corpus> {
     pub(crate) fn new(
         session: &'corpus PipelineSession,
         fingerprints: &'corpus [Fingerprint],
-        trees: &'corpus [NormalizedNode],
+        trees: &'corpus dyn crate::ast::TreeSource,
         embedding_pairs: &[EmbeddingPair],
         pairs: &[CandidatePair],
         rescue: RescueContext<'corpus, RandomState, RandomState>,

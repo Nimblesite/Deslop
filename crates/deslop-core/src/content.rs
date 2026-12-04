@@ -107,10 +107,7 @@ impl ContentEvidence {
     }
 }
 
-/// Indexes normalised trees by file for frontier resolution.
-pub(crate) fn tree_index_of(trees: &[NormalizedNode]) -> HashMap<FileId, &NormalizedNode> {
-    trees.iter().map(|tree| (tree.file_id, tree)).collect()
-}
+pub(crate) use crate::ast::tree_index_of;
 
 /// Measures all content axes on the two supplied endpoints.
 pub fn measure_pair_content<S: BuildHasher, L: BuildHasher>(
@@ -132,7 +129,7 @@ pub fn measure_pair_content<S: BuildHasher, L: BuildHasher>(
 pub(crate) fn measure_pair_content_indexed<S: BuildHasher, L: BuildHasher>(
     left: &Fingerprint,
     right: &Fingerprint,
-    tree_index: &HashMap<FileId, &NormalizedNode>,
+    tree_index: &dyn crate::ast::TreeSource,
     sources: &HashMap<FileId, Vec<u8>, S>,
     languages: &HashMap<FileId, &'static str, L>,
     interior: bool,
@@ -165,7 +162,7 @@ pub(crate) fn measure_pair_content_indexed<S: BuildHasher, L: BuildHasher>(
 pub(crate) fn measure_aligned_core<S: BuildHasher, L: BuildHasher>(
     endpoints: (&Fingerprint, &Fingerprint),
     core: &[(Fingerprint, Fingerprint)],
-    tree_index: &HashMap<FileId, &NormalizedNode>,
+    tree_index: &dyn crate::ast::TreeSource,
     sources: &HashMap<FileId, Vec<u8>, S>,
     languages: &HashMap<FileId, &'static str, L>,
     scope: PairScope,
@@ -222,7 +219,7 @@ fn joined_core_evidence<S: BuildHasher>(
 #[cfg(test)]
 fn whole_contents<S: BuildHasher, L: BuildHasher>(
     endpoints: (&Fingerprint, &Fingerprint),
-    tree_index: &HashMap<FileId, &NormalizedNode>,
+    tree_index: &dyn crate::ast::TreeSource,
     sources: &HashMap<FileId, Vec<u8>, S>,
     languages: &HashMap<FileId, &'static str, L>,
 ) -> Option<(MemberContent, MemberContent)> {

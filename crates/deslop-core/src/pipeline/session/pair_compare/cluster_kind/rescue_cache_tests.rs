@@ -139,7 +139,7 @@ fn candidate_indices(session: &PipelineSession, files: &[FileId]) -> Result<[usi
 fn measured_score(
     indices: [usize; 2],
     fingerprints: &[Fingerprint],
-    trees: &[NormalizedNode],
+    trees: &dyn crate::ast::TreeSource,
 ) -> Result<f64, String> {
     let (left, right) = indexed_endpoints(fingerprints, indices)?;
     assert_ne!(left.hash, right.hash, "an insertion changes the tree hash");
@@ -204,7 +204,7 @@ fn indexed_endpoints(
 /// render builds from the same pairs.
 fn judge_over<'corpus>(
     session: &'corpus PipelineSession,
-    trees: &'corpus [NormalizedNode],
+    trees: &'corpus dyn crate::ast::TreeSource,
     pairs: &[CandidatePair],
 ) -> ClusterKindMeasurer<'corpus> {
     let fingerprints = session.store.fingerprints();

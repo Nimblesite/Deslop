@@ -9,7 +9,7 @@ use std::{
 };
 
 use crate::{
-    ast::NormalizedNode, buckets::ClusterKind, fingerprint::Fingerprint, pair::FusedCluster,
+    buckets::ClusterKind, fingerprint::Fingerprint, pair::FusedCluster,
     state::FileId,
 };
 
@@ -119,7 +119,7 @@ pub struct ClusterBuildInputs<'a, L: BuildHasher> {
     /// Transitive-closure components to rehydrate.
     pub fused_clusters: &'a [FusedCluster],
     /// Normalised trees the fingerprints walk.
-    pub trees: &'a [NormalizedNode],
+    pub trees: &'a dyn crate::ast::TreeSource,
     /// Source bytes the straddle rule reads when two views' complete
     /// union is copied byte for byte but no sibling run joined them
     /// ([PIPELINE-CLUSTER-SUBSUME-STRADDLE]).
