@@ -347,7 +347,7 @@ impl SourceBook {
             .filter_map(|(left, right, mask)| builder.admit((left, right)).map(|pair| (pair, mask)))
             .unzip();
         tracing::info!(
-            rss_mib = crate::observe::resident_mib(),
+            footprint_mib = crate::observe::footprint_mib(),
             kept = pairs.len(),
             lsh_scanned,
             "pairs: post-lsh"

@@ -21,6 +21,8 @@ const EXACT: f64 = 1.0;
 const NO_EMBEDDING: f64 = 0.0;
 const EXPECTED_PAIRS: usize = 1;
 const EXPECTED_REUSE: usize = 3;
+/// A corpus many times wider than the three endpoints any test judges.
+const WIDE_CORPUS: usize = 30;
 const MISSING_ENDPOINT: &str = "gate endpoint is missing";
 const EXACT_SCORE: super::super::PairScore = super::super::PairScore {
     structural: EXACT,
@@ -124,7 +126,7 @@ fn gate_reuses_frontiers_across_exact_content_edges() -> Result<(), String> {
     ];
     let cache = ParseCache::new();
     let shared = GateShared::new(&pairs, &fingerprints, &trees, &sources, &languages, &cache);
-    let mut gate = PairGate::new(&shared, fingerprints.len());
+    let mut gate = PairGate::new(&shared);
     pairs.retain(|pair| gate.admits(pair, &fingerprints));
     assert_eq!(pairs.len(), EXPECTED_PAIRS);
     assert_eq!(gate.content().hits(), EXPECTED_REUSE);
@@ -182,11 +184,65 @@ fn verdict_for(
         languages,
         &cache,
     );
-    let mut gate = PairGate::new(&shared, fingerprints.len());
+    let mut gate = PairGate::new(&shared);
     Ok(gate_verdict(
         pair,
         fingerprints.get(pair.left).ok_or(MISSING_ENDPOINT)?,
         fingerprints.get(pair.right).ok_or(MISSING_ENDPOINT)?,
         &mut gate,
     ))
+}
+
+/// Every subtree fingerprint of the corpus trees, after the three roots, so
+/// the gate runs over a corpus far wider than the pairs it judges.
+fn widened(corpus: &GateCorpus) -> Vec<Fingerprint> {
+    let (trees, roots, _, _) = corpus;
+    roots
+        .iter()
+        .cloned()
+        .chain(
+            trees
+                .iter()
+                .flat_map(|tree| collect_fingerprints(tree, EVERY_SUBTREE)),
+        )
+        .collect()
+}
+
+#[test]
+fn gate_memos_hold_only_the_endpoints_they_judged() -> Result<(), String> {
+    let corpus = corpus()?;
+    let fingerprints = widened(&corpus);
+    let (trees, _, sources, languages) = &corpus;
+    let pairs = [
+        candidate(FIRST, SECOND, &fingerprints)?,
+        candidate(FIRST, THIRD, &fingerprints)?,
+    ];
+    let cache = ParseCache::new();
+    let shared = GateShared::new(&pairs, &fingerprints, trees, sources, languages, &cache);
+    let mut gate = PairGate::new(&shared);
+    assert!(
+        gate.memo_endpoints().is_empty(),
+        "a fresh gate holds no facts"
+    );
+    let admitted: Vec<bool> = pairs
+        .iter()
+        .map(|pair| gate.admits(pair, &fingerprints))
+        .collect();
+    assert_eq!(admitted, [true, false]);
+    assert!(
+        fingerprints.len() >= WIDE_CORPUS,
+        "{} fingerprints",
+        fingerprints.len()
+    );
+    let held = gate.memo_endpoints();
+    assert!(
+        held.iter()
+            .all(|index| [FIRST, SECOND, THIRD].contains(index)),
+        "memo holds unjudged endpoints: {held:?}"
+    );
+    assert!(
+        held.contains(&THIRD),
+        "the changed endpoint was judged: {held:?}"
+    );
+    Ok(())
 }

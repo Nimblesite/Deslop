@@ -48,7 +48,7 @@ impl StageLedger {
             input,
             output,
             elapsed_ms,
-            rss_mib = crate::observe::resident_mib(),
+            footprint_mib = crate::observe::footprint_mib(),
             "cluster stage complete"
         );
         self.rows.push(StageRow {

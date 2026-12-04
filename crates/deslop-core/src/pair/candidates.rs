@@ -222,12 +222,12 @@ fn discover<S: BuildHasher>(
     embedding_pairs: &[EmbeddingPair],
 ) -> (Vec<CandidatePair>, Option<Vec<u64>>) {
     tracing::info!(
-        rss_mib = crate::observe::resident_mib(),
+        footprint_mib = crate::observe::footprint_mib(),
         "pairs: pre-structural"
     );
     builder.add_structural_pairs();
     tracing::info!(
-        rss_mib = crate::observe::resident_mib(),
+        footprint_mib = crate::observe::footprint_mib(),
         evidence = builder.evidence.len(),
         "pairs: post-structural"
     );
@@ -239,14 +239,14 @@ fn discover<S: BuildHasher>(
         builder.add_zero_evidence(band, left, right);
     });
     tracing::info!(
-        rss_mib = crate::observe::resident_mib(),
+        footprint_mib = crate::observe::footprint_mib(),
         kept = builder.kept.len(),
         lsh_scanned,
         "pairs: post-lsh"
     );
     let resolved = builder.finish();
     tracing::info!(
-        rss_mib = crate::observe::resident_mib(),
+        footprint_mib = crate::observe::footprint_mib(),
         resolved = resolved.0.len(),
         "pairs: post-resolve"
     );
