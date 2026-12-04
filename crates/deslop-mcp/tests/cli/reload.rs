@@ -55,8 +55,8 @@ fn settled_count_below(child: &mut McpChild, before: u64) -> Result<u64> {
 /// Asserts `frame` is a `method` notification: it carries no id.
 fn assert_notification(frame: &Value, method: &str) {
     assert_eq!(
-        at_pointer(frame, METHOD_FIELD),
-        method,
+        frame.get(METHOD_FIELD).and_then(Value::as_str),
+        Some(method),
         "expected a {method} notification: {frame}"
     );
     assert!(
