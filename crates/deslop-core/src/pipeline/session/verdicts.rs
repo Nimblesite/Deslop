@@ -28,6 +28,10 @@ use crate::{
     state::FileId,
 };
 
+/// Whether each `(file, start, end)` range is a run of whole authored
+/// functions.
+pub(super) type FunctionRuns = HashMap<(FileId, usize, usize), bool>;
+
 /// One pair's rescue outcome: overlap and verified async core.
 type RescueRow = (usize, usize, f64, bool);
 /// One pair's content-gate verdict.
@@ -46,6 +50,10 @@ pub(super) struct Verdicts {
     folds: HashMap<(bool, Vec<usize>), Folded>,
     /// Each incomplete shape family's recovered pairs, by members.
     recovery: HashMap<Vec<usize>, Vec<CandidatePair>>,
+    /// Shape families the informational split skipped, by members.
+    skipped: HashSet<Vec<usize>>,
+    /// Function-run answers read off each file's tree.
+    function_runs: FunctionRuns,
 }
 
 impl Verdicts {
@@ -66,6 +74,12 @@ impl Verdicts {
                 .into_iter()
                 .filter_map(|(members, pairs)| remap_recovery(members, pairs, remap))
                 .collect(),
+            skipped: self
+                .skipped
+                .into_iter()
+                .filter_map(|members| members.into_iter().map(remap).collect())
+                .collect(),
+            function_runs: self.function_runs,
         };
         carried.sort();
         carried
@@ -228,6 +242,10 @@ impl CarriedVerdicts {
         re_paired: Vec<usize>,
         fingerprints: &[Fingerprint],
     ) -> Self {
+        let mut verdicts = verdicts;
+        verdicts
+            .function_runs
+            .retain(|(file, ..), _| !changed.contains(file));
         let records = re_paired
             .iter()
             .filter_map(|index| fingerprints.get(*index));
@@ -499,6 +517,8 @@ impl VerdictPass {
         })
     }
 }
+
+mod tree_memos;
 
 impl PipelineSession {
     /// [PIPELINE-INCREMENTAL-ANALYSIS-VERDICTS] The shared-subtree rescue

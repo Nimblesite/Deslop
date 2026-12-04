@@ -23,7 +23,6 @@ const STAGE_MESSAGE: &str = "cluster stage complete";
 /// The measuring stages, in pipeline order: two per pair, one per cluster.
 const MEASURING_STAGES: [&str; 3] = ["shared_subtree_rescue", "pair_content_gate", "ranked_build"];
 
-
 /// The `input` each measuring stage recorded in the last pass, in stage order.
 fn measured_inputs(captured: &CapturedEvents) -> Result<[u64; 3]> {
     let events = captured.events(STAGE_MESSAGE)?;
@@ -98,7 +97,6 @@ fn an_edit_to_one_file_measures_only_that_files_pairs() -> Result<()> {
 
 /// The copy-recovery stage, whose `input` is the shape families it walked.
 const RECOVERY_STAGE: &str = "shape_families_and_copy_recovery";
-
 
 /// The families the last pass's recovery stage walked.
 fn recovery_input(captured: &CapturedEvents) -> Result<u64> {

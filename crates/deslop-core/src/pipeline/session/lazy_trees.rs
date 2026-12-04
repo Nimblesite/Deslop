@@ -11,12 +11,13 @@ use std::{
     collections::HashMap,
     sync::{
         atomic::{AtomicUsize, Ordering},
-        OnceLock,
+        Mutex, OnceLock,
     },
 };
 
+use super::super::verdicts::FunctionRuns;
 use crate::{
-    ast::{NormalizedNode, TreeSource},
+    ast::{ByteRange, NormalizedNode, TreeSource},
     lang::LanguageParser,
     pipeline::corpus::parser_for_language,
     state::FileId,
@@ -43,6 +44,10 @@ pub(super) struct LazyTrees<'a> {
     /// The language of the first parse that failed; the render then fails
     /// rather than measure with a tree missing.
     failure: OnceLock<&'static str>,
+    /// Function-run answers the previous render read off unchanged files.
+    recalled: OnceLock<FunctionRuns>,
+    /// Function-run answers this render gave, for the next one.
+    answered: Mutex<FunctionRuns>,
 }
 
 impl<'a> LazyTrees<'a> {
@@ -69,7 +74,22 @@ impl<'a> LazyTrees<'a> {
             parsers,
             parsed: AtomicUsize::new(0),
             failure: OnceLock::new(),
+            recalled: OnceLock::new(),
+            answered: Mutex::new(FunctionRuns::new()),
         }
+    }
+
+    /// Answers function-run questions about unchanged files from `runs`,
+    /// the previous render's answers.
+    pub(super) fn recall(&self, runs: FunctionRuns) {
+        let _first = self.recalled.set(runs);
+    }
+
+    /// Every function-run answer this render gave.
+    pub(super) fn function_runs(&self) -> FunctionRuns {
+        self.answered
+            .lock()
+            .map_or_default(|mut answered| std::mem::take(&mut *answered))
     }
 
     /// Files this source can parse.
@@ -102,8 +122,16 @@ impl<'a> LazyTrees<'a> {
 impl TreeSource for LazyTrees<'_> {
     fn tree(&self, file: FileId) -> Option<&NormalizedNode> {
         let slot = self.slots.get(&file)?;
-        slot.tree
-            .get_or_init(|| self.parse(file, slot))
-            .as_ref()
+        slot.tree.get_or_init(|| self.parse(file, slot)).as_ref()
+    }
+
+    fn function_run(&self, file: FileId, range: ByteRange, measure: &dyn Fn() -> bool) -> bool {
+        let key = (file, range.start, range.end);
+        let recalled = self.recalled.get().and_then(|runs| runs.get(&key).copied());
+        let run = recalled.unwrap_or_else(measure);
+        if let Ok(mut answered) = self.answered.lock() {
+            let _previous = answered.insert(key, run);
+        }
+        run
     }
 }

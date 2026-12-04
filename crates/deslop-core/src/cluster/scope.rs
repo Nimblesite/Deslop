@@ -38,10 +38,7 @@ impl<'trees, L: BuildHasher> DeclarationScopes<'trees, L> {
         trees: &'trees dyn crate::ast::TreeSource,
         languages: &'trees HashMap<FileId, &'static str, L>,
     ) -> Self {
-        Self {
-            trees,
-            languages,
-        }
+        Self { trees, languages }
     }
 
     /// The byte range of the smallest function-like declaration that
@@ -100,8 +97,11 @@ impl<'trees, L: BuildHasher> DeclarationScopes<'trees, L> {
     /// rather than a window over parts of several
     /// ([FUSED-SHARED-SUBTREE-ECHO]).
     pub(crate) fn aligned_function_run(&self, member: &Fingerprint) -> bool {
-        self.function_grammar(member)
-            .is_some_and(|(tree, kinds)| function_run_bounds(tree, member.byte_range, kinds))
+        let range = member.byte_range;
+        self.trees.function_run(member.file_id, range, &|| {
+            self.function_grammar(member)
+                .is_some_and(|(tree, kinds)| function_run_bounds(tree, range, kinds))
+        })
     }
 
     /// The member's normalised tree and its language's function-like

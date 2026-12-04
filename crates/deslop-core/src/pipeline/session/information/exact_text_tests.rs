@@ -80,6 +80,7 @@ fn eligible(text: &TextFixture) -> Vec<FusedCluster> {
         &text.sources,
         &text.languages,
         RoutingTuning::default().nearly_identical_min_shape,
+        &|_| None,
     )
 }
 

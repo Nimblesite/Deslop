@@ -18,8 +18,6 @@ use crate::common::{
 
 const RENDER_MESSAGE: &str = "render complete";
 
-
-
 /// `(trees_parsed, trees_available)` from the last pass's render record.
 fn tree_counts(captured: &CapturedEvents) -> Result<(u64, u64)> {
     let events = captured.events(RENDER_MESSAGE)?;
@@ -78,8 +76,14 @@ fn an_edit_to_one_file_parses_only_the_trees_it_re_measures() -> Result<()> {
             session.generation() > before,
             "round {round}: a real edit publishes a generation"
         );
-        assert_eq!(edit_available, workspace_files, "round {round}: no file lost");
-        assert_eq!(lone_available, 1, "round {round}: the lone workspace holds one file");
+        assert_eq!(
+            edit_available, workspace_files,
+            "round {round}: no file lost"
+        );
+        assert_eq!(
+            lone_available, 1,
+            "round {round}: the lone workspace holds one file"
+        );
         assert!(
             edit_parsed <= lone_parsed,
             "round {round}: the edit parsed {edit_parsed} trees; the edited file alone costs {lone_parsed}, the cold workspace {cold_parsed}"

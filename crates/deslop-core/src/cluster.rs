@@ -8,10 +8,7 @@ use std::{
     sync::Arc,
 };
 
-use crate::{
-    buckets::ClusterKind, fingerprint::Fingerprint, pair::FusedCluster,
-    state::FileId,
-};
+use crate::{buckets::ClusterKind, fingerprint::Fingerprint, pair::FusedCluster, state::FileId};
 
 /// Extends overlapping identical or nearly identical sibling views into
 /// their copied run ([PIPELINE-CLUSTER-SUBSUME-STRADDLE]).

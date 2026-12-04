@@ -30,10 +30,10 @@ use crate::{
 
 #[path = "copy_recovery.rs"]
 mod copy_recovery;
-#[path = "lazy_trees.rs"]
-mod lazy_trees;
 #[path = "information.rs"]
 mod information;
+#[path = "lazy_trees.rs"]
+mod lazy_trees;
 #[path = "stage_ledger.rs"]
 mod stage_ledger;
 
@@ -102,6 +102,7 @@ impl PipelineSession {
         // builds its memoising pair measurer. A live edit measures only
         // the pairs it could have changed ([PIPELINE-INCREMENTAL-ANALYSIS-VERDICTS]).
         let mut verdicts = VerdictPass::new(carried, pair_ledger.is_some());
+        trees.recall(verdicts.take_function_runs());
         let stage_started = Instant::now();
         // One exact-clone context serves the rescue and, later, the
         // cluster fold: both read the same candidate pairs.
@@ -137,6 +138,7 @@ impl PipelineSession {
             trees: &trees,
         };
         let clusters = self.ranked_clusters(&ranked, &judge, &mut ledger, &mut verdicts);
+        verdicts.function_runs_answered(trees.function_runs());
         let pair_ledger = pair_ledger.map(|ledger| ledger.with_verdicts(verdicts.finish()));
         // A file the corpus build parsed that no longer parses would leave a
         // measurement without its tree: fail the render, never guess.

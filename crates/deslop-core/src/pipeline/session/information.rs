@@ -37,21 +37,23 @@ fn eligible_information(
     sources: &HashMap<FileId, Vec<u8>>,
     languages: &HashMap<FileId, &'static str>,
     shape_floor: f64,
+    carried: &dyn Fn(&FusedCluster) -> Option<bool>,
 ) -> Vec<FusedCluster> {
-    let tree_index = trees;
     let mut content = ContentMeasurer::default();
     let eligible: Vec<_> = families
         .iter()
         .filter(|family| {
-            may_have_information_pair(
-                family,
-                fingerprints,
-                &tree_index,
-                &mut content,
-                sources,
-                languages,
-                shape_floor,
-            )
+            carried(family).unwrap_or_else(|| {
+                may_have_information_pair(
+                    family,
+                    fingerprints,
+                    trees,
+                    &mut content,
+                    sources,
+                    languages,
+                    shape_floor,
+                )
+            })
         })
         .cloned()
         .collect();
@@ -188,7 +190,9 @@ impl PipelineSession {
             &self.sources,
             &self.file_languages,
             self.exclusion.routing().nearly_identical_min_shape,
+            &|family| verdicts.information(family, fingerprints),
         );
+        verdicts.information_split(information, &eligible);
         for (fused_clusters, clones) in [(clones, true), (eligible.as_slice(), false)] {
             let kinds = KindFilter { judge, clones };
             let reuse = |fused: &FusedCluster| verdicts.fold(clones, fused, fingerprints);

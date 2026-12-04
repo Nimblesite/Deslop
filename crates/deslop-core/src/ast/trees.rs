@@ -7,19 +7,31 @@
 
 use std::{collections::HashMap, hash::BuildHasher};
 
-use super::NormalizedNode;
+use super::{ByteRange, NormalizedNode};
 use crate::state::FileId;
 
 /// Normalised trees by file id.
 pub trait TreeSource: Sync {
     /// The normalised tree of `file`, or `None` when the source holds none.
     fn tree(&self, file: FileId) -> Option<&NormalizedNode>;
+
+    /// Whether `range` of `file` is a run of whole authored functions, as
+    /// `measure` reads it off the file's tree. The answer is a pure function
+    /// of the file's bytes, so a source that outlives one render may answer
+    /// an unchanged file from memory and leave its tree unparsed.
+    fn function_run(&self, _file: FileId, _range: ByteRange, measure: &dyn Fn() -> bool) -> bool {
+        measure()
+    }
 }
 
 /// A borrowed source is a source.
 impl<T: TreeSource + ?Sized> TreeSource for &T {
     fn tree(&self, file: FileId) -> Option<&NormalizedNode> {
         (**self).tree(file)
+    }
+
+    fn function_run(&self, file: FileId, range: ByteRange, measure: &dyn Fn() -> bool) -> bool {
+        (**self).function_run(file, range, measure)
     }
 }
 

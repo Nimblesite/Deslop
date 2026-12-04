@@ -98,8 +98,7 @@ const EXACT_RESULT_MEMO_MAX: usize = 16_384;
 const BOUND_RESULT_MEMO_MAX: usize = 16_384;
 
 use crate::{
-    fingerprint::Fingerprint, observe::bump, pair::SHARED_SUBTREE_MIN_OVERLAP,
-    state::FileId,
+    fingerprint::Fingerprint, observe::bump, pair::SHARED_SUBTREE_MIN_OVERLAP, state::FileId,
 };
 
 /// Largest endpoint (in nodes) measured by exact tree alignment. The

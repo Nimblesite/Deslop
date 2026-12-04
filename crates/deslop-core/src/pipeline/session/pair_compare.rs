@@ -1,9 +1,6 @@
 //! Explicit endpoint-to-endpoint evidence measurement ([FUSED-PAIR-SIGNALS]).
 
-use std::{
-    collections::hash_map::RandomState,
-    sync::Arc,
-};
+use std::{collections::hash_map::RandomState, sync::Arc};
 
 use super::PipelineSession;
 use crate::{
