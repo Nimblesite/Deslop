@@ -63,7 +63,9 @@ Still 41% of the budget; the ordered LCS bound ([FUSED-SHARED-SUBTREE-BOUND-ORDE
 - [ ] Break the ranked build's long tail: one very wide cluster's O(k²) signal measurement runs on one worker.
 - [ ] Instrument the report model build — nearly five minutes between the last pipeline stage event and the bucket distribution, with no stage records.
 
-### Memory [PERF-FLUTTER-TODO-MEMORY]
+### Memory
+
+The rules memory work must keep are specified in [PERF-FLUTTER-TODO-MEMORY] (`docs/specs/pipeline.md`).
 
 - [ ] Record logical element counts and allocated capacity for the dominant retained collections.
 - [ ] Identify data whose lifetime exceeds its last required use, and data retained in more than one representation at once.
