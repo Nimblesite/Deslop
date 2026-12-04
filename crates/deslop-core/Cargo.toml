@@ -54,8 +54,13 @@ async-trait = { workspace = true, optional = true }
 [target.'cfg(unix)'.dependencies]
 nix = { version = "0.31", default-features = false, features = ["signal"] }
 
+# In-process physical footprint ([OBSERVE-FOOTPRINT]): `proc_pid_rusage`
+# `ri_phys_footprint`, the figure Activity Monitor shows.
+[target.'cfg(target_os = "macos")'.dependencies]
+libproc = "=0.15.0"
+
 [target.'cfg(windows)'.dependencies]
-winsafe = { version = "=0.0.29", features = ["kernel"] }
+winsafe = { version = "=0.0.29", features = ["kernel", "psapi"] }
 
 [dev-dependencies]
 anyhow.workspace = true

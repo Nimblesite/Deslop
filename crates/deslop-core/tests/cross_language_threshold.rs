@@ -69,7 +69,7 @@ fn policy_pairs(
 
 /// Identical signatures, so `token_jaccard` measures 1.0 for the pair.
 fn identical_signatures() -> Vec<Signature> {
-    vec![[11_u64; SIGNATURE_LEN], [11_u64; SIGNATURE_LEN]]
+    vec![[11_u32; SIGNATURE_LEN], [11_u32; SIGNATURE_LEN]]
 }
 
 // A cross-language LSH candidate has no structural anchor, so the

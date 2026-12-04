@@ -45,7 +45,7 @@ impl PipelineSession {
                     &self.file_languages,
                     allow_cross_language,
                 ),
-                PairGate::new(&shared, fingerprints.len()),
+                PairGate::new(&shared),
                 fingerprints,
             )
         };

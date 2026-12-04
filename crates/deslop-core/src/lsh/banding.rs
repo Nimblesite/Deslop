@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use super::{Signature, SignatureIndex, BANDS, ROWS_PER_BAND};
+use super::{BandKey, Signature, SignatureIndex, SignatureSlot, BANDS, ROWS_PER_BAND};
 
 /// End of the equal-hash run that `start` opens in the hash-sorted
 /// `tagged`: the first position holding another hash, or the length.
@@ -153,7 +153,7 @@ fn emit_regrouped_run(
     end: usize,
     emit: &mut dyn FnMut(usize, usize),
 ) {
-    let mut groups: HashMap<[u8; 32], Vec<usize>> = HashMap::new();
+    let mut groups: HashMap<BandKey, Vec<usize>> = HashMap::new();
     for position in start..end {
         let index = tagged.get(position).map_or(0, |tag| tag.1);
         let key = band_key_at(signatures, band, index);
@@ -194,15 +194,15 @@ pub(crate) fn emit_sorted_star(members: &[usize], emit: &mut dyn FnMut(usize, us
 }
 
 /// The band key of signature `index`, tolerating an out-of-range index.
-fn band_key_at(signatures: &SignatureIndex<'_>, band: usize, index: u32) -> [u8; 32] {
+fn band_key_at(signatures: &SignatureIndex<'_>, band: usize, index: u32) -> BandKey {
     signatures
         .get(index_as_usize(index))
-        .map_or([0_u8; 32], |signature| band_key(signature, band))
+        .map_or(BandKey::default(), |signature| band_key(signature, band))
 }
 
 /// Truncates a band key to the sort hash. Collisions are handled by full
 /// key verification, never by luck.
-fn truncated_band_hash(key: &[u8; 32]) -> u64 {
+fn truncated_band_hash(key: &BandKey) -> u64 {
     let mut bytes = [0_u8; 8];
     bytes.copy_from_slice(key.get(..8).unwrap_or(&[0_u8; 8]));
     u64::from_le_bytes(bytes)
@@ -222,13 +222,13 @@ fn index_as_usize(index: u32) -> usize {
 }
 
 /// Encodes one band as its four little-endian rows for use as a `HashMap` key.
-/// The rows fill the 32-byte key, so key equality exactly preserves band
+/// The rows fill the key, so key equality exactly preserves band
 /// equality without an additional hash.
-pub(crate) fn band_key(signature: &Signature, band: usize) -> [u8; 32] {
-    let mut key = [0; ROWS_PER_BAND * size_of::<u64>()];
+pub(crate) fn band_key(signature: &Signature, band: usize) -> BandKey {
+    let mut key = BandKey::default();
     let start = band.saturating_mul(ROWS_PER_BAND);
     for (offset, key_row) in key
-        .as_chunks_mut::<{ size_of::<u64>() }>()
+        .as_chunks_mut::<{ size_of::<SignatureSlot>() }>()
         .0
         .iter_mut()
         .enumerate()
@@ -290,14 +290,14 @@ mod streaming_tests {
 
     /// A signature whose band `band` is filled with `filler` and every
     /// other band with a value unique to `seed`.
-    fn seeded(seed: u64, band: usize, filler: u64) -> Signature {
+    fn seeded(seed: u32, band: usize, filler: u32) -> Signature {
         let mut signature: Signature = [0; SIGNATURE_LEN];
         for (slot, value) in signature.iter_mut().enumerate() {
             *value = if slot / 4 == band {
                 filler
             } else {
-                seed.wrapping_mul(0x9E37_79B9_7F4A_7C15)
-                    .wrapping_add(slot as u64)
+                seed.wrapping_mul(0x9E37_79B9)
+                    .wrapping_add(u32::try_from(slot).unwrap_or(u32::MAX))
             };
         }
         signature
@@ -403,17 +403,17 @@ mod tests {
     };
 
     /// Low byte of `index`. Total where a fallible conversion is not,
-    /// and exact over this test's domain — the signature is 32 rows of
-    /// 8 bytes, so every index it feeds is below 256.
+    /// and exact over this test's domain — one band key is 16 bytes, so
+    /// every index it feeds is below 256.
     fn byte_index(index: usize) -> u8 {
         index.to_le_bytes()[0]
     }
 
     #[test]
     fn band_key_is_identity_concatenation() {
-        let rows: [u64; ROWS_PER_BAND] = std::array::from_fn(|row| {
-            let start = byte_index(row * size_of::<u64>());
-            u64::from_le_bytes(std::array::from_fn(|byte| start + byte_index(byte)))
+        let rows: [u32; ROWS_PER_BAND] = std::array::from_fn(|row| {
+            let start = byte_index(row * size_of::<u32>());
+            u32::from_le_bytes(std::array::from_fn(|byte| start + byte_index(byte)))
         });
         let mut signature: Signature = [0; SIGNATURE_LEN];
         signature[ROWS_PER_BAND..ROWS_PER_BAND * 2].copy_from_slice(&rows);

@@ -23,17 +23,56 @@ pub fn duration_ms(duration: Duration) -> u64 {
     u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
 
-/// The process's current resident set, in MiB, from the platform's own
-/// accounting (`ps`). `None` when the query fails. Called at stage
-/// boundaries only — never in a hot path — so a corpus-scale run can
-/// attribute memory to stages ([PERF-FLUTTER-TODO-MEMORY]).
+/// Bytes in one kibibyte.
+#[cfg(target_os = "linux")]
+const KIB: u64 = 1 << 10;
+/// Bytes in one mebibyte.
+const MIB: u64 = 1 << 20;
+
+/// The process's physical footprint in MiB, read in-process from the
+/// kernel's own accounting ([OBSERVE-FOOTPRINT]): macOS
+/// `phys_footprint` (the figure Activity Monitor shows, compressed and
+/// swapped pages included), Linux resident plus swapped, Windows
+/// private commit. `None` when the query fails. Called at stage
+/// boundaries only ([PERF-FLUTTER-TODO-MEMORY]).
 #[must_use]
-pub fn resident_mib() -> Option<u64> {
-    let output = std::process::Command::new("ps")
-        .args(["-o", "rss=", "-p", &std::process::id().to_string()])
-        .output()
+pub fn footprint_mib() -> Option<u64> {
+    footprint_bytes().map(|bytes| bytes / MIB)
+}
+
+/// macOS: `proc_pid_rusage` v2 `ri_phys_footprint` for this process.
+#[cfg(target_os = "macos")]
+fn footprint_bytes() -> Option<u64> {
+    let pid = i32::try_from(std::process::id()).ok()?;
+    libproc::pid_rusage::pidrusage::<libproc::pid_rusage::RUsageInfoV2>(pid)
+        .ok()
+        .map(|usage| usage.ri_phys_footprint)
+}
+
+/// Linux: `VmRSS` plus `VmSwap` from `/proc/self/status`, in bytes.
+#[cfg(target_os = "linux")]
+fn footprint_bytes() -> Option<u64> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    let kibibytes = |key: &str| {
+        status
+            .lines()
+            .find_map(|line| line.strip_prefix(key))
+            .and_then(|rest| rest.split_whitespace().next())
+            .and_then(|value| value.parse::<u64>().ok())
+    };
+    let resident = kibibytes("VmRSS:")?;
+    Some(
+        resident
+            .saturating_add(kibibytes("VmSwap:").unwrap_or(0))
+            .saturating_mul(KIB),
+    )
+}
+
+/// Windows: the process's private commit (`PrivateUsage`).
+#[cfg(windows)]
+fn footprint_bytes() -> Option<u64> {
+    let counters = winsafe::HPROCESS::GetCurrentProcess()
+        .GetProcessMemoryInfo()
         .ok()?;
-    let text = String::from_utf8(output.stdout).ok()?;
-    let kilobytes: u64 = text.trim().parse().ok()?;
-    Some(kilobytes / 1024)
+    u64::try_from(counters.PrivateUsage).ok()
 }

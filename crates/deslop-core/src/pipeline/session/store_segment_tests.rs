@@ -66,7 +66,7 @@ fn records(
         })
         .collect();
     let signatures = (0..count)
-        .map(|_| [u64::from(marker) << 8; crate::lsh::SIGNATURE_LEN])
+        .map(|_| [u32::from(marker) << 8; crate::lsh::SIGNATURE_LEN])
         .collect();
     (fingerprints, signatures)
 }
@@ -131,7 +131,7 @@ fn assert_aligned(store: &CorpusStore) {
             );
             continue;
         };
-        let expected_marker = u64::from(fingerprint.hash[0]) << 8;
+        let expected_marker = u32::from(fingerprint.hash[0]) << 8;
         assert_eq!(
             signature[0], expected_marker,
             "index {index}: signature marker {:x} must match fingerprint marker {:x}",

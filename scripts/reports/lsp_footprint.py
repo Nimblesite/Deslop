@@ -5,7 +5,9 @@ Owns one server on a workspace copy, waits for the cold pass, then appends one
 function to one file per edit and samples the process with macOS `vmmap`
 (physical footprint and its peak) and `heap` (live malloc bytes; zero when the
 binary's allocator is not the system one) every `--every` edits
-([LIVE-SCHEDULER-HEAP-STEADY], [LIVE-SCHEDULER-HEAP-RETURN]). A flat live heap
+([LIVE-SCHEDULER-HEAP-STEADY], [LIVE-SCHEDULER-HEAP-RETURN]). Beside them goes
+the last `footprint_mib` the server logged itself ([OBSERVE-FOOTPRINT]), so the
+report shows whether the log and the OS agree. A flat live heap
 with a bounded footprint is a steady session; a live heap that climbs is a leak.
 Every figure is read from the process; nothing is typed.
 
@@ -18,6 +20,7 @@ import hashlib
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 import time
 
 from idle_churn import ROOT, append_report, boot, close_transport, start_reader
@@ -34,29 +37,32 @@ APPEND = "\npub fn footprint_probe_{edit}() -> usize {{ {edit} }}\n"
 FOOTPRINT = re.compile(r"Physical footprint:\s+(\S+)")
 PEAK = re.compile(r"Physical footprint \(peak\):\s+(\S+)")
 LIVE = re.compile(r"All zones: \d+ nodes \((\d+) bytes\)")
+LOGGED = re.compile(r"footprint_mib=(\d+)")
 GENERATOR = "scripts/reports/lsp_footprint.py"
 
 
-def sample(pid, label):
-    """One row: footprint, its peak, and live malloc MiB of `pid`."""
+def sample(pid, label, log):
+    """One row: footprint, its peak, live malloc MiB of `pid`, and its last logged footprint."""
     vmmap = subprocess.run(["vmmap", "--summary", str(pid)], capture_output=True, text=True).stdout
     heap = subprocess.run(["heap", "-s", str(pid)], capture_output=True, text=True).stdout
     live = LIVE.search(heap)
     live_mib = int(live.group(1)) // BYTES_PER_MIB if live else 0
-    return (label, FOOTPRINT.search(vmmap).group(1), PEAK.search(vmmap).group(1), live_mib)
+    logged = LOGGED.findall(log.read_text())
+    return (label, FOOTPRINT.search(vmmap).group(1), PEAK.search(vmmap).group(1), live_mib,
+            logged[-1] if logged else "none")
 
 
-def run_edits(child, args, target):
+def run_edits(child, args, target, log):
     """Cold pass, then `--edits` saved edits, sampling every `--every`."""
     original = target.read_text()
-    rows = [sample(child.pid, "cold pass")]
+    rows = [sample(child.pid, "cold pass", log)]
     try:
         for edit in range(1, args.edits + 1):
             target.write_text(original + APPEND.format(edit=edit))
             time.sleep(PASS_SECONDS)
             if edit % args.every == 0:
                 time.sleep(SETTLE_SECONDS)
-                rows.append(sample(child.pid, f"edit {edit}"))
+                rows.append(sample(child.pid, f"edit {edit}", log))
     finally:
         target.write_text(original)
     return rows
@@ -68,9 +74,10 @@ def write_report(args, rows):
     lines = [f"\n## {args.label}\n", f"- binary: `{args.binary}` (sha256 `{digest}`)",
              f"- workspace: {sum(1 for _ in args.workspace.rglob('*') if _.is_file())} files",
              f"- generator: `{GENERATOR}`\n",
-             "| When | Physical footprint | Footprint peak | Live malloc (MiB) |",
-             "|---|---|---|---|"]
-    lines += [f"| {label} | {footprint} | {peak} | {live} |" for label, footprint, peak, live in rows]
+             "| When | Physical footprint | Footprint peak | Live malloc (MiB) | Last logged footprint (MiB) |",
+             "|---|---|---|---|---|"]
+    lines += [f"| {label} | {footprint} | {peak} | {live} | {logged} |"
+              for label, footprint, peak, live, logged in rows]
     append_report(args.report, lines)
 
 
@@ -91,14 +98,18 @@ def main():
     """Own the child, measure, and close its transport."""
     args = arguments()
     args.workspace = args.workspace.resolve()
+    log_file = tempfile.NamedTemporaryFile(prefix="lsp-footprint-", suffix=".log", delete=False)
+    log = Path(log_file.name)
     child = subprocess.Popen([str(args.binary), str(args.workspace), "--stdio"],
-                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log_file)
     messages, observed, reader = start_reader(child.stdout)
     try:
         boot(child, messages, observed, root=args.workspace, timeout=BOOT_TIMEOUT_SECONDS)
-        rows = run_edits(child, args, args.workspace / args.file)
+        rows = run_edits(child, args, args.workspace / args.file, log)
     finally:
         close_transport(child, reader, EXIT_TIMEOUT_SECONDS)
+        log_file.close()
+        log.unlink()
     write_report(args, rows)
     print(args.report)
 

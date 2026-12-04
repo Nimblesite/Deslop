@@ -11,9 +11,14 @@ use deslop_core::{report::Report, EmbeddingMode};
 use deslop_test_support::pipeline::run_pipeline;
 use peak_alloc::PeakAlloc;
 
+mod footprint;
+
 /// Counts every live heap byte and the high-water mark since the last reset.
 #[global_allocator]
 static ALLOCATOR: PeakAlloc = PeakAlloc;
+
+/// The allocator counts the whole process, so its tests take turns.
+static MEASURING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Copies of the registration function in the module.
 const COPIES: usize = 160;
@@ -69,6 +74,9 @@ fn examined_members(report: &Report) -> usize {
 
 #[test]
 fn wrapping_a_module_in_one_call_does_not_multiply_its_heap() -> Result<()> {
+    let _turn = MEASURING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let (bare_report, bare) = scan_peak(false)?;
     let (wrapped_report, wrapped) = scan_peak(true)?;
     assert!(

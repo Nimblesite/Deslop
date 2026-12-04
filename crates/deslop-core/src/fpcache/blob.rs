@@ -15,7 +15,7 @@ use crate::{
     ast::{ByteRange, NormalizedNode},
     fingerprint::Fingerprint,
     lang::shared::{intern_kind, MAX_AST_DEPTH},
-    lsh::{Signature, SIGNATURE_LEN},
+    lsh::{Signature, SignatureSlot, SIGNATURE_LEN},
     state::FileId,
 };
 
@@ -26,10 +26,11 @@ pub(super) use bounds::{read_bounded, MAX_BLOB_BYTES};
 
 /// Magic number at the top of every cache blob, bumped whenever the
 /// blob layout changes — `0xC0DE_D17E` was the pre-signature layout and
-/// `0xC0DE_D17F` the pre-binding-digest one, so a blob written by
-/// either decodes as a magic mismatch (a plain miss) and is rewritten
-/// in the current format by the store that follows.
-pub(super) const MAGIC: u32 = 0xC0DE_D180;
+/// `0xC0DE_D17F` the pre-binding-digest one and `0xC0DE_D180` the
+/// 64-bit signature-slot one ([LSH-SIGNATURE-SLOT-WIDTH]), so a blob
+/// written by any of them decodes as a magic mismatch (a plain miss) and
+/// is rewritten in the current format by the store that follows.
+pub(super) const MAGIC: u32 = 0xC0DE_D181;
 
 /// Semantic revision of the values inside a blob, folded into the
 /// binding digest. Bumped whenever parsing, normalisation,
@@ -77,7 +78,10 @@ const HEADER_LEN: usize = 4 + 32;
 const FINGERPRINT_RECORD_LEN: usize = 32 + 8 + 8 + 8;
 
 /// Exact encoded bytes of one `MinHash` signature.
-const SIGNATURE_RECORD_LEN: usize = SIGNATURE_LEN * 8;
+const SIGNATURE_RECORD_LEN: usize = SIGNATURE_LEN * SLOT_LEN;
+
+/// Encoded bytes of one signature slot.
+const SLOT_LEN: usize = size_of::<SignatureSlot>();
 
 /// Minimum encoded bytes of one tree node: kind length, byte range,
 /// and child count, with an empty kind string.
@@ -180,7 +184,7 @@ fn encoded_tree_len(node: &NormalizedNode) -> usize {
 }
 
 /// Appends one `MinHash` signature — [`SIGNATURE_LEN`] little-endian
-/// `u64` slots — to `out`.
+/// [`SignatureSlot`]s — to `out`.
 fn encode_signature(signature: &Signature, out: &mut Vec<u8>) {
     for slot in signature {
         out.extend_from_slice(&slot.to_le_bytes());
@@ -328,16 +332,16 @@ fn invalid_data(message: &'static str) -> io::Error {
 }
 
 /// Reads one `MinHash` signature — [`SIGNATURE_LEN`] little-endian
-/// `u64` slots — from `cursor`.
+/// [`SignatureSlot`]s — from `cursor`.
 fn decode_signature(cursor: &mut Cursor<&[u8]>) -> io::Result<Signature> {
     let bytes = read_slice(cursor, SIGNATURE_RECORD_LEN)?;
-    let mut signature: Signature = [0_u64; SIGNATURE_LEN];
-    let (slots, rest) = bytes.as_chunks::<8>();
+    let mut signature: Signature = [0; SIGNATURE_LEN];
+    let (slots, rest) = bytes.as_chunks::<SLOT_LEN>();
     if slots.len() != SIGNATURE_LEN || !rest.is_empty() {
         return Err(invalid_data("cached signature slot has the wrong width"));
     }
     for (slot, encoded) in signature.iter_mut().zip(slots) {
-        *slot = u64::from_le_bytes(*encoded);
+        *slot = SignatureSlot::from_le_bytes(*encoded);
     }
     Ok(signature)
 }

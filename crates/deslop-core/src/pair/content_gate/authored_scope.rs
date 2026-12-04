@@ -1,26 +1,19 @@
 //! [FUSED-CONTENT-GATE-AUTHORED-RUN] A method is not two adjacent methods.
 
-use std::hash::BuildHasher;
+use std::{collections::HashMap, hash::BuildHasher};
 
 use crate::{cluster::scope::DeclarationScopes, fingerprint::Fingerprint, pair::CandidatePair};
 
-/// One scan's AST scope facts, computed once per fingerprint.
+/// One scan's AST scope facts, computed once per judged endpoint.
+#[derive(Default)]
 pub(super) struct AuthoredScopeMemo {
     /// Whether the endpoint exactly names one whole function declaration.
-    single: Vec<Option<bool>>,
+    single: HashMap<usize, bool>,
     /// Whether a non-single endpoint opens and closes on whole functions.
-    run: Vec<Option<bool>>,
+    run: HashMap<usize, bool>,
 }
 
 impl AuthoredScopeMemo {
-    /// Reserves one cheap role slot per fingerprint in the candidate corpus.
-    pub(super) fn new(count: usize) -> Self {
-        Self {
-            single: vec![None; count],
-            run: vec![None; count],
-        }
-    }
-
     /// True when an edge mistakes one method for a run of several methods.
     pub(super) fn one_to_many<L: BuildHasher>(
         &mut self,
@@ -49,9 +42,21 @@ impl AuthoredScopeMemo {
     }
 }
 
-/// Memoizes one AST fact by fingerprint index; malformed indices cannot admit a pair.
-fn cached(slots: &mut [Option<bool>], index: usize, calculate: impl FnOnce() -> bool) -> bool {
-    slots
-        .get_mut(index)
-        .is_some_and(|slot| *slot.get_or_insert_with(calculate))
+impl AuthoredScopeMemo {
+    /// Every endpoint this memo holds a fact for.
+    #[cfg(test)]
+    pub(super) fn held(&self) -> impl Iterator<Item = usize> + '_ {
+        self.single.keys().chain(self.run.keys()).copied()
+    }
+}
+
+/// Memoizes one AST fact by fingerprint index. Sparse: a gate holds facts
+/// only for the endpoints it judged, never a slot per corpus fingerprint
+/// ([FUSED-CONTENT-GATE-MEMO-SPARSE]).
+fn cached(
+    slots: &mut HashMap<usize, bool>,
+    index: usize,
+    calculate: impl FnOnce() -> bool,
+) -> bool {
+    *slots.entry(index).or_insert_with(calculate)
 }

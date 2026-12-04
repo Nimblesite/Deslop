@@ -32,7 +32,7 @@ use crate::{
     ast::NormalizedNode,
     boilerplate::is_boilerplate,
     fingerprint::Fingerprint,
-    lsh::{minhash_signature, Signature, SIGNATURE_LEN},
+    lsh::{minhash_signature, narrow, Signature, WideSignature, SIGNATURE_LEN},
     sibling::MAX_WINDOW_WIDTH,
     state::FileId,
     tokens::{cross_language_token_stream_for_fingerprint, kgrams, KGRAM_WIDTH},
@@ -293,7 +293,7 @@ fn emit_member_range(
             }
             filled.mark(index);
             if let Some(slot) = out.get_mut(index) {
-                *slot = state.signature;
+                *slot = narrow(&state.signature);
             }
         }
     }
@@ -454,11 +454,11 @@ fn fallback_signature(fingerprint: &Fingerprint) -> Signature {
 
 /// Decodes an XOF byte stream into signature slots, little-endian.
 fn decode_slots(expanded: &[u8]) -> Signature {
-    let mut signature = [0_u64; SIGNATURE_LEN];
+    let mut signature: WideSignature = [0_u64; SIGNATURE_LEN];
     for (slot, chunk) in signature.iter_mut().zip(expanded.as_chunks::<8>().0) {
         *slot = u64::from_le_bytes(*chunk);
     }
-    signature
+    narrow(&signature)
 }
 
 #[cfg(test)]

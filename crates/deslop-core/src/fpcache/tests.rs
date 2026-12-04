@@ -55,10 +55,10 @@ fn sample(file_id: FileId) -> CachedFile {
         },
     ];
     let signatures = vec![
-        std::array::from_fn(|index| u64::try_from(index).unwrap_or(u64::MAX)),
+        std::array::from_fn(|index| u32::try_from(index).unwrap_or(u32::MAX)),
         std::array::from_fn(|index| {
-            u64::try_from(index)
-                .unwrap_or(u64::MAX)
+            u32::try_from(index)
+                .unwrap_or(u32::MAX)
                 .saturating_add(10_000)
         }),
     ];
@@ -418,7 +418,7 @@ fn the_binding_digest_is_stable_per_address_and_distinct_across_addresses() {
 #[test]
 fn the_blob_format_revisions_are_pinned() {
     assert_eq!(
-        MAGIC, 0xC0DE_D180,
+        MAGIC, 0xC0DE_D181,
         "the layout magic changes only when the byte layout changes; \
          superseded values must stay rejected, never reused"
     );

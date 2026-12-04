@@ -6,7 +6,7 @@
 //! the parent module, which owns the tree walk and member emission.
 
 use crate::{
-    lsh::{minhash_signature, Signature, SIGNATURE_LEN},
+    lsh::{minhash_wide, WideSignature, SIGNATURE_LEN},
     tokens::KGRAM_WIDTH,
 };
 
@@ -103,7 +103,7 @@ fn tail_then_head<const E: usize, const N: usize>(
 pub(super) struct TokenState {
     /// Element-wise minimum over the sequence's k-gram signatures;
     /// all-`u64::MAX` when the sequence holds no k-gram.
-    pub(super) signature: Signature,
+    pub(super) signature: WideSignature,
     /// First `k-1` tokens of the sequence.
     prefix: TokenEnds,
     /// Last `k-1` tokens of the sequence.
@@ -139,7 +139,7 @@ impl TokenState {
 }
 
 /// Element-wise minimum of `other` into `target`.
-fn min_into(target: &mut Signature, other: &Signature) {
+fn min_into(target: &mut WideSignature, other: &WideSignature) {
     for (slot, value) in target.iter_mut().zip(other.iter()) {
         if *value < *slot {
             *slot = *value;
@@ -177,7 +177,7 @@ fn fold_junction_grams(
     left: &TokenState,
     right: &TokenState,
     count: usize,
-    signature: &mut Signature,
+    signature: &mut WideSignature,
 ) {
     let tail = &left.suffix;
     let head = &right.prefix;
@@ -195,7 +195,7 @@ fn fold_junction_grams(
         }
         let gram = junction_gram(*tail, *head, junction_start);
         let slice: &[&'static str] = gram.as_slice();
-        min_into(signature, &minhash_signature(std::slice::from_ref(&slice)));
+        min_into(signature, &minhash_wide(std::slice::from_ref(&slice)));
     }
 }
 

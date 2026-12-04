@@ -66,7 +66,7 @@ pub(crate) fn apply_pair_content_gate<L>(
     let (kept, _gates) = crate::shard::map_chunks(
         pairs.chunks(GATE_CHUNK_PAIRS),
         workers,
-        || PairGate::new(&shared, fingerprints.len()),
+        || PairGate::new(&shared),
         |gate, chunk: &[CandidatePair]| {
             chunk
                 .iter()
@@ -141,12 +141,13 @@ pub(crate) struct PairGate<'a, L: BuildHasher> {
 }
 
 impl<'a, L: BuildHasher> PairGate<'a, L> {
-    /// A gate with empty memos sized for `fingerprint_count` endpoints.
-    pub(crate) fn new(shared: &'a GateShared<'a, L>, fingerprint_count: usize) -> Self {
+    /// A gate with empty memos; they grow with the endpoints it judges
+    /// ([FUSED-CONTENT-GATE-MEMO-SPARSE]).
+    pub(crate) fn new(shared: &'a GateShared<'a, L>) -> Self {
         Self {
             shared,
-            authored_scope: AuthoredScopeMemo::new(fingerprint_count),
-            literal_bound: LiteralBoundMemo::new(fingerprint_count),
+            authored_scope: AuthoredScopeMemo::default(),
+            literal_bound: LiteralBoundMemo::default(),
             content: ContentMeasurer::default(),
         }
     }
@@ -159,6 +160,16 @@ impl<'a, L: BuildHasher> PairGate<'a, L> {
         let verdict = gate_verdict(pair, left, right, self);
         log_gate_verdict(left, right, &verdict);
         verdict.admitted()
+    }
+
+    /// Distinct endpoints the gate's memos hold facts for
+    /// ([FUSED-CONTENT-GATE-MEMO-SPARSE]).
+    #[cfg(test)]
+    fn memo_endpoints(&self) -> std::collections::BTreeSet<usize> {
+        self.authored_scope
+            .held()
+            .chain(self.literal_bound.held())
+            .collect()
     }
 
     /// The frontier memo, for work-count tests ([FUSED-CONTENT-GATE-MEMO]).

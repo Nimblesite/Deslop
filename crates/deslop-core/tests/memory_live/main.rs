@@ -23,6 +23,7 @@ use deslop_test_support::memory_fixture::{class_source, write_class as write};
 use peak_alloc::PeakAlloc;
 
 mod churn;
+mod pass_peak;
 
 /// Counts every live heap byte.
 #[global_allocator]

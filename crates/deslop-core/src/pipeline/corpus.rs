@@ -257,7 +257,7 @@ fn log_corpus_built(
         fingerprint_ms = build.stats.fingerprint_ms(),
         signature_ms = build.stats.signature_ms(),
         elapsed_ms = crate::observe::elapsed_ms(started),
-        rss_mib = crate::observe::resident_mib(),
+        footprint_mib = crate::observe::footprint_mib(),
         signature_mib = corpus
             .signatures
             .iter()
