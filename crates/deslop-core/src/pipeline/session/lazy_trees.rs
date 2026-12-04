@@ -10,7 +10,7 @@
 use std::{
     collections::HashMap,
     sync::{
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        atomic::{AtomicUsize, Ordering},
         OnceLock,
     },
 };
@@ -40,9 +40,9 @@ pub(super) struct LazyTrees<'a> {
     parsers: &'a [Box<dyn LanguageParser>],
     /// Trees parsed so far.
     parsed: AtomicUsize,
-    /// Whether any parse failed; the render then fails rather than measure
-    /// with a tree missing.
-    failed: AtomicBool,
+    /// The language of the first parse that failed; the render then fails
+    /// rather than measure with a tree missing.
+    failure: OnceLock<&'static str>,
 }
 
 impl<'a> LazyTrees<'a> {
@@ -68,7 +68,7 @@ impl<'a> LazyTrees<'a> {
             slots,
             parsers,
             parsed: AtomicUsize::new(0),
-            failed: AtomicBool::new(false),
+            failure: OnceLock::new(),
         }
     }
 
@@ -82,9 +82,9 @@ impl<'a> LazyTrees<'a> {
         self.parsed.load(Ordering::Relaxed)
     }
 
-    /// Whether any parse failed.
-    pub(super) fn failed(&self) -> bool {
-        self.failed.load(Ordering::Relaxed)
+    /// The language of the first parse that failed, if any did.
+    pub(super) fn failure(&self) -> Option<&'static str> {
+        self.failure.get().copied()
     }
 
     /// Parses one slot's source.
@@ -93,7 +93,7 @@ impl<'a> LazyTrees<'a> {
         let tree = parser_for_language(self.parsers, slot.language)
             .and_then(|parser| parser.parse_and_normalize(slot.source, file).ok());
         if tree.is_none() {
-            self.failed.store(true, Ordering::Relaxed);
+            let _first = self.failure.set(slot.language);
         }
         tree
     }

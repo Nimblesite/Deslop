@@ -140,10 +140,8 @@ impl PipelineSession {
         let pair_ledger = pair_ledger.map(|ledger| ledger.with_verdicts(verdicts.finish()));
         // A file the corpus build parsed that no longer parses would leave a
         // measurement without its tree: fail the render, never guess.
-        if trees.failed() {
-            return Err(CoreError::ParseFailed {
-                language: "unknown",
-            });
+        if let Some(language) = trees.failure() {
+            return Err(CoreError::ParseFailed { language });
         }
         tracing::info!(
             ranked_clusters = clusters.len(),

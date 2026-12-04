@@ -10,29 +10,19 @@ use anyhow::{anyhow, Context, Result};
 
 use crate::common::{
     copy_fixture,
-    live_edits::{assert_clustered_files, lone_file_workspace, observed as observe, save_round},
+    live_edits::{
+        assert_clustered_files, copy_source, inventory_source, lone_file_workspace,
+        observed as observe, save_round, COPY_FILES, EDITED_FILE, EDIT_ROUNDS,
+    },
     live_session, CapturedEvents,
 };
 
 const FIXTURE: &str = "csharp-small";
-/// The file the test edits; it shares no structure with the fixture's clone pair.
-const EDITED_FILE: &str = "Inventory.cs";
 const CLONE_FILES: [&str; 2] = ["Alpha.cs", "Beta.cs"];
 const STAGE_MESSAGE: &str = "cluster stage complete";
 /// The measuring stages, in pipeline order: two per pair, one per cluster.
 const MEASURING_STAGES: [&str; 3] = ["shared_subtree_rescue", "pair_content_gate", "ranked_build"];
-/// Successive saves of the edited file, each a structural change.
-const EDIT_ROUNDS: u8 = 3;
-/// One more statement per round.
-const EXTRA_STATEMENT: &str = "            stock[name] = stock.Count;\n";
 
-/// A stock class unrelated to the fixture; `round` adds statements so every save changes structure.
-fn inventory_source(round: u8) -> String {
-    let extra = EXTRA_STATEMENT.repeat(usize::from(round));
-    format!(
-        "using System.Collections.Generic;\n\nnamespace Stores\n{{\n    public class Inventory\n    {{\n        private readonly Dictionary<string, int> stock = new Dictionary<string, int>();\n\n        public int Restock(string name, int amount)\n        {{\n{extra}            stock.TryGetValue(name, out var held);\n            stock[name] = held + amount * 2;\n            return stock[name] - held;\n        }}\n    }}\n}}\n"
-    )
-}
 
 /// The `input` each measuring stage recorded in the last pass, in stage order.
 fn measured_inputs(captured: &CapturedEvents) -> Result<[u64; 3]> {
@@ -108,15 +98,7 @@ fn an_edit_to_one_file_measures_only_that_files_pairs() -> Result<()> {
 
 /// The copy-recovery stage, whose `input` is the shape families it walked.
 const RECOVERY_STAGE: &str = "shape_families_and_copy_recovery";
-/// Three files holding one method byte for byte: the pairing star joins each copy to the first, so recovery must weld the other two.
-const COPY_FILES: [&str; 3] = ["Ledger.cs", "Journal.cs", "Register.cs"];
 
-/// A class around the copied method, named after its file.
-fn copy_source(stem: &str) -> String {
-    format!(
-        "namespace Books{stem}\n{{\n    public class {stem}\n    {{\n        public int Settle(int[] amounts, int limit)\n        {{\n            var total = 0;\n            foreach (var amount in amounts)\n            {{\n                if (amount > limit)\n                {{\n                    total = total + limit;\n                    continue;\n                }}\n                total = total + amount * 2;\n            }}\n            return total - limit;\n        }}\n    }}\n}}\n"
-    )
-}
 
 /// The families the last pass's recovery stage walked.
 fn recovery_input(captured: &CapturedEvents) -> Result<u64> {

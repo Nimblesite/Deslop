@@ -79,7 +79,7 @@ pub struct FingerprintCorpus {
     /// second copy, whatever the parallelism
     /// ([PERF-FLUTTER-TODO-MEMORY]). The normalised trees are
     /// deliberately **not** retained: their only later consumers
-    /// re-materialise them from `sources`.
+    /// parse them from `sources` on demand ([PIPELINE-INCREMENTAL-ANALYSIS-TREES]).
     pub signatures: Vec<Vec<crate::lsh::Signature>>,
     /// `(file id, fingerprint count)` per **processed** file, in the
     /// same ascending `(path, file id)` order — the store's entry list,
