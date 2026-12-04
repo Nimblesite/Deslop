@@ -30,7 +30,9 @@ If a PR exists, update its body. No closing keywords (`fixes #n`, `closes #n`): 
 - **You are release captain.** On Too Many Cooks, `lock` the branch (`branch:<name>`) and `message` every active agent (`status`): "Release in progress on <branch>. I hold the push lock. No pushes without my go." Each must acknowledge. Compliance is mandatory: if an agent pushes or doesn't acknowledge, revert its push and tell the user.
 - **Enlist them.** Hand each agent a failing job, a root cause to chase, or a fix to prepare: one task each, file-locked, reported back on TMC. They commit locally and hand you the SHA; **you** review, batch and push. Only the captain pushes, once per CI run.
 - Watch with `gh pr checks <pr> --watch`; no busy-polling.
-- On failure: `gh run view <run-id> --log-failed`, then fix the **root cause** via `fix-bug`. ❌ retry-until-green, skipping or weakening tests, raising thresholds, lint `allow`s, `continue-on-error`. A flake is a bug: remove the nondeterminism.
+- On failure: `gh run view <run-id> --log-failed`, then fix the **root cause** via `fix-bug`. ❌ retry-until-green, skipping or weakening tests, raising thresholds, lint `allow`s, `continue-on-error`.
+- 🛑 **Never ignore a flake.** A flake is a bug: find the nondeterminism and remove it before merging. ❌ re-running a job until it passes; ❌ "unrelated flake" as a reason to merge.
+- 🛑 **CI runs in three phases:** (1) checks: formatting, static analysis, lint and build (cached), (2) tests with coverage, in parallel on that cached build, (3) coverage checks. If the workflow mixes or skips a phase, that's a release defect: fix the workflow first.
 - Holding the lock, push the batched fixes once and watch again. When green, release the lock and tell agents pushes are open.
 
 ### 4. Squash merge on green
