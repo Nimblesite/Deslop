@@ -94,6 +94,7 @@ fn shutdown_answers_without_ending_the_process() -> Result<()> {
         mut child,
         mut stdin,
         mut stdout,
+        stderr: _stderr,
     } = spawn_handshaken_lsp_on_fixture(FIXTURE)?;
 
     let response = call(&mut stdin, &mut stdout, SHUTDOWN, &Value::Null)?;
@@ -119,6 +120,7 @@ fn exit_after_shutdown_ends_the_process_successfully() -> Result<()> {
         mut child,
         mut stdin,
         mut stdout,
+        stderr: _stderr,
     } = spawn_handshaken_lsp_on_fixture(FIXTURE)?;
     let _shutdown = call(&mut stdin, &mut stdout, SHUTDOWN, &Value::Null)?;
 
@@ -143,6 +145,7 @@ fn exit_without_shutdown_ends_the_process_with_a_failure_code() -> Result<()> {
         mut child,
         mut stdin,
         stdout,
+        stderr: _stderr,
     } = spawn_handshaken_lsp_on_fixture(FIXTURE)?;
 
     send_exit(&mut stdin)?;
@@ -165,6 +168,7 @@ fn closing_stdin_ends_the_process_successfully() -> Result<()> {
         mut child,
         stdin,
         stdout,
+        stderr: _stderr,
     } = spawn_handshaken_lsp_on_fixture(FIXTURE)?;
 
     drop(stdin);

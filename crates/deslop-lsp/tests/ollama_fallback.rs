@@ -62,6 +62,7 @@ fn lsp_survives_when_configured_ollama_endpoint_is_unreachable() -> Result<()> {
         mut child,
         mut stdin,
         stdout: _,
+        stderr: _stderr,
     } = spawn_handshaken_lsp_on_fixture(FIXTURE)?;
 
     let (_set_id, set_model) = unreachable_set_model()?;
@@ -99,6 +100,7 @@ fn lsp_survives_when_required_ollama_endpoint_is_unreachable() -> Result<()> {
         mut child,
         mut stdin,
         mut stdout,
+        stderr: _stderr,
     } = spawn_handshaken_lsp_on_fixture(FIXTURE)?;
 
     let reply = call(

@@ -90,7 +90,7 @@ fn vscode_core_notifications_are_implemented_or_explicitly_nooped() -> Result<()
 #[test]
 fn report_changed_fires_for_pure_removal_delta() -> Result<()> {
     let mut live = LiveFixture::open_with_clusters(CSHARP_FIXTURE)?;
-    let changed = live.save_awaiting_change(BETA_FILE, unrelated_csharp())?;
+    let changed = live.save_notifying_change(BETA_FILE, unrelated_csharp())?;
     ensure!(
         json_u64(&changed, NOTIFIED_REMOVED)? > 0,
         "reportChanged must describe at least one removed cluster"
@@ -315,6 +315,16 @@ impl LiveFixture {
     /// `deslop/reportChanged` the watcher must push for it.
     pub fn save_awaiting_change(&self, file: &str, text: &str) -> Result<serde_json::Value> {
         fs::write(self.path(file), text)?;
+        recv_method(&self.frames, REPORT_CHANGED, CHANGE_TIMEOUT)
+    }
+
+    /// Writes `text` to `file`, tells the server through
+    /// `workspace/didChangeWatchedFiles` as a client does, and waits for the
+    /// resulting `deslop/reportChanged`.
+    pub fn save_notifying_change(&mut self, file: &str, text: &str) -> Result<serde_json::Value> {
+        let path = self.path(file);
+        fs::write(&path, text)?;
+        write_frame(&mut self.stdin, &watched_file_changed(&path)?)?;
         recv_method(&self.frames, REPORT_CHANGED, CHANGE_TIMEOUT)
     }
 

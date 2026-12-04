@@ -43,16 +43,10 @@ use std::{
 };
 
 use anyhow::{anyhow, ensure, Context, Result};
-pub use live_chain::{
-    initialize_mcp, initialized_mcp, live_mcp_after_state_file, live_mcp_on_fixture,
-    live_mcp_with_baseline, lsp_with_seed_cache, mcp_without_lsp, overwrite_beta_with_unique_class,
-    rescan_call, tcp_live_mcp_after_state_file, wait_for_state_then_init_mcp, BETA_FILE,
-};
-use lsp_child::drain_in_background;
-pub use lsp_child::{
-    fixture_with_lsp, spawn_lsp_and_wait_for_socket, spawn_lsp_with_args, wait_for_path,
-    ChildKillOnDrop,
-};
+// Glob re-exports: each test binary uses a different slice of these, and
+// the Windows-only `tcp_transport` binary uses only a few.
+pub use live_chain::*;
+pub use lsp_child::*;
 #[cfg(unix)]
 pub use pids::{
     pid_exists, read_mcp_pid, terminate_pid, wait_for_pid_exit, KILLABLE_PARENT_SCRIPT,

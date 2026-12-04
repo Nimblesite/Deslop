@@ -6,7 +6,7 @@
 use std::{
     io::BufReader,
     path::Path,
-    process::{Child, ChildStdin, ChildStdout, Command, Stdio},
+    process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, Stdio},
 };
 
 use anyhow::{anyhow, Result};
@@ -65,18 +65,22 @@ pub struct HandshakenLsp {
     pub stdin: ChildStdin,
     /// The child's buffered stdout.
     pub stdout: BufReader<ChildStdout>,
+    /// The child's stderr pipe, held open: dropping it closes the pipe and
+    /// the server's next log write fails, ending it with the wrong code.
+    pub stderr: ChildStderr,
 }
 
 /// Copies `fixture`, spawns an unguarded LSP on it and completes the
 /// handshake — for the suites that end the process themselves.
 pub fn spawn_handshaken_lsp_on_fixture(fixture: &str) -> Result<HandshakenLsp> {
-    let (workspace, child, mut stdin, mut stdout, _stderr) = spawn_lsp_on_fixture(fixture)?;
+    let (workspace, child, mut stdin, mut stdout, stderr) = spawn_lsp_on_fixture(fixture)?;
     let _init = handshake(&mut stdin, &mut stdout)?;
     Ok(HandshakenLsp {
         workspace,
         child,
         stdin,
         stdout,
+        stderr,
     })
 }
 
