@@ -1401,18 +1401,23 @@ async fn deeply_nested_dart_change_is_skipped_without_crashing_the_session() -> 
     Ok(())
 }
 
-/// Writes `One.cs` and `Two.cs` copies of Alpha under each directory.
-fn write_nested_copies(root: &Path, directories: &[&str]) -> Result<()> {
+/// Copies `csharp-small`, writes `One.cs` and `Two.cs` copies of Alpha
+/// under each directory, then opens the session so the cold scan sees them.
+fn csharp_small_session_with_copies(
+    directories: &[&str],
+) -> Result<(tempfile::TempDir, AnalysisSession)> {
     const COPY_NAMES: [&str; 2] = ["One.cs", "Two.cs"];
-    let body = fs::read(root.join("Alpha.cs")).context("read Alpha")?;
+    let tmp = copy_fixture("csharp-small")?;
+    let body = fs::read(tmp.path().join("Alpha.cs")).context("read Alpha")?;
     for directory in directories {
-        let path = root.join(directory);
+        let path = tmp.path().join(directory);
         fs::create_dir_all(&path).with_context(|| format!("mkdir {directory}"))?;
         for name in COPY_NAMES {
             fs::write(path.join(name), &body).with_context(|| format!("write {name}"))?;
         }
     }
-    Ok(())
+    let session = live_session(tmp.path())?;
+    Ok((tmp, session))
 }
 
 /// #223: removing a whole directory must drive the live loop and evict
@@ -1423,11 +1428,10 @@ fn write_nested_copies(root: &Path, directories: &[&str]) -> Result<()> {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn removing_a_directory_evicts_every_occurrence_under_it() -> Result<()> {
     let _slot = live_slot().await;
-    let (tmp, mut session) = csharp_small_session()?;
     // Two byte-identical copies under a nested subtree form a guaranteed
     // `identical` cluster whose occurrences live entirely under `nested/`.
+    let (tmp, mut session) = csharp_small_session_with_copies(&["nested"])?;
     let nested = tmp.path().join("nested");
-    write_nested_copies(tmp.path(), &["nested"])?;
 
     let before = session.report();
     assert!(
@@ -1498,8 +1502,7 @@ async fn removing_a_single_file_evicts_its_occurrence() -> Result<()> {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn removing_a_directory_spares_a_sibling_with_a_shared_name_prefix() -> Result<()> {
     let _slot = live_slot().await;
-    let (tmp, mut session) = csharp_small_session()?;
-    write_nested_copies(tmp.path(), &["pkg", "pkg_twin"])?;
+    let (tmp, mut session) = csharp_small_session_with_copies(&["pkg", "pkg_twin"])?;
     let before = session.report();
     assert!(
         occurrences_with_component(&before, "pkg") >= 2
