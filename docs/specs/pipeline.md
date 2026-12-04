@@ -200,6 +200,17 @@ Every corpus-scale stage reports what it did as aggregate gate counters in a com
 
 Stage records log memory as `footprint_mib`: the figure the operating system holds against the process, the one Activity Monitor and Task Manager show. macOS reads `proc_pid_rusage` `ri_phys_footprint`, which counts compressed and swapped pages; Linux reads `VmRSS` plus `VmSwap` from `/proc/self/status`; Windows reads the private commit. The read is one system call, never a child process. The figure it replaced was `ps`'s resident set, spawned per record: it left compressed memory out, so a server the OS charged 2.1 GB logged 105 MB. `footprint_sees_memory_the_process_touches` pins that memory the process touches shows up in the figure.
 
+#### [PERF-FLUTTER-TODO-MEMORY] Every corpus-scale collection is held once, at its exact size, for as long as it is needed
+
+A large workspace has about a million fingerprints. At that size, each spare copy or idle buffer costs hundreds of megabytes, so every stage that holds corpus-wide data follows four rules.
+
+- **One copy at a time.** Records build straight into their final layout. Parallel shards merge in order into vectors sized to the exact total, so no stage holds a per-file buffer beside the flat one. Signatures stay in one contiguous segment per file, read through a borrowed view, rather than being merged into a second vector.
+- **Exact size.** Collections that live for the whole scan, such as tree child lists and the store's entry lists, are shrunk to their length. Collections a live edit reshapes give back spare capacity after a burst ([LIVE-SCHEDULER-HEAP-STEADY]).
+- **Never past last use.** Normalised trees are not kept between passes; a pass parses them from held sources when it needs them ([PIPELINE-INCREMENTAL-ANALYSIS-TREES]). Candidate pairs stream from band collisions into the gated set, with no unfiltered pair vector in between.
+- **Caches have a budget.** A tree-sitter tree costs about forty times its source. So the re-parse cache keeps trees up to a fixed number of source bytes and evicts the least recently used file. Per-range memos and the overlap measurer's endpoint views are capped too. An evicted entry is re-derived when it is next needed, so a budget costs time, never a result.
+
+Stages record memory at their boundaries as `footprint_mib` ([OBSERVE-FOOTPRINT]). A live session's ceiling is in [LIVE-SCHEDULER-MEMORY-CEILING]. Pinned by `cluster_filters/snippets/tree_store/tests.rs` (eviction, re-insertion and over-budget files), `pipeline/session/store_segment_tests.rs` (segmented signatures) and the `memory`, `memory_live` and `memory_lsp` heap targets ([TEST-MEMORY-BINARY]).
+
 ### [PIPELINE-INCREMENTAL] Persisted processing — the parse store
 Deslop persists processing to disk and re-derives only what changed. Each stored artefact is a computation result addressed by exactly the content that determines it, and [PIPELINE-DETERMINISM] makes the stored result bit-identical to recomputing it — a content-addressed store with correctness invariants, not a discardable accelerator hint. "Cache" survives in the surface names (`.deslop/cache/`, `cache_stats`, `FingerprintCache`) and in hit/miss vocabulary; the semantics are the ones this section states.
 
