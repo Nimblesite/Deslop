@@ -23,10 +23,11 @@ If a PR exists, update its body. No closing keywords (`fixes #n`, `closes #n`): 
 
 ### 3. Watch CI, fix root causes
 
-- **Freeze the branch.** On Too Many Cooks: `lock` the branch (`branch:<name>`), `message` every active agent (`status`) "CI run on <branch> — no pushes until I release the lock", and get each to acknowledge. A stray push invalidates the run.
+- **You are release captain.** On Too Many Cooks, `lock` the branch (`branch:<name>`) and `message` every active agent (`status`): "Release in progress on <branch>. I hold the push lock. No pushes without my go." Each must acknowledge. Compliance is mandatory: if an agent pushes or doesn't acknowledge, revert its push and tell the user.
+- **Enlist them.** Hand each agent a failing job, a root cause to chase, or a fix to prepare: one task each, file-locked, reported back on TMC. They commit locally and hand you the SHA; **you** review, batch and push. Only the captain pushes, once per CI run.
 - Watch with `gh pr checks <pr> --watch`; no busy-polling.
 - On failure: `gh run view <run-id> --log-failed`, then fix the **root cause** via `fix-bug`. ❌ retry-until-green, skipping or weakening tests, raising thresholds, lint `allow`s, `continue-on-error`. A flake is a bug: remove the nondeterminism.
-- Holding the lock, commit, push once, watch again. Release the lock and notify agents when green.
+- Holding the lock, push the batched fixes once and watch again. When green, release the lock and tell agents pushes are open.
 
 ### 4. Squash merge on green
 
@@ -63,7 +64,7 @@ Offload bounded legwork (a lint batch, a fixture, one failing test). **You own e
 
 ## Rules
 
-- One branch, one worktree. Commit and push after every step; during a freeze only the lock holder pushes.
+- One branch, one worktree. Commit and push after every step; while a release runs, only the captain pushes.
 - Root causes only; never back off a test, gate or threshold.
 - Never kill a VS Code process.
 - Report headlines: PR, merge commit, review verdict, tag, release URL, issues verified.
