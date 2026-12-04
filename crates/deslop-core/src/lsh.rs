@@ -35,9 +35,25 @@ pub const ROWS_PER_BAND: usize = 4;
 /// treat the feature as "infinitely far."
 const EMPTY_HASH_SENTINEL: u64 = u64::MAX;
 
-/// `MinHash` signature for one subtree. Fixed-length array to avoid
-/// per-call allocation in the hot loop.
-pub type Signature = [u64; SIGNATURE_LEN];
+/// One stored `MinHash` slot: the low 32 bits of the slot's 64-bit
+/// minimum ([LSH-SIGNATURE-SLOT-WIDTH]). Two slots whose 64-bit minima
+/// differ agree here with probability 2⁻³², so band collisions and
+/// Jaccard estimates are those of the 64-bit draw at half the memory.
+pub type SignatureSlot = u32;
+
+/// `MinHash` signature for one subtree, as stored and compared.
+/// Fixed-length array to avoid per-call allocation in the hot loop.
+pub type Signature = [SignatureSlot; SIGNATURE_LEN];
+
+/// The 64-bit `MinHash` a signature is built and folded in; stored only
+/// after [`narrow`] ([LSH-SIGNATURE-SLOT-WIDTH]).
+pub(crate) type WideSignature = [u64; SIGNATURE_LEN];
+
+/// Bytes in one band key: its rows, little-endian.
+pub(crate) const BAND_KEY_LEN: usize = ROWS_PER_BAND * size_of::<SignatureSlot>();
+
+/// One band's rows as an exact hash-map key.
+pub(crate) type BandKey = [u8; BAND_KEY_LEN];
 
 /// The all-zero signature — the neutral stand-in tests use for a
 /// fingerprint whose signature was never built.
@@ -178,7 +194,13 @@ impl SignatureLookup for SignatureIndex<'_> {
 /// per k-gram — 128× fewer hasher allocations than the naïve seeded approach.
 #[must_use]
 pub fn minhash_signature(kgrams: &[&[&'static str]]) -> Signature {
-    let mut signature: Signature = [EMPTY_HASH_SENTINEL; SIGNATURE_LEN];
+    narrow(&minhash_wide(kgrams))
+}
+
+/// The 64-bit `MinHash` of `kgrams`, before narrowing; the form
+/// signatures fold in ([PIPELINE-SIGNATURE-FOLD]).
+pub(crate) fn minhash_wide(kgrams: &[&[&'static str]]) -> WideSignature {
+    let mut signature: WideSignature = [EMPTY_HASH_SENTINEL; SIGNATURE_LEN];
     let mut expanded = [0u8; SIGNATURE_LEN * 8];
     for gram in kgrams {
         let gram_bytes = kgram_bytes(gram);
@@ -193,6 +215,19 @@ pub fn minhash_signature(kgrams: &[&[&'static str]]) -> Signature {
         }
     }
     signature
+}
+
+/// The stored signature of a 64-bit `MinHash`: each slot's low 32 bits
+/// ([LSH-SIGNATURE-SLOT-WIDTH]).
+#[must_use]
+pub(crate) fn narrow(wide: &WideSignature) -> Signature {
+    wide.map(low_bits)
+}
+
+/// The low 32 bits of `value`.
+fn low_bits(value: u64) -> SignatureSlot {
+    let [first, second, third, fourth, ..] = value.to_le_bytes();
+    SignatureSlot::from_le_bytes([first, second, third, fourth])
 }
 
 /// Returns Jaccard similarity estimate in `[0.0, 1.0]` between two

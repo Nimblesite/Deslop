@@ -29,7 +29,10 @@ use super::{
 };
 use crate::{
     fingerprint::Fingerprint,
-    lsh::{band_key, emit_sorted_star, Signature, SignatureLookup, BANDS, ROWS_PER_BAND},
+    lsh::{
+        band_key, emit_sorted_star, BandKey, Signature, SignatureLookup, SignatureSlot, BANDS,
+        ROWS_PER_BAND,
+    },
     state::FileId,
 };
 
@@ -56,7 +59,7 @@ pub(crate) struct RetiredKeys {
     /// Structural hashes of removed records.
     hashes: HashSet<[u8; 32]>,
     /// Band keys of removed records, per band.
-    bands: Vec<HashSet<[u8; 32]>>,
+    bands: Vec<HashSet<BandKey>>,
 }
 
 impl RetiredKeys {
@@ -73,7 +76,7 @@ impl RetiredKeys {
     }
 
     /// The removed records' keys in `band`.
-    fn band(&self, band: usize) -> impl Iterator<Item = &[u8; 32]> {
+    fn band(&self, band: usize) -> impl Iterator<Item = &BandKey> {
         self.bands.get(band).into_iter().flatten()
     }
 }
@@ -199,7 +202,7 @@ fn band_groups<S: BuildHasher>(
     changed: &[usize],
 ) -> Vec<Vec<usize>> {
     let dirty = dirty_band_keys(corpus, band, changed);
-    let first_rows: HashSet<u64> = dirty.iter().filter_map(first_row).collect();
+    let first_rows: HashSet<SignatureSlot> = dirty.iter().filter_map(first_row).collect();
     let row = band.saturating_mul(ROWS_PER_BAND);
     let members = (0..corpus.signatures.len())
         .filter_map(|index| Some((index, corpus.signatures.signature(index)?)))
@@ -210,7 +213,7 @@ fn band_groups<S: BuildHasher>(
         })
         .map(|(index, signature)| (index, band_key(signature, band)))
         .filter(|(_, key)| dirty.contains(key));
-    let mut groups: BTreeMap<[u8; 32], Vec<usize>> = BTreeMap::new();
+    let mut groups: BTreeMap<BandKey, Vec<usize>> = BTreeMap::new();
     for (index, key) in members {
         groups.entry(key).or_default().push(index);
     }
@@ -223,8 +226,8 @@ fn dirty_band_keys<S: BuildHasher>(
     corpus: &EditedCorpus<'_, S>,
     band: usize,
     changed: &[usize],
-) -> HashSet<[u8; 32]> {
-    let mut dirty: HashSet<[u8; 32]> = corpus.retired.band(band).copied().collect();
+) -> HashSet<BandKey> {
+    let mut dirty: HashSet<BandKey> = corpus.retired.band(band).copied().collect();
     dirty.extend(
         changed
             .iter()
@@ -234,10 +237,10 @@ fn dirty_band_keys<S: BuildHasher>(
     dirty
 }
 
-/// A band key's first row, the value its sort tag truncates to.
-fn first_row(key: &[u8; 32]) -> Option<u64> {
-    key.first_chunk::<8>()
-        .map(|bytes| u64::from_le_bytes(*bytes))
+/// A band key's first row, the cheap filter applied before a member's full key is built.
+fn first_row(key: &BandKey) -> Option<SignatureSlot> {
+    key.first_chunk::<{ size_of::<SignatureSlot>() }>()
+        .map(|bytes| SignatureSlot::from_le_bytes(*bytes))
 }
 
 /// The kept pairs while dirty buckets are re-starred.

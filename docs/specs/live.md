@@ -264,7 +264,7 @@ A live session that is edited and then put back holds the same heap it held befo
 
 ### [LIVE-SCHEDULER-HEAP-PASS-PEAK] One edit borrows heap in proportion to the session
 
-A saved edit's pass may allocate a working set beside the session's resident data, but that working set scales with what the session holds, never with corpus size times worker count. The `memory_live` target's `one_edit_pass_borrows_heap_in_proportion_to_the_session` warms a session of near-duplicate classes and holds one edit's peak heap to `MAX_PASS_PEAK_RATIO` times the heap at rest. The per-worker gate memos were the case this rule names ([FUSED-CONTENT-GATE-MEMO-SPARSE]).
+A saved edit's pass may allocate a working set beside the session's resident data, but that working set scales with what the session holds, never with corpus size times worker count. The `memory_live` target's `one_edit_pass_borrows_heap_in_proportion_to_the_session` warms a session of near-duplicate classes and holds one edit's peak heap to `MAX_PASS_PEAK_PERCENT` of the heap at rest. The per-worker gate memos were the case this rule names ([FUSED-CONTENT-GATE-MEMO-SPARSE]).
 
 ### [LIVE-SCHEDULER-HEAP-RETURN] Freed pass memory goes back to the system
 

@@ -242,10 +242,10 @@ fn fallback_signature_slots_are_architecture_independent() {
         signature.get(..4),
         Some(
             &[
-                13_181_474_024_201_563_239_u64,
-                1_576_249_985_012_619_851,
-                14_983_257_718_629_721_174,
-                4_485_375_611_891_913_186,
+                1_553_116_263_u32,
+                2_447_661_643,
+                2_836_259_926,
+                3_204_747_746,
             ][..]
         ),
         "the fallback signature's leading slots moved — either the \
