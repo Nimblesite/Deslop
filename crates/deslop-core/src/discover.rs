@@ -8,6 +8,7 @@
 //! `FileRegistry`.
 
 use std::{
+    cmp::Ordering,
     collections::{BTreeMap, HashMap},
     hash::BuildHasher,
     path::{Path, PathBuf},
@@ -252,6 +253,23 @@ pub struct DiscoveredFile {
     /// overlays and by the pipeline to route the file to the right
     /// parser.
     pub language: &'static str,
+}
+
+impl DiscoveredFile {
+    /// The files in the store's canonical order — ascending
+    /// `(path, file id)` ([PIPELINE-DETERMINISM]).
+    pub(crate) fn in_canonical_order(files: &[Self]) -> Vec<&Self> {
+        let mut ordered: Vec<&Self> = files.iter().collect();
+        ordered.sort_by(|left, right| Self::canonical_order(left, right));
+        ordered
+    }
+
+    /// Ascending `(path, file id)`.
+    fn canonical_order(left: &Self, right: &Self) -> Ordering {
+        left.path
+            .cmp(&right.path)
+            .then(left.file_id.cmp(&right.file_id))
+    }
 }
 
 /// Walks `root` and registers every file whose lowercase extension is in

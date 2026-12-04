@@ -2,9 +2,9 @@
 
 use std::path::PathBuf;
 
+use crate::common::ranked::indexed_fingerprint;
 use anyhow::{Context, Result};
 use deslop_core::{
-    ast::ByteRange,
     embedding::{cosine_similarity, embedding_pairs, EmbeddingPair},
     fingerprint::Fingerprint,
     state::FileRegistry,
@@ -18,6 +18,10 @@ const ADMISSION_FLOOR: f64 = 0.80;
 /// Near-tied decoys crowding the query. More than `TOP_K` (5), so the
 /// truncation is structural rather than a tie-break coincidence.
 const DECOYS: usize = 10;
+/// Distance between fixture members' start offsets.
+const INDEX_STRIDE: usize = 10;
+/// Length and node count of each small fixture member.
+const MEMBER_EXTENT: usize = 5;
 
 #[test]
 fn embedding_pairs_dedupes_bidirectional_hits_and_filters_weak_neighbors() {
@@ -57,15 +61,7 @@ fn fixture_vectors() -> (Vec<Fingerprint>, Vec<Vec<f32>>) {
 }
 
 fn fingerprint(file_id: deslop_core::state::FileId, index: usize) -> Fingerprint {
-    Fingerprint {
-        hash: [u8::try_from(index).unwrap_or_default(); 32],
-        file_id,
-        byte_range: ByteRange {
-            start: index.saturating_mul(10),
-            end: index.saturating_mul(10).saturating_add(5),
-        },
-        node_count: 5,
-    }
+    indexed_fingerprint(file_id, index, MEMBER_EXTENT, INDEX_STRIDE, MEMBER_EXTENT)
 }
 
 /// [FUSED-EMBED-PROVIDER] A pair whose measured cosine clears the

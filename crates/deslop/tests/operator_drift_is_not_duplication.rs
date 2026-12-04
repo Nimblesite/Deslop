@@ -124,8 +124,7 @@ fn occurrence_covers(occurrence: &Value, file: &str, line: u64) -> bool {
         .as_str()
         .and_then(|path| std::path::Path::new(path).file_name())
         .is_some_and(|name| name == file);
-    let start = field(occurrence, "start_line").as_u64().unwrap_or(0);
-    let end = field(occurrence, "end_line").as_u64().unwrap_or(0);
+    let (start, end) = occurrence_line_span(occurrence);
     path_matches && start <= line && line <= end
 }
 

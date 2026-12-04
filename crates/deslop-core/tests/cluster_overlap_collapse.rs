@@ -13,12 +13,12 @@
 //! *chosen representative* loses that bridge the moment the bridge is
 //! not the representative, and reports one region as two.
 
+use crate::common::ranked::{materialise, member_ranges};
 use deslop_core::{
     ast::ByteRange,
-    cluster::{build_ranked_fused_clusters, Cluster, ClusterBuildInputs},
+    cluster::Cluster,
     fingerprint::Fingerprint,
     pair::{FusedCluster, FusedEdge},
-    report_fixtures::{UniformKind, FIXTURE_KIND},
     state::{FileId, FileRegistry},
 };
 
@@ -49,34 +49,13 @@ fn ranked_with_edges(members: &[Fingerprint], edges: Vec<FusedEdge>) -> Vec<Clus
         edges,
         shape_family: None,
     }];
-    build_ranked_fused_clusters(&ClusterBuildInputs {
-        fingerprints: members,
-        fused_clusters: &fused,
-        trees: &[],
-        sources: &std::collections::HashMap::new(),
-        file_languages: &std::collections::HashMap::new(),
-        file_paths: &std::collections::HashMap::new(),
-        kinds: &UniformKind(FIXTURE_KIND),
-    })
+    materialise(members, &fused, &std::collections::HashMap::new())
 }
 
 /// Runs the clustering stage with no surviving discovery edge, which is
 /// what a purely structural hash-identical bucket looks like.
 fn ranked(members: &[Fingerprint]) -> Vec<Cluster> {
     ranked_with_edges(members, Vec::new())
-}
-
-/// One cluster's member byte ranges, in published order. Four call sites
-/// respelled this same `members.iter().map(..).collect()` chain; Deslop
-/// scored the copies `identical`/`nearly_identical` against this repo's
-/// own corpus, and a divergent respelling would have meant two tests
-/// disagreeing about what "the published range" is.
-fn member_ranges(cluster: &Cluster) -> Vec<(usize, usize)> {
-    cluster
-        .members
-        .iter()
-        .map(|found| (found.byte_range.start, found.byte_range.end))
-        .collect()
 }
 
 /// One surviving discovery edge between two fingerprint indices.

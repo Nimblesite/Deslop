@@ -30,6 +30,33 @@ pub(crate) fn duplicated_loc(report: &Value) -> u64 {
         .unwrap_or_default()
 }
 
+/// `metrics.analysed_loc`, defaulting to `0` so a missing metric fails
+/// an at-least assertion instead of passing it.
+pub(crate) fn analysed_loc(report: &Value) -> u64 {
+    metric_field(report, "analysed_loc")
+        .as_u64()
+        .unwrap_or_default()
+}
+
+/// The sum of `name` over every `per_file` row, or `0` with no rows.
+/// The repo-level figure must equal it — two views of one measurement —
+/// so the golden and store-accounting suites both compare against this
+/// sum rather than the renderer's total alone.
+pub(crate) fn summed_per_file(report: &Value, name: &str) -> u64 {
+    per_file_metrics(report)
+        .iter()
+        .map(|row| field(row, name).as_u64().unwrap_or_default())
+        .sum()
+}
+
+/// `metrics.duplication_percent`, or `-1.0` when absent so a missing
+/// figure can never pass a comparison against it.
+pub(crate) fn duplication_percent(report: &Value) -> f64 {
+    metric_field(report, "duplication_percent")
+        .as_f64()
+        .unwrap_or(-1.0)
+}
+
 /// Reads a file's duplicated-line count, requiring its metric row and
 /// count to be present so an omitted file cannot masquerade as rejected.
 pub(crate) fn duplicated_loc_for_path(report: &Value, path: &str) -> Result<u64> {
@@ -123,6 +150,25 @@ pub(crate) fn expect_visible_only<'a>(
          hidden: {report:#}"
     );
     visible
+}
+
+/// Asserts `candidates` holds exactly `count` findings and returns the
+/// first, failing with `why` and the whole report otherwise: the "one
+/// finding, and here it is" step every collapse suite opens with.
+///
+/// # Errors
+///
+/// Returns an error when the count was asserted above but no candidate exists.
+pub(crate) fn expect_candidates<'a>(
+    report: &'a Value,
+    candidates: &'a [Value],
+    count: usize,
+    why: &str,
+) -> Result<&'a Value> {
+    assert_eq!(candidates.len(), count, "{why}: {report:#}");
+    candidates
+        .first()
+        .ok_or_else(|| anyhow!("finding count asserted to be {count} above"))
 }
 
 /// The sole visible cluster, asserted to exist.
@@ -222,6 +268,9 @@ pub(crate) fn assert_cluster_mentions(
 
 /// A ratio rendered as a percentage.
 const PERCENT_SCALE: f64 = 100.0;
+/// Tolerance for comparing a rendered percentage against its exact
+/// re-derivation — the renderer rounds, the assertion does not.
+const PERCENT_TOLERANCE: f64 = 0.0001;
 
 /// Lossless `u64 → f64` for LOC counts and cluster sizes (all far below
 /// `2^32`), mirroring the renderer's own clamp-then-widen order. Every
@@ -231,35 +280,63 @@ pub(crate) fn loc_as_f64(value: u64) -> Result<f64> {
     Ok(f64::from(u32::try_from(value)?))
 }
 
-/// [METRICS-REPO] Asserts the report's percentage is exactly the report's
-/// own line counts, at the repo level and for every file it lists. The
-/// headline figure is the reader's to check: a percentage that does not
-/// divide the lines beside it is a transparency defect whatever the
-/// clusters say.
-pub(crate) fn assert_percent_matches_lines(report: &Value) -> Result<()> {
-    let rows = std::iter::once(("<repo>", field(report, "metrics"))).chain(
-        per_file_metrics(report)
-            .iter()
-            .map(|row| (field(row, "path").as_str().unwrap_or("?"), row)),
+/// The percentage `duplicated` lines are of `analysed` lines, divided
+/// exactly through [`loc_as_f64`] — the one re-derivation every metric
+/// suite compares the renderer's `duplication_percent` against.
+///
+/// # Errors
+///
+/// Returns an error when either count exceeds `u32::MAX`.
+pub(crate) fn percent_of(duplicated: u64, analysed: u64) -> Result<f64> {
+    Ok(PERCENT_SCALE * loc_as_f64(duplicated)? / loc_as_f64(analysed)?)
+}
+
+/// Asserts two percentages agree to within [`PERCENT_TOLERANCE`]. `what`
+/// names the figure being compared in the failure message.
+pub(crate) fn assert_percent_close(actual: f64, expected: f64, what: &str) {
+    assert!(
+        (actual - expected).abs() < PERCENT_TOLERANCE,
+        "{what}: got {actual}, want {expected}"
     );
-    for (label, row) in rows {
-        let analysed = field(row, "analysed_loc").as_u64().unwrap_or(0);
-        let duplicated = field(row, "duplicated_loc").as_u64().unwrap_or(0);
-        let percent = field(row, "duplication_percent").as_f64().unwrap_or(-1.0);
-        // Through `loc_as_f64`, like every other metric re-derivation
-        // here: a raw `as f64` would round a count silently, which is
-        // the one thing an assertion about an exact division may not do.
-        let expected = if analysed == 0 {
-            0.0
-        } else {
-            loc_as_f64(duplicated)? / loc_as_f64(analysed)? * PERCENT_SCALE
-        };
-        assert!(
-            (percent - expected).abs() < 0.0001,
-            "{label}: duplication_percent must be duplicated_loc / analysed_loc \
-             — {duplicated}/{analysed} is {expected}, the report says {percent}: \
-             {report:#}"
-        );
+}
+
+/// [METRICS-REPO] Asserts `row`'s `duplication_percent` is exactly its
+/// own `duplicated_loc / analysed_loc`. The headline figure is the
+/// reader's to check: a percentage that does not divide the lines beside
+/// it is a transparency defect whatever the clusters say. `what` names
+/// the row.
+///
+/// # Errors
+///
+/// Returns an error when a count exceeds `u32::MAX`.
+pub(crate) fn assert_percent_matches_lines(row: &Value, what: &str) -> Result<()> {
+    let analysed = field(row, "analysed_loc").as_u64().unwrap_or(0);
+    let duplicated = field(row, "duplicated_loc").as_u64().unwrap_or(0);
+    let percent = field(row, "duplication_percent").as_f64().unwrap_or(-1.0);
+    let expected = if analysed == 0 {
+        0.0
+    } else {
+        percent_of(duplicated, analysed)?
+    };
+    assert!(
+        (percent - expected).abs() < PERCENT_TOLERANCE,
+        "{what}: duplication_percent must be duplicated_loc / analysed_loc \
+         — {duplicated}/{analysed} is {expected}, the report says {percent}: {row}"
+    );
+    Ok(())
+}
+
+/// [`assert_percent_matches_lines`] for the repo row and every
+/// `per_file` row of `report`.
+///
+/// # Errors
+///
+/// Returns an error when a count exceeds `u32::MAX`.
+pub(crate) fn assert_report_percents_match_lines(report: &Value) -> Result<()> {
+    assert_percent_matches_lines(field(report, "metrics"), "<repo>")?;
+    for row in per_file_metrics(report) {
+        let path = field(row, "path").as_str().unwrap_or("?");
+        assert_percent_matches_lines(row, path)?;
     }
     Ok(())
 }
@@ -324,6 +401,6 @@ pub(crate) fn expect_only_finding_is_the_pair(
         line_count(&expected),
         "{why} the metric counts the pair's lines: {report:#}"
     );
-    assert_percent_matches_lines(report)?;
+    assert_report_percents_match_lines(report)?;
     occurrence_texts(scan_root, cluster)
 }

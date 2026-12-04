@@ -10,9 +10,11 @@ use super::super::{
 };
 use crate::{
     ast::NormalizedNode,
+    cluster_fixtures::fingerprint_of,
     content::ContentMeasurer,
-    fingerprint::{subtree_hash, Fingerprint, HashScratch},
+    fingerprint::Fingerprint,
     lang::LanguageParser,
+    overlap::shapes::{wide_function, RETURNS_ACCUMULATOR},
     pair::{
         CandidatePair, PairScore, FUSED_THRESHOLD, LSH_ONLY_MIN_JACCARD, LSH_ONLY_MIN_NODE_COUNT,
         SHARED_SUBTREE_MIN_JACCARD,
@@ -72,27 +74,10 @@ pub(super) fn parse(
     source: &str,
     file_id: FileId,
 ) -> Result<(NormalizedNode, Fingerprint), String> {
-    let tree = crate::lang::rust_lang::RustParser
+    let tree = crate::lang::rust_lang::PARSER
         .parse_and_normalize(source.as_bytes(), file_id)
         .map_err(|error| format!("the Rust fixture must parse: {error}"))?;
-    let whole = Fingerprint {
-        hash: subtree_hash(&tree, &mut HashScratch::default()),
-        file_id,
-        byte_range: tree.byte_range,
-        node_count: tree.subtree_node_count(),
-    };
-    Ok((tree, whole))
-}
-
-/// A wide function past every gate: well over the LSH-only floor
-/// and large enough for real overlap measurement.
-fn wide_function(statements: usize) -> String {
-    let body = (0..statements).fold(String::new(), |mut body, index| {
-        use std::fmt::Write as _;
-        let _written = writeln!(body, "    total = total + {index};");
-        body
-    });
-    format!("fn alpha(seed: u32) -> u32 {{\n    let mut total = seed;\n{body}    total\n}}\n")
+    Ok((tree.clone(), fingerprint_of(&tree)))
 }
 
 /// A rescue-eligible cross-file pair over two whole-file endpoints.
@@ -126,8 +111,14 @@ pub(super) fn eligible_pair(nodes: usize) -> CandidatePair {
 fn sharded_rescue_matches_serial_outcomes() -> Result<(), String> {
     let pair_count = MIN_SHARD_WORK.get().saturating_mul(2);
     let (left_id, right_id) = rust_pair_ids();
-    let left_source = wide_function(SHARD_STATEMENTS);
-    let right_source = wide_function(SHARD_STATEMENTS.saturating_add(1));
+    // Wide functions past every gate: well over the LSH-only floor and
+    // large enough for real overlap measurement.
+    let left_source = wide_function("alpha", SHARD_STATEMENTS, RETURNS_ACCUMULATOR);
+    let right_source = wide_function(
+        "alpha",
+        SHARD_STATEMENTS.saturating_add(1),
+        RETURNS_ACCUMULATOR,
+    );
     let left = parse(&left_source, left_id)?;
     let right = parse(&right_source, right_id)?;
     let nodes = left.1.node_count;

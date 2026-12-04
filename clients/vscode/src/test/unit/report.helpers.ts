@@ -1,9 +1,9 @@
 import { Report, ReportCluster, RepoMetrics } from "../../types/report";
-import { emptyReport, metrics } from "./report-store.helpers";
+import { delta, emptyReport, metrics } from "./report-store.helpers";
 import { stampRanks } from "../cluster.helpers";
 
 /** Re-exported so a suite needs one helper module, not two. */
-export { emptyReport };
+export { delta, emptyReport };
 
 /**
  * The zero-valued metrics block. Was a byte-identical second copy of

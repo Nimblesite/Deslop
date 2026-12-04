@@ -248,11 +248,24 @@ fn a_scenario_tail_is_never_welded_onto_a_copied_scenario() -> Result<()> {
     let root = fixture(SCENARIO_TAIL_FIXTURE);
     for floor in NODE_FLOORS {
         let report = run_report(&root, floor)?;
-        assert_no_cluster_mixes_row_counts(&report, floor);
-        assert_no_occurrence_opens_mid_line(&root, &report, floor)?;
-        assert_node_count_fits_every_member(&report, floor);
-        assert_only_the_copy_is_published(&report, floor, &COPIED_SCENARIO);
+        assert_scenario_contract(&root, &report, floor, &COPIED_SCENARIO)?;
     }
+    Ok(())
+}
+
+/// The four contracts every scenario report holds at `floor`: no cluster
+/// mixes row counts, no occurrence opens mid-line, every member fits the
+/// node count, and only `copied` is published.
+fn assert_scenario_contract(
+    root: &std::path::Path,
+    report: &Value,
+    floor: u32,
+    copied: &CopiedRun,
+) -> Result<()> {
+    assert_no_cluster_mixes_row_counts(report, floor);
+    assert_no_occurrence_opens_mid_line(root, report, floor)?;
+    assert_node_count_fits_every_member(report, floor);
+    assert_only_the_copy_is_published(report, floor, copied);
     Ok(())
 }
 
@@ -289,10 +302,7 @@ const COPIED_PREAMBLE: CopiedRun = CopiedRun {
 fn a_shared_preamble_never_rescues_a_stranger_onto_a_copied_run() -> Result<()> {
     let root = fixture(SHARED_PREAMBLE_FIXTURE);
     let report = run_report(&root, PREAMBLE_FLOOR)?;
-    assert_no_cluster_mixes_row_counts(&report, PREAMBLE_FLOOR);
-    assert_no_occurrence_opens_mid_line(&root, &report, PREAMBLE_FLOOR)?;
-    assert_node_count_fits_every_member(&report, PREAMBLE_FLOOR);
-    assert_only_the_copy_is_published(&report, PREAMBLE_FLOOR, &COPIED_PREAMBLE);
+    assert_scenario_contract(&root, &report, PREAMBLE_FLOOR, &COPIED_PREAMBLE)?;
     let above = run_report(&root, ABOVE_PREAMBLE_FLOOR)?;
     assert_nothing_is_published(&above, ABOVE_PREAMBLE_FLOOR);
     Ok(())

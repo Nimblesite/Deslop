@@ -7,17 +7,14 @@
 //! `WorkspaceEdit` client-side, and asserts the resulting buffer
 //! matches the shared golden snapshot.
 
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    time::Instant,
-};
+use std::{fs, path::PathBuf, time::Instant};
 
 use anyhow::{anyhow, ensure, Context, Result};
 use common::{
     session::{FixtureSession, CONSOLIDATE_OFFER_TITLE, MERGE_OFFER_TITLE},
     ANALYSIS_TIMEOUT, POLL_INTERVAL,
 };
+use deslop_test_support::lsp_position::apply_text_edits;
 use serde_json::{json, Value};
 
 use crate::common;
@@ -28,55 +25,14 @@ const UNSAVED_LINE_COUNT: u32 = 2;
 
 /// Golden files live beside this test per [AUTOFIX-EXTRACT-TESTING].
 fn golden(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests")
-        .join("fixtures")
-        .join("code_action")
-        .join(name)
+    deslop_test_support::fixtures::code_action_golden(name)
 }
 
-/// Applies LSP `TextEdit`s (descending start order) to an ASCII source
-/// buffer, mirroring the editor's atomic `workspace/applyEdit`.
-fn apply_text_edits(source: &str, edits: &[Value]) -> Result<String> {
-    ensure!(
-        source.is_ascii(),
-        "fixture must stay ASCII for the test's offset math"
-    );
-    let mut buffer = source.to_owned();
-    for edit in edits {
-        let start = byte_offset(source, edit.pointer("/range/start").context("edit start")?)?;
-        let end = byte_offset(source, edit.pointer("/range/end").context("edit end")?)?;
-        let new_text = edit
-            .pointer("/newText")
-            .and_then(Value::as_str)
-            .context("edit newText")?;
-        ensure!(start <= end && end <= buffer.len(), "edit range in bounds");
-        buffer.replace_range(start..end, new_text);
-    }
-    Ok(buffer)
-}
-
-/// ASCII line/character → byte offset against the ORIGINAL buffer (the
-/// edits are descending, so untouched offsets stay valid during apply).
-fn byte_offset(source: &str, position: &Value) -> Result<usize> {
-    let line = position
-        .pointer("/line")
-        .and_then(Value::as_u64)
-        .context("position line")?;
-    let character = position
-        .pointer("/character")
-        .and_then(Value::as_u64)
-        .context("position character")?;
-    let line_start = source
-        .split_inclusive('\n')
-        .scan(0_usize, |offset, text| {
-            let start = *offset;
-            *offset = offset.saturating_add(text.len());
-            Some(start)
-        })
-        .nth(usize::try_from(line).context("line fits usize")?)
-        .context("line exists in fixture")?;
-    Ok(line_start.saturating_add(usize::try_from(character).context("character fits usize")?))
+/// Requires `applied` to equal the golden `golden_name`, for `why`.
+fn assert_matches_golden(applied: &str, golden_name: &str, why: &str) -> Result<()> {
+    let expected = fs::read_to_string(golden(golden_name)).context("golden")?;
+    ensure!(applied == expected, "{why}.\n--- applied ---\n{applied}");
+    Ok(())
 }
 
 /// [AUTOFIX-EXTRACT-TESTING] case 1: a C# fixture with two
@@ -149,12 +105,11 @@ fn csharp_type1_fixture_offers_and_applies_extract_action() -> Result<()> {
     let file = session.workspace.path().join("InvoiceMath.cs");
     let source = fs::read_to_string(&file).context("fixture source")?;
     let applied = apply_text_edits(&source, &edits)?;
-    let expected = fs::read_to_string(golden("InvoiceMath.applied.cs")).context("golden")?;
-    ensure!(
-        applied == expected,
-        "applied buffer must match the shared golden.\n--- applied ---\n{applied}"
-    );
-    Ok(())
+    assert_matches_golden(
+        &applied,
+        "InvoiceMath.applied.cs",
+        "applied buffer must match the shared golden",
+    )
 }
 
 /// [LIVE-OPEN-BUFFERS] [AUTOFIX-EXTRACT-CODE-ACTION] Offsets, range and edits
@@ -377,9 +332,7 @@ fn range_outside_occurrences_offers_no_action() -> Result<()> {
 #[test]
 fn merge_fixture_offers_and_resolves_rewrite_action() -> Result<()> {
     let mut session = FixtureSession::open("csharp-merge-leafgap")?;
-    let offer = session.rewrite_offer("RateLimits.cs", (4, 6), MERGE_OFFER_TITLE)?;
-
-    let resolved = session.call("codeAction/resolve", &offer)?;
+    let resolved = session.resolved_offer("RateLimits.cs", (4, 6), MERGE_OFFER_TITLE)?;
     let edits = resolved
         .pointer("/result/edit/documentChanges/0/edits")
         .and_then(Value::as_array)
@@ -393,12 +346,11 @@ fn merge_fixture_offers_and_resolves_rewrite_action() -> Result<()> {
     let file = session.workspace.path().join("RateLimits.cs");
     let source = fs::read_to_string(&file)?;
     let applied = apply_text_edits(&source, &edits)?;
-    let expected = fs::read_to_string(golden("RateLimits.merged.cs")).context("golden")?;
-    ensure!(
-        applied == expected,
-        "resolved merge must match the shared golden.\n--- applied ---\n{applied}"
-    );
-    Ok(())
+    assert_matches_golden(
+        &applied,
+        "RateLimits.merged.cs",
+        "resolved merge must match the shared golden",
+    )
 }
 
 /// [AUTOFIX-CONSOLIDATE-SURFACE] The cross-file Rust fixture holds
@@ -415,8 +367,7 @@ fn merge_fixture_offers_and_resolves_rewrite_action() -> Result<()> {
 #[test]
 fn cross_file_fixture_offers_and_resolves_consolidate_action() -> Result<()> {
     let mut session = FixtureSession::open("rust-consolidate")?;
-    let offer = session.rewrite_offer("pricing_b.rs", (2, 5), CONSOLIDATE_OFFER_TITLE)?;
-    let resolved = session.call("codeAction/resolve", &offer)?;
+    let resolved = session.resolved_offer("pricing_b.rs", (2, 5), CONSOLIDATE_OFFER_TITLE)?;
     ensure!(
         resolved.pointer("/result/disabled").is_none(),
         "a consolidation the gate admits carries no refusal: {resolved}"
@@ -463,8 +414,7 @@ fn cross_file_fixture_offers_and_resolves_consolidate_action() -> Result<()> {
 #[test]
 fn drifted_fixture_resolve_disables_with_reason() -> Result<()> {
     let mut session = FixtureSession::open("csharp-merge-leafdrift")?;
-    let offer = session.rewrite_offer("DriftLimits.cs", (4, 6), MERGE_OFFER_TITLE)?;
-    let resolved = session.call("codeAction/resolve", &offer)?;
+    let resolved = session.resolved_offer("DriftLimits.cs", (4, 6), MERGE_OFFER_TITLE)?;
     ensure!(
         resolved.pointer("/result/edit").is_none(),
         "no edit attaches to a refused merge"

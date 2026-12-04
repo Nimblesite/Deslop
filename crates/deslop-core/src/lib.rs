@@ -21,6 +21,8 @@ pub mod buckets;
 pub mod clone_category;
 pub mod cluster;
 mod cluster_filters;
+#[cfg(any(test, feature = "test-support"))]
+pub mod cluster_fixtures;
 pub mod config;
 pub mod content;
 mod counters;

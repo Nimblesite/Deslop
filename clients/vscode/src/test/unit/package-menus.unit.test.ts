@@ -3,7 +3,7 @@
 
 import * as assert from "node:assert/strict";
 
-import { extensionPackage, PackageContribution } from "./package.helpers";
+import { extensionPackage, type MenuContribution, type PackageContribution } from "./package.helpers";
 
 function commandTitle(pkg: PackageContribution, command: string): string | undefined {
   return pkg.contributes.commands.find((item) => item.command === command)?.title;
@@ -12,6 +12,13 @@ function commandTitle(pkg: PackageContribution, command: string): string | undef
 function navigationOrder(group?: string): number {
   const match = /navigation@(\d+)/.exec(group ?? "");
   return match ? Number(match[1]) : Number.MAX_SAFE_INTEGER;
+}
+
+/** The Top Offenders view's title-bar menu items, in manifest order. */
+function topOffendersTitleItems(): MenuContribution[] {
+  return (extensionPackage().contributes.menus["view/title"] ?? []).filter((item) =>
+    item.when?.includes(TOP_OFFENDERS_VIEW),
+  );
 }
 
 // [VSIX-PAIR-COMPARE] Tree rows expose the canonical comparison directly.
@@ -24,6 +31,8 @@ const COMPARE_PAIR_COMMAND = "deslop.comparePair";
 const CHOOSE_GROUPING_COMMAND = "deslop.topOffenders.chooseGrouping";
 const TOP_OFFENDERS_VIEW = "view == deslop.topOffenders";
 const GROUPING_SLOT = "navigation@1";
+const EXPAND_ALL_COMMAND = "deslop.topOffenders.expandAll";
+const COLLAPSE_ALL_COMMAND = "deslop.topOffenders.collapseAll";
 
 /** Settings under this prefix fed the retired `[ranking]` policy. */
 const RETIRED_RANKING_SETTING_PREFIX = "deslop.ranking.";
@@ -96,17 +105,14 @@ suite("package menu contributions", () => {
     // [VSIX-TOP-OFFENDERS-TOOLBAR] The two bulk actions must sit next to each
     // other in the title bar, with no other action between them.
     const pkg = extensionPackage();
-    const titleItems = (pkg.contributes.menus["view/title"] ?? []).filter((item) =>
-      item.when?.includes("view == deslop.topOffenders"),
-    );
-    const ordered = titleItems
+    const ordered = topOffendersTitleItems()
       .filter((item) => navigationOrder(item.group) !== Number.MAX_SAFE_INTEGER)
       .slice()
       .sort((left, right) => navigationOrder(left.group) - navigationOrder(right.group))
       .map((item) => item.command);
 
-    const expandIndex = ordered.indexOf("deslop.topOffenders.expandAll");
-    const collapseIndex = ordered.indexOf("deslop.topOffenders.collapseAll");
+    const expandIndex = ordered.indexOf(EXPAND_ALL_COMMAND);
+    const collapseIndex = ordered.indexOf(COLLAPSE_ALL_COMMAND);
     assert.ok(expandIndex >= 0, "Expand All must be a Top Offenders title action");
     assert.ok(collapseIndex >= 0, "Collapse All must be a Top Offenders title action");
     assert.equal(
@@ -114,24 +120,15 @@ suite("package menu contributions", () => {
       expandIndex + 1,
       `Expand All and Collapse All must be adjacent in the title bar, got order: ${ordered.join(", ")}`,
     );
-    assert.equal(
-      commandTitle(pkg, "deslop.topOffenders.collapseAll"),
-      "Deslop: Collapse All Top Offenders",
-    );
-    assert.equal(
-      commandTitle(pkg, "deslop.topOffenders.expandAll"),
-      "Deslop: Expand All Top Offenders",
-    );
+    assert.equal(commandTitle(pkg, COLLAPSE_ALL_COMMAND), "Deslop: Collapse All Top Offenders");
+    assert.equal(commandTitle(pkg, EXPAND_ALL_COMMAND), "Deslop: Expand All Top Offenders");
   });
 
   // [FACET-TESTING] Pin the [VSIX-TOP-OFFENDERS-TOOLBAR] order exactly:
   // grouping/sort/split @1–@3, Choose Filter @4, then Expand All /
   // Collapse All / Refresh adjacent at @5/@6/@7.
   test("Choose Filter sits at navigation@4, ahead of expand/collapse/refresh", () => {
-    const pkg = extensionPackage();
-    const titleItems = (pkg.contributes.menus["view/title"] ?? []).filter((item) =>
-      item.when?.includes("view == deslop.topOffenders"),
-    );
+    const titleItems = topOffendersTitleItems();
     const at = (command: string): number[] =>
       titleItems.filter((item) => item.command === command).map((item) => navigationOrder(item.group));
     assert.deepEqual(at("deslop.topOffenders.chooseFilter"), [4]);

@@ -1,9 +1,10 @@
 //! [CORPUS-HISTORY] Persist the same verdict without inventing prior passes.
 
+use super::super::check_outcome;
 use super::{
     judged_run, last, manifest, pinned_sha, report, run, the_pair, write, write_scorecard,
-    CheckFailure, CheckOutcome, Path, Result, RunRecord, WrittenScorecard, CHECKS, FAILED_HEADING,
-    FAILING_CHECK, FAILURE_DETAIL, FIRST_RUN, HELD, REGISTER, REPORT, RUN, STEM, TIMING,
+    CheckOutcome, Path, Result, RunRecord, WrittenScorecard, CHECKS, FAILED_HEADING, FAILING_CHECK,
+    FAILURE_DETAIL, FIRST_RUN, HELD, REGISTER, REPORT, RUN, STEM, TIMING,
 };
 use serde_json::json;
 
@@ -36,15 +37,7 @@ fn history_records_unaccepted_failure_without_calling_it_a_regression() -> Resul
 }
 
 fn tracked_checks() -> CheckOutcome {
-    CheckOutcome {
-        evaluated: vec![FAILING_CHECK.to_owned()],
-        accuracy_curated: true,
-        failures: vec![CheckFailure {
-            check: FAILING_CHECK.to_owned(),
-            detail: FAILURE_DETAIL.to_owned(),
-            known: true,
-        }],
-    }
+    check_outcome(&[FAILING_CHECK], &[(FAILING_CHECK, FAILURE_DETAIL, true)])
 }
 
 fn checked_run(root: &Path) -> Result<WrittenScorecard> {

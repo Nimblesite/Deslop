@@ -14,14 +14,16 @@ use std::{
 use anyhow::{anyhow, Context, Result};
 use deslop_core::{
     embedding::{EmbeddingCache, EmbeddingMode},
-    pipeline::{run, EmbeddingSettings, PipelineConfig},
     EmbeddingProvider, EmbeddingSpec, ProviderError,
 };
+use deslop_test_support::pipeline::run_pipeline as analyse;
 
 use crate::common::*;
 
 const VECTOR_DIMS: usize = 4;
 const SLOW_BATCH: usize = 2;
+/// Low floor that admits the small embedding fixture methods.
+const MIN_NODES: u32 = 2;
 
 #[test]
 fn issue_94_embedding_pass_emits_batch_observability_events() -> Result<()> {
@@ -101,19 +103,7 @@ fn issue_94_embedding_pass_emits_batch_observability_events() -> Result<()> {
 }
 
 fn run_pipeline(root: &Path, provider: &dyn EmbeddingProvider) -> Result<()> {
-    let report = run(&PipelineConfig {
-        root: root.to_path_buf(),
-        min_nodes: 2,
-        config_path: None,
-        embedding: EmbeddingSettings {
-            mode: EmbeddingMode::Required,
-            provider: Some(provider),
-            batch_yield: None,
-            progress: None,
-        },
-        incremental: false,
-    })
-    .context("pipeline run")?;
+    let report = analyse(root, MIN_NODES, EmbeddingMode::Required, Some(provider))?;
     assert!(
         report.embedding_provenance.is_some(),
         "embedding pass should record provenance",
@@ -206,11 +196,13 @@ impl EmbeddingProvider for ObservabilityProvider {
         if self.slow_batch == Some(call) {
             thread::sleep(Duration::from_millis(2_050));
         }
-        let mut recorded = self.inputs.lock().map_err(|_| ProviderError::Malformed {
-            provider_id: "issue-94".to_owned(),
-            message: "input lock poisoned".to_owned(),
-        })?;
-        recorded.extend(inputs.iter().cloned());
+        self.inputs
+            .lock()
+            .map_err(|_| ProviderError::Malformed {
+                provider_id: "issue-94".to_owned(),
+                message: "input lock poisoned".to_owned(),
+            })?
+            .extend(inputs.iter().cloned());
         Ok(inputs.iter().map(|input| vector_for(input)).collect())
     }
 }

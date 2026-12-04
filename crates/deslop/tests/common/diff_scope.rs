@@ -15,7 +15,27 @@ use anyhow::Context as _;
 use assert_cmd::Command;
 use serde_json::Value;
 
-use super::{clusters, field, fixture, load_json, occurrences, Result};
+use super::{clusters, field, fixture, load_json, occurrence_path_set, occurrences, Result};
+
+/// The report's `metrics.diff` block: the diff-scoped figures.
+pub(crate) fn diff_metrics(report: &Value) -> &Value {
+    field(field(report, "metrics"), "diff")
+}
+
+/// Asserts the diff scope measured nothing and its gate did not breach:
+/// zero added lines, zero duplicated added lines, `0.0` percent, and
+/// `breached == false`.
+pub(crate) fn assert_empty_diff_scope(report: &Value) {
+    let scope = diff_metrics(report);
+    assert_eq!(
+        field(scope, "added_loc"),
+        0,
+        "no in-scope lines: {report:#}"
+    );
+    assert_eq!(field(scope, "duplicated_added_loc"), 0);
+    assert_eq!(field(scope, "duplication_percent"), 0.0);
+    assert_eq!(field(field(scope, "threshold"), "breached"), false);
+}
 
 /// New-side added-line spans the committed `change.patch` carries for
 /// files inside the scan root, keyed by scan-root-relative path.
@@ -72,13 +92,7 @@ pub(crate) fn cluster_with_paths<'a>(report: &'a Value, paths: &[&str]) -> Resul
     let want: std::collections::BTreeSet<&str> = paths.iter().copied().collect();
     clusters(report)
         .iter()
-        .find(|cluster| {
-            let got: std::collections::BTreeSet<&str> = occurrences(cluster)
-                .iter()
-                .filter_map(|occ| occ.get("path").and_then(Value::as_str))
-                .collect();
-            got == want
-        })
+        .find(|cluster| occurrence_path_set(cluster) == want)
         .with_context(|| format!("no cluster with paths {paths:?} in {report:#}"))
 }
 
@@ -95,7 +109,7 @@ pub(crate) fn occurrence_at<'a>(cluster: &'a Value, path: &str) -> Result<&'a Va
 pub(crate) fn mechanical_metrics(report: &Value) -> Value {
     let mut metrics = field(report, "metrics").clone();
     if let Some(map) = metrics.as_object_mut() {
-        let _ = map.remove("diff");
+        drop(map.remove("diff"));
     }
     metrics
 }

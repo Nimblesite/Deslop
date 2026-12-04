@@ -3,16 +3,15 @@
 use std::{fs, path::Path, process::Command};
 
 use anyhow::Result;
+use deslop_test_support::corpus_record::{
+    CHECKS_FILE as CHECKS, REPORT_FILE as REPORT, RUN_MANIFEST as RUN, TIMING_FILE as TIMING,
+};
 use serde_json::{json, Value};
 
 const ENGINE: &str = "current";
 const REPO: &str = "cli-gate-fixture";
 const SHA: &str = "0000000000000000000000000000000000000000";
 const REGISTER: &str = "register.json";
-const REPORT: &str = "report.json";
-const TIMING: &str = "timing.json";
-const CHECKS: &str = "checks.json";
-const RUN: &str = "run.json";
 const CHECK: &str = "memory";
 const DETAIL: &str = "measured peak exceeded the configured ceiling";
 const FIRST_PATH: &str = "one.rs";

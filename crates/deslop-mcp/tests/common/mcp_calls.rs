@@ -3,7 +3,7 @@
 //! every argument-validation test repeats, and the JSON-RPC error
 //! envelope assertions.
 
-use std::process::Command;
+use std::{path::Path, process::Command};
 
 use super::{fixture_root, value_get};
 use anyhow::{anyhow, Result};
@@ -102,11 +102,30 @@ pub fn init_and_tool_payload(tool: &str, arguments: &Value) -> Result<(McpChild,
 /// directly rather than through [`structured_tool_result`].
 pub fn init_and_tool_response(tool: &str, arguments: &Value) -> Result<(McpChild, Value)> {
     let mut child = spawn_and_init()?;
-    let response = child.request(
+    let response = tools_call_response(&mut child, tool, arguments)?;
+    Ok((child, response))
+}
+
+/// As [`init_and_tool_response`], against an already-prepared `root` the
+/// test has seeded itself.
+pub fn tool_response_on_root(
+    root: &Path,
+    tool: &str,
+    arguments: &Value,
+) -> Result<(McpChild, Value)> {
+    let mut child = McpChild::spawn(root, &[])?;
+    drop(super::mcp_child::init_session(&mut child)?);
+    let response = tools_call_response(&mut child, tool, arguments)?;
+    Ok((child, response))
+}
+
+/// Sends the raw `tools/call` request for `tool` with `arguments` and
+/// returns the JSON-RPC response frame (no success assertion).
+fn tools_call_response(child: &mut McpChild, tool: &str, arguments: &Value) -> Result<Value> {
+    child.request(
         TOOLS_CALL_METHOD,
         &json!({ (NAME_FIELD): tool, (ARGUMENTS_FIELD): arguments }),
-    )?;
-    Ok((child, response))
+    )
 }
 
 /// Asserts `response` is the JSON-RPC error frame carrying `code`.

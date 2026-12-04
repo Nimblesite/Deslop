@@ -1,15 +1,11 @@
 use std::collections::HashMap;
 
 use super::*;
-use crate::{ast::ByteRange, pair::FusedEdge, state::FileRegistry};
+use crate::cluster_fixtures::{family, tagged_fingerprints as fixture_fingerprints};
 
 const HASH_FIRST: [u8; 32] = [1; 32];
 const HASH_SECOND: [u8; 32] = [2; 32];
 const HASH_SINGLETON: [u8; 32] = [3; 32];
-const FIXTURE_PATH: &str = "mixed.rs";
-const FIXTURE_START: usize = 0;
-const FIXTURE_END: usize = 1;
-const FIXTURE_NODES: usize = 40;
 const INFO_SMALL_NODES: usize = 12;
 const INFO_MIDDLE_NODES: usize = 39;
 const INFO_NEAR_NODES: usize = 40;
@@ -28,34 +24,6 @@ const INFO_EQUAL_HASH_MEMBERS: &[usize] = &[0, 2];
 const INFO_FAMILY_COUNT: usize = 3;
 const INFO_ELIGIBLE_COUNT: usize = 2;
 const HASH_FOURTH: [u8; 32] = [4; 32];
-fn fixture_fingerprints(hashes: &[[u8; 32]]) -> Vec<Fingerprint> {
-    let mut registry = FileRegistry::new();
-    let file_id = registry.register(PathBuf::from(FIXTURE_PATH));
-    hashes
-        .iter()
-        .map(|hash| Fingerprint {
-            hash: *hash,
-            file_id,
-            byte_range: ByteRange {
-                start: FIXTURE_START,
-                end: FIXTURE_END,
-            },
-            node_count: FIXTURE_NODES,
-        })
-        .collect()
-}
-
-fn family(members: &[usize], edges: &[(usize, usize)]) -> FusedCluster {
-    FusedCluster {
-        members: members.to_vec(),
-        edges: edges
-            .iter()
-            .map(|&(left, right)| FusedEdge { left, right })
-            .collect(),
-        shape_family: None,
-    }
-}
-
 // [CLONE-BUCKETS-STRUCTURAL-ONLY-COUNT-BOUND] A far-only family cannot
 // publish shape-only information; a mixed family keeps its near-sized pair.
 #[test]

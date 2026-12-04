@@ -28,13 +28,13 @@
 import {
   readFileSync,
   readdirSync,
-  writeFileSync,
   mkdirSync,
   rmSync,
 } from "node:fs";
 import { resolve, relative } from "node:path";
 import libCoverage from "istanbul-lib-coverage";
 import { coverageRunExit, runTool, vsixRoot } from "./coverage-paths.mjs";
+import { publishCoverage } from "./coverage-report.mjs";
 
 const outRoot = resolve(vsixRoot, "out");
 const outDir = resolve(vsixRoot, "coverage", "extension");
@@ -154,24 +154,10 @@ for (const file of map.files()) {
   ]);
 }
 
-mkdirSync(outDir, { recursive: true });
-writeFileSync(
-  resolve(outDir, "coverage-summary.json"),
-  JSON.stringify({ total: totalSummary.toJSON() }, null, 2),
+publishCoverage(
+  outDir,
+  totalSummary,
+  perFile,
+  (count) => `\nExtension-host line coverage by file (${count} modules):`,
+  "extension coverage",
 );
-
-perFile.sort((a, b) => a[1] - b[1]);
-console.log(
-  `\nExtension-host line coverage by file (${perFile.length} modules):`,
-);
-for (const [file, pct] of perFile)
-  console.log(`  ${pct.toFixed(1).padStart(6)}%  ${file}`);
-
-const pct = Number(totalSummary.toJSON().lines.pct);
-if (perFile.length === 0 || !Number.isFinite(pct)) {
-  console.error(
-    "FAIL: no extension coverage was mapped — the harness is broken, not passing by default",
-  );
-  process.exit(1);
-}
-console.log("");

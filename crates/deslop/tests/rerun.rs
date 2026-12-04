@@ -8,7 +8,7 @@
 //! emitted `<base>.delta.json` alongside the normal report outputs.
 
 use std::{
-    ffi::OsStr,
+    ffi::{OsStr, OsString},
     fs,
     path::{Path, PathBuf},
 };
@@ -25,17 +25,28 @@ mod removals;
 
 /// Config body that excludes the `Beta.cs` half of the seeded clone pair.
 const EXCLUDE_BETA: &str = "[defaults]\nexclude = [\"**/Beta.cs\"]\n";
-
+/// Config body that excludes nothing.
+const EXCLUDE_NOTHING: &str = "[defaults]\nexclude = []\n";
 /// The `--min-nodes` floor at which the seeded Alpha/Beta pair clusters.
 const SEEDED_MIN_NODES: &str = "8";
-
 /// A floor low enough for one small hand-written class to fingerprint.
 const SOLO_MIN_NODES: &str = "4";
+/// The `--rerun-add` flag, as the op vocabulary spells it.
+const ADD_FLAG: &str = "--rerun-add";
+/// The `--rerun-remove` flag, as the op vocabulary spells it.
+const REMOVE_FLAG: &str = "--rerun-remove";
+/// The `--rerun-touch` flag, as the op vocabulary spells it.
+const TOUCH_FLAG: &str = "--rerun-touch";
 
 /// Returns the on-disk `<dir>/report.delta.json` path the CLI emits
 /// when `--rerun-touch` is passed with an `--output <dir>/report` base.
 fn delta_path(dir: &Path) -> PathBuf {
     dir.join("report.delta.json")
+}
+
+/// The on-disk `<dir>/report.json` a rerun writes beside its delta.
+fn report_path(dir: &Path) -> PathBuf {
+    dir.join("report.json")
 }
 
 /// A temp dir plus its `src/` scan root, seeded from the `csharp-small`
@@ -45,6 +56,65 @@ fn seeded_root() -> Result<(tempfile::TempDir, PathBuf)> {
     let (tmp, scan_root) = temp_scan_dir("src")?;
     seed(&fixture("csharp-small"), &scan_root)?;
     Ok((tmp, scan_root))
+}
+
+/// The ops one rerun scenario applies, built once its workspace exists.
+type RerunOps = Vec<(&'static str, OsString)>;
+
+/// A `--rerun-touch <path>` op.
+fn touch(path: PathBuf) -> (&'static str, OsString) {
+    (TOUCH_FLAG, path.into_os_string())
+}
+
+/// A `--rerun-remove <path>` op.
+fn remove(path: PathBuf) -> (&'static str, OsString) {
+    (REMOVE_FLAG, path.into_os_string())
+}
+
+/// A `--rerun-add <SRC=DST>` op.
+fn add(spec: OsString) -> (&'static str, OsString) {
+    (ADD_FLAG, spec)
+}
+
+/// Runs one rerun scenario over a fresh `src` root seeded by `seed`, at
+/// `min_nodes`, with `ops` built once the workspace (`tmp`, `root`)
+/// exists: asserts the CLI succeeded and returns the workspace, the root
+/// and the emitted delta.
+fn rerun_scenario(
+    min_nodes: &str,
+    seed: impl FnOnce(&Path) -> Result<()>,
+    ops: impl FnOnce(&Path, &Path) -> Result<RerunOps>,
+) -> Result<(tempfile::TempDir, PathBuf, Value)> {
+    let (tmp, scan_root) = temp_scan_dir("src")?;
+    seed(&scan_root)?;
+    let ops = ops(tmp.path(), &scan_root)?;
+    let borrowed: Vec<(&str, &OsStr)> = ops
+        .iter()
+        .map(|(flag, value)| (*flag, value.as_os_str()))
+        .collect();
+    let delta = rerun_delta(tmp.path(), &scan_root, min_nodes, &borrowed)?;
+    Ok((tmp, scan_root, delta))
+}
+
+/// [`rerun_scenario`] over the seeded Alpha/Beta pair at its node floor.
+fn seeded_rerun(
+    ops: impl FnOnce(&Path, &Path) -> Result<RerunOps>,
+) -> Result<(tempfile::TempDir, PathBuf, Value)> {
+    rerun_scenario(
+        SEEDED_MIN_NODES,
+        |root| seed(&fixture("csharp-small"), root),
+        ops,
+    )
+}
+
+/// The gen-1 report a rerun wrote under `tmp`, parsed.
+fn rerun_report(tmp: &Path) -> Result<Value> {
+    load_json(&report_path(tmp))
+}
+
+/// The gen-1 report a rerun wrote under `tmp`, as text.
+fn rerun_report_text(tmp: &Path) -> Result<String> {
+    fs::read_to_string(report_path(tmp)).map_err(Into::into)
 }
 
 /// Runs one rerun scenario — `ops` at `min_nodes` over `scan_root`, writing
@@ -65,6 +135,15 @@ fn rerun_delta(
 fn assert_first_generation_span(delta: &Value) {
     assert_eq!(field(delta, "from_generation"), 0);
     assert_eq!(field(delta, "to_generation"), 1);
+}
+
+/// Asserts the delta spans the first rerun and lists no cluster added,
+/// removed or updated; `why` states what the unchanged pair proves.
+fn assert_unchanged_clusters(delta: &Value, why: &str) {
+    assert_first_generation_span(delta);
+    for key in ["clusters_added", "clusters_removed", "clusters_updated"] {
+        assert_eq!(array_len(delta, key), 0, "{why}: {delta:#}");
+    }
 }
 
 /// Builds `deslop <scan_root> --output <out_base> --min-nodes <min_nodes>`
@@ -90,23 +169,21 @@ fn rerun_cmd(
 // `ReportDelta::between`.
 #[test]
 fn rerun_touch_with_unchanged_sources_emits_empty_delta() -> Result<()> {
-    let (tmp, scan_root) = seeded_root()?;
-    let touched = scan_root.join("Alpha.cs");
-    let ops = [("--rerun-touch", touched.as_os_str())];
-    let delta = rerun_delta(tmp.path(), &scan_root, SEEDED_MIN_NODES, &ops)?;
+    let (tmp, _root, delta) = seeded_rerun(|_tmp, root| Ok(vec![touch(root.join("Alpha.cs"))]))?;
     assert!(
         delta_path(tmp.path()).is_file(),
         "delta file must be emitted"
     );
-    assert_first_generation_span(&delta);
-    assert_eq!(
-        array_len(&delta, "clusters_added"),
-        0,
-        "unchanged sources must add no clusters: {delta:#}"
-    );
-    assert_eq!(array_len(&delta, "clusters_removed"), 0);
-    assert_eq!(array_len(&delta, "clusters_updated"), 0);
+    assert_unchanged_clusters(&delta, "unchanged sources must change no cluster");
     Ok(())
+}
+
+/// One small hand-written class under `namespace`: a shape shared by
+/// nothing else once two such files are the whole corpus.
+fn solo_class(namespace: &str) -> String {
+    format!(
+        "namespace {namespace}\n{{\n    public class Solo\n    {{\n        public int Compute(int x)\n        {{\n            return x + 1;\n        }}\n    }}\n}}\n"
+    )
 }
 
 // Implements [LIVE-STATE]: modifying a file on disk and replaying its
@@ -115,23 +192,18 @@ fn rerun_touch_with_unchanged_sources_emits_empty_delta() -> Result<()> {
 // sees the post-edit state, so the rerun is an idempotent refresh.
 #[test]
 fn rerun_touch_on_existing_file_reparses_via_update_files() -> Result<()> {
-    let (tmp, scan_root) = temp_scan_dir("src")?;
-    fs::write(
-        scan_root.join("Alpha.cs"),
-        "namespace Alpha\n{\n    public class Solo\n    {\n        public int Compute(int x)\n        {\n            return x + 1;\n        }\n    }\n}\n",
+    let (_tmp, _root, delta) = rerun_scenario(
+        SOLO_MIN_NODES,
+        |root| {
+            fs::write(root.join("Alpha.cs"), solo_class("Alpha"))?;
+            fs::write(root.join("Beta.cs"), solo_class("Beta"))?;
+            Ok(())
+        },
+        |_tmp, root| Ok(vec![touch(root.join("Beta.cs"))]),
     )?;
-    let beta = scan_root.join("Beta.cs");
-    fs::write(
-        &beta,
-        "namespace Beta\n{\n    public class Solo\n    {\n        public int Compute(int x)\n        {\n            return x + 1;\n        }\n    }\n}\n",
-    )?;
-    let ops = [("--rerun-touch", beta.as_os_str())];
-    let delta = rerun_delta(tmp.path(), &scan_root, SOLO_MIN_NODES, &ops)?;
-    assert_first_generation_span(&delta);
-    assert_eq!(
-        array_len(&delta, "clusters_added"),
-        0,
-        "same on-disk state before and after rerun must emit no added clusters"
+    assert_unchanged_clusters(
+        &delta,
+        "the same on-disk state before and after the rerun must change no cluster",
     );
     Ok(())
 }
@@ -141,24 +213,18 @@ fn rerun_touch_on_existing_file_reparses_via_update_files() -> Result<()> {
 // the two early-return branches of `apply_one_change`.
 #[test]
 fn rerun_touch_ignores_unsupported_and_out_of_root_paths() -> Result<()> {
-    let (tmp, scan_root) = seeded_root()?;
-    // Irrelevant extension: `.md` has no registered parser.
-    let readme = scan_root.join("NOTES.md");
-    fs::write(&readme, "ignored by the parser\n")?;
-    // Relative-looking path that canonicalises under the root: .cs so
-    // the parser claims it, but the file does not exist → deletion no-op.
-    let missing = PathBuf::from("Zeta.cs");
-    let ops = [
-        ("--rerun-touch", readme.as_os_str()),
-        ("--rerun-touch", missing.as_os_str()),
-    ];
-    let delta = rerun_delta(tmp.path(), &scan_root, SEEDED_MIN_NODES, &ops)?;
-    assert_eq!(
-        array_len(&delta, "clusters_added"),
-        0,
-        "irrelevant / missing paths must not add clusters: {delta:#}"
+    let (_tmp, _root, delta) = seeded_rerun(|_tmp, root| {
+        // Irrelevant extension: `.md` has no registered parser.
+        let readme = root.join("NOTES.md");
+        fs::write(&readme, "ignored by the parser\n")?;
+        // Relative-looking path that canonicalises under the root: .cs so
+        // the parser claims it, but the file does not exist → deletion no-op.
+        Ok(vec![touch(readme), touch(PathBuf::from("Zeta.cs"))])
+    })?;
+    assert_unchanged_clusters(
+        &delta,
+        "irrelevant / missing paths must not change a cluster",
     );
-    assert_eq!(array_len(&delta, "clusters_removed"), 0);
     Ok(())
 }
 
@@ -169,22 +235,31 @@ fn rerun_touch_ignores_unsupported_and_out_of_root_paths() -> Result<()> {
 // `apply_one_change` plus the `clusters_added` branch of `between`.
 #[test]
 fn rerun_add_introduces_new_file_and_reports_cluster_added() -> Result<()> {
-    let (tmp, scan_root) = temp_scan_dir("src")?;
-    // Seed with only Alpha.cs so the initial corpus has no clones.
-    let alpha = fixture("csharp-small").join("Alpha.cs");
-    let _bytes = fs::copy(&alpha, scan_root.join("Alpha.cs"))?;
-    // Stage Beta.cs outside the scan root so `initialise` cannot see it.
-    let staged = tmp.path().join("staged-Beta.cs");
-    let _bytes = fs::copy(fixture("csharp-small").join("Beta.cs"), &staged)?;
-    let dst = scan_root.join("Beta.cs");
-    let spec = add_spec(&staged, &dst);
-    let ops = [("--rerun-add", OsStr::new(&spec))];
-    let delta = rerun_delta(tmp.path(), &scan_root, SEEDED_MIN_NODES, &ops)?;
+    let (_tmp, scan_root, delta) = rerun_scenario(
+        SEEDED_MIN_NODES,
+        // Seed with only Alpha.cs so the initial corpus has no clones.
+        |root| {
+            let _bytes = fs::copy(
+                fixture("csharp-small").join("Alpha.cs"),
+                root.join("Alpha.cs"),
+            )?;
+            Ok(())
+        },
+        // Stage Beta.cs outside the scan root so `initialise` cannot see it.
+        |tmp, root| {
+            let beta = fs::read_to_string(fixture("csharp-small").join("Beta.cs"))?;
+            let spec = staged_spec(tmp, "staged-Beta.cs", &beta, &root.join("Beta.cs"))?;
+            Ok(vec![add(spec)])
+        },
+    )?;
     assert!(
         array_len(&delta, "clusters_added") > 0,
         "staging a new file must surface a clusters_added entry: {delta:#}"
     );
-    assert!(dst.is_file(), "--rerun-add must copy the file into place");
+    assert!(
+        scan_root.join("Beta.cs").is_file(),
+        "--rerun-add must copy the file into place"
+    );
     Ok(())
 }
 
@@ -208,16 +283,14 @@ fn rerun_add_rejects_spec_without_equals() -> Result<()> {
 // the `clusters_removed` branch of `ReportDelta::between`.
 #[test]
 fn rerun_remove_drops_clone_and_reports_cluster_removed() -> Result<()> {
-    let (tmp, scan_root) = seeded_root()?;
-    let doomed = scan_root.join("Beta.cs");
-    let ops = [("--rerun-remove", doomed.as_os_str())];
-    let delta = rerun_delta(tmp.path(), &scan_root, SEEDED_MIN_NODES, &ops)?;
+    let (_tmp, scan_root, delta) =
+        seeded_rerun(|_tmp, root| Ok(vec![remove(root.join("Beta.cs"))]))?;
     assert!(
         array_len(&delta, "clusters_removed") > 0,
         "removing the only peer must surface a clusters_removed entry: {delta:#}"
     );
     assert!(
-        !doomed.exists(),
+        !scan_root.join("Beta.cs").exists(),
         "--rerun-remove must physically delete the path"
     );
     Ok(())
@@ -230,21 +303,24 @@ fn rerun_remove_drops_clone_and_reports_cluster_removed() -> Result<()> {
 // clusters — instead of only re-rendering.
 #[test]
 fn issue_189_new_exclude_pattern_drops_existing_corpus_files() -> Result<()> {
-    let (tmp, scan_root) = seeded_root()?;
     // Stage a config that excludes Beta.cs; `--rerun-add` lands it at
     // the watched `<root>/.deslop.toml` between generation 0 and 1.
-    let config_dst = scan_root.join(".deslop.toml");
-    let spec = staged_spec(tmp.path(), "staged-deslop.toml", EXCLUDE_BETA, &config_dst)?;
-    let ops = [("--rerun-add", OsStr::new(&spec))];
-    let delta = rerun_delta(tmp.path(), &scan_root, SEEDED_MIN_NODES, &ops)?;
+    let (tmp, _root, delta) = seeded_rerun(|tmp, root| {
+        let spec = staged_spec(
+            tmp,
+            "staged-deslop.toml",
+            EXCLUDE_BETA,
+            &root.join(".deslop.toml"),
+        )?;
+        Ok(vec![add(spec)])
+    })?;
     assert_first_generation_span(&delta);
     assert!(
         array_len(&delta, "clusters_removed") > 0,
         "excluding Beta.cs must remove the Alpha/Beta clone cluster: {delta:#}"
     );
-    let report = fs::read_to_string(tmp.path().join("report.json"))?;
     assert_not_contains(
-        &report,
+        &rerun_report_text(tmp.path())?,
         "Beta.cs",
         "generation 1 report must not mention the excluded file",
     );
@@ -257,26 +333,24 @@ fn issue_189_new_exclude_pattern_drops_existing_corpus_files() -> Result<()> {
 // `--config` override path rather than `<root>/.deslop.toml`.
 #[test]
 fn issue_189_removed_exclude_pattern_rediscovers_files() -> Result<()> {
-    let (tmp, scan_root) = seeded_root()?;
-    // Initial pass excludes Beta.cs via an explicit override config,
-    // so generation 0 sees only Alpha.cs and reports no clusters.
-    let override_config = tmp.path().join("deslop.toml");
-    fs::write(&override_config, EXCLUDE_BETA)?;
-    let looser = "[defaults]\nexclude = []\n";
-    let spec = staged_spec(tmp.path(), "staged-looser.toml", looser, &override_config)?;
-    let ops = [
-        ("--config", override_config.as_os_str()),
-        ("--rerun-add", OsStr::new(&spec)),
-    ];
-    let delta = rerun_delta(tmp.path(), &scan_root, SEEDED_MIN_NODES, &ops)?;
+    let (tmp, _root, delta) = seeded_rerun(|tmp, _root| {
+        // Initial pass excludes Beta.cs via an explicit override config,
+        // so generation 0 sees only Alpha.cs and reports no clusters.
+        let override_config = tmp.join("deslop.toml");
+        fs::write(&override_config, EXCLUDE_BETA)?;
+        let spec = staged_spec(tmp, "staged-looser.toml", EXCLUDE_NOTHING, &override_config)?;
+        Ok(vec![
+            ("--config", override_config.into_os_string()),
+            add(spec),
+        ])
+    })?;
     assert_first_generation_span(&delta);
     assert!(
         array_len(&delta, "clusters_added") > 0,
         "dropping the exclude must re-discover Beta.cs and surface its cluster: {delta:#}"
     );
-    let report = fs::read_to_string(tmp.path().join("report.json"))?;
     assert_contains(
-        &report,
+        &rerun_report_text(tmp.path())?,
         "Beta.cs",
         "generation 1 report must include the re-included file",
     );
@@ -291,11 +365,8 @@ fn issue_189_removed_exclude_pattern_rediscovers_files() -> Result<()> {
 // report's metrics, since the server is the single source of truth.
 #[test]
 fn issue_199_delta_carries_recomputed_metrics() -> Result<()> {
-    let (tmp, scan_root) = seeded_root()?;
-    let doomed = scan_root.join("Beta.cs");
-    let ops = [("--rerun-remove", doomed.as_os_str())];
-    let delta = rerun_delta(tmp.path(), &scan_root, SEEDED_MIN_NODES, &ops)?;
-    let report = load_json(&tmp.path().join("report.json"))?;
+    let (tmp, _root, delta) = seeded_rerun(|_tmp, root| Ok(vec![remove(root.join("Beta.cs"))]))?;
+    let report = rerun_report(tmp.path())?;
     let delta_metrics = field(&delta, "metrics");
     let report_metrics = field(&report, "metrics");
     assert!(
@@ -342,7 +413,7 @@ fn rerun_touch_on_excluded_path_drops_it_from_corpus() -> Result<()> {
     let beta = scan_root.join("Beta.cs");
     let ops = [
         ("--config", exclusion.as_os_str()),
-        ("--rerun-touch", beta.as_os_str()),
+        (TOUCH_FLAG, beta.as_os_str()),
     ];
     let mut second = rerun_cmd(
         &scan_root,

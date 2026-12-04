@@ -68,15 +68,7 @@ fn json_version_is_handled_before_server_startup() -> Result<()> {
     })?;
 
     let payload: Value = serde_json::from_slice(&stdout)?;
-    assert_eq!(payload.get("manifestVersion"), Some(&Value::from(1)));
-    assert_eq!(payload.get("name"), Some(&Value::from(PROGRAM_NAME)));
-    assert_eq!(
-        payload.get("version").and_then(Value::as_str),
-        Some(expected_version())
-    );
-    assert_eq!(payload.get("kind"), Some(&Value::from("lsp")));
-    assert_eq!(payload.get("language"), Some(&Value::from("rust")));
-    assert_eq!(payload.get("product"), Some(&Value::from("deslop")));
+    deslop_test_support::assert_version_manifest(&payload, PROGRAM_NAME, "lsp", expected_version());
     assert!(payload.get("unknown").is_none());
     Ok(())
 }

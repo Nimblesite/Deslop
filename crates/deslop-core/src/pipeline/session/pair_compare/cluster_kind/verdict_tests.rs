@@ -1,10 +1,7 @@
 //! Memoised ordered-pair verdicts and the exact-text shortcut ([CLONE-KIND-FOLD]).
 
 use super::*;
-use crate::{
-    ast::ByteRange,
-    state::{FileId, FileRegistry},
-};
+use crate::{ast::ByteRange, registry_fixtures::rust_pair_ids, state::FileId};
 
 const LEFT: usize = 7;
 const RIGHT: usize = 11;
@@ -12,8 +9,6 @@ const COLD_LEFT: usize = 8;
 const RETAINED_AFTER_ROTATION: usize = 2;
 const EXACT_SOURCE: &[u8] = b"fn total() { accept(); }";
 const CHANGED_SOURCE: &[u8] = b"fn total() { reject(); }";
-const LEFT_PATH: &str = "left.rs";
-const RIGHT_PATH: &str = "right.rs";
 const LANGUAGE: &str = "rust";
 const OTHER_LANGUAGE: &str = "typescript";
 const EXACT_HASH: [u8; 32] = [1; 32];
@@ -42,9 +37,7 @@ fn exact_fingerprint(file_id: FileId) -> Fingerprint {
 
 impl ExactFixture {
     fn new() -> Self {
-        let mut registry = FileRegistry::new();
-        let left_id = registry.register(LEFT_PATH.into());
-        let right_id = registry.register(RIGHT_PATH.into());
+        let (left_id, right_id) = rust_pair_ids();
         Self {
             left: exact_fingerprint(left_id),
             right: exact_fingerprint(right_id),
@@ -117,13 +110,19 @@ fn ordered_pair_verdicts_include_rejection_and_do_not_flip_direction() {
     assert_eq!(cache.get((RIGHT, LEFT)), PairKindLookup::Seen(None));
 }
 
-/// [CLONE-KIND-FOLD] A full memo admits later keys without growing forever.
-#[test]
-fn pair_kind_memo_rotates_after_capacity() {
+/// A memo filled to capacity with identical verdicts against `RIGHT`.
+fn filled_memo() -> PairKindMemo {
     let mut cache = PairKindMemo::default();
     for left in 0..PAIR_KIND_MEMO_MAX {
         cache.remember((left, RIGHT), Some(ClusterKind::Identical));
     }
+    cache
+}
+
+/// [CLONE-KIND-FOLD] A full memo admits later keys without growing forever.
+#[test]
+fn pair_kind_memo_rotates_after_capacity() {
+    let mut cache = filled_memo();
     cache.remember(
         (PAIR_KIND_MEMO_MAX, RIGHT),
         Some(ClusterKind::NearlyIdentical),
@@ -139,10 +138,7 @@ fn pair_kind_memo_rotates_after_capacity() {
 /// [CLONE-KIND-FOLD] A reused verdict survives rotation without retaining cold pairs.
 #[test]
 fn pair_kind_memo_keeps_reused_verdicts_across_rotation() {
-    let mut cache = PairKindMemo::default();
-    for left in 0..PAIR_KIND_MEMO_MAX {
-        cache.remember((left, RIGHT), Some(ClusterKind::Identical));
-    }
+    let mut cache = filled_memo();
     assert_eq!(
         cache.get((LEFT, RIGHT)),
         PairKindLookup::Seen(Some(ClusterKind::Identical))

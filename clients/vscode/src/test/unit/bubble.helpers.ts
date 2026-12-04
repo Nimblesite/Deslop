@@ -30,6 +30,10 @@ const FIXTURE_OCCURRENCE_END_BYTE = FIXTURE_TEN;
 const FIXTURE_ANALYSED_LOC = FIXTURE_TEN;
 const FIXTURE_LINE_LENGTH = FIXTURE_TEN;
 const EXECUTE_INLAY_HINT_PROVIDER = "vscode.executeInlayHintProvider";
+/** The primary cluster's occurrence count as the bubble prints it. */
+const REFRESHED_OCCURRENCE_COUNT = /×\s*5/;
+/** The pair-signal bar glyphs no cluster surface may render. */
+const SIGNAL_BAR_GLYPHS = /[▁▂▃▄▅▆▇█]/u;
 
 /** Query the real editor surface through one shared command boundary. */
 export async function queryBubbleInlayHints(doc: vscode.TextDocument, range: vscode.Range) {
@@ -234,6 +238,26 @@ export async function resolveProbe(
   await probe;
 }
 
+/**
+ * The re-issued probe is answered with the primary cluster and settles: the
+ * bubble this edit earned is on screen, with the clone kind verdict and the
+ * report's occurrence count.
+ */
+export async function answerReissuedProbe(
+  capture: BubbleCapture,
+  request: DeferredProbeRequest | undefined,
+  why: string,
+  countWhy: string,
+): Promise<string> {
+  request?.resolve([probeCluster(PRIMARY_BUBBLE_CLUSTER_ID, DEFAULT_BUBBLE_CLUSTER_MASS)]);
+  await settled();
+  const rendered = capture.visible();
+  assert.ok(rendered !== undefined, why);
+  assert.match(rendered, new RegExp(FIXTURE_KIND_TITLE), "with the clone kind verdict");
+  assert.match(rendered, REFRESHED_OCCURRENCE_COUNT, countWhy);
+  return rendered;
+}
+
 export interface BubbleFixture {
   store: ReportStore;
   capture: BubbleCapture;
@@ -332,6 +356,32 @@ export function renderStep(
 ): string {
   bubble.render(capture.editor, span(startChar), clusters);
   return assertBubbleShows(capture, FIXTURE_KIND_TITLE, context);
+}
+
+/**
+ * What an inline step shows for a reported cluster ([VSIX-LIVE-BUBBLE]): `count`
+ * copies, the canonical file, a hover card, and no pair signal strip
+ * ([FUSED-PAIR-SIGNALS]). Returns the text on screen.
+ */
+export function expectInlineStep(
+  capture: BubbleCapture,
+  bubble: LiveBubble,
+  startChar: number,
+  clusters: ReportCluster[],
+  context: string,
+  count: number,
+): string {
+  const rendered = renderStep(capture, bubble, startChar, clusters, context);
+  assert.doesNotMatch(rendered, SIGNAL_BAR_GLYPHS, `${context}: no signal bar glyph may ever render`);
+  assert.match(rendered, occurrenceCount(count), `${context}: carries the count`);
+  assert.match(rendered, /A\.cs/, `${context}: names the canonical file`);
+  assert.ok(capture.visibleHover() !== undefined, `${context}: carries a hover card`);
+  return rendered;
+}
+
+/** How the bubble prints a cluster's `count` copies. */
+export function occurrenceCount(count: number): RegExp {
+  return new RegExp(`×\\s*${count}`);
 }
 
 /**

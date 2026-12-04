@@ -11,11 +11,10 @@
 
 use anyhow::{anyhow, ensure, Result};
 use common::{
-    error_and_message, expected_socket_fragment, initialized_mcp, request_duplicates_summary,
+    error_and_message, expected_socket_fragment, mcp_without_lsp, request_duplicates_summary,
     u64_field,
 };
 use serde_json::Value;
-use tempfile::TempDir;
 
 use crate::common;
 
@@ -24,10 +23,9 @@ const PAGE_LIMIT: u64 = 5;
 
 #[test]
 fn issue_157_lsp_not_running_carries_structured_recovery_data() -> Result<()> {
-    let workspace = TempDir::new()?;
+    let (workspace, mut mcp) = mcp_without_lsp()?;
     // Intentionally do NOT spawn an LSP. The socket file is absent, so
     // every tool call returns BackendError::LspNotRunning (-32004).
-    let mut mcp = initialized_mcp(workspace.path())?;
     let response = request_duplicates_summary(&mut mcp, PAGE_LIMIT)?;
     let (error, message) = error_and_message(&response)?;
 

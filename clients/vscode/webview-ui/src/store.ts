@@ -3,6 +3,8 @@
 // no stale UI. The extension process posts messages; this is the only writer.
 
 import { signal, computed, batch } from "@preact/signals";
+import { render, type ComponentChild } from "preact";
+import { GLOBAL_CSS } from "./theme";
 import {
   applyFacetFilter,
   type AnalysisState,
@@ -181,4 +183,14 @@ export function wireMessagePump(): void {
     applyHostMessage(data);
   });
   post({ kind: "ready" });
+}
+
+/** Wires the host message pump, installs shared styles, and mounts one panel. */
+export function mountApp(app: ComponentChild): void {
+  wireMessagePump();
+  const style = document.createElement("style");
+  style.textContent = GLOBAL_CSS;
+  document.head.appendChild(style);
+  const root = document.getElementById("root");
+  if (root) render(app, root);
 }

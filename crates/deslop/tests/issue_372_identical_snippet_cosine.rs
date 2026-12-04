@@ -19,7 +19,7 @@
 //! pinned by the unit tests in `deslop-core/src/embedding/pairs.rs`.
 
 use anyhow::Result;
-use deslop_core::report::PairClassification;
+use deslop_core::{embedding::EmbeddingMode, report::PairClassification};
 
 use crate::{
     common::{
@@ -27,8 +27,8 @@ use crate::{
         embeddings::run_mock_embedding_report,
         expect_cluster_spanning, occurrence_files,
         signals::{
-            assert_no_pair_surface_on_cluster, assert_pair_metric, compare_pair_with_embeddings,
-            has_verbatim_pair, occurrence_for_file,
+            assert_no_pair_surface_on_cluster, assert_pair_metric, compare_pair, has_verbatim_pair,
+            occurrence_for_file,
         },
         write_identical_pair,
     },
@@ -93,11 +93,12 @@ fn byte_identical_clone_pair_renders_embedding_cosine_of_exactly_one() -> Result
         has_verbatim_pair(workspace.path(), cluster)?,
         "a byte-identical file pair must be byte-proven: {cluster:#}",
     );
-    let comparison = compare_pair_with_embeddings(
+    let comparison = compare_pair(
         workspace.path(),
         MIN_NODES,
         occurrence_for_file(cluster, LEFT_FILE)?,
         occurrence_for_file(cluster, RIGHT_FILE)?,
+        EmbeddingMode::Required,
     )?;
     let evidence = &comparison.evidence;
     assert_pair_metric(

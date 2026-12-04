@@ -442,6 +442,25 @@ pub(crate) fn cluster_file_set(cluster: &Value) -> BTreeSet<String> {
     occurrence_files(cluster).into_iter().collect()
 }
 
+/// `files` as the set of owned names an occurrence-file set is compared
+/// against.
+pub(crate) fn owned_file_set(files: &[&str]) -> BTreeSet<String> {
+    files.iter().map(|name| (*name).to_owned()).collect()
+}
+
+/// Every visible cluster holding an occurrence in any of `files`, by
+/// bare file name, in report order.
+pub(crate) fn clusters_over<'a>(report: &'a Value, files: &[&str]) -> Vec<&'a Value> {
+    clusters(report)
+        .iter()
+        .filter(|cluster| {
+            occurrence_files(cluster)
+                .iter()
+                .any(|file| files.contains(&file.as_str()))
+        })
+        .collect()
+}
+
 /// True when `cluster` has an occurrence in every one of `files`, matched
 /// by bare file name. The one place a suite asks "is this the cross-file
 /// clone I mean?".
@@ -530,6 +549,45 @@ pub(crate) fn assert_bucketed_clone(
          must carry the clone either way, and the byte truth must match: \
          {report:#}"
     );
+    Ok(())
+}
+
+/// One fixture directory holding a single two-file clone, with the
+/// `min-nodes` it is scanned at: a row of the table a feature suite walks.
+pub(crate) struct ClonedPair {
+    /// The fixture directory under `tests/fixtures`.
+    pub(crate) fixture: &'static str,
+    /// `min-nodes` the fixture is scanned at.
+    pub(crate) min_nodes: u32,
+    /// The bare file names the clone spans.
+    pub(crate) files: [&'static str; 2],
+}
+
+/// A [`ClonedPair`] row.
+pub(crate) const fn cloned_pair(
+    fixture: &'static str,
+    min_nodes: u32,
+    files: [&'static str; 2],
+) -> ClonedPair {
+    ClonedPair {
+        fixture,
+        min_nodes,
+        files,
+    }
+}
+
+/// [`assert_bucketed_clone`] as a byte-distinct (renamed or edited) copy
+/// for every pair in `table`, in order: the one assertion every language
+/// feature suite makes of each fixture it owns.
+pub(crate) fn assert_renamed_pairs(table: &[ClonedPair]) -> Result<()> {
+    for ClonedPair {
+        fixture,
+        min_nodes,
+        files,
+    } in table
+    {
+        assert_bucketed_clone(fixture, *min_nodes, files, false)?;
+    }
     Ok(())
 }
 
@@ -660,6 +718,42 @@ pub(crate) fn occurrence_files(cluster: &Value) -> Vec<String> {
         .collect()
 }
 
+/// The reported paths of every occurrence in `cluster`, as a set. The one
+/// spelling of "which files does this finding name?" for suites that
+/// compare a cluster's membership against an expected set.
+pub(crate) fn occurrence_path_set(cluster: &Value) -> BTreeSet<&str> {
+    occurrences(cluster)
+        .iter()
+        .filter_map(|occurrence| field(occurrence, "path").as_str())
+        .collect()
+}
+
+/// Every occurrence in `cluster` reported in a file whose path ends with
+/// `file`, in report order. Suffix matching, so a suite names the bare
+/// file wherever the fixture nests it.
+pub(crate) fn occurrences_in<'a>(cluster: &'a Value, file: &str) -> Vec<&'a Value> {
+    occurrences(cluster)
+        .iter()
+        .filter(|occurrence| {
+            field(occurrence, "path")
+                .as_str()
+                .is_some_and(|path| path.ends_with(file))
+        })
+        .collect()
+}
+
+/// True when any *visible* occurrence path in `report` has `name` as a
+/// path component. Split on both separators so this holds on Windows
+/// runners too; a leak into an excluded directory is named by that
+/// directory wherever it sits under the scan root.
+pub(crate) fn report_has_path_component(report: &Value, name: &str) -> bool {
+    clusters(report).iter().any(|cluster| {
+        occurrence_paths(cluster)
+            .iter()
+            .any(|path| path.split(['/', '\\']).any(|part| part == name))
+    })
+}
+
 /// The source slice each occurrence in `cluster` points at, in report order.
 pub(crate) fn occurrence_texts(scan_root: &Path, cluster: &Value) -> Result<Vec<String>> {
     occurrences(cluster)
@@ -757,6 +851,20 @@ pub(crate) fn visible_duplicated_loc(report: &Value) -> u64 {
         .values()
         .map(line_count)
         .sum()
+}
+
+/// Asserts exactly `files` carry a duplicated line ([METRICS-REPO] per-file
+/// view); `why` says what any other file here would mean. The repo total
+/// cannot say *which* file earned it, so this is the path-level half of
+/// every "the family was suppressed" pin.
+pub(crate) fn assert_only_files_carry_duplicated_lines(report: &Value, files: &[&str], why: &str) {
+    let counted: BTreeSet<String> = visible_duplicated_lines(report).into_keys().collect();
+    assert_eq!(
+        counted,
+        owned_file_set(files),
+        "{why}: {lines:#?}",
+        lines = visible_cluster_lines(report),
+    );
 }
 
 /// One `id [bucket] path Lstart-end, ...` line per visible cluster — the

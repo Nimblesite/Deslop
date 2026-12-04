@@ -39,6 +39,16 @@ pub struct Hole {
     pub per_site: Vec<HoleSite>,
 }
 
+impl Hole {
+    /// Each site's verbatim leaf text, in site order: the argument tuple
+    /// a parameter takes, or the mapping a renamed local must keep
+    /// consistent.
+    #[must_use]
+    pub fn site_texts(&self) -> Vec<String> {
+        self.per_site.iter().map(|site| site.text.clone()).collect()
+    }
+}
+
 /// One site's view of a hole.
 #[derive(Debug, Clone)]
 pub struct HoleSite {

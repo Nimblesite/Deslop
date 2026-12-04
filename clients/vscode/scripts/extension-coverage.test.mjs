@@ -49,41 +49,29 @@ test("a failed restore alone still fails the run", () => {
   );
 });
 
-test("a failed collection fails the run and is reported on its own", () => {
-  const outcome = coverageRunExit({
-    failure: COLLECT_FAILURE,
-    restore: RESTORE_OK,
-    stagedPath: STAGED_PATH,
-  });
-  assert.equal(outcome.code, FAIL);
-  assert.ok(
-    outcome.reason.includes(COLLECT_FAILURE),
-    `the reason must be the collection failure: ${outcome.reason}`,
-  );
-  assert.doesNotMatch(
-    outcome.reason,
-    /still staged/,
-    "a successful restore must not be reported as staged output",
-  );
-});
+/// Each way a failed collection is reported: the reason leads with the
+/// collection failure, and a failed restore either survives beside it or,
+/// when the restore succeeded, is not mentioned at all.
+const COLLECTED_FAILURES = [
+  { name: "a failed collection fails the run and is reported on its own", restore: RESTORE_OK, restoreFailed: false },
+  { name: "a failed collection keeps a failed restore as context", restore: RESTORE_FAILED, restoreFailed: true },
+];
 
-test("a failed collection keeps a failed restore as context", () => {
-  const outcome = coverageRunExit({
-    failure: COLLECT_FAILURE,
-    restore: RESTORE_FAILED,
-    stagedPath: STAGED_PATH,
+for (const { name, restore, restoreFailed } of COLLECTED_FAILURES) {
+  test(name, () => {
+    const outcome = coverageRunExit({ failure: COLLECT_FAILURE, restore, stagedPath: STAGED_PATH });
+    assert.equal(outcome.code, FAIL);
+    const why = restoreFailed
+      ? "the failure that explains the run comes first"
+      : "the reason must be the collection failure";
+    assert.ok(outcome.reason.includes(COLLECT_FAILURE), `${why}: ${outcome.reason}`);
+    if (restoreFailed) {
+      assert.match(outcome.reason, /still staged/, "the restore failure must survive alongside it, not be dropped");
+    } else {
+      assert.doesNotMatch(outcome.reason, /still staged/, "a successful restore must not be reported as staged output");
+    }
   });
-  assert.equal(outcome.code, FAIL);
-  assert.ok(
-    outcome.reason.includes(COLLECT_FAILURE),
-    `the failure that explains the run comes first: ${outcome.reason}`,
-  );
-  assert.match(
-    outcome.reason,
-    /still staged/,
-    "the restore failure must survive alongside it, not be dropped",
-  );
-});
+}
 
 test("an empty failure string is not a failure", () => {
   // `failure?.message` is undefined on the clean path and could be "" if a

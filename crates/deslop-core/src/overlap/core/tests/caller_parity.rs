@@ -17,14 +17,13 @@ use std::{
 
 use tempfile::TempDir;
 
+use super::{find_kind, parse_python};
 use crate::{
     ast::{ByteRange, NormalizedNode},
     embedding::EmbeddingMode,
-    lang::{python::PythonParser, LanguageParser},
     pipeline::{EmbeddingSettings, PipelineSession},
     registry_fixtures::python_pair_ids,
     report::{PairComparison, PairComparisonParams, PairEndpoint, ReportCluster},
-    state::FileId,
 };
 
 /// The scan floor these fixtures are sized for.
@@ -453,21 +452,4 @@ fn encloses_strictly(node: &NormalizedNode, span: ByteRange) -> bool {
             .children
             .iter()
             .any(|child| encloses_strictly(child, span))
-}
-
-/// The first node of `kind` under `root`, in pre-order.
-fn find_kind<'tree>(root: &'tree NormalizedNode, kind: &str) -> Option<&'tree NormalizedNode> {
-    if root.kind == kind {
-        return Some(root);
-    }
-    root.children
-        .iter()
-        .find_map(|child| find_kind(child, kind))
-}
-
-/// Parses `source` through the real Python plug-in.
-fn parse_python(source: &str, file_id: FileId) -> Result<NormalizedNode, String> {
-    PythonParser
-        .parse_and_normalize(source.as_bytes(), file_id)
-        .map_err(|error| format!("the Python fixture must parse: {error}"))
 }

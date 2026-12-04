@@ -2,7 +2,7 @@
 
 import * as assert from "node:assert/strict";
 import * as vscode from "vscode";
-import { recordingClient } from "./client.helpers";
+import { recordingClient, setEmbeddingConfig } from "./client.helpers";
 
 import {
   currentInitializationOptions,
@@ -59,23 +59,6 @@ function installDeslopConfig(values: Record<string, unknown>): {
       return updates;
     },
   };
-}
-
-async function setEmbeddingConfig(values: {
-  mode: string;
-  provider: string;
-  model: string;
-  endpoint?: string;
-}): Promise<void> {
-  const cfg = vscode.workspace.getConfiguration("deslop");
-  await cfg.update("embedding.mode", values.mode, vscode.ConfigurationTarget.Global);
-  await cfg.update("embedding.provider", values.provider, vscode.ConfigurationTarget.Global);
-  await cfg.update("embedding.model", values.model, vscode.ConfigurationTarget.Global);
-  await cfg.update(
-    "embedding.endpoint",
-    values.endpoint ?? "http://127.0.0.1:11434",
-    vscode.ConfigurationTarget.Global,
-  );
 }
 
 async function resetEmbeddingConfig(): Promise<void> {

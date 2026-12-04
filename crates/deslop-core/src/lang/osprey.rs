@@ -4,9 +4,7 @@ use crate::{
     ast::NormalizedNode,
     error::CoreError,
     lang::{
-        shared::{
-            build_normalised_root, file_root, normalise_kind_with, normalise_node, parse_source,
-        },
+        shared::{build_normalised_root, file_root, normalise_node, parse_source},
         LanguageParser, LanguageSpec,
     },
     state::FileId,
@@ -25,6 +23,26 @@ const EXTENSIONS: &[&str] = &["osp"];
 const ML_EXTENSIONS: &[&str] = &["ospml"];
 /// Nesting depth of a file's top-level declarations below `__file__`.
 const TOP_LEVEL_DEPTH: usize = 2;
+
+/// Native Osprey comments — line, documentation and ML block — are trivia.
+const COMMENT_KINDS: &[&str] = &[
+    "line_comment",
+    "doc_comment",
+    "inner_doc_comment",
+    "block_comment",
+];
+/// Value names collapse; qualified paths and type wrappers stay structural.
+const IDENTIFIER_KINDS: &[&str] = &["identifier"];
+/// Text and escapes normalize while embedded expression children survive.
+const LITERAL_KINDS: &[&str] = &[
+    "integer",
+    "float",
+    "boolean",
+    "string",
+    "interpolated_string",
+    "string_content",
+    "escape_sequence",
+];
 
 /// A source surface with its own native CST and cache identity.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -69,32 +87,41 @@ impl OspreyParser {
     }
 }
 
-/// What the brace-syntax Osprey grammar is made of.
+/// What the brace-syntax Osprey plugin is made of.
 static BRACES_SPEC: LanguageSpec = LanguageSpec {
     id: LANGUAGE_ID,
     file_extensions: EXTENSIONS,
     grammar: || tree_sitter_osprey::LANGUAGE.into(),
-    is_comment_kind,
-    normalise_kind,
+    comment_kinds: COMMENT_KINDS,
+    identifier_kinds: IDENTIFIER_KINDS,
+    literal_kinds: LITERAL_KINDS,
+    prologue_kinds: &[],
+    refactor: None,
 };
 
-/// What the ML-syntax Osprey grammar is made of.
+/// What the ML-syntax Osprey plugin is made of.
 static ML_SPEC: LanguageSpec = LanguageSpec {
     id: ML_LANGUAGE_ID,
     file_extensions: ML_EXTENSIONS,
     grammar: || tree_sitter_osprey_ml::LANGUAGE.into(),
-    is_comment_kind,
-    normalise_kind,
+    comment_kinds: COMMENT_KINDS,
+    identifier_kinds: IDENTIFIER_KINDS,
+    literal_kinds: LITERAL_KINDS,
+    prologue_kinds: &[],
+    refactor: None,
 };
 
-/// What Python-syntax Osprey is made of: Python's grammar under Osprey's
-/// identifier, claiming no extension of its own.
+/// What Python-syntax Osprey is made of: Python's grammar and kind tables
+/// under Osprey's identifier, claiming no extension of its own.
 static PYTHON_SPEC: LanguageSpec = LanguageSpec {
     id: PYTHON_LANGUAGE_ID,
     file_extensions: &[],
     grammar: || tree_sitter_python::LANGUAGE.into(),
-    is_comment_kind: |kind| kind == "comment",
-    normalise_kind,
+    comment_kinds: super::python::COMMENT_KINDS,
+    identifier_kinds: super::python::IDENTIFIER_KINDS,
+    literal_kinds: super::python::LITERAL_KINDS,
+    prologue_kinds: &[],
+    refactor: None,
 };
 
 impl LanguageParser for OspreyParser {
@@ -112,13 +139,14 @@ impl LanguageParser for OspreyParser {
         file_id: FileId,
     ) -> Result<NormalizedNode, CoreError> {
         if self.syntax == Syntax::Python {
-            return super::python::PythonParser::new().parse_and_normalize(source, file_id);
+            return super::python::PARSER.parse_and_normalize(source, file_id);
         }
-        let tree = parse_source(self.id(), &self.grammar(), source)?;
+        let spec = self.spec();
+        let tree = parse_source(spec.id, &(spec.grammar)(), source)?;
         if self.syntax == Syntax::Ml {
-            return intact_root(&tree, file_id, self.id());
+            return intact_root(&tree, file_id, spec);
         }
-        build_normalised_root(&tree, file_id, normalise_kind, self.id())
+        build_normalised_root(&tree, file_id, spec)
     }
 }
 
@@ -131,58 +159,18 @@ impl LanguageParser for OspreyParser {
 fn intact_root(
     tree: &Tree,
     file_id: FileId,
-    language: &'static str,
+    spec: &'static LanguageSpec,
 ) -> Result<NormalizedNode, CoreError> {
     let root = tree.root_node();
     let mut cursor = root.walk();
     let children = root
         .named_children(&mut cursor)
         .filter(|declaration| !declaration.has_error())
-        .map(|declaration| {
-            normalise_node(
-                declaration,
-                file_id,
-                normalise_kind,
-                language,
-                TOP_LEVEL_DEPTH,
-            )
-        })
+        .map(|declaration| normalise_node(declaration, file_id, spec, TOP_LEVEL_DEPTH))
         .filter_map(Result::transpose)
         .collect::<Result<Vec<_>, _>>()?;
     if children.is_empty() && root.has_error() {
-        return Err(CoreError::ParseFailed { language });
+        return Err(CoreError::ParseFailed { language: spec.id });
     }
     Ok(file_root(root, children, file_id))
-}
-
-/// Preserve expression descendants, including those inside interpolation.
-fn normalise_kind(raw: &str) -> Option<&'static str> {
-    normalise_kind_with(raw, is_comment_kind, is_identifier_kind, is_literal_kind)
-}
-
-/// Value names collapse; qualified paths and type wrappers stay structural.
-fn is_identifier_kind(raw: &str) -> bool {
-    raw == "identifier"
-}
-
-/// Text and escapes normalize while embedded expression children survive.
-fn is_literal_kind(raw: &str) -> bool {
-    matches!(
-        raw,
-        "integer"
-            | "float"
-            | "boolean"
-            | "string"
-            | "interpolated_string"
-            | "string_content"
-            | "escape_sequence"
-    )
-}
-
-/// Native line, documentation and ML block comments are trivia.
-fn is_comment_kind(raw: &str) -> bool {
-    matches!(
-        raw,
-        "line_comment" | "doc_comment" | "inner_doc_comment" | "block_comment"
-    )
 }

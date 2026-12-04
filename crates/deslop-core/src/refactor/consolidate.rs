@@ -88,6 +88,12 @@ struct DefinitionSite {
     visible: bool,
 }
 
+/// The canonical definition of every group — its first site — in
+/// group order.
+fn canonical_sites(groups: &[Vec<DefinitionSite>]) -> impl Iterator<Item = &DefinitionSite> {
+    groups.iter().filter_map(|group| group.first())
+}
+
 /// Computes the consolidation for a cross-file identical-definition
 /// cluster. `sources` maps each occurrence path (as reported) to its
 /// file bytes.
@@ -190,9 +196,7 @@ fn plan_record(
     edits: Vec<PlannedFileEdit>,
 ) -> ConsolidatePlan {
     ConsolidatePlan {
-        symbols: groups
-            .iter()
-            .filter_map(|group| group.first())
+        symbols: canonical_sites(groups)
             .map(|site| site.name.clone())
             .collect(),
         canonical_path: canonical.path.clone(),

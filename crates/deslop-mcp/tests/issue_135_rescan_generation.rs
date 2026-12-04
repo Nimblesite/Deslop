@@ -10,37 +10,33 @@
 
 use anyhow::{anyhow, ensure, Result};
 use common::{
-    call_tool, copied_fixture, spawn_lsp_and_wait_for_socket, structured_content,
-    wait_for_state_then_init_mcp, McpHandle,
+    call_tool, live_mcp_after_state_file, overwrite_beta_with_unique_class, structured_content,
+    McpHandle,
 };
 use serde_json::{json, Value};
 
 use crate::common;
 
+/// The page a rescan asks for when only the generation matters.
+const ONE_CLUSTER_PAGE: u64 = 1;
+
 /// Issue #135: `rescan`, `session`, and `duplicates` must all
 /// report the same `generation` for the same report state.
 #[test]
 fn issue_135_rescan_generation_matches_report_get_and_session_config() -> Result<()> {
-    let workspace = copied_fixture()?;
-    let beta = workspace.path().join("Beta.cs");
-    let _lsp_guard = spawn_lsp_and_wait_for_socket(workspace.path())?;
-
-    let mut mcp = wait_for_state_then_init_mcp(workspace.path())?;
+    let (workspace, _lsp_guard, mut mcp) = live_mcp_after_state_file()?;
 
     // Edit Beta.cs so the LSP must do at least one re-analysis when
     // rescan asks it to refresh. This bumps the LSP-internal generation
     // counter past the MCP backend's local counter, exposing the bug.
-    std::fs::write(
-        &beta,
-        b"namespace Solo { class Only { public int Go() => 1; } }\n",
-    )?;
+    let beta = overwrite_beta_with_unique_class(workspace.path())?;
 
     let rescan_structured = call_tool(
         &mut mcp,
         "rescan",
         &json!({
-            "paths": [beta.to_string_lossy().into_owned()],
-            "n": 1
+            "paths": std::slice::from_ref(&beta),
+            "n": ONE_CLUSTER_PAGE
         }),
     )?;
     let rescan_generation = read_generation(&rescan_structured, "rescan", &rescan_structured)?;

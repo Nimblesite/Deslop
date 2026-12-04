@@ -16,26 +16,16 @@
 //! sit in the same file with non-overlapping but adjacent byte ranges
 //! inside the same parent node must be suppressed.
 
-use std::fs;
-
 use anyhow::Result;
 
 use crate::common::*;
 
-fn run_cli_on_fixture(fixture_name: &str) -> Result<serde_json::Value> {
-    let tmp = tempfile::tempdir()?;
-    let report_base = tmp.path().join("report");
-    let mut cmd = deslop_cmd(&fixture(fixture_name), &report_base)?;
-    let _assertion = cmd.args(["--min-nodes", "4"]).assert().success();
-    let json_path = {
-        let mut p = report_base.clone();
-        let mut name = p.file_name().map_or_default(std::ffi::OsStr::to_os_string);
-        name.push(".json");
-        p.set_file_name(name);
-        p
-    };
-    let body = fs::read_to_string(&json_path)?;
-    Ok(serde_json::from_str(&body)?)
+/// The fixture this suite pins, and the floor it is scanned at.
+const FIXTURE: &str = "python-dict-false-positive";
+const MIN_NODES: u32 = 4;
+
+fn run_cli_on_fixture() -> Result<serde_json::Value> {
+    run_fixture_report(FIXTURE, MIN_NODES)
 }
 
 fn clusters(report: &serde_json::Value) -> Vec<&serde_json::Value> {
@@ -68,7 +58,7 @@ fn intra_file_clusters(report: &serde_json::Value) -> Vec<&serde_json::Value> {
 // pairs) hash identically and create spurious cross-window matches.
 #[test]
 fn single_file_literal_dict_produces_no_clone_clusters() -> Result<()> {
-    let report = run_cli_on_fixture("python-dict-false-positive")?;
+    let report = run_cli_on_fixture()?;
     let found_clusters = clusters(&report);
     assert!(
         found_clusters.is_empty(),
@@ -90,7 +80,7 @@ fn single_file_literal_dict_produces_no_clone_clusters() -> Result<()> {
 // This is a secondary guard independent of the #61 fix.
 #[test]
 fn intra_file_adjacent_occurrences_not_reported_as_clones() -> Result<()> {
-    let report = run_cli_on_fixture("python-dict-false-positive")?;
+    let report = run_cli_on_fixture()?;
     let bad_clusters = intra_file_clusters(&report);
     assert!(
         bad_clusters.is_empty(),

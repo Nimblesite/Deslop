@@ -12,7 +12,8 @@ use serde_json::Value;
 use super::{
     approx, cluster_id, cluster_size, clusters_hidden, expect_cluster_spanning, field,
     metric_field, occurrences, per_file_metrics, row_for_path,
-    signals::assert_no_pair_surface_on_cluster, visible_duplicated_loc, Result,
+    signals::assert_no_pair_surface_on_cluster, verdict::summed_per_file, visible_duplicated_loc,
+    Result,
 };
 
 /// Files the seeded corpus contains, as the `u64` the cache counters use.
@@ -65,8 +66,9 @@ const SEEDED_SPANS: &[(&str, u64, u64, u64, u64)] =
 
 /// The clone body shared verbatim by `alpha.rs` and `beta.rs`. Seven
 /// lines, byte-identical in both files, so one cluster spanning the
-/// pair is guaranteed at `--min-nodes 8`.
-const CLONE_BODY: &str = "pub fn compute(items: &[i32]) -> i32 {\n\
+/// pair is guaranteed at `--min-nodes 8`. Shared with the folder-rollup
+/// suite, which nests the same pair under `src/a` and `src/b`.
+pub(crate) const CLONE_BODY: &str = "pub fn compute(items: &[i32]) -> i32 {\n\
     \x20   let mut total = 0;\n\
     \x20   for item in items {\n\
     \x20       if *item > 0 { total += item * 2; } else { total -= item; }\n\
@@ -211,10 +213,7 @@ fn assert_seeded_metrics(report: &Value, label: &str) {
          LOC in 1 cluster across 2 files: {report}"
     );
     let rows = per_file_metrics(report);
-    let summed: u64 = rows
-        .iter()
-        .map(|row| field(row, "duplicated_loc").as_u64().unwrap_or_default())
-        .sum();
+    let summed = summed_per_file(report, "duplicated_loc");
     assert_eq!(
         (rows.len() as u64, summed, visible_duplicated_loc(report)),
         (SEEDED_FILE_COUNT, 14, 14),

@@ -29,6 +29,7 @@ use std::{
 use anyhow::{anyhow, Context, Result};
 use deslop_test_support::{
     corpus::repo_root,
+    owned_pairs,
     skip_contract::{
         bracketed_ids, breaches, registry_diff, Breach, PolicyContext, CATEGORIES, PLAN_PREFIX,
     },
@@ -207,10 +208,7 @@ fn every_tracking_issue_owns_the_number_of_skips_the_registry_declares() {
 
 /// `(file, test)` of every curated skip, for set comparison.
 fn curated() -> Vec<(String, String)> {
-    CURATED_SKIPS
-        .iter()
-        .map(|(file, test, _)| ((*file).to_owned(), (*test).to_owned()))
-        .collect()
+    owned_pairs(CURATED_SKIPS.iter().map(|(file, test, _)| (*file, *test)))
 }
 
 /// Reads a workspace-relative file.
@@ -620,10 +618,7 @@ fn every_cfg_gated_test_is_accounted_for() -> Result<()> {
         .into_iter()
         .map(|(file, test, _)| (file, test))
         .collect();
-    let curated: BTreeSet<(String, String)> = CONDITIONAL_TESTS
-        .iter()
-        .map(|(file, test)| ((*file).to_owned(), (*test).to_owned()))
-        .collect();
+    let curated: BTreeSet<(String, String)> = owned_pairs(CONDITIONAL_TESTS).into_iter().collect();
     assert_eq!(
         found.difference(&curated).collect::<Vec<_>>(),
         Vec::<&(String, String)>::new(),

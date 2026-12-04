@@ -53,6 +53,8 @@ pub const LANGUAGE_FIELD: &str = "language";
 pub const CSHARP_LANGUAGE: &str = "csharp";
 /// JSON field: the JSON-RPC error envelope.
 pub const ERROR_FIELD: &str = "error";
+/// JSON field: a frame's method name.
+pub const METHOD_FIELD: &str = "method";
 /// JSON field: occurrence end offset, exclusive.
 pub const END_BYTE_FIELD: &str = "end_byte";
 /// JSON field: cluster identity / request id.

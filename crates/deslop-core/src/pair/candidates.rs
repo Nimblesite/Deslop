@@ -23,7 +23,7 @@ use builder::PairBuilder;
 use super::{CandidatePair, PairScore, CROSS_LANGUAGE_MIN_JACCARD, LSH_ONLY_MIN_NODE_COUNT};
 use crate::{
     embedding::EmbeddingPair,
-    fingerprint::{ranges_overlap, Fingerprint},
+    fingerprint::{endpoint_pair, ranges_overlap, Fingerprint},
     lsh::{estimate_jaccard, Signature, SignatureIndex, SignatureLookup},
     state::FileId,
 };
@@ -331,10 +331,7 @@ fn candidate_ranges_are_valid(pair: &CandidatePair, fingerprints: &[Fingerprint]
     if pair.score.structural > 0.0 {
         return true;
     }
-    let Some(left) = fingerprints.get(pair.left) else {
-        return false;
-    };
-    let Some(right) = fingerprints.get(pair.right) else {
+    let Some((left, right)) = endpoint_pair(fingerprints, pair.left, pair.right) else {
         return false;
     };
     left.file_id != right.file_id || !ranges_overlap(left, right)

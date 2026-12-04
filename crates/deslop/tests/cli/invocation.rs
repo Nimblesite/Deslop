@@ -1,5 +1,7 @@
 use std::fmt::Write as _;
 
+use deslop_test_support::{assert_workspace_version_manifest, WORKSPACE_VERSION};
+
 use super::support::*;
 use crate::common::clusters;
 
@@ -19,7 +21,7 @@ const NO_FILES: u64 = 0;
 // does not exist changes nothing.
 #[test]
 fn prints_version_and_exits_zero() -> Result<()> {
-    let expected = format!("deslop {}\n", expected_version());
+    let expected = format!("deslop {WORKSPACE_VERSION}\n");
     for leading in [&[][..], &[MISSING_SCAN_PATH][..]] {
         let _assertion = Command::cargo_bin("deslop")?
             .args(leading)
@@ -49,18 +51,10 @@ fn prints_json_version_contract() -> Result<()> {
             "{form:?} must emit a single-line manifest: {stdout}"
         );
         let value: Value = serde_json::from_str(&stdout)?;
-        assert_version_manifest(&value, "deslop", "cli");
+        assert_workspace_version_manifest(&value, "deslop", "cli");
         assert!(output.stderr.is_empty(), "stderr must stay empty");
     }
     Ok(())
-}
-
-fn assert_version_manifest(value: &Value, name: &str, kind: &str) {
-    deslop_test_support::assert_version_manifest(value, name, kind, expected_version());
-}
-
-fn expected_version() -> &'static str {
-    env!("CARGO_PKG_VERSION")
 }
 
 // Implements [CLI-INVOCATION-HELP]: `--help` advertises the configurable
@@ -232,8 +226,11 @@ fn long_clone_html_caps_inline_preview_and_folds_rest() -> Result<()> {
         wrap_clone_in_class("Beta", &body),
     )?;
     let out = outputs_under(tmp.path());
-    let mut cmd = deslop_command(&scan_root, &tmp.path().join("report"))?;
-    let _assertion = cmd.args(["--min-nodes", "8"]).assert().success();
+    run_scan(
+        &scan_root,
+        &tmp.path().join(REPORT_OUTPUT_STEM),
+        &[MIN_NODES_FLAG, MIN_NODES_VALUE],
+    )?;
     let html = fs::read_to_string(&out.html)?;
     assert_contains(
         &html,
@@ -253,7 +250,7 @@ fn long_clone_html_caps_inline_preview_and_folds_rest() -> Result<()> {
 fn build_long_clone_body(statements: usize) -> String {
     let mut body = String::new();
     for index in 0..statements {
-        let _ = writeln!(body, "        var v{index} = {index} + {index};");
+        writeln!(body, "        var v{index} = {index} + {index};").unwrap_or_default();
     }
     body
 }

@@ -33,11 +33,7 @@ fn pytest_fixture_row_builders_stay_out_of_ranked_report() -> Result<()> {
         118,
     );
     let report = fixture.render(&[fixture_cluster]);
-    let visible_clusters = report
-        .clusters
-        .iter()
-        .map(|cluster| (&cluster.id, cluster.mass, cluster.occurrence_count))
-        .collect::<Vec<_>>();
+    let visible_clusters = crate::common::clusters::visible_clusters(&report);
 
     assert_eq!(
         report.files_analysed, 3,

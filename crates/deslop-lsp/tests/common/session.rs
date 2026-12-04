@@ -6,7 +6,7 @@
 use std::{
     io::BufReader,
     path::Path,
-    process::{Child, ChildStdin, ChildStdout, Command, Stdio},
+    process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, Stdio},
 };
 
 use anyhow::{anyhow, Result};
@@ -14,9 +14,10 @@ use lsp_types::Uri;
 use serde_json::Value;
 
 use super::{
-    call, call_capturing, code_action_params, handshake_request, initialize_request,
+    call, call_capturing, code_action_params, handshake, handshake_request, initialize_request,
     initialize_request_with_params, request, request_then_notify, rewrite_offer,
-    spawn_lsp_on_fixture_guarded, wait_for_actions, workspace_file_uri, LspGuard,
+    spawn_lsp_on_fixture, spawn_lsp_on_fixture_guarded, wait_for_actions, workspace_file_uri,
+    LspGuard,
 };
 
 /// Spawns the real LSP with observable startup logs and caller-selected flags.
@@ -50,6 +51,37 @@ pub fn shutdown(stdin: &mut ChildStdin, reader: &mut BufReader<ChildStdout>) -> 
     const SHUTDOWN: &str = "shutdown";
     const EXIT: &str = "exit";
     request_then_notify(stdin, reader, request(SHUTDOWN, &Value::Null)?, EXIT)
+}
+
+/// A spawned LSP past the `initialize` handshake whose process the test
+/// itself inspects or ends: the child and its stdio, with the workspace
+/// bound inside so it outlives the server. Reaping is the caller's job.
+pub struct HandshakenLsp {
+    /// The copied workspace; deleted when this drops.
+    pub workspace: tempfile::TempDir,
+    /// The server process.
+    pub child: Child,
+    /// The child's stdin.
+    pub stdin: ChildStdin,
+    /// The child's buffered stdout.
+    pub stdout: BufReader<ChildStdout>,
+    /// The child's stderr pipe, held open: dropping it closes the pipe and
+    /// the server's next log write fails, ending it with the wrong code.
+    pub stderr: ChildStderr,
+}
+
+/// Copies `fixture`, spawns an unguarded LSP on it and completes the
+/// handshake — for the suites that end the process themselves.
+pub fn spawn_handshaken_lsp_on_fixture(fixture: &str) -> Result<HandshakenLsp> {
+    let (workspace, child, mut stdin, mut stdout, stderr) = spawn_lsp_on_fixture(fixture)?;
+    let _init = handshake(&mut stdin, &mut stdout)?;
+    Ok(HandshakenLsp {
+        workspace,
+        child,
+        stdin,
+        stdout,
+        stderr,
+    })
 }
 
 /// Title of the lazily resolved merge offer ([AUTOFIX-MERGE-CODE-ACTION]).
@@ -139,5 +171,16 @@ impl FixtureSession {
     ) -> Result<Value> {
         let actions = self.wait_for_actions(file_name, lines)?;
         rewrite_offer(&actions, title).cloned()
+    }
+
+    /// [`Self::rewrite_offer`] run through `codeAction/resolve`.
+    pub fn resolved_offer(
+        &mut self,
+        file_name: &str,
+        lines: (u32, u32),
+        title: &str,
+    ) -> Result<Value> {
+        let offer = self.rewrite_offer(file_name, lines, title)?;
+        self.call("codeAction/resolve", &offer)
     }
 }

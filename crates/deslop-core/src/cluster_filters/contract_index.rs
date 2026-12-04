@@ -127,7 +127,8 @@ impl ContractIndex {
             if file_languages.get(file_id) != Some(&language) {
                 continue;
             }
-            if let Some(tree) = cache.tree_for(*file_id, language, source) {
+            let parsed = cache.tree_for(*file_id, language, source);
+            if let Some(tree) = parsed {
                 index.index_tree(tree.root_node(), source, language);
             }
         }

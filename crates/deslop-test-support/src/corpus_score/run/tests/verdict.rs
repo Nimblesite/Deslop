@@ -5,8 +5,8 @@
 use serde_json::{json, Value};
 
 use super::{
-    judged_run, one_untracked_failure, report, the_pair, unregistered_run, write, write_scorecard,
-    CheckOutcome, Result, WrittenScorecard, CAUTION, CHECKS, FAILED_HEADING, KNOWN_DEFECT,
+    check_outcome, judged_run, one_untracked_failure, report, the_pair, unregistered_run, write,
+    write_scorecard, Result, WrittenScorecard, CAUTION, CHECKS, FAILED_HEADING, KNOWN_DEFECT,
     MISSED_DEFECT, PASSED_HEADING, PASSING_CHECK, RECORD_FAIL, RECORD_PASS, REPO, RUN, STEM,
     STRICT, UNGATED, UNRECORDED_DETAIL, VERDICT_FAILURES,
 };
@@ -21,11 +21,7 @@ fn known_line(what: &str, detail: &str) -> String {
 fn a_run_with_no_failure_opens_with_passed() -> Result<()> {
     let root = tempfile::tempdir()?;
     unregistered_run(root.path())?;
-    let clean = CheckOutcome {
-        evaluated: vec![PASSING_CHECK.to_owned()],
-        accuracy_curated: true,
-        failures: Vec::new(),
-    };
+    let clean = check_outcome(&[PASSING_CHECK], &[]);
     write(root.path(), CHECKS, &clean)?;
     let written = write_scorecard(
         &root.path().join(RUN),

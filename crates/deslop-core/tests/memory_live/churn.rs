@@ -377,7 +377,8 @@ async fn query_report_reads(service: &LiveService) -> Result<()> {
     let _range = service
         .report_for_range(path, occurrence.start_byte, occurrence.end_byte)
         .await;
-    let _by_id = service.cluster_by_id(&cluster.id);
+    let by_id = service.cluster_by_id(&cluster.id);
+    drop(by_id);
     query_measurements(service, &report, cluster).await
 }
 

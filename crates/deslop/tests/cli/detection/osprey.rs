@@ -41,9 +41,7 @@ fn detects_identical_osprey_interpolated_expressions() -> Result<()> {
 #[test]
 fn renamed_osprey_effect_handlers_report_only_their_shared_effect() -> Result<()> {
     let json = run_min_nodes(FIXTURE, MIN_NODES)?;
-    let cluster = require_type2_cluster(&json, FIRST_FILE, SECOND_FILE)?;
-    assert_eq!(field(&cluster, "rank").as_u64(), Some(EXPECTED_RANK));
-    assert_eq!(field(&cluster, "kind").as_str(), Some(EFFECT_KIND));
+    let cluster = top_pair(&json, EFFECT_KIND)?;
     assert_eq!(rows_in(&cluster, FIRST_FILE), vec![ALPHA_EFFECT_ROWS]);
     assert_eq!(rows_in(&cluster, SECOND_FILE), vec![BETA_EFFECT_ROWS]);
     for clone in report_clusters(&json)?
@@ -87,10 +85,15 @@ fn is_clone_kind(cluster: &Value) -> bool {
 /// The fixture's two files form the top-ranked cluster of the expected kind.
 fn assert_top_pair(fixture_name: &str, kind: &str) -> Result<()> {
     let json = run_min_nodes(fixture_name, MIN_NODES)?;
-    let cluster = require_type2_cluster(&json, FIRST_FILE, SECOND_FILE)?;
-    assert_eq!(field(&cluster, "rank").as_u64(), Some(EXPECTED_RANK));
-    assert_eq!(field(&cluster, "kind").as_str(), Some(kind));
-    Ok(())
+    top_pair(&json, kind).map(|_cluster| ())
+}
+
+/// The cluster spanning both fixture files, asserted to rank first and
+/// carry `kind`, returned for whatever else the caller pins on it.
+fn top_pair(json: &str, kind: &str) -> Result<Value> {
+    let cluster = require_type2_cluster(json, FIRST_FILE, SECOND_FILE)?;
+    assert_rank_and_kind(&cluster, EXPECTED_RANK, kind);
+    Ok(cluster)
 }
 
 #[test]
@@ -135,10 +138,9 @@ fn osprey_file_removal_updates_the_live_report() -> Result<()> {
 
 /// Exercise the same session update that filesystem watchers trigger.
 fn removal_report() -> Result<(String, Value)> {
-    let (tmp, root) = seeded_fixture_root(FIXTURE)?;
+    let (tmp, root, out) = seeded_run(FIXTURE, &[MIN_NODES_FLAG, MIN_NODES])?;
+    let json = fs::read_to_string(&out.json)?;
     let prefix = tmp.path().join(REPORT_OUTPUT_STEM);
-    run_scan(&root, &prefix, &[MIN_NODES_FLAG, MIN_NODES])?;
-    let json = fs::read_to_string(with_ext(&prefix, "json"))?;
     let mut command = deslop_command(&root, &prefix)?;
     let _assertion = command
         .args([MIN_NODES_FLAG, MIN_NODES, REMOVE_FLAG])

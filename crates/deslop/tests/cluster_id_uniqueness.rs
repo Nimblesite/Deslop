@@ -52,14 +52,20 @@ fn ids_to_files(report: &serde_json::Value) -> BTreeMap<String, Vec<Vec<String>>
     seen
 }
 
+/// The ids more than one finding claims, each with its claimants' file
+/// lists: empty when every id names exactly one finding.
+fn colliding_ids(by_id: &BTreeMap<String, Vec<Vec<String>>>) -> Vec<(&String, &Vec<Vec<String>>)> {
+    by_id
+        .iter()
+        .filter(|(_, claimants)| claimants.len() > 1)
+        .collect()
+}
+
 #[test]
 fn no_two_published_clusters_share_one_id() -> Result<()> {
     let report = run_report(&fixture(COLLIDING_FIXTURE), COLLIDING_MIN_NODES)?;
     let by_id = ids_to_files(&report);
-    let collisions: Vec<(&String, &Vec<Vec<String>>)> = by_id
-        .iter()
-        .filter(|(_, claimants)| claimants.len() > 1)
-        .collect();
+    let collisions = colliding_ids(&by_id);
     assert!(
         collisions.is_empty(),
         "a cluster id names one finding: it is what `cluster-by-id` \
@@ -113,10 +119,7 @@ fn two_same_shape_copies_in_one_file_get_two_ids() -> Result<()> {
             "each copy is its own finding at its own extent: {copy:?} in {SAME_FILE}: {report:#}"
         );
     }
-    let collisions: Vec<(&String, &Vec<Vec<String>>)> = by_id
-        .iter()
-        .filter(|(_, claimants)| claimants.len() > 1)
-        .collect();
+    let collisions = colliding_ids(&by_id);
     assert!(
         collisions.is_empty(),
         "two copies of one shape in one file are two findings, and `cluster-by-id` \

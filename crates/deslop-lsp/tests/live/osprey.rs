@@ -4,20 +4,17 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
     path::Path,
-    process::ChildStdin,
-    sync::mpsc::Receiver,
-    time::Instant,
 };
 
 use anyhow::{anyhow, Context, Result};
-use serde_json::{Map, Value};
+use serde_json::{json, Value};
 
 use crate::{
     common::{
-        at, copy_fixture, json_u64,
-        reports::{assert_report_shell, cluster_paths, report_clusters, REPORT_TIMEOUT},
+        at, copy_fixture,
+        reports::{assert_report_shell, cluster_paths, report_clusters},
     },
-    notifications::{recv_method, request_response, spawn_lsp_with_initial_report, FrameResult},
+    notifications::LiveFixture,
 };
 
 /// Duplicate Python fixture with an optional Osprey manifest.
@@ -34,8 +31,6 @@ const CLUSTER_COUNT: usize = 1;
 const OCCURRENCE_COUNT: usize = 2;
 /// Expected ranking of the sole cluster.
 const FIRST_RANK: u64 = 1;
-/// Start of the generation history requested for synchronization.
-const ZERO_GENERATION: u64 = 0;
 /// Ordinary Python classification without a manifest.
 const PYTHON: &str = "python";
 /// Osprey Python classification selected by the manifest.
@@ -44,10 +39,6 @@ const OSPREY_PYTHON: &str = "osprey-python";
 const IDENTICAL: &str = "identical";
 /// Read-only report request method.
 const REPORT_GET: &str = "deslop/reportGet";
-/// Read-only generation history request method.
-const REPORT_DELTA: &str = "deslop/reportDelta";
-/// Server notification proving the watcher completed analysis.
-const REPORT_CHANGED: &str = "deslop/reportChanged";
 /// Response result field.
 const RESULT: &str = "result";
 /// Cluster bucket field.
@@ -64,17 +55,9 @@ const PATH: &str = "path";
 const OCCURRENCES: &str = "/occurrences";
 /// Per-file metrics array pointer.
 const PER_FILE: &str = "/metrics/per_file";
-/// Published notification generation pointer.
-const NOTIFIED_GENERATION: &str = "/params/generation";
-/// Generation history response pointer.
-const DELTA_GENERATION: &str = "/result/to_generation";
-/// History request baseline field.
-const SINCE_GENERATION: &str = "since_generation";
 
 /// Original source bytes indexed by fixture path.
 type Sources = BTreeMap<&'static str, Vec<u8>>;
-/// Real server input and its decoded stdout channel.
-type Client<'a> = (&'a mut ChildStdin, &'a Receiver<FrameResult>);
 
 /// Reads a required protocol array.
 fn array<'a>(value: &'a Value, pointer: &str) -> Result<&'a Vec<Value>> {
@@ -141,49 +124,22 @@ fn source_bytes(root: &Path) -> Result<Sources> {
         .collect()
 }
 
-/// Reads the current published generation without requesting a scan.
-fn generation(stdin: &mut ChildStdin, frames: &Receiver<FrameResult>) -> Result<u64> {
-    let params = Value::Object(Map::from_iter([(
-        SINCE_GENERATION.to_owned(),
-        ZERO_GENERATION.into(),
-    )]));
-    json_u64(
-        &request_response(stdin, frames, REPORT_DELTA, &params)?,
-        DELTA_GENERATION,
-    )
-}
-
-/// Awaits a newer real server notification with a bounded deadline.
-fn changed_after(frames: &Receiver<FrameResult>, previous: u64) -> Result<u64> {
-    let deadline = Instant::now()
-        .checked_add(REPORT_TIMEOUT)
-        .ok_or_else(|| anyhow!("deadline overflow"))?;
-    loop {
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        let frame = recv_method(frames, REPORT_CHANGED, remaining)?;
-        let next = json_u64(&frame, NOTIFIED_GENERATION)?;
-        if next > previous {
-            return Ok(next);
-        }
-    }
-}
-
 /// Saves a manifest change and checks the complete reactive result.
 fn transition(
-    client: &mut Client<'_>,
-    root: &Path,
+    live: &mut LiveFixture,
     previous: u64,
     manifest: Option<&[u8]>,
     language: &str,
     sources: &Sources,
 ) -> Result<u64> {
-    write_manifest(root, manifest)?;
-    let next = changed_after(client.1, previous)?;
+    let root = live.workspace.path().to_path_buf();
+    write_manifest(&root, manifest)?;
+    let next = live.changed_after(previous)?;
     assert!(next > previous);
-    let frame = request_response(client.0, client.1, REPORT_GET, &Value::Object(Map::new()))?;
+    let frame = live.call(REPORT_GET, &json!({}))?;
     assert_clone(at(&frame, RESULT), language)?;
-    assert_eq!(source_bytes(root)?, *sources);
-    assert!(generation(client.0, client.1)? >= next);
+    assert!(live.generation()? >= next);
+    assert_eq!(source_bytes(&root)?, *sources);
     Ok(next)
 }
 
@@ -197,17 +153,12 @@ fn write_manifest(root: &Path, manifest: Option<&[u8]>) -> Result<()> {
 }
 
 /// Verifies selection and restoration preserve both source files.
-fn round_trip(
-    client: &mut Client<'_>,
-    root: &Path,
-    manifest: &[u8],
-    sources: &Sources,
-) -> Result<()> {
-    let first = generation(client.0, client.1)?;
-    let selected = transition(client, root, first, Some(manifest), OSPREY_PYTHON, sources)?;
-    let restored = transition(client, root, selected, None, PYTHON, sources)?;
+fn round_trip(live: &mut LiveFixture, manifest: &[u8], sources: &Sources) -> Result<()> {
+    let first = live.generation()?;
+    let selected = transition(live, first, Some(manifest), OSPREY_PYTHON, sources)?;
+    let restored = transition(live, selected, None, PYTHON, sources)?;
     assert!(restored > selected);
-    assert_eq!(source_bytes(root)?, *sources);
+    assert_eq!(source_bytes(live.workspace.path())?, *sources);
     Ok(())
 }
 
@@ -219,8 +170,8 @@ fn saved_manifest_reclassifies_unchanged_python_files() -> Result<()> {
     let manifest = fs::read(root.join(MANIFEST))?;
     write_manifest(root, None)?;
     let sources = source_bytes(root)?;
-    let (_guard, mut stdin, frames, initial) = spawn_lsp_with_initial_report(root)?;
-    assert_clone(at(&initial, RESULT), PYTHON)?;
-    round_trip(&mut (&mut stdin, &frames), root, &manifest, &sources)?;
+    let mut live = LiveFixture::on_workspace(workspace)?;
+    assert_clone(at(&live.initial, RESULT), PYTHON)?;
+    round_trip(&mut live, &manifest, &sources)?;
     Ok(())
 }

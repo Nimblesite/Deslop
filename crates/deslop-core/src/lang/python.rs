@@ -6,13 +6,15 @@
 //! ([CLONE-TYPE-TAXONOMY]): identifiers collapse to `__ident__`,
 //! literals (including the `true` / `false` / `none` keywords that
 //! tree-sitter exposes as named leaf nodes) collapse to `__literal__`,
-//! and `comment` nodes are dropped. Shared walking / interning plumbing
-//! lives in [`super::shared`].
+//! and `comment` nodes are dropped. The plugin also carries the Python
+//! refactor tables and the verbatim extract emitter
+//! ([AUTOFIX-EXTRACT-EMITTER-PYTHON]). Shared walking / interning
+//! plumbing lives in [`super::shared`].
 
 use tree_sitter::Node;
 
 use crate::{
-    lang::{shared::normalise_kind_with, LanguageParser, LanguageSpec},
+    lang::{LanguageSpec, RefactorTables, SpecParser},
     refactor::{
         emit::{
             cluster_id_prefix, line_indent_at, line_start_at, run_text, EmitOutcome, EmitRequest,
@@ -21,51 +23,49 @@ use crate::{
     },
 };
 
-/// Stable language identifier reported by [`PythonParser::id`].
-const LANGUAGE_ID: &str = "python";
+/// Python trivia.
+pub(super) const COMMENT_KINDS: &[&str] = &["comment"];
 
-/// Python implementation of [`LanguageParser`].
-#[derive(Debug, Default)]
-pub struct PythonParser;
+/// Python identifier leaves, collapsed for Type-2 renamed-clone detection.
+pub(super) const IDENTIFIER_KINDS: &[&str] = &["identifier", "type"];
 
-impl PythonParser {
-    /// Creates a new parser. Stateless — safe to share across threads.
-    #[must_use]
-    pub const fn new() -> Self {
-        Self
-    }
-}
+/// Python literal leaves, collapsed so constant edits do not perturb
+/// fingerprints (including the `true` / `false` / `none` keywords that
+/// tree-sitter exposes as named leaf nodes).
+pub(super) const LITERAL_KINDS: &[&str] = &[
+    "string",
+    "concatenated_string",
+    "integer",
+    "float",
+    "true",
+    "false",
+    "none",
+    "ellipsis",
+];
 
-/// What the `PythonParser` grammar is made of ([PIPELINE-LANG-TRAIT]).
+/// What the Python plugin is made of ([PIPELINE-LANG-TRAIT]): the grammar,
+/// the identifier / literal / trivia families of `tree-sitter-python`
+/// 0.25.x, and the extract tables below. Python has no mechanical merge,
+/// so its merges route to `ai_or_human`.
 static SPEC: LanguageSpec = LanguageSpec {
-    id: LANGUAGE_ID,
+    id: "python",
     file_extensions: &["py"],
     grammar: || tree_sitter_python::LANGUAGE.into(),
-    is_comment_kind,
-    normalise_kind,
+    comment_kinds: COMMENT_KINDS,
+    identifier_kinds: IDENTIFIER_KINDS,
+    literal_kinds: LITERAL_KINDS,
+    prologue_kinds: &[],
+    refactor: Some(RefactorTables {
+        bindings: BINDING_KINDS,
+        references: REFERENCE_TABLE,
+        scope_kinds: SCOPE_KINDS,
+        emit_extract: Some(emit_extract),
+        merge: None,
+    }),
 };
 
-impl LanguageParser for PythonParser {
-    fn spec(&self) -> &'static LanguageSpec {
-        &SPEC
-    }
-
-    fn binding_node_kinds(&self) -> &'static [BindingKind] {
-        BINDING_KINDS
-    }
-
-    fn identifier_reference_kinds(&self) -> &'static ReferenceTable {
-        &REFERENCE_TABLE
-    }
-
-    fn extract_scope_kinds(&self) -> Option<&'static ScopeKinds> {
-        Some(&SCOPE_KINDS)
-    }
-
-    fn emit_extract_method(&self, request: &EmitRequest<'_, '_>) -> Option<EmitOutcome> {
-        emit_extract(request)
-    }
-}
+/// The Python implementation of [`LanguageParser`](crate::lang::LanguageParser).
+pub static PARSER: SpecParser = SpecParser(&SPEC);
 
 /// Binding-introducing Python nodes for [AUTOFIX-EXTRACT-FREE-VARS].
 /// Augmented assignment (`x += 1`) is deliberately absent: its target
@@ -230,38 +230,4 @@ fn indented_body(
             .join("\n");
     }
     format!("{original_indent}{text}")
-}
-
-/// Maps a tree-sitter Python node kind to its normalised form. Covers
-/// the identifier / literal / trivia families emitted by
-/// `tree-sitter-python` 0.25.x.
-fn normalise_kind(raw: &str) -> Option<&'static str> {
-    normalise_kind_with(raw, is_comment_kind, is_identifier_kind, is_literal_kind)
-}
-
-/// Python trivia.
-fn is_comment_kind(raw: &str) -> bool {
-    matches!(raw, "comment")
-}
-
-/// Python identifier leaves, collapsed for Type-2 renamed-clone
-/// detection.
-fn is_identifier_kind(raw: &str) -> bool {
-    matches!(raw, "identifier" | "type")
-}
-
-/// Python literal leaves, collapsed so constant edits do not perturb
-/// fingerprints.
-fn is_literal_kind(raw: &str) -> bool {
-    matches!(
-        raw,
-        "string"
-            | "concatenated_string"
-            | "integer"
-            | "float"
-            | "true"
-            | "false"
-            | "none"
-            | "ellipsis"
-    )
 }

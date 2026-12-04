@@ -18,6 +18,7 @@ use std::{
 
 use anyhow::{anyhow, ensure, Context, Result};
 use serde_json::{json, Value};
+use tempfile::TempDir;
 
 mod common;
 use common::{
@@ -30,9 +31,24 @@ use common::{
 /// transport carries a live report.
 const PAGE_LIMIT: u64 = 3;
 
+/// Workspace-relative path of the TCP endpoint record the LSP publishes
+/// in place of a Unix socket.
+const DISCOVERY_RECORD: &str = ".deslop/cache/deslop.port";
+
+/// A copied fixture with a live LSP over the TCP loopback transport, its
+/// discovery record published: the preamble of every live TCP scenario.
+fn tcp_fixture_with_lsp() -> Result<(TempDir, ChildKillOnDrop)> {
+    let workspace = copied_fixture()?;
+    let lsp = spawn_lsp_with_args(workspace.path(), &["--ipc-transport", "tcp"])?;
+    let guard = ChildKillOnDrop(lsp);
+    wait_for_path(&workspace.path().join(DISCOVERY_RECORD), SOCKET_TIMEOUT)
+        .context("wait for discovery record")?;
+    Ok((workspace, guard))
+}
+
 /// Reads and validates the discovery record, returning `(port, token)`.
 fn read_discovery_record(workspace: &std::path::Path) -> Result<(u16, String)> {
-    let port_file = workspace.join(".deslop/cache/deslop.port");
+    let port_file = workspace.join(DISCOVERY_RECORD);
     let record: Value =
         serde_json::from_slice(&fs::read(&port_file).context("read discovery record")?)
             .context("parse discovery record")?;
@@ -68,12 +84,8 @@ fn raw_tcp_exchange(port: u16, lines: &[&str]) -> Result<String> {
 /// the Unix socket, with no socket file present at all.
 #[test]
 fn mcp_tools_work_over_tcp_transport() -> Result<()> {
-    let workspace = copied_fixture()?;
-    let lsp = spawn_lsp_with_args(workspace.path(), &["--ipc-transport", "tcp"])?;
-    let _lsp_guard = ChildKillOnDrop(lsp);
+    let (workspace, _lsp_guard) = tcp_fixture_with_lsp()?;
 
-    let port_file = workspace.path().join(".deslop/cache/deslop.port");
-    wait_for_path(&port_file, SOCKET_TIMEOUT).context("wait for discovery record")?;
     ensure!(
         !workspace.path().join(".deslop/cache/deslop.sock").exists(),
         "TCP transport must not create a Unix socket"
@@ -128,11 +140,7 @@ fn mcp_tools_work_over_tcp_transport() -> Result<()> {
 /// requests once the published token is presented.
 #[test]
 fn tcp_token_gates_the_connection() -> Result<()> {
-    let workspace = copied_fixture()?;
-    let lsp = spawn_lsp_with_args(workspace.path(), &["--ipc-transport", "tcp"])?;
-    let _lsp_guard = ChildKillOnDrop(lsp);
-    let port_file = workspace.path().join(".deslop/cache/deslop.port");
-    wait_for_path(&port_file, SOCKET_TIMEOUT).context("wait for discovery record")?;
+    let (workspace, _lsp_guard) = tcp_fixture_with_lsp()?;
     let (port, token) = read_discovery_record(workspace.path())?;
 
     let request = r#"{"jsonrpc":"2.0","id":1,"method":"session/config","params":{}}"#;

@@ -68,17 +68,12 @@ fn malformed_osprey_ml_is_skipped_visibly_and_the_scan_continues() -> Result<()>
     fs::write(root.join(ML_THIRD_COPY), source)?;
     fs::write(root.join(ML_FILES[0]), MALFORMED_ML)?;
 
-    let prefix = tmp.path().join(REPORT_OUTPUT_STEM);
-    let assert = deslop_command(&root, &prefix)?
-        .args([MIN_NODES_FLAG, MIN_NODES])
-        .assert()
-        .success();
-    let stderr = String::from_utf8(assert.get_output().stderr.clone())?;
+    let (stderr, out) = scan_capturing_stderr(&root, tmp.path())?;
     assert_contains(&stderr, ML_PARSE_ERROR, "malformed ML is explicit");
     assert_contains(&stderr, ML_FILES[0], "the skipped file is named");
     assert_contains(&stderr, SKIPPED_HEADLINE, "the skip count is stated");
 
-    let json = fs::read_to_string(with_ext(&prefix, "json"))?;
+    let json = fs::read_to_string(&out.json)?;
     assert_skips(&json, ML_FILES_ANALYSED, &[ML_FILES[0]])?;
     let clusters = report_clusters(&json)?;
     assert_eq!(clusters.len(), 1, "the two remaining copies still cluster");
@@ -97,17 +92,12 @@ fn a_too_deep_file_is_skipped_visibly_and_the_scan_continues() -> Result<()> {
     let source = format!("x = {}1{}\n", "[".repeat(nesting), "]".repeat(nesting));
     fs::write(root.join(TOO_DEEP_FILE), source)?;
 
-    let prefix = tmp.path().join(REPORT_OUTPUT_STEM);
-    let assert = deslop_command(&root, &prefix)?
-        .args([MIN_NODES_FLAG, MIN_NODES])
-        .assert()
-        .success();
-    let stderr = String::from_utf8(assert.get_output().stderr.clone())?;
+    let (stderr, out) = scan_capturing_stderr(&root, tmp.path())?;
     assert_contains(&stderr, SKIPPED_HEADLINE, "the skip count is stated");
     let line = format!("{TOO_DEEP_FILE}: {TOO_DEEP_REASON}");
     assert_contains(&stderr, &line, "stderr names the file and reason");
 
-    let json = fs::read_to_string(with_ext(&prefix, "json"))?;
+    let json = fs::read_to_string(&out.json)?;
     let report: serde_json::Value = serde_json::from_str(&json)?;
     assert_eq!(
         field(&report, "files_analysed").as_u64(),
@@ -120,13 +110,13 @@ fn a_too_deep_file_is_skipped_visibly_and_the_scan_continues() -> Result<()> {
     let clusters = report_clusters(&json)?;
     let _spans = require_cluster_spanning(&clusters, PYTHON_FILES[0], PYTHON_FILES[1])?;
 
-    let text = fs::read_to_string(with_ext(&prefix, "txt"))?;
+    let text = fs::read_to_string(&out.txt)?;
     assert_contains(
         &text,
         &format!("skipped {line}"),
         "the text report names it",
     );
-    let html = fs::read_to_string(with_ext(&prefix, "html"))?;
+    let html = fs::read_to_string(&out.html)?;
     assert_contains(
         &html,
         "<dt>Files skipped</dt><dd>1</dd>",
@@ -165,8 +155,7 @@ fn a_clean_osprey_ml_scan_skips_nothing() -> Result<()> {
 /// A manifest that cannot be parsed stops the scan of the Osprey sources it governs, by name.
 #[test]
 fn malformed_project_manifest_returns_a_visible_error() -> Result<()> {
-    let (tmp, root) = seeded_fixture_root(DEFAULT_FIXTURE)?;
-    fs::write(root.join(MANIFEST), MALFORMED_MANIFEST)?;
+    let (tmp, root) = seeded_with_manifest(DEFAULT_FIXTURE, None, MALFORMED_MANIFEST)?;
     let stderr = scan_failure(&root, tmp.path())?;
     assert_contains(
         &stderr,
@@ -181,11 +170,9 @@ fn malformed_project_manifest_returns_a_visible_error() -> Result<()> {
 #[test]
 fn broken_project_manifests_leave_ordinary_python_analysable() -> Result<()> {
     for manifest in [MALFORMED_MANIFEST.as_bytes(), UNREADABLE_MANIFEST] {
-        let (tmp, root) = seeded_fixture_root(PROJECT_FIXTURE)?;
-        fs::write(root.join(MANIFEST), manifest)?;
+        let (tmp, root) = seeded_with_manifest(PROJECT_FIXTURE, None, manifest)?;
         let json = scan_flavor_root(&root, tmp.path())?;
-        assert_flavor_report(&json, PYTHON_FILES, PYTHON_LANGUAGE, true)?;
-        assert_eq!(report_clusters(&json)?.len(), 1, "one ordinary pair");
+        assert_only_flavor_pair(&json, PYTHON_FILES, PYTHON_LANGUAGE, "one ordinary pair")?;
     }
     Ok(())
 }
@@ -193,14 +180,10 @@ fn broken_project_manifests_leave_ordinary_python_analysable() -> Result<()> {
 /// A broken manifest governs its own directory, never Osprey sources outside it.
 #[test]
 fn broken_nested_manifests_leave_sources_outside_them_analysable() -> Result<()> {
-    let (tmp, root) = seeded_fixture_root(DEFAULT_FIXTURE)?;
-    let nested = root.join(NESTED_PROJECT);
-    fs::create_dir_all(&nested)?;
-    fs::write(nested.join(MANIFEST), MALFORMED_MANIFEST)?;
+    let (tmp, root) =
+        seeded_with_manifest(DEFAULT_FIXTURE, Some(NESTED_PROJECT), MALFORMED_MANIFEST)?;
     let json = scan_flavor_root(&root, tmp.path())?;
-    assert_flavor_report(&json, DEFAULT_FILES, DEFAULT_LANGUAGE, true)?;
-    assert_eq!(report_clusters(&json)?.len(), 1, "one Osprey pair");
-    Ok(())
+    assert_only_flavor_pair(&json, DEFAULT_FILES, DEFAULT_LANGUAGE, "one Osprey pair")
 }
 
 /// A marker contradicting an Osprey extension stops the scan and names the file.
@@ -260,6 +243,53 @@ fn scan_failure(root: &Path, output: &Path) -> Result<String> {
     Ok(String::from_utf8(stderr)?)
 }
 
+/// Scans `root` at [`MIN_NODES`], asserting success, and returns the run's
+/// stderr beside its output paths: for the tests that read what the skip
+/// announcements said before they read the report.
+fn scan_capturing_stderr(root: &Path, output: &Path) -> Result<(String, RunOutputs)> {
+    let out = outputs_under(output);
+    let assert = deslop_command(root, &output.join(REPORT_OUTPUT_STEM))?
+        .args([MIN_NODES_FLAG, MIN_NODES])
+        .assert()
+        .success();
+    let stderr = String::from_utf8(assert.get_output().stderr.clone())?;
+    Ok((stderr, out))
+}
+
+/// A seeded `fixture_name` with `manifest` written as its `osprey.toml`, at
+/// the scan root or inside `directory` when one is given.
+fn seeded_with_manifest(
+    fixture_name: &str,
+    directory: Option<&str>,
+    manifest: impl AsRef<[u8]>,
+) -> Result<(TempDir, PathBuf)> {
+    let (tmp, root) = seeded_fixture_root(fixture_name)?;
+    let manifest_path = match directory {
+        Some(directory) => {
+            let nested = root.join(directory);
+            fs::create_dir_all(&nested)?;
+            nested.join(MANIFEST)
+        }
+        None => root.join(MANIFEST),
+    };
+    fs::write(manifest_path, manifest)?;
+    Ok((tmp, root))
+}
+
+/// Scans `root` under a `.deslop.toml` body of `config`.
+fn scan_configured(root: &Path, output: &Path, config: &str) -> Result<String> {
+    fs::write(root.join(CONFIG_FILE), config)?;
+    scan_flavor_root(root, output)
+}
+
+/// Asserts the report holds exactly one cluster — the `files` pair under
+/// `language` — with `why` naming what a second cluster would mean.
+fn assert_only_flavor_pair(json: &str, files: [&str; 2], language: &str, why: &str) -> Result<()> {
+    assert_flavor_report(json, files, language, true)?;
+    assert_eq!(report_clusters(json)?.len(), 1, "{why}");
+    Ok(())
+}
+
 #[test]
 fn identifies_osprey_python_by_marker() -> Result<()> {
     assert_flavor(MARKER_FIXTURE, PYTHON_FILES, PYTHON_FLAVOR_LANGUAGE, true)
@@ -295,9 +325,8 @@ fn python_opt_in_requires_a_leading_comment() -> Result<()> {
 
 #[test]
 fn explicit_project_flavor_overrides_the_file_extension() -> Result<()> {
-    let (tmp, root) = seeded_fixture_root(PROJECT_FIXTURE)?;
+    let (tmp, root) = seeded_with_manifest(PROJECT_FIXTURE, None, DEFAULT_PROJECT)?;
     let source = fs::read_to_string(fixture(DEFAULT_FIXTURE).join(DEFAULT_FILE))?;
-    fs::write(root.join(MANIFEST), DEFAULT_PROJECT)?;
     for file in PYTHON_FILES {
         fs::write(root.join(file), &source)?;
     }
@@ -309,20 +338,20 @@ fn explicit_project_flavor_overrides_the_file_extension() -> Result<()> {
 fn excluded_project_manifests_never_block_or_steer_the_scan() -> Result<()> {
     for manifest in [MALFORMED_MANIFEST, OVERRIDING_MANIFEST] {
         let json = excluded_manifest_report(manifest)?;
-        assert_flavor_report(&json, PYTHON_FILES, PYTHON_FLAVOR_LANGUAGE, true)?;
-        assert_eq!(report_clusters(&json)?.len(), 1, "one selected pair");
+        assert_only_flavor_pair(
+            &json,
+            PYTHON_FILES,
+            PYTHON_FLAVOR_LANGUAGE,
+            "one selected pair",
+        )?;
     }
     Ok(())
 }
 
 /// A manifest under an excluded path is outside the analysed workspace.
 fn excluded_manifest_report(manifest: &str) -> Result<String> {
-    let (tmp, root) = seeded_fixture_root(PROJECT_FIXTURE)?;
-    let excluded = root.join(EXCLUDED_DIRECTORY);
-    fs::create_dir_all(&excluded)?;
-    fs::write(excluded.join(MANIFEST), manifest)?;
-    fs::write(root.join(CONFIG_FILE), EXCLUDED_DIRECTORY_CONFIG)?;
-    scan_flavor_root(&root, tmp.path())
+    let (tmp, root) = seeded_with_manifest(PROJECT_FIXTURE, Some(EXCLUDED_DIRECTORY), manifest)?;
+    scan_configured(&root, tmp.path(), EXCLUDED_DIRECTORY_CONFIG)
 }
 
 /// Markers inside text or after implementation cannot change the language.
@@ -341,15 +370,13 @@ fn assert_comment_selection(prefix: &str, suffix: &str, language: &str) -> Resul
 fn excluded_report() -> Result<String> {
     let (tmp, root) = seeded_fixture_root(PROJECT_FIXTURE)?;
     fs::write(root.join(EXCLUDED_FILE), EXCLUDED_SOURCE)?;
-    fs::write(root.join(CONFIG_FILE), EXCLUDED_CONFIG)?;
-    scan_flavor_root(&root, tmp.path())
+    scan_configured(&root, tmp.path(), EXCLUDED_CONFIG)
 }
 
 /// Render every selection scenario through the same black-box CLI path.
 fn scan_flavor_root(root: &Path, output: &Path) -> Result<String> {
-    let prefix = output.join(REPORT_OUTPUT_STEM);
-    run_scan(root, &prefix, &[MIN_NODES_FLAG, MIN_NODES])?;
-    Ok(fs::read_to_string(with_ext(&prefix, "json"))?)
+    let (_stderr, out) = scan_capturing_stderr(root, output)?;
+    Ok(fs::read_to_string(out.json)?)
 }
 
 /// Assert clone membership and parser identity on the rendered report.

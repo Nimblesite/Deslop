@@ -1,10 +1,9 @@
-import { render } from "preact";
 import { useEffect } from "preact/hooks";
 import {
   analysisState, clusterLoading, clusters, focusedOccurrenceIndex, pickedOccurrence, post,
-  selectedCluster, selectedClusterId, severityByClusterId, shortcutHelpExpanded, wireMessagePump,
+  mountApp, selectedCluster, selectedClusterId, severityByClusterId, shortcutHelpExpanded,
 } from "../store";
-import { GLOBAL_CSS, KIND_COLOR } from "../theme";
+import { KIND_COLOR } from "../theme";
 import { ClusterBadge } from "../components/ClusterBadge";
 import { DocTextLink, HelpBubble } from "../components/HelpBubble";
 import { clusterSlug, kindTitle, occurrenceCount, isClone, INFORMATIONAL_FINDING } from "../../../src/types/report";
@@ -149,9 +148,4 @@ function clusterIdTitle(cluster: ReportCluster): string {
   return `Cluster ${cluster.id}. ${isClone(cluster) ? `Rank ${cluster.rank || UNKNOWN_RANK} by duplicated mass.` : INFORMATIONAL_FINDING}`;
 }
 
-wireMessagePump();
-const style = document.createElement("style");
-style.textContent = GLOBAL_CSS;
-document.head.appendChild(style);
-const root = document.getElementById("root");
-if (root) render(<ClusterApp />, root);
+mountApp(<ClusterApp />);

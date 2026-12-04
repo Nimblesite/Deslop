@@ -63,6 +63,20 @@ fn seeded_scan_command(
     Ok(cmd)
 }
 
+/// A seeded scan of `placements` under `config_body` (when given), run to
+/// success: the workspace (bind it) with the parsed JSON report.
+fn seeded_report(
+    placements: &[(&str, &str)],
+    config_body: Option<&str>,
+) -> Result<(TempDir, Value)> {
+    let tmp = tempfile::tempdir()?;
+    let _assertion = seeded_scan_command(tmp.path(), placements, config_body)?
+        .assert()
+        .success();
+    let report = read_json_report(&outputs_under(tmp.path()).json)?;
+    Ok((tmp, report))
+}
+
 /// The `hidden` flag of the last occurrence, across every cluster,
 /// whose path ends with `suffix`; `None` when no occurrence matches.
 /// A later match overwrites an earlier one, so the fold keeps the last.
@@ -212,7 +226,7 @@ fn files_without_extensions_are_skipped_silently() -> Result<()> {
     fs::write(scan_root.join("Makefile"), "all:\n\techo hi\n")?;
     fs::write(scan_root.join("README"), "nothing to see here\n")?;
     let _assertion = cmd.assert().success();
-    let json = fs::read_to_string(outputs_under(tmp.path()).json)?;
+    let json = report_json_text(&tmp)?;
     assert_contains(
         &json,
         "\"files_analysed\": 1",
@@ -273,16 +287,16 @@ fn malformed_config_file_reports_error() -> Result<()> {
 // prefix) must hide files at `<scan_root>/subdir/...`. The bundled
 // CLI in Basilisk failed because `GitignoreBuilder::new("/")` rooted
 // every matcher at `/` and matched against absolute paths.
+/// The placements the scan-root-relative pattern scenarios share: one
+/// file under a nested directory, one under `src`.
+const NESTED_AND_SRC: [(&str, &str); 2] = [("benchmarks/fixtures", "Alpha.cs"), ("src", "Beta.cs")];
+
 #[test]
 fn report_hide_pattern_is_scan_root_relative() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
-    let mut cmd = seeded_scan_command(
-        tmp.path(),
-        &[("benchmarks/fixtures", "Alpha.cs"), ("src", "Beta.cs")],
+    let (_tmp, report) = seeded_report(
+        &NESTED_AND_SRC,
         Some("[defaults]\nreport_hide = [\"benchmarks/fixtures/**\"]\n"),
     )?;
-    let _assertion = cmd.assert().success();
-    let report = read_json_report(&outputs_under(tmp.path()).json)?;
     assert_eq!(
         hidden_flag_for(&report, "Alpha.cs"),
         Some(true),
@@ -302,14 +316,11 @@ fn report_hide_pattern_is_scan_root_relative() -> Result<()> {
 // `**/` prefix.
 #[test]
 fn exclude_pattern_is_scan_root_relative() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
-    let mut cmd = seeded_scan_command(
-        tmp.path(),
-        &[("benchmarks/fixtures", "Alpha.cs"), ("src", "Beta.cs")],
+    let (tmp, _report) = seeded_report(
+        &NESTED_AND_SRC,
         Some("[defaults]\nexclude = [\"benchmarks/fixtures/**\"]\n"),
     )?;
-    let _assertion = cmd.assert().success();
-    let body = fs::read_to_string(outputs_under(tmp.path()).json)?;
+    let body = report_json_text(&tmp)?;
     assert_contains(&body, "\"files_analysed\": 1", "scan-root-relative `exclude` pattern must drop benchmarks/fixtures/Alpha.cs and leave only Beta.cs analysed");
     assert_not_contains(
         &body,
@@ -328,11 +339,7 @@ fn trailing_slash_patterns_apply_to_directory_contents() -> Result<()> {
         "[defaults]\nexclude = [\"/sample-data/\", \"!/sample-data/deep/Alpha.cs\"]\n",
         "[language.csharp]\nexclude = [\"/sample-data/\"]\n",
     ] {
-        let tmp = tempfile::tempdir()?;
-        let _assertion = seeded_scan_command(tmp.path(), &FILES, Some(config))?
-            .assert()
-            .success();
-        let report = read_json_report(&outputs_under(tmp.path()).json)?;
+        let (_tmp, report) = seeded_report(&FILES, Some(config))?;
         assert_eq!(
             field(&report, "files_analysed").as_u64(),
             Some(1),
@@ -349,12 +356,10 @@ fn trailing_slash_patterns_apply_to_directory_contents() -> Result<()> {
             Some(Path::new("src/Beta.cs"))
         );
     }
-    let tmp = tempfile::tempdir()?;
-    let config = "[defaults]\nreport_hide = [\"/sample-data/\"]\n";
-    let _assertion = seeded_scan_command(tmp.path(), &FILES, Some(config))?
-        .assert()
-        .success();
-    let report = read_json_report(&outputs_under(tmp.path()).json)?;
+    let (_tmp, report) = seeded_report(
+        &FILES,
+        Some("[defaults]\nreport_hide = [\"/sample-data/\"]\n"),
+    )?;
     assert_eq!(field(&report, "files_analysed").as_u64(), Some(2));
     assert_eq!(hidden_flag_for(&report, "Alpha.cs"), Some(true));
     assert_eq!(hidden_flag_for(&report, "Beta.cs"), Some(false));

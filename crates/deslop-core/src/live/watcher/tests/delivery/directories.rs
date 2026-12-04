@@ -29,6 +29,18 @@ const RENAME_MODES: &[RenameMode] = &[
     RenameMode::Any,
     RenameMode::Other,
 ];
+/// Creation kinds that must all discover a new directory's sources.
+const FOLDER_CREATE_KINDS: [EventKind; 3] = [
+    EventKind::Create(CreateKind::Folder),
+    EventKind::Create(CreateKind::Any),
+    EventKind::Create(CreateKind::Other),
+];
+/// Creation kinds that must all keep a new source file.
+const FILE_CREATE_KINDS: [EventKind; 3] = [
+    EventKind::Create(CreateKind::File),
+    EventKind::Create(CreateKind::Any),
+    EventKind::Create(CreateKind::Other),
+];
 /// Root and receiver keep callback tests independent of OS event timing.
 type DirectoryFixture = (
     tempfile::TempDir,
@@ -49,15 +61,54 @@ fn directory_fixture() -> std::io::Result<DirectoryFixture> {
     Ok((root, watcher, receiver))
 }
 
+/// Feeds one event per kind in `kinds` over `paths` and requires each to
+/// deliver exactly `expected`.
+fn assert_each_kind_delivers(
+    watcher: &mut WatcherHandler,
+    receiver: &mut mpsc::UnboundedReceiver<PathBuf>,
+    kinds: impl IntoIterator<Item = EventKind>,
+    paths: &[PathBuf],
+    expected: &[PathBuf],
+) {
+    for kind in kinds {
+        watcher.handle_event(Ok(source_event(paths).set_kind(kind)));
+        assert_delivered(&drain(receiver), expected);
+    }
+}
+
+/// The rename event of one classification.
+fn rename_kind(mode: RenameMode) -> EventKind {
+    EventKind::Modify(ModifyKind::Name(mode))
+}
+
+/// Requires every rename classification over `paths` to deliver exactly
+/// `paths`.
+fn assert_every_rename_delivers(
+    watcher: &mut WatcherHandler,
+    receiver: &mut mpsc::UnboundedReceiver<PathBuf>,
+    paths: &[PathBuf],
+) {
+    assert_each_kind_delivers(
+        watcher,
+        receiver,
+        RENAME_MODES.iter().copied().map(rename_kind),
+        paths,
+        paths,
+    );
+}
+
 #[test]
 fn directory_creation_keeps_sources_and_rejects_excluded_build_output() -> std::io::Result<()> {
     let (root, mut watcher, mut receiver) = directory_fixture()?;
     let created = root.path().join(CREATED);
     let paths = [created.clone(), root.path().join(EXCLUDED)];
-    for kind in [CreateKind::Folder, CreateKind::Any, CreateKind::Other] {
-        watcher.handle_event(Ok(source_event(&paths).set_kind(EventKind::Create(kind))));
-        assert_delivered(&drain(&mut receiver), std::slice::from_ref(&created));
-    }
+    assert_each_kind_delivers(
+        &mut watcher,
+        &mut receiver,
+        FOLDER_CREATE_KINDS,
+        &paths,
+        std::slice::from_ref(&created),
+    );
     Ok(())
 }
 
@@ -66,11 +117,7 @@ fn rename_events_keep_missing_old_directories_and_existing_new_directories() -> 
 {
     let (root, mut watcher, mut receiver) = directory_fixture()?;
     let expected = [root.path().join(PREVIOUS), root.path().join(CREATED)];
-    for mode in RENAME_MODES {
-        let kind = EventKind::Modify(ModifyKind::Name(*mode));
-        watcher.handle_event(Ok(source_event(&expected).set_kind(kind)));
-        assert_delivered(&drain(&mut receiver), &expected);
-    }
+    assert_every_rename_delivers(&mut watcher, &mut receiver, &expected);
     Ok(())
 }
 
@@ -79,14 +126,20 @@ fn rename_source_eviction_survives_exclusions_but_new_excluded_targets_do_not(
 ) -> std::io::Result<()> {
     let (root, mut watcher, mut receiver) = directory_fixture()?;
     let paths = [root.path().join(CREATED), root.path().join(EXCLUDED)];
-    for mode in RENAME_MODES.iter().filter(|mode| **mode != RenameMode::To) {
-        let kind = EventKind::Modify(ModifyKind::Name(*mode));
-        watcher.handle_event(Ok(source_event(&paths).set_kind(kind)));
-        assert_delivered(&drain(&mut receiver), &paths);
-    }
-    let kind = EventKind::Modify(ModifyKind::Name(RenameMode::To));
-    watcher.handle_event(Ok(source_event(&paths).set_kind(kind)));
-    assert_delivered(&drain(&mut receiver), &[root.path().join(CREATED)]);
+    let evicting = RENAME_MODES
+        .iter()
+        .copied()
+        .filter(|mode| *mode != RenameMode::To)
+        .map(rename_kind);
+    assert_each_kind_delivers(&mut watcher, &mut receiver, evicting, &paths, &paths);
+    let arriving = [RenameMode::To].into_iter().map(rename_kind);
+    assert_each_kind_delivers(
+        &mut watcher,
+        &mut receiver,
+        arriving,
+        &paths,
+        &[root.path().join(CREATED)],
+    );
     Ok(())
 }
 
@@ -95,10 +148,13 @@ fn file_creations_keep_sources_without_discovering_regular_build_files() -> std:
     let (root, mut watcher, mut receiver) = directory_fixture()?;
     let source = root.path().join(FIRST_SOURCE);
     let paths = [source.clone(), root.path().join(BUILD_FILE)];
-    for kind in [CreateKind::File, CreateKind::Any, CreateKind::Other] {
-        watcher.handle_event(Ok(source_event(&paths).set_kind(EventKind::Create(kind))));
-        assert_delivered(&drain(&mut receiver), std::slice::from_ref(&source));
-    }
+    assert_each_kind_delivers(
+        &mut watcher,
+        &mut receiver,
+        FILE_CREATE_KINDS,
+        &paths,
+        std::slice::from_ref(&source),
+    );
     Ok(())
 }
 
@@ -108,11 +164,13 @@ fn rename_events_skip_regular_build_files_and_keep_source_or_structural_paths(
     let (root, mut watcher, mut receiver) = directory_fixture()?;
     let expected = [PREVIOUS, CREATED, FIRST_SOURCE].map(|name| root.path().join(name));
     let paths = [expected.to_vec(), vec![root.path().join(BUILD_FILE)]].concat();
-    for mode in RENAME_MODES {
-        let kind = EventKind::Modify(ModifyKind::Name(*mode));
-        watcher.handle_event(Ok(source_event(&paths).set_kind(kind)));
-        assert_delivered(&drain(&mut receiver), &expected);
-    }
+    assert_each_kind_delivers(
+        &mut watcher,
+        &mut receiver,
+        RENAME_MODES.iter().copied().map(rename_kind),
+        &paths,
+        &expected,
+    );
     Ok(())
 }
 
@@ -125,11 +183,7 @@ fn rename_events_keep_leaf_and_directory_symlink_aliases() -> std::io::Result<()
     let expected = [FILE_ALIAS, DIRECTORY_ALIAS].map(|name| root.path().join(name));
     std::os::unix::fs::symlink(root.path().join(FIRST_SOURCE), root.path().join(FILE_ALIAS))?;
     std::os::unix::fs::symlink(root.path().join(CREATED), root.path().join(DIRECTORY_ALIAS))?;
-    for mode in RENAME_MODES {
-        let kind = EventKind::Modify(ModifyKind::Name(*mode));
-        watcher.handle_event(Ok(source_event(&expected).set_kind(kind)));
-        assert_delivered(&drain(&mut receiver), &expected);
-    }
+    assert_every_rename_delivers(&mut watcher, &mut receiver, &expected);
     Ok(())
 }
 

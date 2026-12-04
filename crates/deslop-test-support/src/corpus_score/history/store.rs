@@ -13,7 +13,7 @@ use std::{
 use anyhow::{Context, Result};
 
 use super::RunRecord;
-use crate::{corpus_score::render::history_log, read_json};
+use crate::{corpus_score::render::history_log, read_json, write_json_pretty};
 
 /// Where each run's record is kept, relative to the repository root.
 pub const RUNS_DIR: &str = "corpus/history/runs";
@@ -64,8 +64,7 @@ pub fn add(root: &Path, record: &RunRecord) -> Result<()> {
     let dir = root.join(RUNS_DIR);
     fs::create_dir_all(&dir)?;
     let path = dir.join(format!("{}.{RECORD_EXTENSION}", record.scorecard));
-    fs::write(&path, serde_json::to_string_pretty(record)? + "\n")
-        .with_context(|| format!("cannot write {}", path.display()))?;
+    write_json_pretty(&path, record)?;
     let log = root.join(LOG_PATH);
     fs::write(&log, history_log(&load(root)?))
         .with_context(|| format!("cannot write {}", log.display()))

@@ -2,13 +2,14 @@
 //!
 //! Issue #5: provider failures must not be represented as zero vectors.
 
-use std::{fs, path::Path};
-
-use anyhow::{anyhow, Result};
+use anyhow::Result;
 use serde_json::Value;
 
 use crate::{
-    common::*,
+    common::{
+        embeddings::{embedding_provenance, provenance_metric as metric},
+        *,
+    },
     mock_ollama::{MockBehavior, MockOllama},
 };
 
@@ -84,21 +85,4 @@ fn run_with_ollama(endpoint: &str) -> Result<Value> {
         .assert()
         .success();
     embedding_provenance(tmp.path())
-}
-
-fn embedding_provenance(tmp: &Path) -> Result<Value> {
-    let mut path = tmp.join("report");
-    let _replaced = path.set_extension("json");
-    let report: Value = serde_json::from_str(&fs::read_to_string(path)?)?;
-    report
-        .get("embedding_provenance")
-        .cloned()
-        .ok_or_else(|| anyhow!("embedding_provenance missing: {report}"))
-}
-
-fn metric(provenance: &Value, field: &str) -> u64 {
-    provenance
-        .get(field)
-        .and_then(Value::as_u64)
-        .unwrap_or_default()
 }

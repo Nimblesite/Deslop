@@ -1,6 +1,7 @@
 //! Alignment and large-tree fallback cases.
 
 use super::*;
+use crate::overlap::shapes::{wide_function, CAP_BUSTING_STATEMENTS, RETURNS_ACCUMULATOR};
 
 /// Two distinct functions, in one order.
 const ALPHA_THEN_BETA: &str = "\
@@ -79,18 +80,19 @@ fn the_alignment_cap_is_the_documented_operating_point() {
     );
 }
 
-/// A hand-built view over a flat kind sequence, for the arithmetic pins
-/// below. Each entry is a leaf, so every node is its own leftmost leaf.
-fn flat_view(kinds: &[&'static str]) -> EndpointView {
-    EndpointView::from_flat_leaves(kinds)
+/// Nodes two flat kind sequences share, for the arithmetic pins below.
+/// Each entry is a leaf, so every node is its own leftmost leaf.
+fn flat_alignment(left: &[&'static str], right: &[&'static str]) -> usize {
+    aligned_shared_nodes(
+        &EndpointView::from_flat_leaves(left),
+        &EndpointView::from_flat_leaves(right),
+    )
 }
 
 #[test]
 fn identical_flat_sequences_align_completely() {
-    let left = flat_view(&["a", "b", "c"]);
-    let right = flat_view(&["a", "b", "c"]);
     assert_eq!(
-        aligned_shared_nodes(&left, &right),
+        flat_alignment(&["a", "b", "c"], &["a", "b", "c"]),
         3,
         "three identical leaves under one root share all three"
     );
@@ -98,10 +100,8 @@ fn identical_flat_sequences_align_completely() {
 
 #[test]
 fn one_extra_leaf_costs_exactly_one_node() {
-    let left = flat_view(&["a", "b", "c", "d"]);
-    let right = flat_view(&["a", "b", "c"]);
     assert_eq!(
-        aligned_shared_nodes(&left, &right),
+        flat_alignment(&["a", "b", "c", "d"], &["a", "b", "c"]),
         3,
         "a single insertion costs exactly the inserted node — this is the \
          arithmetic the whole #408 rescue rests on"
@@ -110,10 +110,8 @@ fn one_extra_leaf_costs_exactly_one_node() {
 
 #[test]
 fn a_relabelled_leaf_costs_exactly_one_node() {
-    let left = flat_view(&["a", "b", "c"]);
-    let right = flat_view(&["a", "x", "c"]);
     assert_eq!(
-        aligned_shared_nodes(&left, &right),
+        flat_alignment(&["a", "b", "c"], &["a", "x", "c"]),
         2,
         "one differing kind costs one relabel, not the whole sequence"
     );
@@ -121,26 +119,11 @@ fn a_relabelled_leaf_costs_exactly_one_node() {
 
 #[test]
 fn wholly_different_sequences_share_nothing() {
-    let left = flat_view(&["a", "b"]);
-    let right = flat_view(&["x", "y"]);
     assert_eq!(
-        aligned_shared_nodes(&left, &right),
+        flat_alignment(&["a", "b"], &["x", "y"]),
         0,
         "two leaves that agree on nothing share no mass"
     );
-}
-
-/// A Rust function of `statements` accumulator lines — enough nodes to
-/// push an endpoint past [`ALIGNMENT_MAX_NODES`].
-fn wide_function(name: &str, statements: usize, extra: &str) -> String {
-    let body = (0..statements).fold(String::new(), |mut body, index| {
-        use std::fmt::Write as _;
-        let _written = writeln!(body, "    total = total + {index};");
-        body
-    });
-    format!(
-        "fn {name}(seed: u32) -> u32 {{\n    let mut total = seed;\n{body}{extra}    total\n}}\n"
-    )
 }
 
 // [FUSED-SHARED-SUBTREE] Endpoints past the alignment cap take the
@@ -152,8 +135,12 @@ fn wide_function(name: &str, statements: usize, extra: &str) -> String {
 #[test]
 fn endpoints_past_the_alignment_cap_still_measure_as_shared() -> Result<(), String> {
     let (left_id, right_id) = pair_ids(WIDE_LEFT_RS, WIDE_RIGHT_RS);
-    let left_source = wide_function("accumulate", 260, "");
-    let right_source = wide_function("aggregate", 260, "    total = total + 7;\n");
+    let left_source = wide_function("accumulate", CAP_BUSTING_STATEMENTS, RETURNS_ACCUMULATOR);
+    let right_source = wide_function(
+        "aggregate",
+        CAP_BUSTING_STATEMENTS,
+        "    total = total + 7;\n    total\n",
+    );
     let left = parse(&left_source, left_id)?;
     let right = parse(&right_source, right_id)?;
     assert!(
@@ -186,8 +173,12 @@ fn endpoints_past_the_alignment_cap_still_measure_as_shared() -> Result<(), Stri
 #[test]
 fn the_fallback_never_credits_a_nested_right_subtree_twice() -> Result<(), String> {
     let block = boost_block(40);
-    let left_source = format!("{}\n{}", host_function(260, &block), rider_function(&block));
-    let right_source = host_function(260, &block);
+    let left_source = format!(
+        "{}\n{}",
+        host_function(CAP_BUSTING_STATEMENTS, &block),
+        rider_function(&block)
+    );
+    let right_source = host_function(CAP_BUSTING_STATEMENTS, &block);
     let (left, right) = parse_pair(&left_source, &right_source)?;
     assert!(
         right.whole.node_count > ALIGNMENT_MAX_NODES,

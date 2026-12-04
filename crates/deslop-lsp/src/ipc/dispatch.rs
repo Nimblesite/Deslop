@@ -176,6 +176,7 @@ fn dispatch_refresh_report(service: &Arc<LiveService>, handle: &Handle) -> Resul
             let delta = guard
                 .refresh_full()
                 .map_err(|error| rpc_error(INTERNAL_ERROR, error.to_string()))?;
+            drop(guard);
             (previous_generation, previous_report, delta)
         };
         service

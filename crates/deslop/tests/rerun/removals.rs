@@ -25,8 +25,8 @@ const REPORT_NAME: &str = "report";
 const CLONE_PATHS: [&str; CLONE_FILES] = ["Alpha.cs", "Beta.cs"];
 /// The seeded report contains one ranked cluster and each replay one removal.
 const SINGLE_ITEM: usize = 1;
-/// Neither an unknown path nor an empty file changes a clone group.
-const NO_CLONE_CHANGES: usize = 0;
+/// What an unchanged delta proves in both replays.
+const UNCHANGED_WHY: &str = "an unrelated replay must change no cluster";
 /// Replay a nonexistent path without attempting to delete it again.
 const TOUCH_FLAG: &str = "--rerun-touch";
 /// Remove a real live file after the initial report is built.
@@ -69,14 +69,6 @@ fn assert_surviving_clone(report: &Value, files: usize) -> Result<()> {
     Ok(())
 }
 
-/// Clone additions, removals and updates are all pinned independently.
-fn assert_unchanged_clusters(delta: &Value) {
-    assert_first_generation_span(delta);
-    for key in ["clusters_added", "clusters_removed", "clusters_updated"] {
-        assert_eq!(array_len(delta, key), NO_CLONE_CHANGES);
-    }
-}
-
 /// Drive a real CLI replay and read the rendered report, delta and telemetry.
 fn run_removal(tmp: &Path, root: &Path, flag: &str, path: &Path) -> Result<(Value, Value, String)> {
     let output = tmp.join(REPORT_NAME);
@@ -116,7 +108,7 @@ fn unknown_build_removal_preserves_report_with_bounded_path_lookup() -> Result<(
     let missing = root.join(MISSING_ARTIFACT);
     let (report, delta, log) = run_removal(tmp.path(), &root, TOUCH_FLAG, &missing)?;
     assert_surviving_clone(&report, QUIET_FILE_COUNT.saturating_add(CLONE_FILES))?;
-    assert_unchanged_clusters(&delta);
+    assert_unchanged_clusters(&delta, UNCHANGED_WHY);
     assert_bounded_lookup(&log)
 }
 
@@ -130,6 +122,6 @@ fn removing_an_empty_source_updates_membership_and_preserves_the_clone() -> Resu
         .saturating_add(CLONE_FILES)
         .saturating_sub(SINGLE_ITEM);
     assert_surviving_clone(&report, surviving_files)?;
-    assert_unchanged_clusters(&delta);
+    assert_unchanged_clusters(&delta, UNCHANGED_WHY);
     assert_bounded_lookup(&log)
 }

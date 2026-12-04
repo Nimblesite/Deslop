@@ -136,17 +136,19 @@ assert.ok(
   existsSync(cli),
   `no deslop binary at ${cli} — run \`make build\` first, or pass the path as an argument`,
 );
+const ZERO_CEILING = "0";
 const emptyPatch = join(mkdtempSync(join(tmpdir(), "deslop-action-empty-")), "empty.patch");
 writeFileSync(emptyPatch, "");
 
+/** The action's step over `diff` under only-changed with a zero ceiling, and the outputs it published. */
+function runDiffGatedStep(diff) {
+  const { exitCode, outputPrefix } = runActionStep(cli, { failOver: ZERO_CEILING, diff, onlyChanged: "true" });
+  return { exitCode, outputPrefix, outputs: readOutputs(outputPrefix, exitCode, true) };
+}
+
 check("legacy debt passes a zero ceiling when the diff adds nothing", () => {
-  const { exitCode, outputPrefix } = runActionStep(cli, {
-    failOver: "0",
-    diff: emptyPatch,
-    onlyChanged: "true",
-  });
+  const { exitCode, outputPrefix, outputs } = runDiffGatedStep(emptyPatch);
   assert.equal(exitCode, 0, "an empty diff introduces no duplication, so the gate passes");
-  const outputs = readOutputs(outputPrefix, exitCode, true);
   assert.equal(outputs["gate-scope"], "added-lines", "the diff gate governed, so the scope is the added lines");
   assert.equal(outputs["gate-percent"], "0", "no added lines means a 0% diff-scoped percentage");
   assert.equal(outputs["gate-threshold-percent"], "0", "the ceiling came from the fail-over input");
@@ -174,13 +176,8 @@ check("a changed-code diff that adds duplication breaches the same ceiling", () 
     join(mkdtempSync(join(tmpdir(), "deslop-action-patch-")), "change.patch"),
   );
   try {
-    const { exitCode, outputPrefix } = runActionStep(cli, {
-      failOver: "0",
-      diff: patch,
-      onlyChanged: "true",
-    });
+    const { exitCode, outputPrefix, outputs } = runDiffGatedStep(patch);
     assert.equal(exitCode, 3, "the copied file duplicates its source, so the diff gate breaches");
-    const outputs = readOutputs(outputPrefix, exitCode, true);
     assert.equal(outputs["exit-code"], "3");
     assert.equal(outputs["gate-scope"], "added-lines");
     assert.ok(

@@ -8,7 +8,8 @@
 
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+
+import { runWhenEntry } from "../lib/run-when-entry.mjs";
 
 /**
  * Returns the digest recorded in a `<hash>  <filename>` sidecar.
@@ -48,6 +49,4 @@ function main(argv) {
   console.log(`Verified sha256 ${verifyChecksum(archivePath, checksumPath)} for ${archivePath}`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main(process.argv.slice(2));
-}
+runWhenEntry(import.meta.url, main);

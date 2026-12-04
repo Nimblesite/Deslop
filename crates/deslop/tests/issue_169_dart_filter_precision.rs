@@ -79,14 +79,7 @@ fn dart_verbatim_field_block_copy_stays_visible() -> Result<()> {
     )?;
 
     let report = run(&src, tmp.path(), "5")?;
-    let spans_both = clusters(&report).iter().any(|cluster| {
-        let paths: Vec<&str> = occurrences(cluster)
-            .iter()
-            .filter_map(|occ| occ.get("path").and_then(Value::as_str))
-            .collect();
-        paths.iter().any(|path| path.ends_with("first.dart"))
-            && paths.iter().any(|path| path.ends_with("second.dart"))
-    });
+    let spans_both = report_spans(&report, "first.dart", "second.dart");
     assert!(
         spans_both,
         "a verbatim-identical const field block copied across files is a real \

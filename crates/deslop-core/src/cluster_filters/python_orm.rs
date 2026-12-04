@@ -12,8 +12,14 @@ use std::collections::BTreeSet;
 use tree_sitter::Node;
 
 use super::{
-    data_rows::some_pair_copied, is_multi_member_language_cluster, language_cluster_shapes,
-    node_search::KindSearch, parse_for, spans_multiple_files, trimmed_snippet_range, Snippet,
+    data_rows::some_pair_copied,
+    helpers::{
+        aspects_differ, each_or_none, field_of_kind, identifier_bytes, node_bytes, of_kind,
+        parse_member,
+    },
+    is_multi_member_language_cluster, language_cluster_shapes,
+    node_search::KindSearch,
+    spans_multiple_files, Snippet,
 };
 use crate::{
     ast::{named_children, ByteRange},
@@ -34,7 +40,7 @@ pub(super) fn is_kwargs_only_constructor_cluster(snippets: &[Snippet<'_>]) -> bo
             .map(|shape| shape.keywords.iter().map(Vec::as_slice).collect())
             .collect();
         spans_multiple_files(shapes.iter().map(|shape| shape.file_id))
-            && kwargs_ctor_shapes_differ(&shapes)
+            && aspects_differ(&shapes, |shape| &shape.keywords)
             && !some_pair_copied(&keywords)
     })
 }
@@ -53,8 +59,7 @@ struct KwargsCtorShape {
 /// (assignment LHS, expression-statement wrapper) are allowed because
 /// the fingerprint frequently covers the enclosing assignment.
 fn kwargs_constructor_shape(snippet: &Snippet<'_>) -> Option<KwargsCtorShape> {
-    let tree = parse_for(snippet)?;
-    let range = trimmed_snippet_range(snippet).unwrap_or(snippet.range);
+    let (tree, range) = parse_member(snippet)?;
     let call = sole_class_constructor_call(tree.root_node(), range, snippet.source)?;
     let keywords = kwargs_only_keyword_set(call, snippet.source)?;
     Some(KwargsCtorShape {
@@ -93,14 +98,8 @@ fn call_search(range: ByteRange) -> KindSearch<impl Fn(&str) -> bool> {
 /// Returns true when `call.function` is a single capitalised identifier
 /// — the heuristic for a class / model constructor.
 fn call_is_class_constructor(call: Node<'_>, source: &[u8]) -> bool {
-    let Some(function) = call.child_by_field_name("function") else {
-        return false;
-    };
-    if function.kind() != "identifier" {
-        return false;
-    }
-    source
-        .get(function.start_byte()..function.end_byte())
+    field_of_kind(call, "function", "identifier")
+        .and_then(|function| node_bytes(function, source))
         .and_then(|bytes| bytes.first().copied())
         .is_some_and(|first| first.is_ascii_uppercase())
 }
@@ -116,21 +115,11 @@ fn kwargs_only_keyword_set(call: Node<'_>, source: &[u8]) -> Option<BTreeSet<Vec
         if arg.kind() != "keyword_argument" {
             return None;
         }
-        let name = arg.child_by_field_name("name")?;
-        let bytes = source.get(name.start_byte()..name.end_byte())?;
+        let bytes = node_bytes(arg.child_by_field_name("name")?, source)?;
         let _inserted = keywords.insert(bytes.to_vec());
         saw_kwarg = true;
     }
     saw_kwarg.then_some(keywords)
-}
-
-/// Returns true when at least two members carry different keyword-name
-/// sets — that's the signal that the cluster groups distinct models.
-fn kwargs_ctor_shapes_differ(shapes: &[KwargsCtorShape]) -> bool {
-    let Some(first) = shapes.first() else {
-        return false;
-    };
-    shapes.iter().any(|shape| shape.keywords != first.keywords)
 }
 
 /// Detects ****: `SQLAlchemy` `name: Mapped[T] = mapped_column(...)`
@@ -147,26 +136,22 @@ pub(super) fn is_sqlalchemy_mapped_column_cluster(snippets: &[Snippet<'_>]) -> b
     if snippets.iter().all(is_mapped_column_call_snippet) {
         return true;
     }
-    let shapes: Option<Vec<MappedColumnShape>> = snippets.iter().map(mapped_column_shape).collect();
-    let Some(shapes) = shapes else { return false };
-    if !shapes.iter().all(|shape| !shape.column_names.is_empty()) {
+    let Some(shapes) = each_or_none(snippets, mapped_column_shape) else {
         return false;
-    }
-    mapped_column_name_sets_differ(&shapes)
+    };
+    shapes.iter().all(|shape| !shape.column_names.is_empty())
+        && aspects_differ(&shapes, |shape| &shape.column_names)
 }
 
 /// Returns true when the reported range is exactly one `mapped_column(...)`
 /// call. Embedding recall can surface call nodes underneath the already
 /// filtered declaration statements; those are the same ORM-schema noise.
 fn is_mapped_column_call_snippet(snippet: &Snippet<'_>) -> bool {
-    let Some(tree) = parse_for(snippet) else {
+    let Some((tree, range)) = parse_member(snippet) else {
         return false;
     };
-    let range = trimmed_snippet_range(snippet).unwrap_or(snippet.range);
-    let Some(call) = sole_call_in_range(tree.root_node(), range) else {
-        return false;
-    };
-    call_node_function_equals(call, snippet.source, b"mapped_column")
+    sole_call_in_range(tree.root_node(), range)
+        .is_some_and(|call| call_node_function_equals(call, snippet.source, b"mapped_column"))
 }
 
 /// Returns the sole Python call fully contained in `range`.
@@ -186,15 +171,9 @@ struct MappedColumnShape {
 /// any statement-shaped descendant fully contained in `range` is not a
 /// `mapped_column` declaration.
 fn mapped_column_shape(snippet: &Snippet<'_>) -> Option<MappedColumnShape> {
-    let tree = parse_for(snippet)?;
-    let range = trimmed_snippet_range(snippet).unwrap_or(snippet.range);
-    let names = collect_mapped_column_attr_names(tree.root_node(), range, snippet.source)?;
-    if names.is_empty() {
-        return None;
-    }
-    Some(MappedColumnShape {
-        column_names: names,
-    })
+    let (tree, range) = parse_member(snippet)?;
+    let column_names = collect_mapped_column_attr_names(tree.root_node(), range, snippet.source)?;
+    (!column_names.is_empty()).then_some(MappedColumnShape { column_names })
 }
 
 /// Walks the tree, requiring every statement fully contained in `range`
@@ -261,53 +240,25 @@ fn is_docstring_statement(node: Node<'_>) -> bool {
 /// Returns the LHS attribute name for an `attr: Mapped[T] = mapped_column(...)`
 /// statement, or `None` when the statement is not that shape.
 fn mapped_column_declaration_name(node: Node<'_>, source: &[u8]) -> Option<Vec<u8>> {
-    if node.kind() != "expression_statement" {
+    let assignment = of_kind(
+        of_kind(node, "expression_statement")?.named_child(0)?,
+        "assignment",
+    )?;
+    if !assignment_value_calls(assignment, source, b"mapped_column") {
         return None;
     }
-    let inner = node.named_child(0)?;
-    if inner.kind() != "assignment" {
-        return None;
-    }
-    if !assignment_value_calls(inner, source, b"mapped_column") {
-        return None;
-    }
-    let left = inner.child_by_field_name("left")?;
-    if left.kind() != "identifier" {
-        return None;
-    }
-    source
-        .get(left.start_byte()..left.end_byte())
-        .map(<[u8]>::to_vec)
+    identifier_bytes(assignment.child_by_field_name("left")?, source).map(<[u8]>::to_vec)
 }
 
 /// Returns true when the RHS of `assignment` is a direct call to a
 /// function whose name matches `callee`.
 fn assignment_value_calls(assignment: Node<'_>, source: &[u8], callee: &[u8]) -> bool {
-    let Some(right) = assignment.child_by_field_name("right") else {
-        return false;
-    };
-    if right.kind() != "call" {
-        return false;
-    }
-    call_node_function_equals(right, source, callee)
+    field_of_kind(assignment, "right", "call")
+        .is_some_and(|call| call_node_function_equals(call, source, callee))
 }
 
 /// Returns true when a call node invokes an identifier named `callee`.
 fn call_node_function_equals(call: Node<'_>, source: &[u8], callee: &[u8]) -> bool {
-    let Some(function) = call.child_by_field_name("function") else {
-        return false;
-    };
-    function.kind() == "identifier"
-        && source.get(function.start_byte()..function.end_byte()) == Some(callee)
-}
-
-/// Returns true when at least two members declare different column-name
-/// sets — proves the cluster groups distinct ORM models.
-fn mapped_column_name_sets_differ(shapes: &[MappedColumnShape]) -> bool {
-    let Some(first) = shapes.first() else {
-        return false;
-    };
-    shapes
-        .iter()
-        .any(|shape| shape.column_names != first.column_names)
+    field_of_kind(call, "function", "identifier")
+        .is_some_and(|function| node_bytes(function, source) == Some(callee))
 }

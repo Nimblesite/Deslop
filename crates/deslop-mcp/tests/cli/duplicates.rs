@@ -7,9 +7,9 @@ use common::{
     mcp_calls::{call_tool, init_and_tool_payload, structured_tool_result},
     mcp_child::McpChild,
     mcp_pages::{
-        assert_clusters_omit, page_clusters, shipped_occurrences, DEEP_DIVE_KEY_REASON,
-        RETIRED_CLUSTER_KEYS, RETIRED_CLUSTER_SUMMARY_KEYS, RETIRED_KEY_REASON,
-        SUMMARY_DEEP_DIVE_KEYS,
+        assert_clusters_omit, duplicates_summary, page_clusters, shipped_occurrences,
+        DEEP_DIVE_KEY_REASON, RETIRED_CLUSTER_KEYS, RETIRED_CLUSTER_SUMMARY_KEYS,
+        RETIRED_KEY_REASON, SUMMARY_DEEP_DIVE_KEYS,
     },
     mcp_wire::{
         CLUSTERS_POINTER, CLUSTER_BY_ID_TOOL, DETAIL_FIELD, DETAIL_SUMMARY, DUPLICATES_TOOL,
@@ -18,7 +18,7 @@ use common::{
         REQUESTED_TOP_OFFENDERS_COUNT, SCHEMA_DOC_FIELD, SEVERITY_FIELD, SMALL_PAGE_LIMIT,
         START_BYTE_FIELD, TOTAL_CLUSTERS_POINTER,
     },
-    value_array, value_get,
+    value_array, value_get, value_u64,
 };
 
 use crate::common;
@@ -51,9 +51,7 @@ fn duplicates_returns_full_clusters_ranked_by_mass() -> Result<()> {
         DUPLICATES_TOOL,
         &json!({ (LIMIT_PARAM): REQUESTED_TOP_OFFENDERS_COUNT }),
     )?;
-    let total = value_get(&payload, TOTAL_CLUSTERS_POINTER)?
-        .as_u64()
-        .ok_or_else(|| anyhow!("total_clusters must be present"))?;
+    let total = value_u64(&payload, TOTAL_CLUSTERS_POINTER)?;
     assert!(total >= 1, "fixture must have at least one cluster");
     assert_eq!(
         value_get(&payload, PAGE_LIMIT_POINTER)?.as_u64(),
@@ -151,9 +149,7 @@ fn duplicates_max_occurrences_caps_response_and_reports_total() -> Result<()> {
         &json!({ (LIMIT_PARAM): DEFAULT_TOP_OFFENDERS_COUNT }),
     )?;
     let baseline_payload = structured_tool_result(&baseline)?;
-    let baseline_total = value_get(&baseline_payload, TOTAL_OCCURRENCES_POINTER)?
-        .as_u64()
-        .ok_or_else(|| anyhow!("total_occurrences must be a non-negative integer"))?;
+    let baseline_total = value_u64(&baseline_payload, TOTAL_OCCURRENCES_POINTER)?;
     assert!(
         baseline_total > 0,
         "fixture must contain at least one occurrence: {baseline_payload}"
@@ -312,15 +308,7 @@ fn duplicates_applies_default_limit_when_omitted() -> Result<()> {
 
 #[test]
 fn duplicates_clusters_are_slim_summaries_only() -> Result<()> {
-    let (child, page) = init_and_tool_payload(
-        DUPLICATES_TOOL,
-        &json!({
-            (OFFSET_PARAM): 0,
-            (LIMIT_PARAM): STANDARD_PAGE_LIMIT,
-            (DETAIL_FIELD): DETAIL_SUMMARY,
-        }),
-    )?;
-    let array = page_clusters(&page)?;
+    let (child, array) = duplicates_summary(STANDARD_PAGE_LIMIT, &json!({}))?;
     assert!(!array.is_empty(), "fixture should produce >= 1 cluster");
     assert_clusters_omit(&array, &RETIRED_CLUSTER_SUMMARY_KEYS, RETIRED_KEY_REASON);
     assert_clusters_omit(&array, &SUMMARY_DEEP_DIVE_KEYS, DEEP_DIVE_KEY_REASON);

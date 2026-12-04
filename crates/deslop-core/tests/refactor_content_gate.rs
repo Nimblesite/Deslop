@@ -93,7 +93,13 @@ fn byte_proven_same_file_clone_reaches_verbatim_extract() -> Result<()> {
     assert_eq!(plan.edits.len(), 3);
     assert_eq!(
         plan.method_name,
-        format!("ExtractedFromCluster_{}", &cluster.id[..6])
+        format!(
+            "ExtractedFromCluster_{}",
+            cluster
+                .id
+                .get(..6)
+                .ok_or_else(|| anyhow!("cluster id holds six bytes"))?
+        )
     );
     Ok(())
 }

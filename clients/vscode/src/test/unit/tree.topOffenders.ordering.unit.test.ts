@@ -1,6 +1,6 @@
 import * as assert from "node:assert/strict";
 import * as vscode from "vscode";
-import { cluster, labelText, report, storeWith, topOffenders, withGroupBy, withSavedSetting } from "./tree.helpers";
+import { cluster, firstChildOf, labelText, report, storeWith, topOffenders, withGroupBy, withSavedSetting } from "./tree.helpers";
 import { HIGHEST_CLUSTER_MASS, TIED_CLUSTER_MASS, FILE_GROUPING_MODE, SORT_BY_SETTING, PATH_SORT_MODE, CLUSTER_ROOT_REQUIRED, CANONICAL_OCCURRENCE_CONTEXT, HEAVY_CLUSTER_ID, HEAVY_FILE_PATH, LIGHT_CLUSTER_ID, LIGHT_FILE_PATH, LOW_CLUSTER_WEIGHT, reportOccurrence, withOccurrences } from "./tree.topOffenders.fixtures";
 
 suite("TopOffendersProvider ordering", () => {
@@ -9,12 +9,10 @@ suite("TopOffendersProvider ordering", () => {
     const store = storeWith(report([cluster(HEAVY_CLUSTER_ID, HIGHEST_CLUSTER_MASS, HEAVY_FILE_PATH), cluster(LIGHT_CLUSTER_ID, TIED_CLUSTER_MASS, LIGHT_FILE_PATH)]));
     const provider = topOffenders(store);
     await withGroupBy(FILE_GROUPING_MODE, async () => {
-      const [impactFirst] = provider.getChildren();
-      assert.ok(impactFirst);
+      const impactFirst = firstChildOf(provider);
       assert.match(labelText(impactFirst), /z\.cs/, "impact: heaviest file first");
       await withSavedSetting(SORT_BY_SETTING, PATH_SORT_MODE, () => {
-        const [pathFirst] = provider.getChildren();
-        assert.ok(pathFirst);
+        const pathFirst = firstChildOf(provider);
         assert.match(labelText(pathFirst), /z\.cs/, "an old path setting must keep the heaviest file first");
       });
     });

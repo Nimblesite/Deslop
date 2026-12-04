@@ -4,8 +4,8 @@
 // Usage: node scripts/actions/action-read-outputs.mjs <reportPrefix> <exitCode> [onlyChanged]
 
 import { existsSync, readFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 
+import { runWhenEntry } from "../lib/run-when-entry.mjs";
 import { writeOutputs } from "./action-github-output.mjs";
 
 // Exit 0 (clean) and exit 3 (threshold breached) both render a full report.
@@ -99,6 +99,4 @@ function main(argv) {
   );
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main(process.argv.slice(2));
-}
+runWhenEntry(import.meta.url, main);

@@ -4,12 +4,15 @@
 
 #![cfg(feature = "live")]
 
-use std::{fs, path::Path};
+use std::fs;
 
 use anyhow::{anyhow, Context, Result};
-use deslop_core::{live::AnalysisSession, report::Report};
 
-use crate::common::{copy_fixture, live_session, CaptureSubscriber, CapturedEvents};
+use crate::common::{
+    copy_fixture,
+    live_edits::{assert_clustered_files, lone_file_workspace, observed as observe, save_round},
+    live_session, CapturedEvents,
+};
 
 const FIXTURE: &str = "csharp-small";
 /// The file the test edits; it shares no structure with the fixture's clone pair.
@@ -49,44 +52,19 @@ fn measured_inputs(captured: &CapturedEvents) -> Result<[u64; 3]> {
 
 /// Runs `pass` under a capturing subscriber; returns its value and the measuring stages' inputs.
 fn observed<T>(pass: impl FnOnce() -> Result<T>) -> Result<(T, [u64; 3])> {
-    let captured = CapturedEvents::default();
-    let subscriber = CaptureSubscriber::new(captured.clone());
-    let value = tracing::subscriber::with_default(subscriber, pass)?;
+    let (value, captured) = observe(pass)?;
     Ok((value, measured_inputs(&captured)?))
 }
 
 /// The measuring work a workspace holding only `source` costs from cold.
 fn cold_cost_of(source: &str) -> Result<[u64; 3]> {
-    let alone = tempfile::tempdir().context("tempdir")?;
-    fs::write(alone.path().join(EDITED_FILE), source).context("write lone file")?;
+    let alone = lone_file_workspace(EDITED_FILE, source)?;
     observed(|| live_session(alone.path())).map(|(_, inputs)| inputs)
 }
 
 /// Asserts the report still carries the fixture's clone pair, whole.
-fn assert_clone_pair_reported(report: &Report, when: &str) {
-    let pair = report.clusters.iter().find(|cluster| {
-        CLONE_FILES.iter().all(|name| {
-            cluster
-                .occurrences
-                .iter()
-                .any(|occurrence| occurrence.path.ends_with(name))
-        })
-    });
-    assert_eq!(
-        pair.map(|cluster| cluster.occurrences.len()),
-        Some(CLONE_FILES.len()),
-        "{when}: Alpha/Beta pair, two occurrences"
-    );
-}
-
-/// Saves a structural edit to the unrelated file and feeds it through one pass.
-fn save_edit(session: &mut AnalysisSession, root: &Path, round: u8) -> Result<()> {
-    let path = root.join(EDITED_FILE);
-    fs::write(&path, inventory_source(round)).with_context(|| format!("save round {round}"))?;
-    session
-        .apply_changes(&[path])
-        .map(drop)
-        .context("apply edit")
+fn assert_clone_pair_reported(report: &deslop_core::report::Report, when: &str) {
+    assert_clustered_files(report, &CLONE_FILES, when);
 }
 
 #[test]
@@ -108,7 +86,8 @@ fn an_edit_to_one_file_measures_only_that_files_pairs() -> Result<()> {
     // Interactions 2..: each save measures no more pairs than the edited file holds alone.
     for round in 1..=EDIT_ROUNDS {
         let before = session.generation();
-        let ((), edit) = observed(|| save_edit(&mut session, root, round))?;
+        let ((), edit) =
+            observed(|| save_round(&mut session, root, EDITED_FILE, inventory_source, round))?;
         let alone = cold_cost_of(&inventory_source(round))?;
         assert!(
             session.generation() > before,
@@ -153,9 +132,7 @@ fn recovery_input(captured: &CapturedEvents) -> Result<u64> {
 
 /// Runs `pass` under a capturing subscriber; returns its value and the recovery stage's input.
 fn observed_recovery<T>(pass: impl FnOnce() -> Result<T>) -> Result<(T, u64)> {
-    let captured = CapturedEvents::default();
-    let subscriber = CaptureSubscriber::new(captured.clone());
-    let value = tracing::subscriber::with_default(subscriber, pass)?;
+    let (value, captured) = observe(pass)?;
     Ok((value, recovery_input(&captured)?))
 }
 
@@ -174,29 +151,17 @@ fn an_edit_to_one_file_walks_only_the_copy_families_it_touches() -> Result<()> {
         "cold recovery must walk the three-copy family, or this test is blind"
     );
     for round in 1..=EDIT_ROUNDS {
-        let ((), edited) = observed_recovery(|| save_edit(&mut session, root, round))?;
-        let alone = tempfile::tempdir().context("tempdir")?;
-        fs::write(alone.path().join(EDITED_FILE), inventory_source(round))
-            .context("write lone file")?;
+        let ((), edited) = observed_recovery(|| {
+            save_round(&mut session, root, EDITED_FILE, inventory_source, round)
+        })?;
+        let alone = lone_file_workspace(EDITED_FILE, &inventory_source(round))?;
         let (_, lone) = observed_recovery(|| live_session(alone.path()))?;
         assert!(
             edited <= lone,
             "round {round}: recovery walked {edited} families for an edit to a file that holds {lone} alone; the cold workspace walked {cold}"
         );
         let report = session.report();
-        let copies = report.clusters.iter().find(|cluster| {
-            COPY_FILES.iter().all(|name| {
-                cluster
-                    .occurrences
-                    .iter()
-                    .any(|occurrence| occurrence.path.ends_with(name))
-            })
-        });
-        assert_eq!(
-            copies.map(|cluster| cluster.occurrences.len()),
-            Some(COPY_FILES.len()),
-            "round {round}: the three copies stay one cluster of three"
-        );
+        assert_clustered_files(&report, &COPY_FILES, &format!("round {round}"));
     }
     Ok(())
 }

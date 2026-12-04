@@ -1,6 +1,6 @@
 import * as assert from "node:assert/strict";
 import { watchDiagnosticPresentation } from "../../diagnosticPresentation";
-import { applyFacetFilter, INFORMATIONAL_FINDING } from "../../types/report";
+import { applyFacetFilter, INFORMATIONAL_FINDING, type ReportCluster } from "../../types/report";
 import { ClusterNode } from "../../tree/nodes";
 import { wireCluster, occurrence } from "../cluster.helpers";
 import { seededStore } from "./report-store.helpers";
@@ -13,12 +13,27 @@ const CLONE_MASS = 42;
 const CLONE_RANK = 3;
 const SEVERITY_SETTING = "diagnostics.severityByKind";
 const MASTER_SETTING = "diagnostics.enabled";
+const SHAPE_ONLY_KIND = "structural_only";
+const NO_SEVERITY = "none";
+const UNRANKED = 0;
+
+/** A shape-only finding over the fixture file: informational, with no mass or rank. */
+function shapeOnlyFinding(): ReportCluster {
+  return wireCluster({
+    id: SHAPE_ID,
+    occurrences: [occurrence(FILE)],
+    kind: SHAPE_ONLY_KIND,
+    severity: NO_SEVERITY,
+    mass: UNRANKED,
+    rank: UNRANKED,
+  });
+}
 
 suite("live diagnostic presentation", () => {
   // [SEVERITY-MODEL] Workspace overrides refresh all report consumers without analysis.
   test("severity facets update while diagnostics remain off", async () => {
     const clone = wireCluster({ id: CLONE_ID, occurrences: [occurrence(FILE)], severity: "warning", mass: CLONE_MASS, rank: CLONE_RANK });
-    const shape = wireCluster({ id: SHAPE_ID, occurrences: [occurrence(FILE)], kind: "structural_only", severity: "none", mass: 0, rank: 0 });
+    const shape = shapeOnlyFinding();
     const store = seededStore([clone, shape]);
     const watcher = watchDiagnosticPresentation(store);
     const revision = store.current.revision;
@@ -40,8 +55,7 @@ suite("live diagnostic presentation", () => {
 
   // [CLONE-TYPE-TAXONOMY] Shape similarity has no duplication mass or rank.
   test("shape-only tree rows are explicitly informational", () => {
-    const shape = wireCluster({ id: SHAPE_ID, occurrences: [occurrence(FILE)], kind: "structural_only", severity: "none", mass: 0, rank: 0 });
-    const node = new ClusterNode(shape);
+    const node = new ClusterNode(shapeOnlyFinding());
     assert.equal(node.description, INFORMATIONAL_FINDING);
     const tooltip = tooltipText(node);
     assert.ok(tooltip.includes(INFORMATIONAL_FINDING));

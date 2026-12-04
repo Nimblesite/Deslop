@@ -97,14 +97,7 @@ fn hidden_clones_by_file<'a>(
         .zip(materialised)
         .filter(|(cluster, (_, hidden))| *hidden && cluster.kind.is_clone())
     {
-        let mut files: Vec<FileId> = cluster
-            .members
-            .iter()
-            .map(|member| member.file_id)
-            .collect();
-        files.sort_unstable();
-        files.dedup();
-        for file in files {
+        for file in crate::cluster::file_set(&cluster.members) {
             by_file.entry(file).or_default().push(cluster);
         }
     }

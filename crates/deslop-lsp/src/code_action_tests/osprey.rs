@@ -19,7 +19,8 @@ fn recorded_osprey_identity_controls_python_shaped_actions() -> Result<()> {
     let control = fixture.actions(selection);
     ensure!(single_action(&control)?.title == EXTRACT_ACTION_TITLE);
     select_osprey(&mut fixture.report);
-    assert_osprey_action(&fixture.actions(selection))
+    let actions = fixture.actions(selection);
+    assert_osprey_action(&actions)
 }
 
 /// Preserve manifest/buffer-selected identity on every occurrence.
@@ -57,7 +58,7 @@ fn assert_osprey_action(actions: &[CodeActionOrCommand]) -> Result<()> {
 
 /// Select whole body nodes from the real CST, never source text patterns.
 fn python_body_spans(source: &str) -> Result<OccurrenceSpans> {
-    let parser = deslop_core::lang::python::PythonParser::new();
+    let parser = deslop_core::lang::python::PARSER;
     let tree =
         deslop_core::lang::shared::parse_source(parser.id(), &parser.grammar(), source.as_bytes())?;
     let mut cursor = tree.root_node().walk();

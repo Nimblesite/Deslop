@@ -93,6 +93,7 @@ async fn refresh_report(backend: &LspBackend) -> LspResult<Option<Value>> {
         let previous_generation = guard.generation();
         let previous_report = guard.report();
         let delta = guard.refresh_full().map_err(|error| live_error(&error))?;
+        drop(guard);
         (previous_generation, previous_report, delta)
     };
     backend

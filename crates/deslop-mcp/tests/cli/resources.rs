@@ -2,12 +2,12 @@
 //! `deslop://report` and `deslop://schema` uris, and the schema-doc
 //! tool that serves the same markdown ([MCP-RESOURCES]).
 
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, Context, Result};
 use common::{
     mcp_calls::{call_tool, structured_tool_result},
     mcp_child::{spawn_and_init, McpChild},
     mcp_wire::{CLUSTERS_POINTER, REPORT_URI, SCHEMA_DOC_FIELD, SCHEMA_DOC_TOOL},
-    value_get,
+    tool_by_name, value_array, value_get,
 };
 
 use crate::common;
@@ -55,10 +55,7 @@ fn template_discovery_leaves_fixed_resources_listable_and_readable() -> Result<(
 
 fn assert_fixed_resources_listed(child: &mut McpChild) -> Result<()> {
     let response = child.request("resources/list", &json!({}))?;
-    let resources_value = value_get(&response, "/result/resources")?;
-    let resources = resources_value
-        .as_array()
-        .ok_or_else(|| anyhow!("resources not array"))?;
+    let resources = value_array(&response, "/result/resources").context("resources list")?;
     let uris: Vec<String> = resources
         .iter()
         .filter_map(|resource| {
@@ -148,14 +145,12 @@ fn issue_110_duplicates_pages_omit_schema_doc_and_schema_doc_tool_serves_it() ->
             .map_or(0, str::len)
     );
     let tools_response = child.request("tools/list", &json!({}))?;
-    let tools_value = value_get(&tools_response, "/result/tools")?;
-    let tools = tools_value
-        .as_array()
-        .ok_or_else(|| anyhow!("tools/list must return an array"))?;
-    let schema_tool = tools
-        .iter()
-        .find(|tool| tool.get("name").and_then(Value::as_str) == Some(SCHEMA_DOC_TOOL))
-        .ok_or_else(|| anyhow!("schema-doc must be listed as the one-shot schema tool"))?;
+    let tools = value_array(&tools_response, "/result/tools").context("tools list")?;
+    let schema_tool = tool_by_name(
+        &tools,
+        SCHEMA_DOC_TOOL,
+        "schema-doc must be listed as the one-shot schema tool",
+    )?;
     assert_eq!(
         schema_tool.pointer("/inputSchema/properties"),
         Some(&json!({})),

@@ -2,6 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { extname } from "node:path";
 import { expect, test } from "@playwright/test";
 import { expectAssetType } from "./helpers/assets.js";
+import { playMuted } from "./helpers/video.js";
 
 const representativeRoutes = [
   "/",
@@ -308,8 +309,7 @@ test("homepage demo plays on demand with captions on desktop and mobile", async 
         uploadDate: '2026-11-15',
         inLanguage: 'en',
       });
-      await video.evaluate(element => { element.muted = true; return element.play(); });
-      await expect.poll(() => video.evaluate(element => element.currentTime)).toBeGreaterThan(0);
+      await playMuted(video);
       expect(await video.evaluate(element => element.videoWidth)).toBe(1600);
       expect(await video.evaluate(element => element.videoHeight)).toBe(1000);
       await video.evaluate(element => element.pause());

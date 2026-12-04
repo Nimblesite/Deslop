@@ -4,14 +4,11 @@
 //!
 //! This binary installs a counting global allocator (`peak_alloc`), so it measures live heap bytes exactly and deterministically — no RSS sampling, no sleeps. It is its own test target because a global allocator is process-wide: inside the shared suite every concurrently running test would count.
 
-use std::{fmt::Write as _, fs, path::Path};
+use std::{fmt::Write as _, fs};
 
 use anyhow::{Context, Result};
-use deslop_core::{
-    pipeline::{run, EmbeddingSettings, PipelineConfig},
-    report::Report,
-    EmbeddingMode,
-};
+use deslop_core::{report::Report, EmbeddingMode};
+use deslop_test_support::pipeline::run_pipeline;
 use peak_alloc::PeakAlloc;
 
 /// Counts every live heap byte and the high-water mark since the last reset.
@@ -56,24 +53,8 @@ fn scan_peak(wrapped: bool) -> Result<(Report, usize)> {
     fs::write(root.path().join(MODULE_FILE), module(wrapped)).context("write module")?;
     let baseline = ALLOCATOR.current_usage();
     ALLOCATOR.reset_peak_usage();
-    let report = scan(root.path())?;
+    let report = run_pipeline(root.path(), MIN_NODES, EmbeddingMode::Off, None)?;
     Ok((report, ALLOCATOR.peak_usage().saturating_sub(baseline)))
-}
-/// Analyses `root` with embeddings off, so the run is deterministic.
-fn scan(root: &Path) -> Result<Report> {
-    run(&PipelineConfig {
-        root: root.to_path_buf(),
-        min_nodes: MIN_NODES,
-        config_path: None,
-        embedding: EmbeddingSettings {
-            mode: EmbeddingMode::Off,
-            provider: None,
-            batch_yield: None,
-            progress: None,
-        },
-        incremental: false,
-    })
-    .context("pipeline run")
 }
 
 /// Cluster members across the report, visible and hidden.

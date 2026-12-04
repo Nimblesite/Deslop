@@ -225,7 +225,7 @@ fn stamp_truncated(payload: &mut Value) {
         return;
     };
     for (key, value) in truncation_marker_fields() {
-        let _ = object.insert(key, value);
+        drop(object.insert(key, value));
     }
     if let Some(page) = object.get_mut("page").filter(|page| direct_clusters(page)) {
         stamp_truncated(page);

@@ -19,6 +19,7 @@
 //! certainly its embedding evidence was destroyed.
 
 use anyhow::Result;
+use deslop_core::embedding::EmbeddingMode;
 use serde_json::Value;
 
 use crate::{
@@ -26,7 +27,7 @@ use crate::{
         embeddings::{mock_embedding_run, run_mock_embedding_report},
         signals::{
             assert_no_pair_surface_on_cluster, assert_pair_metric, assert_structural_only_contract,
-            compare_pair_with_embeddings, has_verbatim_pair, occurrence_for_file,
+            compare_pair, has_verbatim_pair, occurrence_for_file,
         },
         *,
     },
@@ -62,11 +63,12 @@ fn a_structurally_discovered_pair_does_not_require_an_embedding() -> Result<()> 
     let cluster = expect_cluster_spanning(&report, &[LEFT_FILE, RIGHT_FILE])?;
     assert_structural_only_contract(cluster, "structurally discovered Type-2 pair");
     assert_no_pair_surface_on_cluster(cluster, "structurally discovered Type-2 pair");
-    let comparison = compare_pair_with_embeddings(
+    let comparison = compare_pair(
         workspace.path(),
         MIN_NODES,
         occurrence_for_file(cluster, LEFT_FILE)?,
         occurrence_for_file(cluster, RIGHT_FILE)?,
+        EmbeddingMode::Required,
     )?;
     assert_pair_metric(
         comparison.evidence.embedding_cos,
@@ -127,11 +129,12 @@ fn byte_identical_bodies_each_retain_their_measured_embedding() -> Result<()> {
         has_verbatim_pair(workspace.path(), cluster)?,
         "the copied file must preserve an exact pair: {cluster:#}"
     );
-    let comparison = compare_pair_with_embeddings(
+    let comparison = compare_pair(
         workspace.path(),
         MIN_NODES,
         occurrence_for_file(cluster, LEFT_FILE)?,
         occurrence_for_file(cluster, EXACT_COPY_FILE)?,
+        EmbeddingMode::Required,
     )?;
     assert_pair_metric(
         comparison.evidence.embedding_cos,

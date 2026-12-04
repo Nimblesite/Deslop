@@ -81,6 +81,14 @@ fn assert_no_prologue_false_positive(fixture_name: &str, label: &str) -> Result<
     Ok(())
 }
 
+/// One language's issue #34 regression: the fixture whose files share
+/// only prologue, and the label its failure carries.
+const PROLOGUE_FIXTURES: [(&str, &str); 3] = [
+    ("python-prologue-false-positive", "python prologue"),
+    ("csharp-prologue-false-positive", "csharp prologue"),
+    ("rust-prologue-false-positive", "rust prologue"),
+];
+
 // Audience: HUMAN. Issue #34. Python test suites conventionally open
 // with a module docstring, `from __future__ import annotations`,
 // `import pytest`, `from typing import TYPE_CHECKING`, and an
@@ -94,11 +102,7 @@ fn assert_no_prologue_false_positive(fixture_name: &str, label: &str) -> Result<
 // cross-file clone spanning every Python file in the repo. For a
 // 40-file repo that produced a 109-member cluster; even a 6-file
 // fixture reproduces the symptom.
-#[test]
-fn python_module_prologue_never_becomes_a_cross_file_cluster() -> Result<()> {
-    assert_no_prologue_false_positive("python-prologue-false-positive", "python prologue")
-}
-
+//
 // Audience: HUMAN. Issue #34, C# arm. The same prologue
 // false-positive that hits Python `from __future__ import` /
 // `if TYPE_CHECKING:` blocks also hits C# files: when many `.cs`
@@ -112,11 +116,7 @@ fn python_module_prologue_never_becomes_a_cross_file_cluster() -> Result<()> {
 // disagree. The reported cluster from the user's repo had 109
 // occurrences pinned at line 1, column 1 across the codebase; six
 // distinct files reproduce the same shape here.
-#[test]
-fn csharp_using_namespace_prologue_never_becomes_a_cross_file_cluster() -> Result<()> {
-    assert_no_prologue_false_positive("csharp-prologue-false-positive", "csharp prologue")
-}
-
+//
 // Audience: HUMAN. Issue #34, Rust arm. Six Rust files share the same
 // eight-line `use ...;` block but contain completely different items
 // (a function, a struct, an async fetcher, a trait, a CSV parser, a
@@ -129,7 +129,13 @@ fn csharp_using_namespace_prologue_never_becomes_a_cross_file_cluster() -> Resul
 // that *start* inside the use block — and those windows do anchor
 // cross-file LSH-only clusters. The fix must keep import scaffolding
 // from anchoring cross-file matches in any language we parse.
+
+// Drives every arm in one run: each fixture must carry no cross-file
+// prologue cluster.
 #[test]
-fn rust_use_prologue_never_becomes_a_cross_file_cluster() -> Result<()> {
-    assert_no_prologue_false_positive("rust-prologue-false-positive", "rust prologue")
+fn prologue_never_becomes_a_cross_file_cluster() -> Result<()> {
+    for (fixture_name, label) in PROLOGUE_FIXTURES {
+        assert_no_prologue_false_positive(fixture_name, label)?;
+    }
+    Ok(())
 }

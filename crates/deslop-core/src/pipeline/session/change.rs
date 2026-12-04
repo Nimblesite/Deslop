@@ -437,11 +437,7 @@ impl PipelineSession {
     /// canonicalise the parent and rejoin the leaf so removals still
     /// hit the registry.
     pub(super) fn canonicalise_reference(&self, path: &Path) -> PathBuf {
-        let joined = if path.is_absolute() {
-            path.to_path_buf()
-        } else {
-            self.root.join(path)
-        };
+        let joined = crate::paths::absolute_under(&self.root, path);
         canonicalise_path(&joined, |candidate| std::fs::canonicalize(candidate))
     }
 

@@ -1,11 +1,11 @@
 // Shared fixtures for the Top Offenders tests.
-import { languageForPath } from "../../types/languages";
 import * as assert from "node:assert/strict";
 import * as vscode from "vscode";
 import { TopOffendersProvider } from "../../tree/providers";
 import { kindTitle, ReportCluster, ReportOccurrence } from "../../types/report";
 import { withGroupBy } from "./tree.helpers";
 import { FIXTURE_KIND } from "../cluster.helpers";
+export { occurrence as reportOccurrence } from "../cluster.helpers";
 
 export const DEFAULT_OCCURRENCE_END_BYTE = 20;
 
@@ -96,14 +96,6 @@ export const LOW_CLUSTER_WEIGHT = TEST_TEN;
 export const DIRTY_OCCURRENCE_START_BYTE = TEST_TEN;
 
 export const DIRTY_FILE_PATH = "/repo/Dirty.cs";
-
-export function reportOccurrence(
-  occurrencePath: string,
-  startByte = 0,
-  endByte = DEFAULT_OCCURRENCE_END_BYTE,
-): ReportOccurrence {
-  return { path: occurrencePath, language: languageForPath(occurrencePath), start_byte: startByte, end_byte: endByte, start_line: 1, end_line: 2, hidden: false };
-}
 
 export function withOccurrences(
   base: ReportCluster,

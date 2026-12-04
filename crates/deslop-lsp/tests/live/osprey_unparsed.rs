@@ -4,30 +4,27 @@
 //! to the report the moment it parses again, and follows the editor's open
 //! buffer instead of the broken disk bytes.
 
-use std::{
-    collections::BTreeSet,
-    fs,
-    io::BufReader,
-    path::Path,
-    process::{ChildStdin, ChildStdout},
-    sync::mpsc::{self, Receiver},
-    time::Instant,
-};
+use std::{collections::BTreeSet, fs, path::Path, process::ChildStdin, sync::mpsc::Receiver};
 
 use anyhow::{anyhow, ensure, Result};
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
 use crate::{
     common::{
-        at, copy_fixture, did_open, json_u64, notification, read_frame,
+        at, copy_fixture, did_open, notification,
         reports::{
             assert_initialize_contract, assert_report_shell, assert_report_shell_without_clusters,
-            cluster_paths, report_clusters, REPORT_TIMEOUT,
+            cluster_paths, report_clusters,
         },
         spawn_lsp_guarded, whole_buffer_change, workspace_file_uri, write_frame, LspGuard,
     },
-    notifications::{recv_method, request_response, FrameResult},
+    notifications::{
+        changed_after, generation, report_get, request_response, spawn_frame_reader, FrameResult,
+    },
 };
+
+/// Decoded protocol frames shared by the live helpers.
+type Frames = Receiver<FrameResult>;
 
 /// Two good copies plus a third identical copy, so one broken file still
 /// leaves a duplicate pair.
@@ -50,9 +47,6 @@ const FIRST_VERSION: i64 = 1;
 const SECOND_VERSION: i64 = 2;
 const THIRD_VERSION: i64 = 3;
 const INITIALIZE: &str = "initialize";
-const REPORT_GET: &str = "deslop/reportGet";
-const REPORT_DELTA: &str = "deslop/reportDelta";
-const REPORT_CHANGED: &str = "deslop/reportChanged";
 const DID_CLOSE: &str = "textDocument/didClose";
 const RESULT: &str = "result";
 const FILES_ANALYSED: &str = "files_analysed";
@@ -60,25 +54,6 @@ const FILES_SKIPPED: &str = "files_skipped";
 const CLUSTERS: &str = "clusters";
 const PATH: &str = "path";
 const REASON: &str = "reason";
-const SINCE_GENERATION: &str = "since_generation";
-const ZERO_GENERATION: u64 = 0;
-const DELTA_GENERATION: &str = "/result/to_generation";
-const NOTIFIED_GENERATION: &str = "/params/generation";
-
-/// Decoded protocol frames shared by the live helpers.
-type Frames = Receiver<FrameResult>;
-
-/// Reads frames on a background thread so waits stay bounded.
-fn spawn_frame_reader(mut stdout: BufReader<ChildStdout>) -> Frames {
-    let (tx, rx) = mpsc::channel();
-    let _reader = std::thread::spawn(move || loop {
-        let frame = read_frame(&mut stdout).map_err(|error| error.to_string());
-        if tx.send(frame).is_err() {
-            break;
-        }
-    });
-    rx
-}
 
 /// The `initialize` params the real client sends.
 fn initialize_params() -> Value {
@@ -90,51 +65,25 @@ fn initialize_params() -> Value {
 }
 
 /// Spawns the real server, completes the handshake, asserts the initialize
-/// contract, and returns the first `deslop/reportGet` response frame.
-fn spawn_live(root: &Path) -> Result<(LspGuard, ChildStdin, Frames, Value)> {
+/// contract, and returns the guard, stdin, frame channel and the first
+/// `deslop/reportGet` response frame.
+fn spawn_live(root: &Path) -> Result<(LspGuard, std::process::ChildStdin, Frames, Value)> {
     let (guard, mut stdin, stdout) = spawn_lsp_guarded(root)?;
     let frames = spawn_frame_reader(stdout);
     let init = request_response(&mut stdin, &frames, INITIALIZE, &initialize_params())?;
     assert_initialize_contract(&init);
-    let initial = request_response(&mut stdin, &frames, REPORT_GET, &json!({}))?;
+    let initial = report_get(&mut stdin, &frames)?;
     Ok((guard, stdin, frames, initial))
 }
 
 /// Requests the current live report and returns its `result` object.
 fn current_report(stdin: &mut ChildStdin, frames: &Frames) -> Result<Value> {
-    let frame = request_response(stdin, frames, REPORT_GET, &json!({}))?;
+    let frame = report_get(stdin, frames)?;
     ensure!(
         frame.get("error").is_none(),
         "reportGet returned an error: {frame}"
     );
     Ok(at(&frame, RESULT).clone())
-}
-
-/// Reads the current published generation without requesting a scan.
-fn generation(stdin: &mut ChildStdin, frames: &Frames) -> Result<u64> {
-    let params = Value::Object(Map::from_iter([(
-        SINCE_GENERATION.to_owned(),
-        ZERO_GENERATION.into(),
-    )]));
-    json_u64(
-        &request_response(stdin, frames, REPORT_DELTA, &params)?,
-        DELTA_GENERATION,
-    )
-}
-
-/// Awaits a strictly newer `deslop/reportChanged` notification.
-fn changed_after(frames: &Frames, previous: u64) -> Result<u64> {
-    let deadline = Instant::now()
-        .checked_add(REPORT_TIMEOUT)
-        .ok_or_else(|| anyhow!("deadline overflow"))?;
-    loop {
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        let frame = recv_method(frames, REPORT_CHANGED, remaining)?;
-        let next = json_u64(&frame, NOTIFIED_GENERATION)?;
-        if next > previous {
-            return Ok(next);
-        }
-    }
 }
 
 /// The report's `files_skipped` entries as `(path, reason)` in report order.
@@ -144,17 +93,46 @@ fn skipped_entries(report: &Value) -> Result<Vec<(String, String)>> {
         .ok_or_else(|| anyhow!("report carries no files_skipped array: {report}"))?
         .iter()
         .map(|entry| {
-            let path = at(entry, PATH)
-                .as_str()
-                .map(str::to_owned)
-                .ok_or_else(|| anyhow!("skipped entry has no path: {entry}"))?;
-            let reason = at(entry, REASON)
-                .as_str()
-                .map(str::to_owned)
-                .ok_or_else(|| anyhow!("skipped entry has no reason: {entry}"))?;
-            Ok((path, reason))
+            Ok((
+                owned_string(entry, PATH, "path")?,
+                owned_string(entry, REASON, "reason")?,
+            ))
         })
         .collect()
+}
+
+/// The owned string at `pointer` of a skipped entry, which it must carry.
+fn owned_string(entry: &Value, pointer: &str, what: &str) -> Result<String> {
+    at(entry, pointer)
+        .as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| anyhow!("skipped entry has no {what}: {entry}"))
+}
+
+/// The first report behind `frame`, required to hold `skipped` and
+/// `occurrences` over `analysed` files.
+fn assert_initial_state(
+    frame: &Value,
+    analysed: u64,
+    skipped: &[(&str, &str)],
+    occurrences: &BTreeSet<String>,
+) -> Result<Value> {
+    let initial = at(frame, RESULT).clone();
+    assert_state(&initial, analysed, skipped, occurrences)?;
+    Ok(initial)
+}
+
+/// Requires the current report to hold the same `skipped` and `occurrences`
+/// over `analysed` files as the one before it.
+fn assert_state_unchanged(
+    stdin: &mut ChildStdin,
+    frames: &Frames,
+    analysed: u64,
+    skipped: &[(&str, &str)],
+    occurrences: &BTreeSet<String>,
+) -> Result<()> {
+    let again = current_report(stdin, frames)?;
+    assert_state(&again, analysed, skipped, occurrences)
 }
 
 /// Asserts `files_skipped` equals `expected` exactly, in order.
@@ -195,45 +173,19 @@ fn paths(files: &[&str]) -> BTreeSet<String> {
     files.iter().map(|file| (*file).to_owned()).collect()
 }
 
-/// Writes `text` to `file` on disk and settles on the next report.
-fn save_and_settle(
-    stdin: &mut ChildStdin,
-    frames: &Frames,
-    root: &Path,
-    previous: u64,
-    file: &str,
-    text: &str,
-) -> Result<(Value, u64)> {
-    fs::write(root.join(file), text)?;
-    let next = changed_after(frames, previous)?;
-    let report = current_report(stdin, frames)?;
-    Ok((report, next))
-}
-
-/// Deletes `file` from disk and settles on the next report.
-fn remove_and_settle(
-    stdin: &mut ChildStdin,
-    frames: &Frames,
-    root: &Path,
-    previous: u64,
-    file: &str,
-) -> Result<(Value, u64)> {
-    fs::remove_file(root.join(file))?;
-    let next = changed_after(frames, previous)?;
-    let report = current_report(stdin, frames)?;
-    Ok((report, next))
-}
-
-/// Sends one editor notification and settles on the next report.
-fn buffer_and_settle(
+/// Waits for the report the watcher publishes after an edit, checks it
+/// against the expected state, and returns it with its generation.
+fn settle(
     stdin: &mut ChildStdin,
     frames: &Frames,
     previous: u64,
-    frame: &str,
+    analysed: u64,
+    skipped: &[(&str, &str)],
+    occurrences: &BTreeSet<String>,
 ) -> Result<(Value, u64)> {
-    write_frame(stdin, frame)?;
     let next = changed_after(frames, previous)?;
     let report = current_report(stdin, frames)?;
+    assert_state(&report, analysed, skipped, occurrences)?;
     Ok((report, next))
 }
 
@@ -262,26 +214,33 @@ fn broken_osprey_ml_file_is_skipped_without_killing_the_live_server() -> Result<
     let two_good = paths(&[PEER_FILE, THIRD_COPY]);
     let all_three = paths(&[BROKEN_FILE, PEER_FILE, THIRD_COPY]);
     let alpha_skipped = [(BROKEN_FILE, ML_PARSE_ERROR)];
+    let no_skips: &[(&str, &str)] = &[];
 
     let (_guard, mut stdin, frames, initial_frame) = spawn_live(root)?;
-    let initial = at(&initial_frame, RESULT).clone();
+    let initial = assert_initial_state(&initial_frame, TWO_FILES, &alpha_skipped, &two_good)?;
     assert_report_shell(&initial, TWO_FILES);
-    assert_state(&initial, TWO_FILES, &alpha_skipped, &two_good)?;
     let mut previous = generation(&mut stdin, &frames)?;
 
-    let (fixed, next) = save_and_settle(&mut stdin, &frames, root, previous, BROKEN_FILE, &valid)?;
-    assert_state(&fixed, THREE_FILES, &[], &all_three)?;
-    previous = next;
-
-    let (broken, next) = save_and_settle(
+    fs::write(root.join(BROKEN_FILE), &valid)?;
+    let (_, next) = settle(
         &mut stdin,
         &frames,
-        root,
         previous,
-        BROKEN_FILE,
-        MALFORMED_ML,
+        THREE_FILES,
+        no_skips,
+        &all_three,
     )?;
-    assert_state(&broken, TWO_FILES, &alpha_skipped, &two_good)?;
+    previous = next;
+
+    fs::write(root.join(BROKEN_FILE), MALFORMED_ML)?;
+    let (broken, next) = settle(
+        &mut stdin,
+        &frames,
+        previous,
+        TWO_FILES,
+        &alpha_skipped,
+        &two_good,
+    )?;
     previous = next;
 
     // Re-saving the same broken text is a no-op pass: the server must stay
@@ -295,39 +254,46 @@ fn broken_osprey_ml_file_is_skipped_without_killing_the_live_server() -> Result<
         "re-saving identical broken bytes must leave the report unchanged"
     );
 
-    let (opened, next) = buffer_and_settle(
-        &mut stdin,
-        &frames,
-        previous,
-        &did_open(&uri, ML_LANGUAGE, FIRST_VERSION, &valid)?,
+    // Each editor notification below flips the buffer between valid and
+    // broken text; the report must follow the buffer, not the disk bytes.
+    let editor_steps = [
+        (
+            did_open(&uri, ML_LANGUAGE, FIRST_VERSION, &valid)?,
+            THREE_FILES,
+            no_skips,
+            &all_three,
+        ),
+        (
+            whole_buffer_change(&uri, SECOND_VERSION, MALFORMED_ML)?,
+            TWO_FILES,
+            &alpha_skipped[..],
+            &two_good,
+        ),
+        (
+            whole_buffer_change(&uri, THIRD_VERSION, &valid)?,
+            THREE_FILES,
+            no_skips,
+            &all_three,
+        ),
+        (did_close(&uri)?, TWO_FILES, &alpha_skipped[..], &two_good),
+    ];
+    for (frame, analysed, skipped, occurrences) in editor_steps {
+        write_frame(&mut stdin, &frame)?;
+        let (_, next) = settle(
+            &mut stdin,
+            &frames,
+            previous,
+            analysed,
+            skipped,
+            occurrences,
+        )?;
+        previous = next;
+    }
+
+    fs::remove_file(root.join(BROKEN_FILE))?;
+    let _deleted = settle(
+        &mut stdin, &frames, previous, TWO_FILES, no_skips, &two_good,
     )?;
-    assert_state(&opened, THREE_FILES, &[], &all_three)?;
-    previous = next;
-
-    let (edited_broken, next) = buffer_and_settle(
-        &mut stdin,
-        &frames,
-        previous,
-        &whole_buffer_change(&uri, SECOND_VERSION, MALFORMED_ML)?,
-    )?;
-    assert_state(&edited_broken, TWO_FILES, &alpha_skipped, &two_good)?;
-    previous = next;
-
-    let (edited_valid, next) = buffer_and_settle(
-        &mut stdin,
-        &frames,
-        previous,
-        &whole_buffer_change(&uri, THIRD_VERSION, &valid)?,
-    )?;
-    assert_state(&edited_valid, THREE_FILES, &[], &all_three)?;
-    previous = next;
-
-    let (closed, next) = buffer_and_settle(&mut stdin, &frames, previous, &did_close(&uri)?)?;
-    assert_state(&closed, TWO_FILES, &alpha_skipped, &two_good)?;
-    previous = next;
-
-    let (deleted, _next) = remove_and_settle(&mut stdin, &frames, root, previous, BROKEN_FILE)?;
-    assert_state(&deleted, TWO_FILES, &[], &two_good)?;
     Ok(())
 }
 
@@ -343,11 +309,9 @@ fn a_repository_of_only_malformed_osprey_ml_still_boots() -> Result<()> {
     let no_clusters = BTreeSet::new();
 
     let (_guard, mut stdin, frames, initial_frame) = spawn_live(workspace.path())?;
-    let initial = at(&initial_frame, RESULT).clone();
+    let initial = assert_initial_state(&initial_frame, ZERO_FILES, &both_skipped, &no_clusters)?;
     assert_report_shell_without_clusters(&initial, ZERO_FILES);
-    assert_state(&initial, ZERO_FILES, &both_skipped, &no_clusters)?;
-    let again = current_report(&mut stdin, &frames)?;
-    assert_state(&again, ZERO_FILES, &both_skipped, &no_clusters)?;
+    assert_state_unchanged(&mut stdin, &frames, ZERO_FILES, &both_skipped, &no_clusters)?;
     Ok(())
 }
 
@@ -366,10 +330,8 @@ fn a_too_deep_file_is_skipped_and_the_server_boots() -> Result<()> {
     let deep_skipped = [(DEEP_FILE, DEEP_REASON)];
 
     let (_guard, mut stdin, frames, initial_frame) = spawn_live(workspace.path())?;
-    let initial = at(&initial_frame, RESULT).clone();
+    let initial = assert_initial_state(&initial_frame, TWO_FILES, &deep_skipped, &two_good)?;
     assert_report_shell(&initial, TWO_FILES);
-    assert_state(&initial, TWO_FILES, &deep_skipped, &two_good)?;
-    let again = current_report(&mut stdin, &frames)?;
-    assert_state(&again, TWO_FILES, &deep_skipped, &two_good)?;
+    assert_state_unchanged(&mut stdin, &frames, TWO_FILES, &deep_skipped, &two_good)?;
     Ok(())
 }

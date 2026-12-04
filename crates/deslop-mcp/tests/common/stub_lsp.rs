@@ -12,7 +12,7 @@
 
 use std::{
     fs,
-    io::{BufRead, BufReader, Write},
+    io::{BufRead, BufReader},
     os::unix::net::{UnixListener, UnixStream},
     path::Path,
     sync::Arc,
@@ -100,7 +100,7 @@ pub fn bind_stub_lsp(workspace: &Path, stamp: Stamp, respond: Responder) -> Resu
 
 /// Answers the single request one MCP connection carries.
 fn serve_one_connection(stream: UnixStream, stamp: Stamp, respond: &Responder) {
-    let Ok(writer) = stream.try_clone() else {
+    let Ok(mut writer) = stream.try_clone() else {
         return;
     };
     let mut reader = BufReader::new(stream);
@@ -117,7 +117,10 @@ fn serve_one_connection(stream: UnixStream, stamp: Stamp, respond: &Responder) {
         .get("method")
         .and_then(Value::as_str)
         .unwrap_or_default();
-    let _written = write_frame(&writer, &stamped(frame_for(&id, method, respond), stamp));
+    let _written = write_frame(
+        &mut writer,
+        &stamped(frame_for(&id, method, respond), stamp),
+    );
 }
 
 /// The reply frame for one request: the subscribe ack, or the scripted reply.
@@ -144,8 +147,6 @@ fn stamped(mut frame: Value, stamp: Stamp) -> Value {
 }
 
 /// Writes one newline-delimited JSON-RPC frame.
-fn write_frame(mut stream: &UnixStream, value: &Value) -> std::io::Result<()> {
-    let mut payload = serde_json::to_vec(value).unwrap_or_default();
-    payload.push(b'\n');
-    stream.write_all(&payload)
+fn write_frame(stream: &mut UnixStream, value: &Value) -> std::io::Result<()> {
+    deslop_core::live::transport::write_json_frame(stream, value)
 }

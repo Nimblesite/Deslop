@@ -23,7 +23,10 @@
 //! `cache_blob_integrity.rs`, so there is one definition of "reused,
 //! not rebuilt" across the tree.
 
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use crate::common::{incremental::*, seeded::*, store::*, *};
 
@@ -32,12 +35,10 @@ use crate::common::{incremental::*, seeded::*, store::*, *};
 // renders the cold report unchanged.
 #[test]
 fn warm_run_reuses_persisted_signatures_instead_of_rebuilding() -> Result<()> {
-    let (tmp, scan_root) = temp_scan_dir("src")?;
-    seed_corpus(&scan_root)?;
-
     // The whole cold-fills / warm-serves / warm-owes-cold contract, over
     // the three seeded files.
-    let cycle = cold_then_warm(&scan_root, tmp.path(), SEEDED_MIN_NODES, SEEDED_FILE_COUNT)?;
+    let (_tmp, _scan_root, cycle) =
+        seeded_cold_then_warm(seed_corpus, SEEDED_MIN_NODES, SEEDED_FILE_COUNT)?;
 
     // And it was a real corpus on both passes, not a blind one.
     assert_seeded_corpus(&cycle.cold, "cold")?;
@@ -51,6 +52,14 @@ fn warm_run_reuses_persisted_signatures_instead_of_rebuilding() -> Result<()> {
 // rendering the same report the store-backed passes render. A disabled
 // store records zero hits and zero misses; the store-on conservation
 // rule does not apply to it.
+/// A fresh `<tmp>/src` holding the three seeded files, not yet analysed:
+/// the opening of every disabled-store scenario, which warms nothing.
+fn fresh_seeded_corpus() -> Result<(tempfile::TempDir, PathBuf)> {
+    let workspace = temp_scan_dir("src")?;
+    seed_corpus(&workspace.1)?;
+    Ok(workspace)
+}
+
 /// Runs the same disabled-store invocation twice, each pass into its
 /// own out dir, and asserts the whole disabled contract on both: exact
 /// `{0, 0}` on both cache surfaces, every signature built, identical
@@ -86,8 +95,7 @@ fn assert_two_disabled_passes(
 
 #[test]
 fn no_incremental_runs_always_build_every_signature() -> Result<()> {
-    let (tmp, scan_root) = temp_scan_dir("src")?;
-    seed_corpus(&scan_root)?;
+    let (tmp, scan_root) = fresh_seeded_corpus()?;
 
     let (first, first_events) = assert_two_disabled_passes(
         &scan_root,
@@ -117,8 +125,7 @@ fn no_incremental_runs_always_build_every_signature() -> Result<()> {
 // and the store directory must never be created on disk.
 #[test]
 fn config_file_opt_out_disables_persisted_processing() -> Result<()> {
-    let (tmp, scan_root) = temp_scan_dir("src")?;
-    seed_corpus(&scan_root)?;
+    let (tmp, scan_root) = fresh_seeded_corpus()?;
     fs::write(
         scan_root.join(".deslop.toml"),
         "[analysis]\nincremental = false\n",
@@ -158,10 +165,8 @@ fn config_file_opt_out_disables_persisted_processing() -> Result<()> {
 // the warm pass rendered.
 #[test]
 fn config_opt_out_ignores_an_already_warm_store() -> Result<()> {
-    let (tmp, scan_root) = temp_scan_dir("src")?;
-    seed_corpus(&scan_root)?;
-
-    let cycle = cold_then_warm(&scan_root, tmp.path(), SEEDED_MIN_NODES, SEEDED_FILE_COUNT)?;
+    let (tmp, scan_root, cycle) =
+        seeded_cold_then_warm(seed_corpus, SEEDED_MIN_NODES, SEEDED_FILE_COUNT)?;
     assert_seeded_corpus(&cycle.warm, "warm before opt-out")?;
     let warm_blobs = blob_bytes(&scan_root)?;
     assert_eq!(

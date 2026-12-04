@@ -4,9 +4,7 @@
 // keep showing the opened cluster across generations instead of silently
 // blanking to "No cluster selected." once the captured id no longer resolves.
 
-import { languageForPath } from "../../types/languages";
 import * as assert from "node:assert/strict";
-import * as path from "node:path";
 import * as vscode from "vscode";
 
 import * as logging from "../../logging";
@@ -14,8 +12,9 @@ import { HANDLE_MESSAGE_FAILED, openClusterPanel } from "../../webview/panels";
 import { ReportStore } from "../../reportStore";
 import { anchorForClusterId, clusterPanelFeed, resolveAnchoredCluster } from "../../clusterSelection";
 import { Report, ReportCluster, ReportOccurrence } from "../../types/report";
+import { fakeExtensionContext as fakeCtx } from "./package.helpers";
 import { reportWithClusters } from "./report.helpers";
-import { wireCluster } from "../cluster.helpers";
+import { occurrence as occ, wireCluster } from "../cluster.helpers";
 import { storeWith } from "./report-store.helpers";
 
 const PRIMARY_CLUSTER_ID = "aaaaaaaa";
@@ -134,19 +133,6 @@ function fakeWebviewPanel(): FakePanel {
   };
 }
 
-function fakeCtx(): vscode.ExtensionContext {
-  const root = path.join(__dirname, "..", "..", "..");
-  return {
-    extensionPath: root,
-    extensionUri: vscode.Uri.file(root),
-    subscriptions: [] as vscode.Disposable[],
-  } as unknown as vscode.ExtensionContext;
-}
-
-function occ(filePath: string, startByte: number, endByte: number): ReportOccurrence {
-  return { path: filePath, language: languageForPath(filePath), start_byte: startByte, end_byte: endByte, start_line: 1, end_line: 2, hidden: false };
-}
-
 function clusterOf(id: string, mass: number, occurrences: ReportOccurrence[]): ReportCluster {
   return wireCluster({
     id,
@@ -158,6 +144,13 @@ function clusterOf(id: string, mass: number, occurrences: ReportOccurrence[]): R
 
 function reportOf(clusters: ReportCluster[]): Report {
   return reportWithClusters(clusters, { files_analysed: 4 });
+}
+
+/** A re-analysis renames every cluster id (content hashes churn) while locations stay put. */
+function reanalyse(store: ReportStore, workspace: ReportCluster[]): ReportCluster[] {
+  const reanalysed = workspace.map((cluster) => ({ ...cluster, id: `${cluster.id}-next` }));
+  store.setSnapshot(reportOf(reanalysed), INITIAL_GENERATION + 1);
+  return reanalysed;
 }
 
 function lastOfKind(messages: PostedMessage[], kind: string): PostedMessage | undefined {
@@ -404,8 +397,7 @@ suite("cluster detail panel selection (#173)", () => {
           // A re-analysis renames every cluster id (content hashes churn) while
           // locations stay put: the panel follows the opened cluster by its
           // canonical location and still ships only its locations.
-          const reanalysed = workspace.map((cluster) => ({ ...cluster, id: `${cluster.id}-next` }));
-          store.setSnapshot(reportOf(reanalysed), INITIAL_GENERATION + 1);
+          const reanalysed = reanalyse(store, workspace);
           const followed = reanalysed[position.index(size)];
           assert.ok(followed);
           assertShipsOnly(fake, followed, reanalysed, "after a re-analysis");
@@ -438,8 +430,7 @@ suite("cluster detail panel selection (#173)", () => {
       }
 
       // A re-analysis after navigating follows the navigated cluster, not the opened one.
-      const reanalysed = workspace.map((cluster) => ({ ...cluster, id: `${cluster.id}-next` }));
-      store.setSnapshot(reportOf(reanalysed), INITIAL_GENERATION + 1);
+      const reanalysed = reanalyse(store, workspace);
       const last = reanalysed[reanalysed.length - 1];
       assert.ok(last);
       assertShipsOnly(fake, last, reanalysed, "after navigating and a re-analysis");

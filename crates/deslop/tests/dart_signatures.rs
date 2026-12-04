@@ -129,26 +129,8 @@ fn dissimilar_dart_functions_never_form_a_cross_file_cluster() -> Result<()> {
 fn dart_report_is_deterministic_across_runs() -> Result<()> {
     let run1 = run_fixture_report("dart-small", 10)?;
     let run2 = run_fixture_report("dart-small", 10)?;
-    let jaccards1: Vec<(String, u64, u64)> = clusters(&run1)
-        .iter()
-        .map(|cluster| {
-            (
-                cluster_id(cluster).to_owned(),
-                cluster_size(cluster),
-                field(cluster, "mass").as_u64().unwrap_or(0),
-            )
-        })
-        .collect();
-    let jaccards2: Vec<(String, u64, u64)> = clusters(&run2)
-        .iter()
-        .map(|cluster| {
-            (
-                cluster_id(cluster).to_owned(),
-                cluster_size(cluster),
-                field(cluster, "mass").as_u64().unwrap_or(0),
-            )
-        })
-        .collect();
+    let jaccards1 = cluster_identities(&run1);
+    let jaccards2 = cluster_identities(&run2);
     assert!(
         !jaccards1.is_empty(),
         "dart-small must produce at least one cluster",
@@ -161,11 +143,39 @@ fn dart_report_is_deterministic_across_runs() -> Result<()> {
     Ok(())
 }
 
-/// True when any cluster in the report spans both named files. Hidden
-/// clusters are dropped before serialisation, so every cluster here is
-/// one a human is actually shown.
-fn any_cluster_spans(report: &serde_json::Value, left: &str, right: &str) -> bool {
-    cluster_spanning(report, &[left, right]).is_some()
+/// Every visible cluster's `(id, occurrence count, mass)`, in report
+/// order: the identity a consumer holds across sessions.
+fn cluster_identities(report: &serde_json::Value) -> Vec<(String, u64, u64)> {
+    clusters(report)
+        .iter()
+        .map(|cluster| {
+            (
+                cluster_id(cluster).to_owned(),
+                cluster_size(cluster),
+                field(cluster, "mass").as_u64().unwrap_or(0),
+            )
+        })
+        .collect()
+}
+
+/// `min-nodes` the signature-only and generated-header fixtures are
+/// scanned at.
+const FILTER_MIN_NODES: u32 = 8;
+
+/// Scans `fixture_name` and asserts no visible cluster spans `left` and
+/// `right`, and that a cluster was hidden to make it so: the two-sided
+/// contract every suppression pin holds.
+fn assert_suppressed_pair(
+    fixture_name: &str,
+    left: &str,
+    right: &str,
+    absent_why: &str,
+    hidden_why: &str,
+) -> Result<()> {
+    let report = run_fixture_report(fixture_name, FILTER_MIN_NODES)?;
+    assert!(!report_spans(&report, left, right), "{absent_why}");
+    assert!(clusters_hidden(&report) >= 1, "{hidden_why}");
+    Ok(())
 }
 
 // [EXCLUSION-CONFIG] #95 — Dart code generators (`*.g.dart`,
@@ -178,7 +188,7 @@ fn any_cluster_spans(report: &serde_json::Value, left: &str, right: &str) -> boo
 fn dart_generated_files_are_hidden_but_handwritten_clones_surface() -> Result<()> {
     let report = run_fixture_report("dart-generated-files", 10)?;
     assert!(
-        !any_cluster_spans(&report, "serializers.g.dart", "models.g.dart"),
+        !report_spans(&report, "serializers.g.dart", "models.g.dart"),
         "generated `.g.dart` files must not surface as a ranked duplicate cluster",
     );
     assert!(
@@ -186,7 +196,7 @@ fn dart_generated_files_are_hidden_but_handwritten_clones_surface() -> Result<()
         "the generated-file cluster must be actively hidden, not merely absent",
     );
     assert!(
-        any_cluster_spans(&report, "parser_alpha.dart", "parser_beta.dart"),
+        report_spans(&report, "parser_alpha.dart", "parser_beta.dart"),
         "hand-written duplicates must still surface even when generated files are hidden",
     );
     Ok(())
@@ -200,7 +210,7 @@ fn dart_generated_files_are_hidden_but_handwritten_clones_surface() -> Result<()
 fn dart_export_barrels_are_not_flagged_as_duplicates() -> Result<()> {
     let report = run_fixture_report("dart-export-barrel", 8)?;
     assert!(
-        !any_cluster_spans(&report, "widgets.dart", "models.dart"),
+        !report_spans(&report, "widgets.dart", "models.dart"),
         "Dart export barrels are import scaffolding and must not cluster as duplicates",
     );
     Ok(())
@@ -215,16 +225,13 @@ fn dart_export_barrels_are_not_flagged_as_duplicates() -> Result<()> {
 // with entirely different bodies.
 #[test]
 fn dart_signature_only_match_with_differing_bodies_is_suppressed() -> Result<()> {
-    let report = run_fixture_report("dart-signature-only", 8)?;
-    assert!(
-        !any_cluster_spans(&report, "alpha.dart", "beta.dart"),
+    assert_suppressed_pair(
+        "dart-signature-only",
+        "alpha.dart",
+        "beta.dart",
         "a signature-only structural match with differing bodies must be suppressed for Dart",
-    );
-    assert!(
-        clusters_hidden(&report) >= 1,
         "the signature-only match must be actively suppressed (#154), not merely absent",
-    );
-    Ok(())
+    )
 }
 
 // [EXCLUSION-GENERATED-BANNER] #95 — generators that emit no stable file suffix
@@ -235,20 +242,13 @@ fn dart_signature_only_match_with_differing_bodies_is_suppressed() -> Result<()>
 // them — exactly the dart-lang/http FFI-binding case from the real-repo sweep.
 #[test]
 fn dart_generated_header_files_are_hidden_without_a_suffix() -> Result<()> {
-    let report = run_fixture_report("dart-generated-header", 8)?;
-    assert!(
-        !any_cluster_spans(
-            &report,
-            "native_alpha_bindings.dart",
-            "native_beta_bindings.dart"
-        ),
+    assert_suppressed_pair(
+        "dart-generated-header",
+        "native_alpha_bindings.dart",
+        "native_beta_bindings.dart",
         "banner-marked generated files (no `.g.dart` suffix) must still be hidden",
-    );
-    assert!(
-        clusters_hidden(&report) >= 1,
         "the banner-marked generated clone must be actively hidden, not merely absent",
-    );
-    Ok(())
+    )
 }
 
 // #69 — the same method name implemented across several concrete
@@ -272,7 +272,7 @@ fn dart_polymorphic_override_signatures_are_suppressed() -> Result<()> {
     ];
     for (left, right) in measure_pairs {
         assert!(
-            !any_cluster_spans(&report, left, right),
+            !report_spans(&report, left, right),
             "polymorphic `measure` overrides ({left} / {right}) must not surface as \
              duplication (#69)",
         );
@@ -282,7 +282,7 @@ fn dart_polymorphic_override_signatures_are_suppressed() -> Result<()> {
         "the polymorphic-signature cluster must be actively hidden (#69), not merely absent",
     );
     assert!(
-        any_cluster_spans(&report, "repo_alpha.dart", "repo_beta.dart"),
+        report_spans(&report, "repo_alpha.dart", "repo_beta.dart"),
         "a genuine byte-identical clone must still surface even when polymorphic \
          overrides are suppressed",
     );
@@ -302,7 +302,7 @@ fn dart_polymorphic_override_signatures_are_suppressed() -> Result<()> {
 fn dart_literal_variation_calls_are_suppressed() -> Result<()> {
     let report = run_fixture_report("dart-issue-70-test-data", 8)?;
     assert!(
-        !any_cluster_spans(&report, "events_alpha.dart", "events_beta.dart"),
+        !report_spans(&report, "events_alpha.dart", "events_beta.dart"),
         "calls varying only in string-literal arguments must not surface (#70)",
     );
     // The mass-only wire decides the family at admission: its members
@@ -319,7 +319,7 @@ fn dart_literal_variation_calls_are_suppressed() -> Result<()> {
         "the event files must be parsed: {report:#}"
     );
     assert!(
-        any_cluster_spans(&report, "summary_alpha.dart", "summary_beta.dart"),
+        report_spans(&report, "summary_alpha.dart", "summary_beta.dart"),
         "a genuine byte-identical clone must still surface alongside the suppressed \
          literal-variation cluster",
     );

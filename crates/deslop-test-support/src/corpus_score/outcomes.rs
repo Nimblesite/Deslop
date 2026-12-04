@@ -19,8 +19,10 @@ use std::{
     path::Path,
 };
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{anyhow, Result};
 use serde::{Deserialize, Serialize};
+
+use crate::write_json_pretty;
 
 use super::{
     render::{Scorecard, TargetScore},
@@ -320,8 +322,7 @@ pub fn write(root: &Path, ledger: &Ledger) -> Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::write(&path, serde_json::to_string_pretty(ledger)? + "\n")
-        .with_context(|| format!("cannot write {}", path.display()))
+    write_json_pretty(&path, ledger)
 }
 
 /// Writes the record under `root` back when this run changed it. Only a run

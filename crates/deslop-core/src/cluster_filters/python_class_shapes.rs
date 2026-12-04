@@ -16,8 +16,11 @@
 use tree_sitter::Node;
 
 use super::{
-    enclosing_kind, is_multi_member_language_cluster, language_cluster_shapes,
-    node_search::KindSearch, parse_for, trimmed_snippet_range, Snippet,
+    enclosing_kind,
+    helpers::{field_of_kind, identifier_bytes, parse_member},
+    is_multi_member_language_cluster, language_cluster_shapes,
+    node_search::KindSearch,
+    Snippet,
 };
 use crate::ast::{named_children, ByteRange};
 
@@ -47,10 +50,9 @@ pub(super) fn is_strenum_class_shape_cluster(snippets: &[Snippet<'_>]) -> bool {
 /// A module mixing an enum with real logic still fails the `all`, so
 /// genuine duplication inside it is untouched.
 fn is_strenum_class_snippet(snippet: &Snippet<'_>) -> bool {
-    let Some(tree) = parse_for(snippet) else {
+    let Some((tree, range)) = parse_member(snippet) else {
         return false;
     };
-    let range = trimmed_snippet_range(snippet).unwrap_or(snippet.range);
     let classes = classes_in_range(tree.root_node(), range);
     if classes.is_empty() {
         return enclosing_class(tree.root_node(), range).is_some_and(|class| {
@@ -107,15 +109,6 @@ fn class_has_strenum_base(class: Node<'_>, source: &[u8]) -> bool {
     has_str && has_enum
 }
 
-/// Returns the bytes of `node` when it (or its sole child) is an
-/// `identifier`; supports bare-name superclasses only.
-fn identifier_bytes<'a>(node: Node<'_>, source: &'a [u8]) -> Option<&'a [u8]> {
-    if node.kind() != "identifier" {
-        return None;
-    }
-    source.get(node.start_byte()..node.end_byte())
-}
-
 /// Returns true when `class.body` (a `block`) contains only an optional
 /// leading docstring `expression_statement` whose inner is a `string`,
 /// followed by `expression_statement`s wrapping `assignment` nodes.
@@ -167,8 +160,7 @@ struct PartialUpdateShape {
 /// of field declarations (which is the common case after Type-2
 /// normalisation collapses each `T | None = None` field).
 fn partial_update_shape(snippet: &Snippet<'_>) -> Option<PartialUpdateShape> {
-    let tree = parse_for(snippet)?;
-    let range = trimmed_snippet_range(snippet).unwrap_or(snippet.range);
+    let (tree, range) = parse_member(snippet)?;
     let class = enclosing_or_sole_class(tree.root_node(), range)?;
     if !class_has_base_named(class, snippet.source, b"BaseModel") {
         return None;
@@ -243,22 +235,13 @@ fn child_is_optional_field_or_docstring(
 /// Returns true when `assignment` declares `name: T | None = None` or
 /// `name: Optional[T] = None`.
 fn assignment_is_optional_field(assignment: Node<'_>, source: &[u8]) -> bool {
-    let Some(left) = assignment.child_by_field_name("left") else {
-        return false;
-    };
-    if left.kind() != "identifier" {
-        return false;
-    }
-    let Some(type_node) = assignment.child_by_field_name("type") else {
-        return false;
-    };
-    let Some(right) = assignment.child_by_field_name("right") else {
-        return false;
-    };
-    if !is_none_literal(right, source) {
-        return false;
-    }
-    type_is_optional_annotation(type_node, source)
+    field_of_kind(assignment, "left", "identifier").is_some()
+        && assignment
+            .child_by_field_name("type")
+            .zip(assignment.child_by_field_name("right"))
+            .is_some_and(|(type_node, right)| {
+                is_none_literal(right, source) && type_is_optional_annotation(type_node, source)
+            })
 }
 
 /// Returns true when `node` is the bare `None` identifier.

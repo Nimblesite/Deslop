@@ -103,8 +103,8 @@ impl DisjointSets {
 }
 
 /// The first weld of `member` into `component`, skipping pairs that are
-/// already candidates.
-fn first_weld(
+/// already candidates — the search the serial and sharded paths share.
+pub(super) fn first_weld(
     component: &[usize],
     member: usize,
     weld: &mut dyn CopyWeld,

@@ -109,16 +109,8 @@ fn expected_window_range(source: &str) -> Result<(u64, u64)> {
 
 /// The `(start, end)` byte range of an occurrence in `file`.
 fn occurrence_range(cluster: &Value, file: &str) -> Option<(u64, u64)> {
-    cluster
-        .get("occurrences")?
-        .as_array()?
-        .iter()
-        .find(|occurrence| {
-            occurrence
-                .get("path")
-                .and_then(Value::as_str)
-                .is_some_and(|path| path.ends_with(file))
-        })
+    occurrences_in(cluster, file)
+        .first()
         .and_then(|occurrence| {
             Some((
                 occurrence.get("start_byte")?.as_u64()?,

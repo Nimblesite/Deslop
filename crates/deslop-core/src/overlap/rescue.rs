@@ -28,7 +28,7 @@ use crate::{
     ast::NormalizedNode,
     cluster::scope::DeclarationScopes,
     content::{ContentContradiction, ContentMeasurer},
-    fingerprint::{ranges_overlap, Fingerprint},
+    fingerprint::{endpoint_pair, ranges_overlap, Fingerprint},
     pair::{
         alignment_required, crosses_files, CandidatePair, ExactClones,
         SHARED_SUBTREE_MIN_NODE_COUNT, SHARED_SUBTREE_MIN_OVERLAP,
@@ -301,8 +301,7 @@ fn measure_one<S: BuildHasher, L: BuildHasher>(
     if !alignment_required(pair) {
         return;
     }
-    let (Some(left), Some(right)) = (fingerprints.get(pair.left), fingerprints.get(pair.right))
-    else {
+    let Some((left, right)) = endpoint_pair(fingerprints, pair.left, pair.right) else {
         return;
     };
     tally.eligible();

@@ -26,6 +26,7 @@ use crate::{
     corpus::{array, u64_field, CorpusRun, Failure},
     enclosure::{span_of, Span},
     report_field::ReportField,
+    syntax::language_entry,
 };
 
 mod curated;
@@ -286,17 +287,13 @@ pub fn declares_forbidden_supertype(
     span: &Span,
     supertype: &str,
 ) -> Result<bool> {
-    let heritage = HERITAGE
-        .iter()
-        .find(|(id, _)| *id == language)
-        .map(|(_, heritage)| heritage)
-        .ok_or_else(|| {
-            anyhow!(
-                "`must_not_rank_first` names {supertype} for language `{language}`, which \
-                 carries no heritage grammar here — curate one rather than letting the \
-                 precision gate pass without judging anything"
-            )
-        })?;
+    let heritage = language_entry(HERITAGE, language, || {
+        anyhow!(
+            "`must_not_rank_first` names {supertype} for language `{language}`, which \
+             carries no heritage grammar here — curate one rather than letting the \
+             precision gate pass without judging anything"
+        )
+    })?;
     let grammar = grammar_for(language)?;
     let tree = parse_source(language_id(language)?, &grammar, source.as_bytes())?;
     let bytes = source.as_bytes();

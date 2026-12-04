@@ -47,16 +47,6 @@ fn seed_corpus(root: &Path, config: Option<&str>) -> Result<()> {
     Ok(())
 }
 
-/// True when any rendered occurrence path has `name` as a path component.
-/// Split on both separators so this holds on Windows runners too.
-fn has_component(report: &Value, name: &str) -> bool {
-    clusters(report).iter().any(|cluster| {
-        occurrence_paths(cluster)
-            .iter()
-            .any(|path| path.split(['/', '\\']).any(|part| part == name))
-    })
-}
-
 /// Reports on a corpus seeded at `<tmp>/<ancestors>/app/src`.
 fn report_for(ancestors: &[&str], config: Option<&str>) -> Result<Value> {
     let tmp = tempfile::tempdir()?;
@@ -83,11 +73,11 @@ fn dependency_source_is_excluded_by_default() -> Result<()> {
          empty report would satisfy the guards below without proving anything: {report:#}"
     );
     assert!(
-        !has_component(&report, "node_modules"),
+        !report_has_path_component(&report, "node_modules"),
         "library source must not be analysed by default: {report:#}"
     );
     assert!(
-        !has_component(&report, "target"),
+        !report_has_path_component(&report, "target"),
         "build output must not be analysed by default: {report:#}"
     );
     Ok(())
@@ -103,7 +93,7 @@ fn include_dependencies_admits_library_source() -> Result<()> {
          analysed once the user opts in: {report:#}"
     );
     assert!(
-        has_component(&report, "node_modules"),
+        report_has_path_component(&report, "node_modules"),
         "opting in must surface the library source in the report: {report:#}"
     );
     Ok(())
@@ -116,7 +106,7 @@ fn include_dependencies_never_admits_build_output() -> Result<()> {
     // fixture pair, so admitting it would push files_analysed to 6.
     let report = report_for(&[], Some(INCLUDE_DEPENDENCIES))?;
     assert!(
-        !has_component(&report, "target"),
+        !report_has_path_component(&report, "target"),
         "build output must stay excluded even with include_dependencies set: {report:#}"
     );
     assert_eq!(

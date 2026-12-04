@@ -57,6 +57,16 @@ pub(crate) fn assert_planned_from_enclosing_view(
     Ok(())
 }
 
+/// The rendered report's visible clusters as `(id, mass, occurrences)`,
+/// in rank order — the whole set, for a failure message or a leak check.
+pub(crate) fn visible_clusters(report: &deslop_core::report::Report) -> Vec<(&str, u64, usize)> {
+    report
+        .clusters
+        .iter()
+        .map(|cluster| (cluster.id.as_str(), cluster.mass, cluster.occurrence_count))
+        .collect()
+}
+
 /// First cross-file cluster in the ranked report. Consolidation proves exact
 /// source equality before it offers an edit.
 pub(crate) fn cross_file_identical_cluster(

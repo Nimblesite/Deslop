@@ -2,6 +2,8 @@
 
 use std::{fs, path::Path};
 
+use crate::common::verdict::expect_candidates;
+
 use super::*;
 
 const LEFT_FILE: &str = "Cjs.ts";
@@ -88,10 +90,7 @@ fn identical_adjacent_calls_keep_their_full_extent() -> Result<()> {
         field(&report, "files_analysed").as_u64(),
         Some(ANALYSED_FILES)
     );
-    assert_eq!(exact.len(), 1, "complete call run missing: {report:#}");
-    let cluster = exact
-        .first()
-        .ok_or_else(|| anyhow::anyhow!("one full exact call-run cluster: {report:#}"))?;
+    let cluster = expect_candidates(&report, &exact, 1, "complete call run missing")?;
     assert_eq!(cluster_size(cluster), COPIES);
     assert_eq!(field(cluster, "rank").as_u64(), Some(FIRST_RANK));
     assert!(crate::common::signals::has_verbatim_pair(&root, cluster)?);

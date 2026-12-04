@@ -4,7 +4,7 @@ use super::super::{call_selector, covered_nodes};
 use super::*;
 use crate::{
     error::CoreError,
-    lang::{typescript::TypeScriptParser, LanguageParser},
+    lang::{typescript, LanguageParser},
     state::FileRegistry,
 };
 
@@ -123,7 +123,7 @@ function run(value: any, other: any) {{
 fn normalized_source(source: &str) -> Result<NormalizedNode, CoreError> {
     let mut registry = FileRegistry::new();
     let file = registry.register(FILE_PATH.into());
-    TypeScriptParser::new().parse_and_normalize(source.as_bytes(), file)
+    typescript::PARSER.parse_and_normalize(source.as_bytes(), file)
 }
 
 fn selected_call(node: &NormalizedNode, source: &[u8]) -> bool {

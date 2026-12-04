@@ -12,7 +12,7 @@ use crate::{
     cluster::scope::DeclarationScopes,
     cluster_filters::{is_embedding_role_mismatch, ParseCache},
     content::{ContentEvidence, ContentMeasurer, PairScope},
-    fingerprint::Fingerprint,
+    fingerprint::{endpoint_pair, Fingerprint},
     state::FileId,
 };
 
@@ -153,8 +153,7 @@ impl<'a, L: BuildHasher> PairGate<'a, L> {
 
     /// Applies the content guard to one candidate edge.
     pub(crate) fn admits(&mut self, pair: &CandidatePair, fingerprints: &[Fingerprint]) -> bool {
-        let (Some(left), Some(right)) = (fingerprints.get(pair.left), fingerprints.get(pair.right))
-        else {
+        let Some((left, right)) = endpoint_pair(fingerprints, pair.left, pair.right) else {
             return false;
         };
         let verdict = gate_verdict(pair, left, right, self);
@@ -240,7 +239,7 @@ fn gate_verdict<L: BuildHasher>(
             pair.verified_async_core,
             &evidence,
         ),
-        evidence,
+        evidence: Box::new(evidence),
         floor,
     }
 }

@@ -131,6 +131,12 @@ fn assert_extracts_with_free_variables(
     Ok(())
 }
 
+/// Asserts a Rust twin-function body refuses because it writes a free name.
+fn assert_rust_write_refused(body: &[&str], needle: &str, subject: &str) -> Result<()> {
+    let text = rust_twin_fns("(seed: i64) -> i64", body);
+    assert_refused(&text, needle, "gate.rs", subject)
+}
+
 /// C#: `total` is free (declared before the span) and written inside it
 /// via compound assignment — extraction must refuse.
 #[test]
@@ -175,17 +181,16 @@ fn python_augmented_assignment_of_free_name_refused() -> Result<()> {
 /// enclosing function's local — extraction must refuse.
 #[test]
 fn rust_compound_assignment_of_free_name_refused() -> Result<()> {
-    let text = rust_twin_fns(
-        "(seed: i64) -> i64",
+    assert_rust_write_refused(
         &[
             "let mut counter = seed;",
             "counter += 1;",
             "counter += 2;",
             "counter",
         ],
-    );
-    let needle = "counter += 1;\n    counter += 2;";
-    assert_refused(&text, needle, "gate.rs", "a span writing free `counter`")
+        "counter += 1;\n    counter += 2;",
+        "a span writing free `counter`",
+    )
 }
 
 /// C#: writes to a span-*bound* name (`padded` is declared inside the
@@ -289,20 +294,14 @@ fn csharp_plain_write_only_target_refused() -> Result<()> {
 /// table entry the compound-only test cannot.
 #[test]
 fn rust_plain_assignment_of_free_name_refused() -> Result<()> {
-    let text = rust_twin_fns(
-        "(seed: i64) -> i64",
+    assert_rust_write_refused(
         &[
             "let mut counter = seed;",
             "counter = counter + 1;",
             "counter = counter + 2;",
             "counter",
         ],
-    );
-    let needle = "counter = counter + 1;\n    counter = counter + 2;";
-    assert_refused(
-        &text,
-        needle,
-        "gate.rs",
+        "counter = counter + 1;\n    counter = counter + 2;",
         "a plain assignment to free `counter`",
     )
 }

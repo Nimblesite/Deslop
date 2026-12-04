@@ -37,39 +37,43 @@ use crate::{
 #[must_use]
 pub fn render_html(report: &Report, scan_root: Option<&Path>, split_by_language: bool) -> String {
     let mut out = String::new();
-    let _ = write!(
+    write!(
         out,
         "<!doctype html><html lang=\"en\" data-theme=\"dark\"><head>"
-    );
+    )
+    .unwrap_or_default();
     write_head(&mut out, report);
-    let _ = write!(out, "</head><body><main class=\"report-shell\">");
+    write!(out, "</head><body><main class=\"report-shell\">").unwrap_or_default();
     write_intro(&mut out, report, split_by_language);
     write_facet_controls(&mut out, &report.clusters);
     let mut snippets = SnippetLoader::new(scan_root);
     write_clusters(&mut out, report, &mut snippets, split_by_language);
     write_run_details(&mut out, report, escape);
-    let _ = write!(out, "</main></body></html>");
+    write!(out, "</main></body></html>").unwrap_or_default();
     out
 }
 
 /// Writes `<head>` metadata and the inline stylesheet.
 fn write_head(out: &mut String, report: &Report) {
-    let _ = write!(out, "<meta charset=\"utf-8\">");
-    let _ = write!(
+    write!(out, "<meta charset=\"utf-8\">").unwrap_or_default();
+    write!(
         out,
         "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">",
-    );
-    let _ = write!(
+    )
+    .unwrap_or_default();
+    write!(
         out,
         "<title>Deslop report — {clusters} duplicate group(s) across {files} file(s)</title>",
         clusters = report.metrics.clusters_total,
         files = report.files_analysed,
-    );
-    let _ = write!(
+    )
+    .unwrap_or_default();
+    write!(
         out,
         "<style>{SITE_CSS}{REPORT_CSS}{facets}</style>",
         facets = facet_css(&report.clusters),
-    );
+    )
+    .unwrap_or_default();
 }
 
 /// Writes the page title and a one-paragraph plain-English summary
@@ -85,11 +89,12 @@ fn write_intro(out: &mut String, report: &Report, split_by_language: bool) {
             lede.push_str(&breakdown);
         }
     }
-    let _ = write!(
+    write!(
         out,
         "<h1>Deslop report</h1><p class=\"lede\">{summary}</p>",
         summary = escape(&lede),
-    );
+    )
+    .unwrap_or_default();
     write_metrics_banner(out, report);
 }
 
@@ -104,11 +109,12 @@ fn write_metrics_banner(out: &mut String, report: &Report) {
         (_, true) => "breached",
         (_, false) => "ok",
     };
-    let _ = write!(
+    write!(
         out,
         "<p class=\"metrics-banner metrics-banner--{variant}\">{body}</p>",
         body = escape(&metrics_banner_text(report)),
-    );
+    )
+    .unwrap_or_default();
 }
 
 /// The gate that governs the banner colour and the run's exit code:
@@ -161,21 +167,23 @@ fn metrics_banner_text(report: &Report) -> String {
     // [METRICS-TOTAL-INCLUDE] The banner names what the total counts,
     // so a reader who sees Similar findings below is not surprised the
     // headline ignores them. An explicit empty set is named too.
-    let _ = write!(
+    write!(
         sentence,
         " · total counts: {kinds}",
         kinds = included_kind_titles(&metrics.total_includes),
-    );
+    )
+    .unwrap_or_default();
     // [EXIT-CODES] Per-kind gate verdicts, display order, only the
     // kinds the user gated.
     for row in &metrics.per_kind {
         if let Some(verdict) = threshold_verdict(&row.threshold) {
-            let _ = write!(
+            write!(
                 sentence,
                 " · {title} threshold {pct:.2}% ({verdict})",
                 title = row.kind.labels().title,
                 pct = row.threshold.percent,
-            );
+            )
+            .unwrap_or_default();
         }
     }
     sentence.push_str(&diff_banner_text(report));
@@ -197,11 +205,12 @@ fn diff_banner_text(report: &Report) -> String {
         added = diff.added_loc,
     );
     if let Some(verdict) = threshold_verdict(&diff.threshold) {
-        let _ = write!(
+        write!(
             tail,
             " · diff threshold {pct:.2}% ({verdict})",
             pct = diff.threshold.percent,
-        );
+        )
+        .unwrap_or_default();
     }
     tail.push_str(&diff_delta_segment(report));
     tail
@@ -237,7 +246,7 @@ fn intro_summary(report: &Report) -> String {
         "Clones are ranked by duplicated mass. Shape-only findings are informational and listed last.",
     );
     if hidden > 0 {
-        let _ = write!(sentence, " ({hidden} group(s) were hidden by your config.)");
+        write!(sentence, " ({hidden} group(s) were hidden by your config.)").unwrap_or_default();
     }
     sentence
 }
@@ -262,9 +271,9 @@ fn write_clusters(
 /// Writes the single "Duplicate groups" section, its cards grouped into
 /// per-bucket expanders ([FACET-HTML]) in global worst-first order.
 fn write_clusters_flat(out: &mut String, report: &Report, snippets: &mut SnippetLoader<'_>) {
-    let _ = write!(out, "<section><h2>Findings</h2>");
+    write!(out, "<section><h2>Findings</h2>").unwrap_or_default();
     if report.clusters.is_empty() {
-        let _ = write!(out, "<p class=\"empty\">No duplication detected.</p>");
+        write!(out, "<p class=\"empty\">No duplication detected.</p>").unwrap_or_default();
     }
     write_bucket_groups(
         out,
@@ -272,7 +281,7 @@ fn write_clusters_flat(out: &mut String, report: &Report, snippets: &mut Snippet
         snippets,
         &report.metrics.total_includes,
     );
-    let _ = write!(out, "</section>");
+    write!(out, "</section>").unwrap_or_default();
 }
 
 /// Writes one `<section>` per language, each headed by the language
@@ -282,14 +291,15 @@ fn write_clusters_flat(out: &mut String, report: &Report, snippets: &mut Snippet
 /// keep their worst-first order within each section.
 fn write_clusters_by_language(out: &mut String, report: &Report, snippets: &mut SnippetLoader<'_>) {
     for (language, clusters) in group_clusters_by_language(&report.clusters) {
-        let _ = write!(
+        write!(
             out,
             "<section><h2>{name} — {count} group(s)</h2>",
             name = escape(language_display_name(language)),
             count = clusters.len(),
-        );
+        )
+        .unwrap_or_default();
         write_bucket_groups(out, clusters, snippets, &report.metrics.total_includes);
-        let _ = write!(out, "</section>");
+        write!(out, "</section>").unwrap_or_default();
     }
 }
 
@@ -342,7 +352,7 @@ pub(super) fn write_cluster_card(
 ) {
     let occurrences = &cluster.occurrences;
     let labels = cluster.kind.labels();
-    let _ = write!(
+    write!(
         out,
         "<article class=\"cluster-card cluster-card--{kind}{diff_class}\">\
          <header class=\"cluster-card__head\">\
@@ -354,10 +364,11 @@ pub(super) fn write_cluster_card(
         title = escape(labels.title),
         diff_class = diff_card_class(cluster),
         cost = escape(&cost_chip(cluster)),
-    );
+    )
+    .unwrap_or_default();
     write_example(out, occurrences, snippets);
     write_also_list(out, occurrences, snippets);
-    let _ = write!(out, "</article>");
+    write!(out, "</article>").unwrap_or_default();
 }
 
 /// Card class suffix for a cluster the verified diff touches
@@ -412,20 +423,22 @@ fn write_example(
     let badge = diff_badge_markup(example.in_diff);
     match snippets.snippet(&example.path, example.start_byte, example.end_byte) {
         Some((source, start_line)) => {
-            let _ = write!(
+            write!(
                 out,
                 "<p class=\"cluster-card__example\">Example — {location}{badge}</p>",
                 location = escape(&location),
-            );
+            )
+            .unwrap_or_default();
             out.push_str(&render_snippet_body(&source, start_line, language));
         }
         None => {
-            let _ = write!(
+            write!(
                 out,
                 "<p class=\"cluster-card__example\">Example — {location}{badge}</p>\
                  <p class=\"snippet-missing\">Source unavailable on disk.</p>",
                 location = escape(&location),
-            );
+            )
+            .unwrap_or_default();
         }
     }
 }
@@ -441,24 +454,25 @@ fn write_also_list(
     }
     let inline_cap = 6_usize;
     let inline_end = occurrences.len().min(inline_cap);
-    let _ = write!(
+    write!(
         out,
         "<p class=\"cluster-card__example\">Also found in:</p><ul class=\"also-list\">"
-    );
+    )
+    .unwrap_or_default();
     for occ in occurrences.iter().take(inline_end).skip(1) {
         write_also_item(out, occ, snippets);
     }
-    let _ = write!(out, "</ul>");
+    write!(out, "</ul>").unwrap_or_default();
     if occurrences.len() > inline_cap {
         let extra = occurrences.len().saturating_sub(inline_cap);
-        let _ = write!(
+        write!(
             out,
             "<details class=\"also-toggle\"><summary>Show {extra} more location(s)</summary><ul class=\"also-list\">",
-        );
+        ).unwrap_or_default();
         for occ in occurrences.iter().skip(inline_cap) {
             write_also_item(out, occ, snippets);
         }
-        let _ = write!(out, "</ul></details>");
+        write!(out, "</ul></details>").unwrap_or_default();
     }
 }
 
@@ -471,10 +485,11 @@ fn write_also_item(out: &mut String, occ: &ReportOccurrence, snippets: &mut Snip
         String::new()
     };
     let location = snippets.location(&occ.path, occ.start_byte);
-    let _ = write!(
+    write!(
         out,
         "<li class=\"{class}\">{location}{badge}<span class=\"also-loc\">{suffix}</span></li>",
         location = escape(&location),
         badge = diff_badge_markup(occ.in_diff),
-    );
+    )
+    .unwrap_or_default();
 }

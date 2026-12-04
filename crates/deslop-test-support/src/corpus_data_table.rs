@@ -29,11 +29,11 @@
 //! carry.
 
 use anyhow::{anyhow, Result};
-use deslop_core::{lang::shared::parse_source, pipeline::default_parsers};
+use deslop_core::{ast::named_children, lang::shared::parse_source, pipeline::default_parsers};
 use serde_json::Value;
 use tree_sitter::{Language, Node};
 
-use crate::{corpus::Failure, report_field::ReportField};
+use crate::{corpus::Failure, report_field::ReportField, syntax::language_entry};
 
 mod grammar;
 
@@ -137,17 +137,12 @@ pub fn occurrence_is_a_literal_table(language: &str, text: &str) -> Result<bool>
 
 /// The curated table grammar for `language`.
 fn table_grammar(language: &str) -> Result<&'static TableGrammar> {
-    TABLE_GRAMMARS
-        .iter()
-        .find(|(id, _)| *id == language)
-        .map(|(_, grammar)| grammar)
-        .ok_or_else(|| {
-            anyhow!(
-                "language `{language}` carries no curated table grammar here — curate one \
-                 rather than letting the data-table precision gate pass without judging \
-                 anything"
-            )
-        })
+    language_entry(TABLE_GRAMMARS, language, || {
+        anyhow!(
+            "language `{language}` carries no curated table grammar here — curate one \
+             rather than letting the data-table precision gate pass without judging anything"
+        )
+    })
 }
 
 /// The engine's `'static` id and grammar for `language`, which
@@ -229,12 +224,6 @@ fn unwrap_wrappers<'tree>(node: Node<'tree>, grammar: &TableGrammar) -> Node<'tr
         }
     }
     current
-}
-
-/// Every named child of `node`.
-fn named_children(node: Node<'_>) -> Vec<Node<'_>> {
-    let mut cursor = node.walk();
-    node.named_children(&mut cursor).collect()
 }
 
 /// Every node in the tree, root included.

@@ -124,6 +124,13 @@ expectThrows("an empty sidecar is rejected", () => expectedDigest("   \n"), "che
 
 // --- report outputs ----------------------------------------------------------
 
+/** The gate outputs name `scope`, measured as `percent` against `threshold`. */
+function assertGate(outputs, scope, percent, threshold, why) {
+  assert.equal(outputs["gate-scope"], scope, why);
+  assert.equal(outputs["gate-percent"], percent);
+  assert.equal(outputs["gate-threshold-percent"], threshold);
+}
+
 const reportPrefix = join(scratch, "deslop-report");
 writeFileSync(
   `${reportPrefix}.json`,
@@ -143,9 +150,7 @@ check("outputs carry the measured percentage, cluster count and ceiling", () => 
   assert.equal(outputs["threshold-percent"], "12.2");
   assert.equal(outputs["exit-code"], "0");
   assert.equal(outputs["report-html"], `${reportPrefix}.html`);
-  assert.equal(outputs["gate-scope"], "repository", "a diff-less run is gated repo-wide");
-  assert.equal(outputs["gate-percent"], "12.15");
-  assert.equal(outputs["gate-threshold-percent"], "12.2");
+  assertGate(outputs, "repository", "12.15", "12.2", "a diff-less run is gated repo-wide");
 });
 
 check("a breached run still publishes its measurements", () => {
@@ -162,29 +167,34 @@ check("a usage error reports only its exit code", () => {
 // added lines over added lines ([METRICS-DIFF-SCOPE]) — and the gate step's
 // breach message names that population through `gate-scope`. [ACTION-GATE]
 
-const diffReportPrefix = join(scratch, "deslop-diff-report");
-writeFileSync(
-  `${diffReportPrefix}.json`,
-  JSON.stringify({
+/** A report with `diff` metrics, for the gate-scope proofs; returns its output prefix. */
+function writeDiffReport(name, threshold, diffThreshold) {
+  const prefix = join(scratch, name);
+  writeFileSync(`${prefix}.json`, JSON.stringify({
     metrics: {
       duplication_percent: 41.3,
       clusters_total: 12,
-      threshold: { percent: 0, breached: true, source: "cli" },
+      threshold,
       diff: {
         added_loc: 80,
         duplicated_added_loc: 12,
         duplication_percent: 15,
-        threshold: { percent: 10, breached: true, source: "cli" },
+        threshold: diffThreshold,
       },
     },
-  }),
+  }));
+  return prefix;
+}
+
+const diffReportPrefix = writeDiffReport(
+  "deslop-diff-report",
+  { percent: 0, breached: true, source: "cli" },
+  { percent: 10, breached: true, source: "cli" },
 );
 
 check("a diff-gated run names the added-lines scope with the diff figures", () => {
   const outputs = readOutputs(diffReportPrefix, 3, true);
-  assert.equal(outputs["gate-scope"], "added-lines");
-  assert.equal(outputs["gate-percent"], "15");
-  assert.equal(outputs["gate-threshold-percent"], "10");
+  assertGate(outputs, "added-lines", "15", "10");
   assert.equal(outputs["duplication-percent"], "41.3", "the repo-wide outputs stay repo-wide");
   assert.equal(outputs["threshold-percent"], "0");
   assert.equal(outputs["exit-code"], "3");
@@ -195,34 +205,18 @@ check("the report alone reroutes the scope when its diff threshold is live", () 
   // governed ([METRICS-DIFF-SCOPE]); the scope must follow the report even
   // when the only-changed input echo is lost.
   const outputs = readOutputs(diffReportPrefix, 3, false);
-  assert.equal(outputs["gate-scope"], "added-lines");
-  assert.equal(outputs["gate-percent"], "15");
-  assert.equal(outputs["gate-threshold-percent"], "10");
+  assertGate(outputs, "added-lines", "15", "10");
 });
 
-const taggedReportPrefix = join(scratch, "deslop-tagged-report");
-writeFileSync(
-  `${taggedReportPrefix}.json`,
-  JSON.stringify({
-    metrics: {
-      duplication_percent: 41.3,
-      clusters_total: 12,
-      threshold: { percent: 50, breached: false, source: "config" },
-      diff: {
-        added_loc: 80,
-        duplicated_added_loc: 12,
-        duplication_percent: 15,
-        threshold: { percent: 0, breached: false, source: "none" },
-      },
-    },
-  }),
+const taggedReportPrefix = writeDiffReport(
+  "deslop-tagged-report",
+  { percent: 50, breached: false, source: "config" },
+  { percent: 0, breached: false, source: "none" },
 );
 
 check("a tagging-only --diff run keeps the repository gate scope", () => {
   const outputs = readOutputs(taggedReportPrefix, 0, false);
-  assert.equal(outputs["gate-scope"], "repository", "--diff alone never moves the gate");
-  assert.equal(outputs["gate-percent"], "41.3");
-  assert.equal(outputs["gate-threshold-percent"], "50");
+  assertGate(outputs, "repository", "41.3", "50", "--diff alone never moves the gate");
 });
 
 expectThrows(

@@ -359,12 +359,7 @@ fn build_store(
     // Entries in the corpus loop's processed order (ascending
     // `(path, file id)`); `processed` is a subsequence of the same
     // ordering over the discovery list, so one zip walks both.
-    let mut ordered: Vec<&DiscoveredFile> = files.iter().collect();
-    ordered.sort_by(|left, right| {
-        left.path
-            .cmp(&right.path)
-            .then(left.file_id.cmp(&right.file_id))
-    });
+    let ordered = DiscoveredFile::in_canonical_order(files);
     let mut processed = std::mem::take(&mut corpus.per_file).into_iter().peekable();
     let mut entries = Vec::with_capacity(ordered.len());
     for discovered in ordered {

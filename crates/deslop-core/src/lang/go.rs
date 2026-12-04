@@ -25,80 +25,42 @@
 //!
 //! Shared walking / interning plumbing lives in [`super::shared`].
 
-use crate::lang::{shared::normalise_kind_with, LanguageParser, LanguageSpec};
+use crate::lang::{LanguageSpec, SpecParser};
 
-/// Stable language identifier reported by [`GoParser::id`].
-const LANGUAGE_ID: &str = "go";
-
-/// Go implementation of [`LanguageParser`].
-#[derive(Debug, Default)]
-pub struct GoParser;
-
-impl GoParser {
-    /// Creates a new parser. Stateless — safe to share across threads.
-    #[must_use]
-    pub const fn new() -> Self {
-        Self
-    }
-}
-
-/// What the `GoParser` grammar is made of ([PIPELINE-LANG-TRAIT]).
+/// What the Go plugin is made of ([PIPELINE-LANG-TRAIT]): the grammar and
+/// the identifier / literal / trivia families emitted by `tree-sitter-go`
+/// 0.25.x ([LANG-CAND-GO]).
 static SPEC: LanguageSpec = LanguageSpec {
-    id: LANGUAGE_ID,
+    id: "go",
     file_extensions: &["go"],
     grammar: || tree_sitter_go::LANGUAGE.into(),
-    is_comment_kind,
-    normalise_kind,
+    comment_kinds: &["comment"],
+    identifier_kinds: &[
+        "identifier",
+        "field_identifier",
+        "type_identifier",
+        "package_identifier",
+        "blank_identifier",
+        "label_name",
+    ],
+    literal_kinds: &[
+        "int_literal",
+        "float_literal",
+        "imaginary_literal",
+        "rune_literal",
+        "interpreted_string_literal",
+        "interpreted_string_literal_content",
+        "raw_string_literal",
+        "raw_string_literal_content",
+        "escape_sequence",
+        "true",
+        "false",
+        "nil",
+        "iota",
+    ],
+    prologue_kinds: &[],
+    refactor: None,
 };
 
-impl LanguageParser for GoParser {
-    fn spec(&self) -> &'static LanguageSpec {
-        &SPEC
-    }
-}
-
-/// Maps a tree-sitter Go node kind to its normalised form. Covers the
-/// identifier / literal / trivia families emitted by `tree-sitter-go`
-/// 0.25.x ([LANG-CAND-GO]).
-fn normalise_kind(raw: &str) -> Option<&'static str> {
-    normalise_kind_with(raw, is_comment_kind, is_identifier_kind, is_literal_kind)
-}
-
-/// Go trivia.
-fn is_comment_kind(raw: &str) -> bool {
-    matches!(raw, "comment")
-}
-
-/// Go identifier leaves, collapsed for Type-2 renamed-clone detection.
-fn is_identifier_kind(raw: &str) -> bool {
-    matches!(
-        raw,
-        "identifier"
-            | "field_identifier"
-            | "type_identifier"
-            | "package_identifier"
-            | "blank_identifier"
-            | "label_name"
-    )
-}
-
-/// Go literal leaves, collapsed so constant edits do not perturb
-/// fingerprints.
-fn is_literal_kind(raw: &str) -> bool {
-    matches!(
-        raw,
-        "int_literal"
-            | "float_literal"
-            | "imaginary_literal"
-            | "rune_literal"
-            | "interpreted_string_literal"
-            | "interpreted_string_literal_content"
-            | "raw_string_literal"
-            | "raw_string_literal_content"
-            | "escape_sequence"
-            | "true"
-            | "false"
-            | "nil"
-            | "iota"
-    )
-}
+/// The Go implementation of [`LanguageParser`](crate::lang::LanguageParser).
+pub static PARSER: SpecParser = SpecParser(&SPEC);

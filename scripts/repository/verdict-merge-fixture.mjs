@@ -116,6 +116,21 @@ export const run = (root, folders, extra = []) => {
 
 export const EMPTY_VERDICTS = { clearly_in: [], clearly_out: [], not_clear: [] };
 
+/** The register `name` the merge wrote under `result`'s root. */
+export const registerOf = (result, name) => result.json(join(REGISTER_DIR, name));
+
+/**
+ * A fixture root that `prepare` may add to, with both judges writing the same
+ * `pass` on `repo` — the shape of every "the judges agree" scenario.
+ */
+export const runAgreedPass = (repo, pass, { prepare = () => {}, extra = [] } = {}) => {
+  const root = mkdtempSync(join(tmpdir(), "verdict-merge-agreed-"));
+  fixtureRoot(root);
+  prepare(root);
+  const folders = [FIRST_JUDGE, SECOND_JUDGE].map((judge) => judgingFolder(root, judge, { [repo]: pass }));
+  return run(root, folders, extra);
+};
+
 export const runPasses = (verdicts) => {
   const root = mkdtempSync(join(tmpdir(), "verdict-merge-independent-"));
   fixtureRoot(root);

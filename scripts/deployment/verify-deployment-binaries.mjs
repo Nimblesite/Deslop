@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
+import { firstLine } from "../lib/binary-verify.mjs";
 import { currentPlatform, executableName } from "../release/vsix-platforms.mjs";
 
 const manifestPath = resolveArg(process.argv[2] ?? "shipwright.json");
@@ -66,12 +67,6 @@ function assertExecutable(binaryPath) {
   // gating only on the target makes every such verification fail.
   if (process.platform === "win32") return;
   if ((statSync(binaryPath).mode & 0o111) === 0) throw new Error(`${binaryPath} is not executable`);
-}
-
-function firstLine(text) {
-  const end = text.indexOf("\n");
-  const line = end >= 0 ? text.slice(0, end) : text;
-  return line.endsWith("\r") ? line.slice(0, -1) : line;
 }
 
 function assertEqual(actual, expected, label) {

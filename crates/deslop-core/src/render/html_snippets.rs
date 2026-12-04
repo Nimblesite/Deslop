@@ -103,10 +103,11 @@ pub(super) fn render_snippet_body(source: &str, start_line: usize, language: &st
         let hidden = line_count.saturating_sub(preview_end);
         let rest_start = start_line.saturating_add(preview_end);
         let rest = lines.get(preview_end..).unwrap_or(&[]);
-        let _ = write!(
+        write!(
             &mut out,
             "<details class=\"also-toggle\"><summary>Show {hidden} more line(s)</summary>",
-        );
+        )
+        .unwrap_or_default();
         write_snippet_pre(&mut out, rest, rest_start, gutter_width);
         out.push_str("</details>");
     }
@@ -120,10 +121,11 @@ fn write_snippet_pre(out: &mut String, lines: &[&str], start_line: usize, gutter
     out.push_str("<pre class=\"snippet\">");
     for (index, line) in lines.iter().enumerate() {
         let line_no = start_line.saturating_add(index);
-        let _ = writeln!(
+        writeln!(
             out,
             "<span class=\"ln\">{line_no:>gutter_width$}</span> {line}",
-        );
+        )
+        .unwrap_or_default();
     }
     out.push_str("</pre>");
 }

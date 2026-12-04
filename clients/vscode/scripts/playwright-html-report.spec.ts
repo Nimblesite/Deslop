@@ -13,12 +13,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-
-interface ViewportCase {
-  readonly name: string;
-  readonly width: number;
-  readonly height: number;
-}
+import { VIEWPORTS, type ViewportCase } from "./playwright-viewports";
 
 const repoRoot = findRepoRoot(process.cwd());
 const fixtureDir = path.join(repoRoot, "clients", "vscode", "src", "test", "fixtures", "csharp-small");
@@ -27,11 +22,6 @@ const screenshotDir = path.join(repoRoot, "target", "playwright-html-report");
 // HTML report once attributed every signal row to "the elected pair";
 // the report now carries duplicated mass and bucket facts only.
 const ELECTED_PAIR_ATTRIBUTION = "elected pair: occurrences 1 and 2 — Alpha.cs and Beta.cs";
-
-const viewports: readonly ViewportCase[] = [
-  { name: "desktop", width: 1280, height: 900 },
-  { name: "narrow", width: 390, height: 844 },
-];
 
 let reportUrl = "";
 let unstyledUrl = "";
@@ -43,7 +33,7 @@ test.beforeAll(() => {
 });
 
 test.describe("standalone HTML report", () => {
-  for (const viewport of viewports) {
+  for (const viewport of VIEWPORTS) {
     test(`renders with the design-system CSS applied on ${viewport.name}`, async ({ page }) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await page.goto(reportUrl, { waitUntil: "load" });

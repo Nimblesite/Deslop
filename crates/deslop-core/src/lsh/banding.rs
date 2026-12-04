@@ -10,6 +10,21 @@ use std::collections::HashMap;
 
 use super::{Signature, SignatureIndex, BANDS, ROWS_PER_BAND};
 
+/// End of the equal-hash run that `start` opens in the hash-sorted
+/// `tagged`: the first position holding another hash, or the length.
+/// Both star passes — the LSH bands here and the structural Merkle
+/// buckets — walk their sorted `(hash, index)` arrays through this.
+pub(crate) fn equal_run_end<H: PartialEq, T>(tagged: &[(H, T)], start: usize, hash: &H) -> usize {
+    tagged
+        .get(start.saturating_add(1)..)
+        .unwrap_or(&[])
+        .iter()
+        .position(|(other, _)| other != hash)
+        .map_or(tagged.len(), |offset| {
+            start.saturating_add(1).saturating_add(offset)
+        })
+}
+
 /// Streams every pair of signature indexes `(i, j)`, `i < j`, whose
 /// signatures collide in at least one LSH band
 /// ([PERF-FLUTTER-TODO-PAIRS]).
@@ -73,15 +88,7 @@ fn emit_run_pairs(
 ) {
     let mut run_start = 0_usize;
     while let Some(start_tag) = tagged.get(run_start) {
-        let run_hash = start_tag.0;
-        let run_end = tagged
-            .get(run_start.saturating_add(1)..)
-            .unwrap_or(&[])
-            .iter()
-            .position(|&(hash, _)| hash != run_hash)
-            .map_or(tagged.len(), |offset| {
-                run_start.saturating_add(1).saturating_add(offset)
-            });
+        let run_end = equal_run_end(tagged, run_start, &start_tag.0);
         emit_one_run(signatures, band, tagged, run_start, run_end, emit);
         if run_end >= tagged.len() {
             break;
@@ -296,14 +303,21 @@ mod streaming_tests {
         signature
     }
 
+    /// Every pair the band source streams for `signatures`, in
+    /// emission order.
+    fn streamed_pairs(signatures: &[Signature]) -> Vec<(usize, usize)> {
+        let index = SignatureIndex::from_slice(signatures);
+        let mut pairs = Vec::new();
+        for_each_band_collision(&index, &mut |left, right| pairs.push((left, right)));
+        pairs
+    }
+
     /// Signatures sharing one band pair exactly once — through that
     /// band's star, from the smallest member outward.
     #[test]
     fn identical_band_keys_pair_through_the_star() {
         let signatures = [seeded(1, 3, 777), seeded(2, 3, 777), seeded(3, 7, 999)];
-        let mut pairs = Vec::new();
-        let index = SignatureIndex::from_slice(&signatures);
-        for_each_band_collision(&index, &mut |left, right| pairs.push((left, right)));
+        let pairs = streamed_pairs(&signatures);
         assert_eq!(
             pairs,
             vec![(0, 1)],
@@ -321,9 +335,7 @@ mod streaming_tests {
             seeded(12, 5, 42),
             seeded(13, 0, 7),
         ];
-        let mut pairs = Vec::new();
-        let index = SignatureIndex::from_slice(&signatures);
-        for_each_band_collision(&index, &mut |left, right| pairs.push((left, right)));
+        let pairs = streamed_pairs(&signatures);
         assert_eq!(
             pairs,
             vec![(0, 1), (0, 2)],

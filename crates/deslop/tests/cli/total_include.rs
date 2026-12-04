@@ -7,10 +7,16 @@ use serde_json::Value;
 use tempfile::TempDir;
 
 use super::support::{
-    assert_contains, deslop_command, outputs_under, read_json_report, run_scan, temp_scan_dir,
+    assert_contains, deslop_command, outputs_under, read_json_report, temp_scan_dir, Command,
     RunOutputs, MIN_NODES_FLAG, NO_COLOR_FLAG, REPORT_OUTPUT_STEM,
 };
-use crate::common::{field, metric_field};
+use crate::common::{
+    field, metric_field,
+    verdict::{assert_percent_close, duplication_percent},
+};
+
+/// The `.deslop.toml` file name, as the CLI reads it from the scan root.
+const CONFIG_FILE: &str = ".deslop.toml";
 
 /// A long systematically-renamed pair ([CLONE-BUCKETS-ROUTING] folds it
 /// to `nearly_identical`). `for`-shaped so it can never merge with the
@@ -166,21 +172,39 @@ const IDENTICAL_KIND_PERCENT: f64 = 16.0;
 /// cluster — no intra-file fragments join the report.
 pub(crate) const TOTAL_INCLUDE_MIN_NODES: &str = "30";
 
-/// Seeds the three-relation corpus, writes `config` as its `.deslop.toml`
-/// when given, and scans it; the temp dir must outlive the outputs.
-pub(crate) fn scan_three_relation_corpus(config: Option<&str>) -> Result<(TempDir, RunOutputs)> {
+/// Seeds the three-relation corpus into a fresh temp workspace, writes
+/// `config` as its `.deslop.toml` when given, and returns the workspace
+/// with a `deslop` command already pointed at it: `--output <tmp>/report`,
+/// `--min-nodes 30`, `--no-color`. The caller asserts the exit code.
+fn three_relation_command(config: Option<&str>) -> Result<(TempDir, RunOutputs, Command)> {
     let (tmp, scan_root) = temp_scan_dir("src")?;
     seed_three_relation_corpus(&scan_root)?;
     if let Some(body) = config {
-        fs::write(scan_root.join(".deslop.toml"), body)?;
+        fs::write(scan_root.join(CONFIG_FILE), body)?;
     }
     let out = outputs_under(tmp.path());
-    run_scan(
-        &scan_root,
-        &tmp.path().join(REPORT_OUTPUT_STEM),
-        &[MIN_NODES_FLAG, TOTAL_INCLUDE_MIN_NODES],
-    )?;
+    let mut cmd = deslop_command(&scan_root, &tmp.path().join(REPORT_OUTPUT_STEM))?;
+    let _flags = cmd.args([MIN_NODES_FLAG, TOTAL_INCLUDE_MIN_NODES, NO_COLOR_FLAG]);
+    Ok((tmp, out, cmd))
+}
+
+/// [`three_relation_command`] run to success; the temp dir must outlive
+/// the outputs.
+pub(crate) fn scan_three_relation_corpus(config: Option<&str>) -> Result<(TempDir, RunOutputs)> {
+    let (tmp, out, mut cmd) = three_relation_command(config)?;
+    let _assertion = cmd.assert().success();
     Ok((tmp, out))
+}
+
+/// [`scan_three_relation_corpus`] with the JSON report read back.
+fn scan_total_include_corpus(config: Option<&str>) -> Result<Value> {
+    let (_tmp, out) = scan_three_relation_corpus(config)?;
+    read_json_report(&out.json)
+}
+
+/// Asserts the report's headline percentage is `expected`.
+fn assert_total_percent(json: &Value, expected: f64, what: &str) {
+    assert_percent_close(duplication_percent(json), expected, what);
 }
 
 /// Seeds the three-relation corpus into a scan root. `pub(crate)` so
@@ -201,8 +225,7 @@ pub(crate) fn seed_three_relation_corpus(scan_root: &Path) -> Result<()> {
 /// Seeds the three-relation corpus into a fresh scan root and returns
 /// its parsed JSON report.
 fn run_total_include_corpus() -> Result<Value> {
-    let (_tmp, out) = scan_three_relation_corpus(None)?;
-    read_json_report(&out.json)
+    scan_total_include_corpus(None)
 }
 
 /// Asserts one `metrics.per_kind` row carries the expected figures.
@@ -213,10 +236,10 @@ fn assert_per_kind_row(row: &Value, kind: &str, dup: u64, percent: f64, included
         Some(dup),
         "per_kind {kind} duplicated_loc"
     );
-    let pct = field(row, "duplication_percent").as_f64().unwrap_or(-1.0);
-    assert!(
-        (pct - percent).abs() < 0.01,
-        "per_kind {kind} percent: got {pct}, want {percent}"
+    assert_percent_close(
+        field(row, "duplication_percent").as_f64().unwrap_or(-1.0),
+        percent,
+        &format!("per_kind {kind} percent"),
     );
     assert_eq!(
         field(row, "included_in_total").as_bool(),
@@ -262,13 +285,7 @@ fn default_total_counts_only_identical_and_nearly_identical() -> Result<()> {
         Some(DEFAULT_TOTAL_DUPLICATED_LOC),
         "[METRICS-TOTAL-INCLUDE] default total counts identical + nearly_identical only: {json:#}"
     );
-    let pct = metric_field(&json, "duplication_percent")
-        .as_f64()
-        .unwrap_or(-1.0);
-    assert!(
-        (pct - DEFAULT_TOTAL_PERCENT).abs() < 0.01,
-        "default total percent: got {pct}, want {DEFAULT_TOTAL_PERCENT}: {json:#}"
-    );
+    assert_total_percent(&json, DEFAULT_TOTAL_PERCENT, "default total percent");
 
     // The wire names the include set so clients never re-derive it.
     let includes: Vec<String> = metric_field(&json, "total_includes")
@@ -391,19 +408,16 @@ fn assert_default_total_per_file(json: &Value) {
 #[test]
 fn include_all_kinds_reproduces_the_all_clones_total() -> Result<()> {
     const ALL_KINDS_INCLUDE: &str = "[total]\ninclude = [\"identical\", \"nearly_identical\", \"loosely_similar\", \"same_behavior\"]\n";
-    let (_tmp, out) = scan_three_relation_corpus(Some(ALL_KINDS_INCLUDE))?;
-    let json = read_json_report(&out.json)?;
+    let json = scan_total_include_corpus(Some(ALL_KINDS_INCLUDE))?;
     assert_eq!(
         metric_field(&json, "duplicated_loc").as_u64(),
         Some(CORPUS_ANALYSED_LOC),
         "every line of every pair is duplicated under the full include set: {json:#}"
     );
-    let pct = metric_field(&json, "duplication_percent")
-        .as_f64()
-        .unwrap_or(-1.0);
-    assert!(
-        (pct - 100.0).abs() < 0.01,
-        "include-all reproduces the pre-change 100%: got {pct}"
+    assert_total_percent(
+        &json,
+        FULL_PERCENT,
+        "include-all reproduces the pre-change 100%",
     );
     for row in metric_field(&json, "per_kind")
         .as_array()
@@ -419,17 +433,14 @@ fn include_all_kinds_reproduces_the_all_clones_total() -> Result<()> {
     Ok(())
 }
 
+/// A fully duplicated corpus.
+const FULL_PERCENT: f64 = 100.0;
+
 /// Runs the corpus with `[total] include` pinned to `body` and asserts
 /// the run fails with the runtime error code.
 fn assert_include_rejected(body: &str) -> Result<()> {
-    let (tmp, scan_root) = temp_scan_dir("src")?;
-    seed_three_relation_corpus(&scan_root)?;
-    fs::write(scan_root.join(".deslop.toml"), body)?;
-    let mut cmd = deslop_command(&scan_root, &tmp.path().join(REPORT_OUTPUT_STEM))?;
-    let _assertion = cmd
-        .args([MIN_NODES_FLAG, TOTAL_INCLUDE_MIN_NODES, NO_COLOR_FLAG])
-        .assert()
-        .code(1);
+    let (_tmp, _out, mut cmd) = three_relation_command(Some(body))?;
+    let _assertion = cmd.assert().code(1);
     Ok(())
 }
 

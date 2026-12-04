@@ -43,18 +43,22 @@ fn lsp_embedding_refresh_is_bounded_and_reproducible() -> Result<()> {
 
     let initial = wait_for_report(&mut stdin, &mut stdout, report_has_two_files)?;
     assert_embeddings_off(&initial);
-    assert_model_selection(&mut stdin, &mut stdout, "ollama", server.endpoint())?;
-    let first = wait_for_report(&mut stdin, &mut stdout, report_has_ollama_provenance)?;
-    assert_embedding_report(&first)?;
+    let first = embedded_report(&mut stdin, &mut stdout)?;
 
     assert_model_selection(&mut stdin, &mut stdout, "off", server.endpoint())?;
     let disabled = wait_for_report(&mut stdin, &mut stdout, report_has_embeddings_off)?;
     assert_embeddings_off(&disabled);
     assert_model_selection(&mut stdin, &mut stdout, "ollama", server.endpoint())?;
-    let second = wait_for_report(&mut stdin, &mut stdout, report_has_ollama_provenance)?;
-    assert_embedding_report(&second)?;
+    let second = embedded_report(&mut stdin, &mut stdout)?;
     assert_repeated_report_identity(&first, &second);
     Ok(())
+}
+
+/// Waits for the embedding pass to land and checks the report it published.
+fn embedded_report(stdin: &mut ChildStdin, stdout: &mut BufReader<ChildStdout>) -> Result<Value> {
+    let report = wait_for_report(stdin, stdout, report_has_ollama_provenance)?;
+    assert_embedding_report(&report)?;
+    Ok(report)
 }
 
 fn ledger_workspace() -> Result<tempfile::TempDir> {
@@ -129,18 +133,12 @@ fn assert_embedding_provenance(report: &Value) {
     assert_eq!(at(provenance, "model_id"), "nomic-embed-text", "{report:#}");
     assert_eq!(at(provenance, "dimensions"), 4, "{report:#}");
     assert_eq!(at(provenance, "failed_subtrees"), 0, "{report:#}");
-    assert!(
-        at(provenance, "attempted_subtrees")
-            .as_u64()
-            .unwrap_or_default()
-            > 0
-    );
-    assert!(
-        at(provenance, "indexed_subtrees")
-            .as_u64()
-            .unwrap_or_default()
-            > 0
-    );
+    for counter in ["attempted_subtrees", "indexed_subtrees"] {
+        assert!(
+            at(provenance, counter).as_u64().unwrap_or_default() > 0,
+            "{provenance:#}"
+        );
+    }
 }
 
 fn ledger_cluster(report: &Value) -> Result<&Value> {

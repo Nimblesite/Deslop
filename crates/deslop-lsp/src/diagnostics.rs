@@ -64,11 +64,7 @@ pub fn build_for_file(
 
 /// Resolves `path` against `workspace_root` when it is relative.
 fn absolute_path(path: &Path, workspace_root: &Path) -> PathBuf {
-    if path.is_absolute() {
-        path.to_path_buf()
-    } else {
-        workspace_root.join(path)
-    }
+    deslop_core::paths::absolute_under(workspace_root, path)
 }
 
 /// Loads a file's text, caching per [`build_for_file`] invocation.

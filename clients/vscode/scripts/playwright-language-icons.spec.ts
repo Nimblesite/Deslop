@@ -1,6 +1,6 @@
 // [VSIX-LANGUAGE-ICONS] Every language appears across all webview surfaces.
 import { createHash } from "node:crypto";
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { loadView, postHostMessage, sampleReport, screenshotDir, type ViewKind } from "./playwright-webview-fixture";
 import { LANGUAGES, SOURCE_EXTENSIONS, languageForPath, languageDisplayName } from "../src/types/languages";
 
@@ -21,8 +21,7 @@ for (const view of VIEWS) {
     const errors = await loadView(page, view, VIEWPORT);
     for (const language of LANGUAGES) {
       const snapshot = reportForLanguage(language);
-      await postHostMessage(page, { kind: REPORT_MESSAGE, report: snapshot });
-      await postHostMessage(page, { kind: SELECT_MESSAGE, id: snapshot.clusters[FIRST].id });
+      await openFirstClusterOf(page, snapshot);
       const icon = page.locator(ICON_SELECTOR).first();
       await expect(icon).toHaveAttribute("data-language", language);
       await expect(icon).toHaveAttribute("aria-label", languageDisplayName(language));
@@ -39,14 +38,18 @@ for (const view of VIEWS) {
       }
     }
     for (const flavor of OSPREY_FLAVORS) {
-      const snapshot = reportForLanguage(OSPREY, flavor);
-      await postHostMessage(page, { kind: REPORT_MESSAGE, report: snapshot });
-      await postHostMessage(page, { kind: SELECT_MESSAGE, id: snapshot.clusters[FIRST].id });
+      await openFirstClusterOf(page, reportForLanguage(OSPREY, flavor));
       await expect(page.locator(ICON_SELECTOR).first()).toHaveAttribute("data-language", OSPREY);
       await expect(page.locator(ICON_SELECTOR).first()).toHaveAttribute("aria-label", languageDisplayName(OSPREY));
     }
     expect(errors).toEqual([]);
   });
+}
+
+/** Hands the view a report and selects its first cluster, the way the host opens one. */
+async function openFirstClusterOf(page: Page, snapshot: typeof sampleReport): Promise<void> {
+  await postHostMessage(page, { kind: REPORT_MESSAGE, report: snapshot });
+  await postHostMessage(page, { kind: SELECT_MESSAGE, id: snapshot.clusters[FIRST].id });
 }
 
 function reportForLanguage(language: string, selected?: string) {

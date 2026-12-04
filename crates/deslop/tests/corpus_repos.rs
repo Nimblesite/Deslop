@@ -214,8 +214,19 @@ fn determinism_gate(name: &str) -> Result<()> {
     // each of those as its own unit case.
     let mut failures = Vec::new();
     check_reports_agree(&first.report, &second.report, &mut failures);
-    let judged = Judged::new(Scan::Rescan, name, &manifest, &first.cost);
-    publish_then_judge(&judged.with_report(&first.report_path), &failures)
+    judge(Scan::Rescan, name, &manifest, &first, &failures)
+}
+
+/// Records `failures` against the `scan` of `name`, then judges the verdict.
+fn judge(
+    scan: Scan,
+    name: &str,
+    manifest: &Value,
+    run: &CorpusRun,
+    failures: &[Failure],
+) -> Result<()> {
+    let judged = Judged::new(scan, name, manifest, &run.cost);
+    publish_then_judge(&judged.with_report(&run.report_path), failures)
 }
 
 /// Two identical scans of `root`, each writing under `work`.
@@ -252,8 +263,7 @@ fn gate(name: &str) -> Result<()> {
     warn_when_accuracy_unasserted(name, &manifest);
 
     let failures = gate_failures(&manifest, &root, &run)?;
-    let judged = Judged::new(Scan::Main, name, &manifest, &run.cost);
-    publish_then_judge(&judged.with_report(&run.report_path), &failures)
+    judge(Scan::Main, name, &manifest, &run, &failures)
 }
 
 /// Every curated check the main gate evaluates, and what each observed.

@@ -333,23 +333,15 @@ fn fewer_than_the_entry_floor_is_not_a_table() -> Result<()> {
     Ok(())
 }
 
-/// Every curated grammar sees its own language's constant table.
+/// Every curated grammar sees its own language's constant table and rejects its logic.
 #[test]
-fn every_corpus_language_recognises_its_own_literal_table() -> Result<()> {
-    for (language, table, _) in PER_LANGUAGE {
+fn every_corpus_language_distinguishes_literal_tables_from_logic() -> Result<()> {
+    for (language, table, logic) in PER_LANGUAGE {
         assert!(
             occurrence_is_a_literal_table(language, table)?,
             "the curated `{language}` table grammar does not recognise a three-entry constant \
              table, so the data-table gate is blind for every `{language}` repository"
         );
-    }
-    Ok(())
-}
-
-/// And none of them mistakes that language's ordinary logic for one.
-#[test]
-fn no_corpus_language_mistakes_logic_for_a_literal_table() -> Result<()> {
-    for (language, _, logic) in PER_LANGUAGE {
         assert!(
             !occurrence_is_a_literal_table(language, logic)?,
             "the curated `{language}` table grammar reports ordinary logic as a data table, \

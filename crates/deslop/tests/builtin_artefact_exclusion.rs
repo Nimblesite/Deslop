@@ -33,15 +33,6 @@ const ARTEFACT_DIRS: &[&str] = &[
     ".dart_tool",
 ];
 
-/// True when any rendered occurrence path has `name` as a path component.
-fn has_component(report: &Value, name: &str) -> bool {
-    clusters(report).iter().any(|cluster| {
-        occurrence_paths(cluster)
-            .iter()
-            .any(|path| path.split(['/', '\\']).any(|part| part == name))
-    })
-}
-
 /// Reports on the pair seeded at `<tmp>/<ancestor>/app` and under every
 /// artefact directory below it.
 fn report_under(ancestor: &str) -> Result<Value> {
@@ -68,7 +59,7 @@ fn assert_first_party_only(report: &Value, ancestor: &str) {
     );
     for dir in ARTEFACT_DIRS {
         assert!(
-            !has_component(report, dir),
+            !report_has_path_component(report, dir),
             "under `{ancestor}`: `{dir}/` is build output and must not be reported: {report:#}"
         );
     }

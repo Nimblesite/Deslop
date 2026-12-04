@@ -4,7 +4,7 @@
 //! every regression any run found. Rendered from the run records alone; every
 //! figure was computed when its run was scored, and nothing here derives one.
 
-use super::cells::{cpu, cpu_rate, header, megabytes, or_absent, row, score_cell, seconds};
+use super::cells::{cost_row, cpu, header, megabytes, or_absent, row, score_cell, seconds};
 use crate::corpus_score::{
     history::{Backslide, Host, Judgment, RepoRecord, RunRecord},
     outcomes::Outcome,
@@ -155,31 +155,29 @@ fn repos_section(newest: &[&RunRecord]) -> Vec<String> {
 
 /// One repository's row in one run.
 fn repo_row(run: &RunRecord, repo: &RepoRecord) -> String {
-    let cost = repo.cost.as_ref();
-    row(&[
-        run.generated_at.clone(),
-        source_cell(&run.source),
-        (if repo.matches_judgments {
-            "✅ yes"
-        } else {
-            "🔴 no"
-        })
-        .to_owned(),
-        format!(
-            "{}/{} ({})",
-            repo.correct,
-            repo.judged,
-            score_cell(repo.score_percent)
-        ),
-        format!("{}/{}", repo.clearly_in_found, repo.clearly_in_total),
-        format!("{}/{}", repo.clearly_out_absent, repo.clearly_out_total),
-        repo.false_negatives.to_string(),
-        repo.false_positives.to_string(),
-        or_absent(cost.map(|cost| cost.elapsed_ms), seconds),
-        cpu(cost.and_then(|cost| cost.cpu_seconds)),
-        cpu_rate(cost.and_then(|cost| cost.peak_cpu_percent)),
-        megabytes(cost.and_then(|cost| cost.peak_rss_mb)),
-    ])
+    cost_row(
+        vec![
+            run.generated_at.clone(),
+            source_cell(&run.source),
+            (if repo.matches_judgments {
+                "✅ yes"
+            } else {
+                "🔴 no"
+            })
+            .to_owned(),
+            format!(
+                "{}/{} ({})",
+                repo.correct,
+                repo.judged,
+                score_cell(repo.score_percent)
+            ),
+            format!("{}/{}", repo.clearly_in_found, repo.clearly_in_total),
+            format!("{}/{}", repo.clearly_out_absent, repo.clearly_out_total),
+            repo.false_negatives.to_string(),
+            repo.false_positives.to_string(),
+        ],
+        repo.cost.as_ref(),
+    )
 }
 
 /// Every judged pair the latest run gets wrong, and how it stands.

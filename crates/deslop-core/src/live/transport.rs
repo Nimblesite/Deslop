@@ -30,9 +30,41 @@ pub use crate::wire_generated::IpcEndpointFile;
 /// File name of the Unix-domain IPC socket under the cache directory.
 pub const IPC_SOCKET_FILE_NAME: &str = "deslop.sock";
 
+/// Writes one line-delimited JSON frame to `stream`: the encoding every
+/// end of the IPC link writes, servers and test stubs alike.
+///
+/// # Errors
+///
+/// Returns an error when `value` cannot be serialised or `stream` rejects
+/// the write.
+pub fn write_json_frame(stream: &mut impl Write, value: &serde_json::Value) -> std::io::Result<()> {
+    let mut payload = serde_json::to_vec(value).map_err(std::io::Error::other)?;
+    payload.push(b'\n');
+    stream.write_all(&payload)
+}
+
 /// File name of the TCP endpoint discovery record under the cache
 /// directory.
 pub const IPC_PORT_FILE_NAME: &str = "deslop.port";
+
+/// Envelope field declaring the JSON-RPC protocol version.
+pub const JSON_RPC_FIELD: &str = "jsonrpc";
+/// The only JSON-RPC protocol version this transport speaks.
+pub const JSON_RPC_VERSION: &str = "2.0";
+/// Envelope field carrying a request's correlation id.
+pub const ID_FIELD: &str = "id";
+/// Envelope field holding a reply's result.
+pub const RESULT_FIELD: &str = "result";
+/// Envelope field holding a reply's error.
+pub const ERROR_FIELD: &str = "error";
+/// [MCP-IPC-WIRE-MISMATCH] Envelope field stamping every reply with the
+/// version of the build that produced it, so a client from another build
+/// refuses the reply by name before reading a field of it.
+pub const PRODUCER_FIELD: &str = "tool_version";
+/// [MCP-IPC-WIRE-MISMATCH] Envelope field naming the `deslop-mcp` that
+/// ships beside the replying `deslop-lsp`, so a client from another build
+/// can tell the agent exactly which binary to register (gh #584).
+pub const BUNDLED_MCP_FIELD: &str = "deslop_mcp";
 
 /// Absolute path of the Unix-domain socket for `root`.
 #[must_use]

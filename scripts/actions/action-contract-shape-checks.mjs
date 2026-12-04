@@ -118,59 +118,43 @@ check("a diff-gated breach names the added-lines population", () => {
   );
 });
 
+/** `path`'s text carries every `needle`, for the reason `why` names. */
+function assertFileCarries(path, expected) {
+  const text = readFileSync(path, "utf8");
+  for (const [needle, why] of expected) assert.ok(text.includes(needle), why);
+}
+
 // Phase 10's self-test exit criterion: a legacy-heavy fixture passes the gate
 // under `only-changed` with a clean diff. [ACTION-TESTS] [METRICS-DIFF-SCOPE]
 check("the self-test carries the diff-gate leg, version-gated on the release", () => {
-  const selftest = readFileSync(".github/workflows/action-selftest.yml", "utf8");
-  assert.ok(
-    selftest.includes("if: needs.contract.outputs.diff-flags == 'true'"),
-    "the diff-gate job must be skipped until a published release carries the diff flags",
-  );
-  assert.ok(
-    selftest.includes('only-changed: "true"'),
-    "the diff-gate leg must run the action under only-changed",
-  );
-  assert.ok(selftest.includes("diff: empty.patch"), "the diff-gate leg must scope to the empty diff");
   // Both directions, or the job proves only that the gate can pass —
   // which a gate that never fires would also satisfy. [ACTION-GATE]
-  assert.ok(
-    selftest.includes("diff: change.patch"),
-    "the diff-gate job must also run a diff that adds duplication",
-  );
-  assert.ok(
-    selftest.includes("SCOPE: ${{ steps.breach.outputs.gate-scope }}"),
-    "the breaching leg must assert the gate scope the action published",
-  );
   // Both legs must build the breaching patch with the same script. A shell
   // twin of it here counted lines with `wc -l`, which counts terminators —
   // on a fixture with no trailing newline the hunk header declared one line
   // fewer than the body carried and the parser refused the patch outright,
   // failing the gate proof for a reason unrelated to the gate. [ACTION-GATE]
-  assert.ok(
-    selftest.includes("node scripts/actions/action-copy-patch.mjs"),
-    "the breaching leg must build its patch with the shared copy-patch script, never a shell twin",
-  );
-  assert.ok(
-    readFileSync("scripts/actions/test-action-diff-gate.mjs", "utf8").includes(
-      'from "./action-copy-patch.mjs"',
-    ),
-    "the branch-built proof must gate on the same patch the runner leg does",
-  );
+  assertFileCarries(".github/workflows/action-selftest.yml", [
+    ["if: needs.contract.outputs.diff-flags == 'true'", "the diff-gate job must be skipped until a published release carries the diff flags"],
+    ['only-changed: "true"', "the diff-gate leg must run the action under only-changed"],
+    ["diff: empty.patch", "the diff-gate leg must scope to the empty diff"],
+    ["diff: change.patch", "the diff-gate job must also run a diff that adds duplication"],
+    ["SCOPE: ${{ steps.breach.outputs.gate-scope }}", "the breaching leg must assert the gate scope the action published"],
+    ["node scripts/actions/action-copy-patch.mjs", "the breaching leg must build its patch with the shared copy-patch script, never a shell twin"],
+  ]);
+  assertFileCarries("scripts/actions/test-action-diff-gate.mjs", [
+    ['from "./action-copy-patch.mjs"', "the branch-built proof must gate on the same patch the runner leg does"],
+  ]);
 });
 
 // The branch-executed counterpart: the workflow leg above installs a
 // published release, so the pre-release action path needs a proof that
 // runs against the freshly built CLI. [ACTION-GATE] [METRICS-DIFF-SCOPE]
 check("the branch-built action diff-gate proof runs in the deployment gate", () => {
-  const proof = readFileSync("scripts/actions/test-action-diff-gate.mjs", "utf8");
-  assert.ok(
-    proof.includes('stepBody(readFileSync("action.yml", "utf8"), "Run deslop")'),
-    "the proof must execute the action's own step body, never a re-implementation of it",
-  );
-  assert.ok(
-    proof.includes('readOutputs(outputPrefix, exitCode, true)'),
-    "the proof must publish outputs through the real action-read-outputs script",
-  );
+  assertFileCarries("scripts/actions/test-action-diff-gate.mjs", [
+    ['stepBody(readFileSync("action.yml", "utf8"), "Run deslop")', "the proof must execute the action's own step body, never a re-implementation of it"],
+    ['readOutputs(outputPrefix, exitCode, true)', "the proof must publish outputs through the real action-read-outputs script"],
+  ]);
   const makefile = readFileSync("Makefile", "utf8");
   assert.ok(
     makefile.includes("node scripts/actions/test-action-diff-gate.mjs"),

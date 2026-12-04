@@ -21,6 +21,25 @@ const LINE_BREAK = "\n";
 // TabInputTextDiff after closeAllEditors; 100 × 100ms absorbs that variance.
 const DIFF_POLL_ATTEMPTS = 100;
 const DIFF_POLL_INTERVAL_MS = 100;
+const CANONICAL_INDEX = 0;
+export const FIRST_PEER_INDEX = 1;
+
+/** The occurrence of `cluster` at `index`, asserted present. */
+function occurrenceOf(cluster: ReportCluster, index: number, role: string): ReportOccurrence {
+  const occurrence = cluster.occurrences[index];
+  assert.ok(occurrence, `cluster ${cluster.id} has ${role}`);
+  return occurrence;
+}
+
+/** The canonical of `cluster`, asserted present. */
+export function canonicalOf(cluster: ReportCluster): ReportOccurrence {
+  return occurrenceOf(cluster, CANONICAL_INDEX, "a canonical occurrence");
+}
+
+/** The first peer of `cluster`, asserted present. */
+export function firstPeerOf(cluster: ReportCluster): ReportOccurrence {
+  return occurrenceOf(cluster, FIRST_PEER_INDEX, "a peer");
+}
 
 /** The diff tab a compare command opened: its title and both URIs. */
 export interface OpenedDiff {
@@ -62,6 +81,23 @@ export async function waitForDiffTab(): Promise<vscode.TabInputTextDiff> {
 export async function diffDocuments(input: vscode.TabInputTextDiff): Promise<DiffDocuments> {
   const original = (await vscode.workspace.openTextDocument(input.original)).getText();
   const modified = (await vscode.workspace.openTextDocument(input.modified)).getText();
+  return { original, modified };
+}
+
+/**
+ * Both documents of the compare diff `input`, each asserted populated. `why`
+ * names the property proved and is prefixed with the side that failed.
+ */
+export async function populatedDiffDocuments(
+  input: vscode.TabInputTextDiff,
+  why: string,
+): Promise<{ original: vscode.TextDocument; modified: vscode.TextDocument }> {
+  assert.equal(input.original.scheme, COMPARE_SCHEME, why);
+  assert.equal(input.modified.scheme, COMPARE_SCHEME, why);
+  const original = await vscode.workspace.openTextDocument(input.original);
+  const modified = await vscode.workspace.openTextDocument(input.modified);
+  assert.ok(original.getText().trim().length > 0, `left ${why}`);
+  assert.ok(modified.getText().trim().length > 0, `right ${why}`);
   return { original, modified };
 }
 

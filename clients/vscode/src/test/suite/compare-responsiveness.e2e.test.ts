@@ -15,43 +15,36 @@ import * as vscode from "vscode";
 import type { ExtensionApi } from "../../extension";
 import { ClusterNode, OccurrenceNode } from "../../tree/nodes";
 import type { ReportCluster, ReportOccurrence } from "../../types/report";
+import type { HeldVerdicts } from "../verdict-hold.helpers";
 import {
   assertDiffEndpoints,
-  CLOSE_ALL_EDITORS,
+  canonicalOf,
   COMPARE_PAIR,
   COMPARE_WITH_CANONICAL,
   diffDocuments,
+  FIRST_PEER_INDEX,
+  firstPeerOf,
   waitForDiff,
 } from "../compare.helpers";
-import { diffOpenedWhileVerdictPending, holdPairVerdicts, openDiffTabs, ONE_VERDICT } from "../verdict-hold.helpers";
+import {
+  diffOpenedWhileVerdictPending,
+  openDiffTabs,
+  ONE_CLICK,
+  ONE_VERDICT,
+  whileVerdictsHeld,
+} from "../verdict-hold.helpers";
 import { waitForClusterHolding, waitForReport } from "./helpers";
 
 /** The fixture clusters: a renamed copy (Alpha/Beta) and a re-indented copy (Gamma/Delta). */
 const FIXTURE_FILES = ["Alpha.cs", "Gamma.cs"] as const;
 /** Cluster ids no report holds: what the panel captured before the report moved on. */
 const SUPERSEDED_CLUSTER_IDS = ["0000000000000000", "ffffffffffffffff", "stale-id"] as const;
-const CANONICAL_INDEX = 0;
-const FIRST_PEER_INDEX = 1;
 const ONE_DIFF_TAB = 1;
 const REPEATED_CLICKS = 3;
 
 /** Every peer of `cluster`, by position. */
 function peersOf(cluster: ReportCluster): Array<{ index: number; peer: ReportOccurrence }> {
   return cluster.occurrences.slice(FIRST_PEER_INDEX).map((peer, offset) => ({ index: offset + FIRST_PEER_INDEX, peer }));
-}
-
-/** The canonical of `cluster`, asserted present. */
-function canonicalOf(cluster: ReportCluster): ReportOccurrence {
-  const canonical = cluster.occurrences[CANONICAL_INDEX];
-  assert.ok(canonical, `cluster ${cluster.id} has a canonical occurrence`);
-  return canonical;
-}
-
-/** The first peer of `cluster`, asserted present. */
-function firstPeerOf(cluster: ReportCluster): ReportOccurrence {
-  const peer = cluster.occurrences[FIRST_PEER_INDEX];
-  assert.ok(peer, `cluster ${cluster.id} has a peer`);
-  return peer;
 }
 
 /** Both sides of the diff hold the source text of their endpoints, not blanks. */
@@ -68,6 +61,29 @@ function absolute(occurrencePath: string): string {
   if (path.isAbsolute(occurrencePath)) return occurrencePath;
   const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? "";
   return path.join(folder, occurrencePath);
+}
+
+/** The first fixture cluster, asserted present. */
+function firstCluster(clusters: readonly ReportCluster[]): ReportCluster {
+  const [cluster] = clusters;
+  assert.ok(cluster, "the fixture must hold a cluster");
+  return cluster;
+}
+
+/** Both compare commands, each addressed to the canonical vs the first peer of `clusters`' first cluster. */
+function firstClusterCompareCommands(clusters: readonly ReportCluster[]): {
+  readonly canonical: ReportOccurrence;
+  readonly peer: ReportOccurrence;
+  readonly commands: ReadonlyArray<readonly [string, unknown[]]>;
+} {
+  const cluster = firstCluster(clusters);
+  const canonical = canonicalOf(cluster);
+  const peer = firstPeerOf(cluster);
+  const commands: ReadonlyArray<readonly [string, unknown[]]> = [
+    [COMPARE_WITH_CANONICAL, [cluster.id, peer]],
+    [COMPARE_PAIR, [canonical, peer]],
+  ];
+  return { canonical, peer, commands };
 }
 
 suite("compare responsiveness (#607 #608)", () => {
@@ -156,49 +172,24 @@ suite("compare responsiveness (#607 #608)", () => {
 
   test("clicking compare again while a verdict is pending opens one diff and asks the engine once (#607 #608)", async () => {
     assert.ok(api.client);
-    const [cluster] = clusters;
-    assert.ok(cluster);
-    const canonical = canonicalOf(cluster);
-    const peer = firstPeerOf(cluster);
-    for (const [command, args] of [
-      [COMPARE_WITH_CANONICAL, [cluster.id, peer]],
-      [COMPARE_PAIR, [canonical, peer]],
-    ] as const) {
-      await vscode.commands.executeCommand(CLOSE_ALL_EDITORS);
-      const verdicts = holdPairVerdicts(api.client);
-      const clicks = Array.from({ length: REPEATED_CLICKS }, () => vscode.commands.executeCommand(command, ...args));
-      try {
-        const diff = await waitForDiff();
-        assertDiffEndpoints(diff.input, canonical, peer);
+    const { canonical, peer, commands } = firstClusterCompareCommands(clusters);
+    for (const [command, args] of commands) {
+      await whileVerdictsHeld(api.client, REPEATED_CLICKS, command, args, {}, async (verdicts) => {
+        assertDiffEndpoints((await waitForDiff()).input, canonical, peer);
         assert.equal(openDiffTabs(), ONE_DIFF_TAB, `${command}: ${REPEATED_CLICKS} clicks on one pair show one diff`);
         assert.equal(verdicts.count(), ONE_VERDICT, `${command}: ${REPEATED_CLICKS} clicks on one pair ask the engine once`);
-      } finally {
-        verdicts.release();
-        await Promise.all(clicks);
-      }
+      });
     }
   });
 
   test("a verdict request that fails still leaves the diff open on both endpoints (#607 #608)", async () => {
     assert.ok(api.client);
-    const [cluster] = clusters;
-    assert.ok(cluster);
-    const canonical = canonicalOf(cluster);
-    const peer = firstPeerOf(cluster);
-    for (const [command, args] of [
-      [COMPARE_WITH_CANONICAL, [cluster.id, peer]],
-      [COMPARE_PAIR, [canonical, peer]],
-    ] as const) {
-      await vscode.commands.executeCommand(CLOSE_ALL_EDITORS);
-      const verdicts = holdPairVerdicts(api.client, { fail: true });
-      const running = vscode.commands.executeCommand(command, ...args);
-      try {
-        const diff = await waitForDiff();
-        assertDiffEndpoints(diff.input, canonical, peer);
-      } finally {
-        verdicts.release();
-        await running;
-      }
+    const { canonical, peer, commands } = firstClusterCompareCommands(clusters);
+    const showsBothEndpoints = async (_verdicts: HeldVerdicts): Promise<void> => {
+      assertDiffEndpoints((await waitForDiff()).input, canonical, peer);
+    };
+    for (const [command, args] of commands) {
+      await whileVerdictsHeld(api.client, ONE_CLICK, command, args, { fail: true }, showsBothEndpoints);
       assert.equal(openDiffTabs(), ONE_DIFF_TAB, `${command}: the diff stays open after the engine failed`);
     }
   });

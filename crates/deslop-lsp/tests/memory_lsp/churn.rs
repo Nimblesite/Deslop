@@ -148,6 +148,29 @@ where
     Ok(grown)
 }
 
+/// Heap one scenario's rounds leave held, measured on a multi-thread
+/// runtime with the LSP's worker count while holding the measuring turn.
+fn growth_over<F>(round: F) -> Result<usize>
+where
+    F: for<'a> Fn(&'a Session, &'a Path, &'a mut i64) -> RoundFuture<'a>,
+{
+    run_measured(heap_growth(round))
+}
+
+/// Runs `scenario` on a multi-thread runtime with the LSP's worker count
+/// while holding the measuring turn; returns the heap it measured.
+pub(super) fn run_measured(scenario: impl Future<Output = Result<usize>>) -> Result<usize> {
+    let turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(WORKER_THREADS)
+        .enable_all()
+        .build()
+        .context("runtime")?;
+    let grown = runtime.block_on(scenario)?;
+    drop(turn);
+    Ok(grown)
+}
+
 /// Reads every frame the session queues so its outbox never blocks.
 pub(super) fn drain_frames(mut socket: ClientSocket) -> JoinHandle<()> {
     tokio::spawn(async move { while socket.next().await.is_some() {} })
@@ -262,15 +285,8 @@ async fn buffer_round(session: &Session, root: &Path, next_id: &mut i64) -> Resu
 #[test]
 fn range_edited_unsaved_buffers_and_request_surface_return_the_heap_to_where_it_was() -> Result<()>
 {
-    let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
-    let grown = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(WORKER_THREADS)
-        .enable_all()
-        .build()
-        .context("runtime")?
-        .block_on(heap_growth(|session, root, next_id| {
-            Box::pin(buffer_round(session, root, next_id))
-        }))?;
+    let grown =
+        growth_over(|session, root, next_id| Box::pin(buffer_round(session, root, next_id)))?;
     assert_steady(
         grown,
         "range-edit and discard padded unsaved buffers, then read every surface",
@@ -302,15 +318,8 @@ async fn settings_round(session: &Session, root: &Path, next_id: &mut i64) -> Re
 /// payloads may accumulate across updates.
 #[test]
 fn diagnostic_settings_toggles_return_the_heap_to_where_it_was() -> Result<()> {
-    let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
-    let grown = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(WORKER_THREADS)
-        .enable_all()
-        .build()
-        .context("runtime")?
-        .block_on(heap_growth(|session, root, next_id| {
-            Box::pin(settings_round(session, root, next_id))
-        }))?;
+    let grown =
+        growth_over(|session, root, next_id| Box::pin(settings_round(session, root, next_id)))?;
     assert_steady(grown, "toggle, malform and disable diagnostic settings");
     Ok(())
 }
@@ -348,10 +357,12 @@ async fn inadmissible_round(session: &Session, root: &Path, next_id: &mut i64) -
     std::fs::remove_file(&notes).context("remove unsupported file")?;
     let report = report_get(session, next_id).await?;
     editor_reads(session, next_id, &notes, &report).await?;
-    let (_outside, outside_file) = outside_workspace_file()?;
+    let (outside, outside_file) = outside_workspace_file()?;
     let text = padded(&class_source("Outside", SETTLED));
     edit_by_range(session, &outside_file, &text, EDITED).await?;
-    editor_reads(session, next_id, &outside_file, &report).await
+    editor_reads(session, next_id, &outside_file, &report).await?;
+    drop(outside);
+    Ok(())
 }
 
 /// An open buffer for a file the extension, exclusion or workspace gate
@@ -359,15 +370,8 @@ async fn inadmissible_round(session: &Session, root: &Path, next_id: &mut i64) -
 /// refused before its text is kept, leaves nothing at all.
 #[test]
 fn inadmissible_opens_return_the_heap_to_where_it_was() -> Result<()> {
-    let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
-    let grown = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(WORKER_THREADS)
-        .enable_all()
-        .build()
-        .context("runtime")?
-        .block_on(heap_growth(|session, root, next_id| {
-            Box::pin(inadmissible_round(session, root, next_id))
-        }))?;
+    let grown =
+        growth_over(|session, root, next_id| Box::pin(inadmissible_round(session, root, next_id)))?;
     assert_steady(
         grown,
         "open, edit, close and delete unsupported and out-of-workspace files",

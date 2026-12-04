@@ -35,7 +35,10 @@
 //! in `content-gate-unsaturated` proves the digest-equal population
 //! separately.
 
-use deslop_core::report::{PairClassification, PairComparison, PairEndpoint};
+use deslop_core::{
+    embedding::EmbeddingMode,
+    report::{PairClassification, PairComparison, PairEndpoint},
+};
 use serde_json::Value;
 
 use crate::common::{
@@ -295,6 +298,7 @@ fn explicit_pair(
         min_nodes,
         occurrence_for_file(cluster, files[0])?,
         occurrence_for_file(cluster, files[1])?,
+        EmbeddingMode::Off,
     )
 }
 

@@ -5,12 +5,10 @@
 // `buildFolderRollup` only nests the rows, so this table, the sidebar
 // Duplication panel, and the CLI can never disagree.
 
-import { render } from "preact";
-
 import { signal } from "@preact/signals";
 
-import { post, report, wireMessagePump } from "../store";
-import { COLOR, FONT, GLOBAL_CSS } from "../theme";
+import { mountApp, post, report } from "../store";
+import { COLOR, FONT } from "../theme";
 import { MetricHeading } from "../components/MetricHeading";
 import { MetricContext } from "../components/MetricContext";
 import { LanguageBadge } from "../components/LanguageBadge";
@@ -180,9 +178,4 @@ function DuplicationApp() {
   );
 }
 
-wireMessagePump();
-const style = document.createElement("style");
-style.textContent = GLOBAL_CSS;
-document.head.appendChild(style);
-const root = document.getElementById("root");
-if (root) render(<DuplicationApp />, root);
+mountApp(<DuplicationApp />);

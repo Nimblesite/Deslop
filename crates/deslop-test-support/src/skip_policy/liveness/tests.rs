@@ -20,6 +20,15 @@ fn pin(feature: &str) -> (String, String) {
     (FILE.to_owned(), feature.to_owned())
 }
 
+fn assert_pins(source: &str, features: &[&str], why: &str) -> Result<()> {
+    let expected = features
+        .iter()
+        .map(|feature| pin(feature))
+        .collect::<Vec<_>>();
+    assert_eq!(feature_liveness_pins_in(source, FILE)?, expected, "{why}");
+    Ok(())
+}
+
 #[test]
 fn an_unconditional_test_asserting_a_feature_is_a_pin() -> Result<()> {
     let source = r#"
@@ -28,13 +37,12 @@ fn the_matrix_enables_profiling() {
     assert!(cfg!(feature = "profiling"), "off");
 }
 "#;
-    assert_eq!(
-        feature_liveness_pins_in(source, FILE)?,
-        vec![pin(PROFILING)],
+    assert_pins(
+        source,
+        &[PROFILING],
         "an unconditional test asserting `cfg!(feature = ..)` is exactly \
-         what proves the required command enables that feature"
-    );
-    Ok(())
+         what proves the required command enables that feature",
+    )
 }
 
 #[test]
@@ -46,13 +54,12 @@ fn only_compiled_when_the_feature_is_on() {
     assert!(cfg!(feature = "profiling"), "off");
 }
 "#;
-    assert_eq!(
-        feature_liveness_pins_in(source, FILE)?,
-        Vec::new(),
+    assert_pins(
+        source,
+        &[],
         "a pin compiled only under the configuration it checks can never \
-         fail, so it proves nothing and must not be counted"
-    );
-    Ok(())
+         fail, so it proves nothing and must not be counted",
+    )
 }
 
 #[test]
@@ -62,13 +69,11 @@ fn helper() {
     assert!(cfg!(feature = "profiling"), "off");
 }
 "#;
-    assert_eq!(
-        feature_liveness_pins_in(source, FILE)?,
-        Vec::new(),
-        "only a `#[test]` runs in the gate; a helper nobody calls asserts \
-         nothing"
-    );
-    Ok(())
+    assert_pins(
+        source,
+        &[],
+        "only a `#[test]` runs in the gate; a helper nobody calls asserts nothing",
+    )
 }
 
 #[test]
@@ -80,13 +85,12 @@ fn the_matrix_enables_profiling() {
     assert!(cfg!(feature = "profiling"), "off");
 }
 "#;
-    assert_eq!(
-        feature_liveness_pins_in(source, FILE)?,
-        vec![pin(PROFILING)],
+    assert_pins(
+        source,
+        &[PROFILING],
         "tree-sitter makes attributes siblings of the item, so a comment \
-         between them must not end the attribute run"
-    );
-    Ok(())
+         between them must not end the attribute run",
+    )
 }
 
 #[test]
@@ -99,11 +103,10 @@ fn the_matrix_enables_both() {
     assert!(cfg!(target_os = "linux") || cfg!(feature = "live"), "off");
 }
 "#;
-    assert_eq!(
-        feature_liveness_pins_in(source, FILE)?,
-        vec![pin(PROFILING), pin(LIVE)],
+    assert_pins(
+        source,
+        &[PROFILING, LIVE],
         "each `feature = \"..\"` operand is its own pin, and `unix` / \
-         `target_os` name no cargo feature so neither may be reported as one"
-    );
-    Ok(())
+         `target_os` name no cargo feature so neither may be reported as one",
+    )
 }

@@ -214,6 +214,11 @@ const registerSection = (scorecard, target, shortA, shortB) => {
   ];
 };
 
+const abbreviateSha = (sha) => sha.slice(0, SHORT_SHA_LENGTH);
+
+/** The two compared deslop commits, abbreviated the way the table headers name them. */
+const comparedShas = (meta) => [meta.deslop.a.sha, meta.deslop.b.sha].map(abbreviateSha);
+
 const targetSummary = (meta, scorecard, target) => {
   const sides = {
     a: { report: readJson(target.reports.a), timing: readTiming(target.timings.a) },
@@ -227,8 +232,7 @@ const targetSummary = (meta, scorecard, target) => {
   const overlap = overlapOf(sides.a.report, sides.b.report);
   const identical =
     readFileSync(target.reports.a, "utf8") === readFileSync(target.reports.b, "utf8");
-  const shortA = meta.deslop.a.sha.slice(0, SHORT_SHA_LENGTH);
-  const shortB = meta.deslop.b.sha.slice(0, SHORT_SHA_LENGTH);
+  const [shortA, shortB] = comparedShas(meta);
   return [
     `# ${target.slug} — deslop \`${shortA}\` vs \`${shortB}\``,
     "",
@@ -289,7 +293,7 @@ const indexRow = (scorecard, shortA, shortB, target) => {
   return row([
     target.slug,
     target.language,
-    `\`${target.sha.slice(0, SHORT_SHA_LENGTH)}\``,
+    `\`${abbreviateSha(target.sha)}\``,
     reportA.files_analysed,
     reportA.metrics.analysed_loc,
     `${reportA.metrics.clusters_total} → ${reportB.metrics.clusters_total}`,
@@ -300,8 +304,7 @@ const indexRow = (scorecard, shortA, shortB, target) => {
 };
 
 const indexDocument = (meta, scorecard) => {
-  const shortA = meta.deslop.a.sha.slice(0, SHORT_SHA_LENGTH);
-  const shortB = meta.deslop.b.sha.slice(0, SHORT_SHA_LENGTH);
+  const [shortA, shortB] = comparedShas(meta);
   return [
     "# Deslop version comparison — all targets",
     "",
@@ -353,7 +356,7 @@ for (const target of meta.targets) {
 
 // [CORPUS-SCORE] Echo the only verdict that is evidence, so a comparison run
 // states it in the terminal rather than only in a file nobody opens.
-const shortB = meta.deslop.b.sha.slice(0, SHORT_SHA_LENGTH);
+const shortB = abbreviateSha(meta.deslop.b.sha);
 for (const target of meta.targets) {
   const scored = targetScore(scorecard, target);
   if (!scored) {

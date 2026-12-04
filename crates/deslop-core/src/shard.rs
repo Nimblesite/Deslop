@@ -113,7 +113,8 @@ where
             .map(|_| scope.spawn(|| drain(queue, init, work)))
             .collect();
         for handle in handles {
-            match handle.join() {
+            let joined = handle.join();
+            match joined {
                 Ok((done, state)) => {
                     claimed.extend(done);
                     states.push(state);

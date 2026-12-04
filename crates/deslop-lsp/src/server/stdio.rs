@@ -110,9 +110,11 @@ impl Link {
     /// Reads frames until one ends the session or the stream closes.
     async fn read<R: AsyncRead + Unpin>(&mut self, mut reader: BufReader<R>) -> ServeEnd {
         loop {
-            match read_message(&mut reader).await {
+            let read = read_message(&mut reader).await;
+            match read {
                 Ok(message) => {
-                    if let Some(end) = self.accept(message).await {
+                    let accepted = self.accept(message).await;
+                    if let Some(end) = accepted {
                         return end;
                     }
                 }

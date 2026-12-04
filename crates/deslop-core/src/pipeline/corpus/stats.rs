@@ -12,7 +12,13 @@
 
 use std::time::Duration;
 
-use crate::observe::duration_ms;
+use crate::{observe::duration_ms, report::CacheStats};
+
+/// Folds `shard`'s incremental hit/miss counts into `total`.
+pub(super) fn add_cache_stats(total: &mut CacheStats, shard: &CacheStats) {
+    total.hits = total.hits.saturating_add(shard.hits);
+    total.misses = total.misses.saturating_add(shard.misses);
+}
 
 /// Working state threaded through one corpus build: the observability
 /// counters.

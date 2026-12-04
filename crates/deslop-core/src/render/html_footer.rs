@@ -12,7 +12,7 @@ use crate::report::Report;
 
 /// Writes the collapsed footer holding all the run metadata.
 pub fn write_run_details(out: &mut String, report: &Report, escape: fn(&str) -> String) {
-    let _ = write!(
+    write!(
         out,
         "<details class=\"run-details\"><summary>Run details and schema reference</summary>\
          <dl>\
@@ -29,11 +29,12 @@ pub fn write_run_details(out: &mut String, report: &Report, escape: fn(&str) -> 
         visible = report.clusters.len(),
         hidden = report.clusters_hidden,
         embeddings = escape(&format_provenance(report)),
-    );
+    )
+    .unwrap_or_default();
     write_skipped_files(out, report, escape);
     write_boilerplate_hints(out, report, escape);
     write_schema(out, report, escape);
-    let _ = write!(out, "</details>");
+    write!(out, "</details>").unwrap_or_default();
 }
 
 /// [LANG-CAND-OSPREY-UNPARSED] Every file the figures above leave out, and why.
@@ -41,16 +42,17 @@ fn write_skipped_files(out: &mut String, report: &Report, escape: fn(&str) -> St
     if report.files_skipped.is_empty() {
         return;
     }
-    let _ = write!(out, "<h3>Skipped files</h3><ul>");
+    write!(out, "<h3>Skipped files</h3><ul>").unwrap_or_default();
     for skipped in &report.files_skipped {
-        let _ = write!(
+        write!(
             out,
             "<li><code>{path}</code>: {reason}</li>",
             path = escape(&skipped.path),
             reason = escape(&skipped.reason),
-        );
+        )
+        .unwrap_or_default();
     }
-    let _ = write!(out, "</ul>");
+    write!(out, "</ul>").unwrap_or_default();
 }
 
 /// Low-noise import/prologue hygiene hints.
@@ -58,18 +60,19 @@ fn write_boilerplate_hints(out: &mut String, report: &Report, escape: fn(&str) -
     if report.boilerplate_hints.is_empty() {
         return;
     }
-    let _ = write!(out, "<h3>Boilerplate hints</h3><ul>");
+    write!(out, "<h3>Boilerplate hints</h3><ul>").unwrap_or_default();
     for hint in &report.boilerplate_hints {
-        let _ = write!(
+        write!(
             out,
             "<li><code>{lang}/{kind}</code> - {rec} ({count} occurrence(s))</li>",
             lang = escape(&hint.language),
             kind = escape(&hint.kind),
             rec = escape(&hint.recommendation),
             count = hint.occurrences.len(),
-        );
+        )
+        .unwrap_or_default();
     }
-    let _ = write!(out, "</ul>");
+    write!(out, "</ul>").unwrap_or_default();
 }
 
 /// Embedded schema-doc markdown so agents can self-document the JSON
@@ -80,11 +83,12 @@ fn write_schema(out: &mut String, report: &Report, escape: fn(&str) -> String) {
     if report.schema_doc.is_empty() {
         return;
     }
-    let _ = write!(
+    write!(
         out,
         "<h3>Schema reference</h3><pre>{doc}</pre>",
         doc = escape(&report.schema_doc),
-    );
+    )
+    .unwrap_or_default();
 }
 
 /// Returns the human-readable embedding provenance line.

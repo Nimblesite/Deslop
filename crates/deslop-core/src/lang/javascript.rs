@@ -5,37 +5,20 @@
 //! TypeScript in [`super::ecmascript`] so JS and TS differ only by the
 //! grammar entry point and extension set ([LANG-CAND-JAVASCRIPT]).
 
-use crate::lang::{
-    ecmascript::{is_comment_kind, normalise_kind},
-    LanguageParser, LanguageSpec,
-};
+use crate::lang::{ecmascript, LanguageSpec, SpecParser};
 
-/// Stable language identifier reported by [`JavaScriptParser::id`].
-const LANGUAGE_ID: &str = "javascript";
-
-/// JavaScript implementation of [`LanguageParser`].
-#[derive(Debug, Default)]
-pub struct JavaScriptParser;
-
-impl JavaScriptParser {
-    /// Creates a new parser. Stateless, so it is safe to share across threads.
-    #[must_use]
-    pub const fn new() -> Self {
-        Self
-    }
-}
-
-/// What the `JavaScriptParser` grammar is made of ([PIPELINE-LANG-TRAIT]).
+/// What the JavaScript plugin is made of ([PIPELINE-LANG-TRAIT]).
 static SPEC: LanguageSpec = LanguageSpec {
-    id: LANGUAGE_ID,
+    id: "javascript",
     file_extensions: &["js", "mjs", "cjs", "jsx"],
     grammar: || tree_sitter_javascript::LANGUAGE.into(),
-    is_comment_kind,
-    normalise_kind,
+    comment_kinds: ecmascript::COMMENT_KINDS,
+    identifier_kinds: ecmascript::IDENTIFIER_KINDS,
+    literal_kinds: ecmascript::LITERAL_KINDS,
+    prologue_kinds: &[],
+    refactor: None,
 };
 
-impl LanguageParser for JavaScriptParser {
-    fn spec(&self) -> &'static LanguageSpec {
-        &SPEC
-    }
-}
+/// The JavaScript implementation of
+/// [`LanguageParser`](crate::lang::LanguageParser).
+pub static PARSER: SpecParser = SpecParser(&SPEC);

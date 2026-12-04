@@ -31,7 +31,8 @@ impl ReportDelta {
     /// testing.
     #[must_use]
     pub fn between(prev: Option<(u64, &Report)>, to_generation: u64, next: &Report) -> Self {
-        let prev_clusters = prev.map_or_default(|(_, report)| clusters_by_id(report));
+        let prev_clusters = prev
+            .map_or_default(|(_, report)| by_id(&report.clusters, |cluster| cluster.id.as_str()));
         let from_generation = prev.map_or(0, |(generation, _)| generation);
 
         let mut clusters_added: Vec<ReportCluster> = Vec::new();
@@ -94,8 +95,8 @@ fn literal_changes(
     previous: Option<&Report>,
     next: &Report,
 ) -> (Vec<LiteralFinding>, Vec<String>, Vec<LiteralFinding>) {
-    let previous = previous.map_or_default(literals_by_id);
-    let next_by_id = literals_by_id(next);
+    let previous = previous.map_or_default(|report| by_id(&report.literal_findings, literal_id));
+    let next_by_id = by_id(&next.literal_findings, literal_id);
     let added = next
         .literal_findings
         .iter()
@@ -121,22 +122,16 @@ fn literal_changes(
 }
 
 /// Indexes literal findings by stable id.
-fn literals_by_id(report: &Report) -> BTreeMap<&str, &LiteralFinding> {
-    report
-        .literal_findings
-        .iter()
-        .map(|finding| (finding.id.as_str(), finding))
-        .collect()
-}
-
 /// Indexes a report's clusters by id. `BTreeMap` keeps the iteration
 /// order deterministic for the `clusters_removed` sort.
-fn clusters_by_id(report: &Report) -> BTreeMap<&str, &ReportCluster> {
-    report
-        .clusters
-        .iter()
-        .map(|cluster| (cluster.id.as_str(), cluster))
-        .collect()
+/// A literal finding's id.
+fn literal_id(finding: &LiteralFinding) -> &str {
+    finding.id.as_str()
+}
+
+/// The entries keyed by `id`, for the delta's before/after joins.
+fn by_id<'a, T>(entries: &'a [T], id: fn(&'a T) -> &'a str) -> BTreeMap<&'a str, &'a T> {
+    entries.iter().map(|entry| (id(entry), entry)).collect()
 }
 
 /// Returns `true` when two clusters with the same id are the same

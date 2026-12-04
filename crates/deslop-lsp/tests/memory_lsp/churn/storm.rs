@@ -2,14 +2,13 @@
 
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use deslop_lsp::server::Session;
 
 use super::{
-    super::MEASURING,
     connected, drain_frames,
     reads::{editor_reads, report_get, report_reads},
-    seeded_root, ALLOCATOR, EDITED_FILE, FIRST_ROUND_ID, MAX_GROWTH_BYTES, WORKER_THREADS,
+    run_measured, seeded_root, ALLOCATOR, EDITED_FILE, FIRST_ROUND_ID, MAX_GROWTH_BYTES,
 };
 
 /// Requests the warm block issues before the heap is measured.
@@ -51,15 +50,7 @@ async fn storm_growth() -> Result<usize> {
 /// its reply is written.
 #[test]
 fn thousands_of_requests_return_the_heap_to_where_it_was() -> Result<()> {
-    let _turn = MEASURING
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(WORKER_THREADS)
-        .enable_all()
-        .build()
-        .context("runtime")?;
-    let grown = runtime.block_on(storm_growth())?;
+    let grown = run_measured(storm_growth())?;
     assert!(
         grown <= MAX_GROWTH_BYTES,
         "{MEASURED_REQUESTS} requests left {grown} more heap bytes held: past the {MAX_GROWTH_BYTES}-byte bound, so a request leaks"

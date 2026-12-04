@@ -13,15 +13,17 @@ use std::{
 use anyhow::{anyhow, Context, Result};
 use deslop_core::{
     embedding::{EmbeddingMode, DEFAULT_MAX_INPUT_CHARS},
-    pipeline::{run, EmbeddingSettings, PipelineConfig},
     EmbeddingProvenance, EmbeddingProvider, EmbeddingSpec, ProviderError, Report,
 };
+use deslop_test_support::pipeline::run_pipeline;
 
 /// Hard context budget used by the issue fixture provider.
 const PROVIDER_CONTEXT_CHARS: usize = 6_000;
 
 /// Embedding dimensionality returned by the issue fixture provider.
 const VECTOR_DIMS: usize = 3;
+/// Low floor that admits the small embedding fixture methods.
+const MIN_NODES: u32 = 2;
 
 #[test]
 fn issue_82_embedding_pass_skips_oversized_subtrees_before_provider_dispatch() -> Result<()> {
@@ -102,19 +104,7 @@ fn issue_82_embedding_pass_skips_oversized_subtrees_before_provider_dispatch() -
 /// Runs the pipeline over `root` with `provider` in `Required` mode —
 /// the shared harness behind every budget test in this file.
 fn run_with_provider(root: &Path, provider: &RecordingBudgetProvider) -> Result<Report> {
-    run(&PipelineConfig {
-        root: root.to_path_buf(),
-        min_nodes: 2,
-        config_path: None,
-        embedding: EmbeddingSettings {
-            mode: EmbeddingMode::Required,
-            provider: Some(provider),
-            batch_yield: None,
-            progress: None,
-        },
-        incremental: false,
-    })
-    .context("pipeline run")
+    run_pipeline(root, MIN_NODES, EmbeddingMode::Required, Some(provider))
 }
 
 /// GH#286: the per-input character budget is a property of the model
@@ -295,14 +285,13 @@ impl EmbeddingProvider for RecordingBudgetProvider {
 
     fn embed_batch(&self, inputs: &[String]) -> Result<Vec<Vec<f32>>, ProviderError> {
         let _previous = self.batch_calls.fetch_add(1, Ordering::SeqCst);
-        let mut lengths = self
-            .input_lengths
+        self.input_lengths
             .lock()
             .map_err(|_| ProviderError::Malformed {
                 provider_id: "issue-82".to_owned(),
                 message: "recorded length lock poisoned".to_owned(),
-            })?;
-        lengths.extend(inputs.iter().map(|input| input.chars().count()));
+            })?
+            .extend(inputs.iter().map(|input| input.chars().count()));
         Ok(inputs.iter().map(|_input| vec![1.0, 0.0, 0.0]).collect())
     }
 }

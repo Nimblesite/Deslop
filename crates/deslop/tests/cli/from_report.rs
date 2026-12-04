@@ -1,17 +1,14 @@
 use super::support::*;
-use crate::common::IDENTICAL_TITLE;
-
-#[path = "from_report/include.rs"]
-mod include;
-
-#[path = "from_report/required.rs"]
-mod required;
-
-#[path = "from_report/reuse.rs"]
-mod reuse;
+use crate::common::{cluster_id, clusters, occurrences, IDENTICAL_TITLE};
 
 #[path = "from_report/freshness.rs"]
 mod freshness;
+#[path = "from_report/include.rs"]
+mod include;
+#[path = "from_report/required.rs"]
+mod required;
+#[path = "from_report/reuse.rs"]
+mod reuse;
 
 /// Writes `report_body` to `<tmp>/<file_name>`, runs the CLI in
 /// `--from-report` replay mode over it (adding `--no-color` when
@@ -58,8 +55,7 @@ fn from_report_preserves_current_report_fields_issue_85() -> Result<()> {
     let out = outputs_under(tmp.path());
     replay_report(tmp.path(), "current.json", current_report, true)?;
     let json = read_json_report(&out.json)?;
-    assert_eq!(metric_field(&json, "analysed_loc").as_u64(), Some(0));
-    assert_eq!(metric_field(&json, "duplicated_loc").as_u64(), Some(0));
+    assert_zero_loc_metrics(&json);
     assert_eq!(threshold_field(&json, "source").as_str(), Some("none"));
     assert_eq!(
         json.get("clusters")
@@ -190,35 +186,25 @@ fn cross_cluster_collapse_removes_occurrence_subset_clusters() -> Result<()> {
     let (_tmp, out, mut cmd) = fixture_run("csharp-prologue-false-positive")?;
     let _assertion = cmd.args(["--min-nodes", "2"]).assert().success();
     let json = read_json_report(&out.json)?;
-    let clusters = json
-        .get("clusters")
-        .and_then(|v| v.as_array())
-        .ok_or_else(|| anyhow::anyhow!("clusters missing from report"))?;
-    let clones = assert_finding_weights(clusters)?;
+    let clones = assert_finding_weights(clusters(&json))?;
     assert!(
         !clones.is_empty(),
         "the fixture must retain genuine clones: {json}"
     );
     for (index_a, cluster_a) in clones.iter().enumerate() {
-        let occs_a: &[serde_json::Value] = cluster_a
-            .get("occurrences")
-            .and_then(|v| v.as_array())
-            .map_or(&[], Vec::as_slice);
+        let occs_a = occurrences(cluster_a);
         for (index_b, cluster_b) in clones.iter().enumerate() {
             if index_a == index_b {
                 continue;
             }
-            let occs_b: &[serde_json::Value] = cluster_b
-                .get("occurrences")
-                .and_then(|v| v.as_array())
-                .map_or(&[], Vec::as_slice);
+            let occs_b = occurrences(cluster_b);
             // [CLONE-KIND-FOLD] A subset the engine grades stronger than its
             // container states a relation the container does not.
             if kind_strength(cluster_b) <= kind_strength(cluster_a)
                 && all_occurrences_json_contained(occs_b, occs_a)
             {
-                let id_a = cluster_a.get("id").and_then(|v| v.as_str()).unwrap_or("?");
-                let id_b = cluster_b.get("id").and_then(|v| v.as_str()).unwrap_or("?");
+                let id_a = cluster_id(cluster_a);
+                let id_b = cluster_id(cluster_b);
                 anyhow::bail!(
                     "cluster {id_b} is a strict occurrence-subset of cluster {id_a} — \
                      cross-cluster overlap collapse must prevent this redundancy; \

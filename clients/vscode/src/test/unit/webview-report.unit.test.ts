@@ -4,7 +4,7 @@
 import * as assert from "node:assert/strict";
 import * as ts from "typescript";
 
-import { descendants, parseWebviewSource } from "./webview-source.helpers";
+import { clusterBadgeLabelTemplates, descendants, parseWebviewSource } from "./webview-source.helpers";
 
 const REPORT_WEBVIEW_SOURCE = "report/main.tsx";
 
@@ -28,51 +28,6 @@ function hasOccurrenceCountCall(root: ts.Node): boolean {
       ts.isIdentifier(node.expression) &&
       node.expression.text === "occurrenceCount",
   ).length > 0;
-}
-
-function templateText(node: ts.TemplateLiteral): string {
-  if (ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
-  const parts: string[] = [node.head.text];
-  for (const span of node.templateSpans) {
-    parts.push("${", span.expression.getText(), "}", span.literal.text);
-  }
-  return parts.join("");
-}
-
-function clusterBadgeLabelTemplates(root: ts.Node): string[] {
-  const out: string[] = [];
-  function visit(node: ts.Node): void {
-    if (
-      (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) &&
-      ts.isIdentifier(node.tagName) &&
-      node.tagName.text === "ClusterBadge"
-    ) {
-      for (const attr of node.attributes.properties) {
-        if (
-          ts.isJsxAttribute(attr) &&
-          attr.name.getText() === "label" &&
-          attr.initializer &&
-          ts.isJsxExpression(attr.initializer) &&
-          attr.initializer.expression &&
-          ts.isTemplateExpression(attr.initializer.expression)
-        ) {
-          out.push(templateText(attr.initializer.expression));
-        } else if (
-          ts.isJsxAttribute(attr) &&
-          attr.name.getText() === "label" &&
-          attr.initializer &&
-          ts.isJsxExpression(attr.initializer) &&
-          attr.initializer.expression &&
-          ts.isNoSubstitutionTemplateLiteral(attr.initializer.expression)
-        ) {
-          out.push(attr.initializer.expression.text);
-        }
-      }
-    }
-    node.forEachChild(visit);
-  }
-  visit(root);
-  return out;
 }
 
 suite("report webview occurrence counts", () => {

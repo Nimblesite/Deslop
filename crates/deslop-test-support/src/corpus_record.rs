@@ -16,7 +16,6 @@ use std::{
 };
 
 use anyhow::{Context, Result};
-use serde::Serialize;
 use serde_json::{json, Value};
 
 use crate::{
@@ -27,19 +26,20 @@ use crate::{
         run::{report_stem, write_scorecard, Scoring},
         RunCost,
     },
+    write_json_pretty as write_pretty,
 };
 
 /// Where the corpus tests' scorecards live, relative to the repository root.
 /// Git-ignored with the rest of `.corpus/`.
 pub const RECORD_DIR: &str = ".corpus/test-corpus";
 /// The run manifest the scorer reads.
-const RUN_MANIFEST: &str = "run.json";
+pub const RUN_MANIFEST: &str = "run.json";
 /// The scan's report, kept beside the scorecard it feeds.
-const REPORT_FILE: &str = "report.json";
+pub const REPORT_FILE: &str = "report.json";
 /// What the scan cost, stamped with the binary that ran it.
-const TIMING_FILE: &str = "timing.json";
+pub const TIMING_FILE: &str = "timing.json";
 /// The curated checks the test evaluated, and what failed.
-const CHECKS_FILE: &str = "checks.json";
+pub const CHECKS_FILE: &str = "checks.json";
 /// Where a repository's clone register would be, relative to the root.
 const REGISTER_DIR: &str = "corpus/register";
 /// How much of the binary's fingerprint names its column — the same length
@@ -133,12 +133,6 @@ fn write_record(dir: &Path, record: &Record<'_>, binary_sha: &str) -> Result<()>
         &RunCost::measured(record.cost, binary_sha),
     )?;
     write_pretty(&dir.join(CHECKS_FILE), &record.checks)
-}
-
-/// Writes `value` as pretty JSON with a trailing newline.
-fn write_pretty<T: Serialize>(path: &Path, value: &T) -> Result<()> {
-    fs::write(path, serde_json::to_string_pretty(value)? + "\n")
-        .with_context(|| format!("cannot write {}", path.display()))
 }
 
 /// The run manifest for one record, its paths relative to the repository root

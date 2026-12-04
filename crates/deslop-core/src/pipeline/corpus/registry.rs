@@ -22,33 +22,24 @@ pub fn parser_for_language<'a>(
 #[must_use]
 pub fn default_parsers() -> Vec<Box<dyn LanguageParser>> {
     use crate::lang::{
-        c::CParser,
-        csharp::CSharpParser,
-        dart::DartParser,
-        fsharp::FSharpParser,
-        go::GoParser,
-        javascript::JavaScriptParser,
-        osprey::OspreyParser,
-        php::PhpParser,
-        python::PythonParser,
-        rust_lang::RustParser,
-        typescript::{TsxParser, TypeScriptParser},
+        c, csharp, dart, fsharp, go, javascript, osprey::OspreyParser, php, python, rust_lang,
+        typescript,
     };
     vec![
         Box::new(OspreyParser::new()),
         Box::new(OspreyParser::ml()),
         Box::new(OspreyParser::python()),
-        Box::new(CSharpParser::new()),
-        Box::new(RustParser::new()),
-        Box::new(PythonParser::new()),
-        Box::new(DartParser::new()),
-        Box::new(JavaScriptParser::new()),
-        Box::new(TypeScriptParser::new()),
-        Box::new(TsxParser::new()),
-        Box::new(PhpParser::new()),
-        Box::new(FSharpParser::new()),
-        Box::new(GoParser::new()),
-        Box::new(CParser::new()),
+        Box::new(csharp::PARSER),
+        Box::new(rust_lang::PARSER),
+        Box::new(python::PARSER),
+        Box::new(dart::PARSER),
+        Box::new(javascript::PARSER),
+        Box::new(typescript::PARSER),
+        Box::new(typescript::TSX_PARSER),
+        Box::new(php::PARSER),
+        Box::new(fsharp::PARSER),
+        Box::new(go::PARSER),
+        Box::new(c::PARSER),
     ]
 }
 

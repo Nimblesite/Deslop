@@ -306,19 +306,13 @@ fn same_file_generic_variants_survive_a_wider_cross_file_clone() -> Result<()> {
 }
 
 fn has_distinct_provider_occurrences(cluster: &serde_json::Value) -> bool {
-    let in_file: Vec<_> = occurrences(cluster)
-        .iter()
-        .filter(|occurrence| {
-            occurrence_path(occurrence).is_ok_and(|path| path.ends_with(PROVIDER_SYNC_FILE))
-        })
-        .collect();
+    let in_file = occurrences_in(cluster, PROVIDER_SYNC_FILE);
     in_file.len() == usize::try_from(PROVIDER_PAIR_SIZE).unwrap_or_default()
-        && in_file.iter().any(|occurrence| {
-            occurrence_line_span(occurrence)
-                == (*FIRST_PROVIDER_LINES.start(), *FIRST_PROVIDER_LINES.end())
-        })
-        && in_file.iter().any(|occurrence| {
-            occurrence_line_span(occurrence)
-                == (*SECOND_PROVIDER_LINES.start(), *SECOND_PROVIDER_LINES.end())
-        })
+        && [FIRST_PROVIDER_LINES, SECOND_PROVIDER_LINES]
+            .iter()
+            .all(|lines| {
+                in_file.iter().any(|occurrence| {
+                    occurrence_line_span(occurrence) == (*lines.start(), *lines.end())
+                })
+            })
 }

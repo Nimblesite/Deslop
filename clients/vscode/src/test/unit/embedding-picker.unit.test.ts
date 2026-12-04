@@ -1,5 +1,4 @@
 import { observeStoreChanges } from "../storeChanges";
-import { FIXTURE_ROUTING } from "../cluster.helpers";
 // Unit: pure helper logic inside embeddingPicker. Runs under vscode-test so
 // the transitive `vscode` import resolves against the real host.
 
@@ -17,8 +16,8 @@ import {
   turnEmbeddingsOff,
 } from "../../commands/embeddingPicker";
 import { ReportStore } from "../../reportStore";
-import { EmbeddingModelInfo, ReportDelta } from "../../types/report";
-import { emptyReport, repoMetrics } from "./report.helpers";
+import { EmbeddingModelInfo } from "../../types/report";
+import { delta, emptyReport, repoMetrics } from "./report.helpers";
 
 const OLLAMA_PROVIDER_ID = "ollama";
 const NOMIC_MODEL_ID = "nomic-embed-text";
@@ -41,6 +40,19 @@ const BROKEN_MODEL_ID = "broken-model";
 const STRING_FAILURE_MESSAGE = "string failure";
 const NONE_ENTRY_KIND = "none";
 const REFRESH_ENTRY_KIND = "refresh";
+
+/** The params the one `embeddingSetModel` request must carry for `modelId` under Ollama. */
+function setModelParams(modelId: string): Record<string, string> {
+  return { provider_id: OLLAMA_PROVIDER_ID, model_id: modelId };
+}
+
+/** The workspace settings Deslop persists after choosing `modelId` under Ollama, asserted. */
+function assertPersistedModel(modelId: string): void {
+  const cfg = vscode.workspace.getConfiguration(DESLOP_CONFIG_SECTION);
+  assert.equal(cfg.get<string>(EMBEDDING_PROVIDER_SETTING), OLLAMA_PROVIDER_ID);
+  assert.equal(cfg.get<string>(EMBEDDING_MODEL_SETTING), modelId);
+  assert.equal(cfg.get<string>(EMBEDDING_MODE_SETTING), EMBEDDINGS_AUTO_MODE);
+}
 
 function newStore(embedding?: {
   provider_id: string;
@@ -215,32 +227,20 @@ suite("embeddingPicker helpers", () => {
   test("setModel happy path persists the workspace config", async () => {
     const { calls, client } = recordingClient();
     await setModel(client, model(OLLAMA_PROVIDER_ID, CODE_MODEL_ID));
-    const cfg = vscode.workspace.getConfiguration(DESLOP_CONFIG_SECTION);
     assert.equal(calls.length, 1, `expected one RPC call, got ${JSON.stringify(calls)}`);
     assert.equal(calls[0]?.method, EMBEDDING_SET_MODEL_METHOD);
-    assert.deepEqual(calls[0]?.params, {
-      provider_id: OLLAMA_PROVIDER_ID,
-      model_id: CODE_MODEL_ID,
-    });
-    assert.equal(cfg.get<string>(EMBEDDING_PROVIDER_SETTING), OLLAMA_PROVIDER_ID);
-    assert.equal(cfg.get<string>(EMBEDDING_MODEL_SETTING), CODE_MODEL_ID);
-    assert.equal(cfg.get<string>(EMBEDDING_MODE_SETTING), EMBEDDINGS_AUTO_MODE);
+    assert.deepEqual(calls[0]?.params, setModelParams(CODE_MODEL_ID));
+    assertPersistedModel(CODE_MODEL_ID);
   });
 
   test("setModel dispatches deslop/embeddingSetModel with the chosen provider + model", async () => {
     const { calls, client } = recordingClient();
     await setModel(client, model(OLLAMA_PROVIDER_ID, NOMIC_MODEL_ID));
     const swap = calls.find((call) => call.method === EMBEDDING_SET_MODEL_METHOD);
-    const cfg = vscode.workspace.getConfiguration(DESLOP_CONFIG_SECTION);
     assert.equal(calls.length, 1, `setModel must dispatch exactly one RPC: ${JSON.stringify(calls)}`);
     assert.ok(swap, `expected embeddingSetModel request; got ${JSON.stringify(calls)}`);
-    assert.deepEqual(swap.params, {
-      provider_id: OLLAMA_PROVIDER_ID,
-      model_id: NOMIC_MODEL_ID,
-    });
-    assert.equal(cfg.get<string>(EMBEDDING_PROVIDER_SETTING), OLLAMA_PROVIDER_ID);
-    assert.equal(cfg.get<string>(EMBEDDING_MODEL_SETTING), NOMIC_MODEL_ID);
-    assert.equal(cfg.get<string>(EMBEDDING_MODE_SETTING), EMBEDDINGS_AUTO_MODE);
+    assert.deepEqual(swap.params, setModelParams(NOMIC_MODEL_ID));
+    assertPersistedModel(NOMIC_MODEL_ID);
   });
 
   test("setModelFromPicker marks the store's pending model BEFORE dispatching the RPC", async () => {
@@ -257,13 +257,9 @@ suite("embeddingPicker helpers", () => {
       return undefined;
     });
     await setModelFromPicker(client, store, model(OLLAMA_PROVIDER_ID, NOMIC_MODEL_ID));
-    const cfg = vscode.workspace.getConfiguration(DESLOP_CONFIG_SECTION);
     assert.equal(calls.length, 1, `expected one RPC call, got ${JSON.stringify(calls)}`);
     assert.equal(calls[0]?.method, EMBEDDING_SET_MODEL_METHOD);
-    assert.deepEqual(calls[0]?.params, {
-      provider_id: OLLAMA_PROVIDER_ID,
-      model_id: NOMIC_MODEL_ID,
-    });
+    assert.deepEqual(calls[0]?.params, setModelParams(NOMIC_MODEL_ID));
     assert.ok(
       events.includes(`rpc(${NOMIC_MODEL_ID})`),
       `RPC must fire with pending model already set; got ${JSON.stringify(events)}`,
@@ -278,9 +274,7 @@ suite("embeddingPicker helpers", () => {
       NOMIC_MODEL_ID,
       "pending model stays set until the new report arrives",
     );
-    assert.equal(cfg.get<string>(EMBEDDING_PROVIDER_SETTING), OLLAMA_PROVIDER_ID);
-    assert.equal(cfg.get<string>(EMBEDDING_MODEL_SETTING), NOMIC_MODEL_ID);
-    assert.equal(cfg.get<string>(EMBEDDING_MODE_SETTING), EMBEDDINGS_AUTO_MODE);
+    assertPersistedModel(NOMIC_MODEL_ID);
   });
 
   test("buildItems marks the 'Ollama models' header as a non-pickable separator", () => {
@@ -452,23 +446,6 @@ suite("embeddingPicker helpers", () => {
   });
 });
 
-function emptyDelta(toGeneration: number): ReportDelta {
-  return {
-      routing: FIXTURE_ROUTING,
-    from_generation: 0,
-    to_generation: toGeneration,
-    clusters_added: [],
-    clusters_removed: [],
-    clusters_updated: [],
-    literal_findings_added: [],
-    literal_findings_removed: [],
-    literal_findings_updated: [],
-    metrics: repoMetrics(),
-    cache_stats: { hits: 0, misses: 0 },
-    tool_version: "x",
-  };
-}
-
 suite("turn embeddings off", () => {
   teardown(async () => {
     await vscode.workspace
@@ -479,7 +456,9 @@ suite("turn embeddings off", () => {
   test("turnEmbeddingsOff sends the off request, persists mode=off, and applies the returned delta", async () => {
     const store = newStore();
     const { calls, client } = recordingClient((method) =>
-      method === REPORT_DELTA_METHOD ? emptyDelta(7) : null,
+      method === REPORT_DELTA_METHOD
+        ? delta({ from_generation: 0, to_generation: 7, tool_version: "x" })
+        : null,
     );
 
     await turnEmbeddingsOff(client, store);

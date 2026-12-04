@@ -1,8 +1,10 @@
+import { BYTE_RANGE_FIELD_OVERRIDES } from "./field-overrides.mjs";
+
 export const REPORT_TYPE_CONFIG = {
   ReportOccurrence: {
     docs: "One clone occurrence at an exact source range.",
     derives: ["Debug", "Clone", "PartialEq", "Serialize", "Deserialize"],
-    fieldOverrides: { path: "PathBuf", start_byte: "usize", end_byte: "usize" },
+    fieldOverrides: BYTE_RANGE_FIELD_OVERRIDES,
     fieldSerdeAttrs: {
       in_diff: ["default", 'skip_serializing_if = "Option::is_none"'],
     },
@@ -51,7 +53,7 @@ export const REPORT_TYPE_CONFIG = {
   PairEndpoint: {
     docs: "One exact endpoint of an explicit pair comparison.",
     derives: ["Debug", "Clone", "PartialEq", "Eq", "Hash", "Serialize", "Deserialize"],
-    fieldOverrides: { path: "PathBuf", start_byte: "usize", end_byte: "usize" },
+    fieldOverrides: BYTE_RANGE_FIELD_OVERRIDES,
     fieldDocs: {
       path: "Workspace-relative or absolute source path.",
       start_byte: "Inclusive endpoint byte offset.",
@@ -154,7 +156,7 @@ export const REPORT_TYPE_CONFIG = {
   LiteralOccurrence: {
     docs: "One exact source occurrence in a dedicated literal finding.",
     derives: ["Debug", "Clone", "PartialEq", "Serialize", "Deserialize"],
-    fieldOverrides: { path: "PathBuf", start_byte: "usize", end_byte: "usize", unused_confidence: "Option<u8>" },
+    fieldOverrides: { ...BYTE_RANGE_FIELD_OVERRIDES, unused_confidence: "Option<u8>" },
     fieldDocs: {
       path: "Workspace-relative source path.",
       start_byte: "Inclusive byte offset.",
@@ -196,7 +198,7 @@ export const REPORT_TYPE_CONFIG = {
   RangeParams: {
     docs: "Exact source range used to scope a live query.",
     derives: ["Debug", "Clone", "Serialize", "Deserialize"],
-    fieldOverrides: { path: "PathBuf", start_byte: "usize", end_byte: "usize" },
+    fieldOverrides: BYTE_RANGE_FIELD_OVERRIDES,
     fieldDocs: { path: "Source path.", start_byte: "Inclusive range start.", end_byte: "Exclusive range end." },
   },
   ClusterIdParams: {

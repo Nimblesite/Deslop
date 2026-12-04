@@ -8,8 +8,7 @@
 // Usage: node scripts/actions/action-cache-key.mjs <version> <runnerOs> <scanPath> <scope> <runId>
 
 import { createHash } from "node:crypto";
-import { pathToFileURL } from "node:url";
-
+import { runWhenEntry } from "../lib/run-when-entry.mjs";
 import { writeOutputs } from "./action-github-output.mjs";
 
 /** Hex characters of the scan-root digest kept in the key. */
@@ -53,6 +52,4 @@ function main(argv) {
   writeOutputs(cacheKey({ version, runnerOs, scanPath, scope, runId }));
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main(process.argv.slice(2));
-}
+runWhenEntry(import.meta.url, main);

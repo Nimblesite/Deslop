@@ -3,7 +3,7 @@
 //! judgments, and every judged pair that went backwards against an earlier run.
 
 use super::{
-    cells::{counted, cpu, cpu_rate, header, megabytes, or_absent, row, score_cell, seconds},
+    cells::{cost_row, counted, header, megabytes, or_absent, score_cell},
     Scorecard,
 };
 use crate::corpus_score::{
@@ -79,23 +79,21 @@ fn host_line(host: &Host) -> String {
 
 /// One repository's row.
 fn repo_row(repo: &RepoRecord) -> String {
-    let cost = repo.cost.as_ref();
-    row(&[
-        format!("{} ({})", repo.name, repo.language),
-        (if repo.matches_judgments {
-            MATCHES
-        } else {
-            MISMATCHES
-        })
-        .to_owned(),
-        score_cell(repo.score_percent),
-        format!("{}/{}", repo.clearly_in_found, repo.clearly_in_total),
-        format!("{}/{}", repo.clearly_out_absent, repo.clearly_out_total),
-        or_absent(cost.map(|cost| cost.elapsed_ms), seconds),
-        cpu(cost.and_then(|cost| cost.cpu_seconds)),
-        cpu_rate(cost.and_then(|cost| cost.peak_cpu_percent)),
-        megabytes(cost.and_then(|cost| cost.peak_rss_mb)),
-    ])
+    cost_row(
+        vec![
+            format!("{} ({})", repo.name, repo.language),
+            (if repo.matches_judgments {
+                MATCHES
+            } else {
+                MISMATCHES
+            })
+            .to_owned(),
+            score_cell(repo.score_percent),
+            format!("{}/{}", repo.clearly_in_found, repo.clearly_in_total),
+            format!("{}/{}", repo.clearly_out_absent, repo.clearly_out_total),
+        ],
+        repo.cost.as_ref(),
+    )
 }
 
 /// Whether anything went backwards, and every pair that did.

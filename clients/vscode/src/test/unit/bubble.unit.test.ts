@@ -11,22 +11,31 @@ import {
 import * as liveBubble from "../../bubble/live";
 import { clusterHoverMarkdown } from "../../clusterHover";
 import { kindTitle, ReportCluster } from "../../types/report";
-import { FIXTURE_KIND, occurrence, wireCluster } from "../cluster.helpers";
+import { FIXTURE_KIND, pairCluster } from "../cluster.helpers";
 import { assertCanonicalComparison } from "./comparison.helpers";
 
 const IDENTICAL_KIND = "identical";
+const SLUG_FIXTURE_ID = "ab3f9c2def012345";
+const HOVER_CLUSTER_ID = "abcdef0123456789";
+const HOVER_CLUSTER_MASS = 3;
+const HOVER_CLUSTER_NODE_COUNT = 4;
+const HOVER_CLUSTER_COPIES = 4;
+const HOVER_PATHS = ["/tmp/a/b/Alpha.cs", "/tmp/a/b/Beta.cs"] as const;
 
 function cluster(): ReportCluster {
-  return wireCluster({
-    id: "abcdef0123456789",
-    mass: 3,
-    canonical_node_count: 4,
-    occurrences: [
-      occurrence("/tmp/a/b/Alpha.cs", 0, 10),
-      occurrence("/tmp/a/b/Beta.cs", 0, 10),
-    ],
-    occurrence_count: 4,
-  });
+  return pairCluster(HOVER_CLUSTER_ID, HOVER_CLUSTER_MASS, HOVER_PATHS, HOVER_CLUSTER_NODE_COUNT, HOVER_CLUSTER_COPIES);
+}
+
+/** The fixture cluster re-slugged to `ab3f9c2`, for hover-headline checks. */
+function slugFixture(): ReportCluster {
+  const reSlugged = cluster();
+  reSlugged.id = SLUG_FIXTURE_ID;
+  return reSlugged;
+}
+
+/** The first line of a markdown hover: the headline a user reads first. */
+function headline(markdown: { value: string }): string {
+  return markdown.value.split("\n")[0] ?? "";
 }
 
 suite("bubble rendering helpers", () => {
@@ -123,8 +132,7 @@ suite("bubble rendering helpers", () => {
   // the first line — never the taxonomy jargon ([CLONE-KIND-LABELS]).
   test("bubbleHover title is the plain human clone kind (#30)", () => {
     const c = cluster();
-    const text = bubbleHover(c).value;
-    const firstLine = text.split("\n")[0] ?? "";
+    const firstLine = headline(bubbleHover(c));
     assert.match(
       firstLine,
       new RegExp(`\\*\\*[0-9a-f]+ ${kindTitle(FIXTURE_KIND)}\\*\\*`),
@@ -132,7 +140,7 @@ suite("bubble rendering helpers", () => {
     );
     assert.doesNotMatch(firstLine, /Type-/, `no taxonomy jargon in the title: ${firstLine}`);
     const identical = { ...c, kind: IDENTICAL_KIND } as const;
-    const identicalFirstLine = bubbleHover(identical).value.split("\n")[0] ?? "";
+    const identicalFirstLine = headline(bubbleHover(identical));
     assert.match(
       identicalFirstLine,
       new RegExp(`\\*\\*[0-9a-f]+ ${kindTitle(IDENTICAL_KIND)}\\*\\*`),
@@ -181,9 +189,7 @@ suite("bubble rendering helpers", () => {
   // slug prefix and instance count. No raw signal scores, no taxonomy
   // tags, no interpretation prose on line 1.
   test("bubbleHover first line carries slug, bold label, and count (#32)", () => {
-    const c = cluster();
-    const text = bubbleHover(c).value;
-    const firstLine = text.split("\n")[0] ?? "";
+    const firstLine = headline(bubbleHover(cluster()));
     assert.match(
       firstLine,
       /\*\*[0-9a-f]+ [A-Z][A-Za-z ]+\*\* ×/,
@@ -249,10 +255,9 @@ suite("bubble rendering helpers", () => {
   // use the cluster's stable slug (first 7 hex chars of cluster.id) and
   // close the bold delimiters cleanly.
   test("compact hover uses stable slug, not rank, and closes bold cleanly", () => {
-    const c = cluster();
-    c.id = "ab3f9c2def012345";
-    const md = clusterHoverMarkdown(c, { showVerdict: false, presentation: "compact" });
-    const firstLine = md.value.split("\n")[0] ?? "";
+    const firstLine = headline(
+      clusterHoverMarkdown(slugFixture(), { showVerdict: false, presentation: "compact" }),
+    );
 
     assert.doesNotMatch(
       firstLine,
@@ -272,10 +277,7 @@ suite("bubble rendering helpers", () => {
   });
 
   test("full hover uses stable slug, not rank, in the bold headline", () => {
-    const c = cluster();
-    c.id = "ab3f9c2def012345";
-    const md = clusterHoverMarkdown(c, { showVerdict: true });
-    const firstLine = md.value.split("\n")[0] ?? "";
+    const firstLine = headline(clusterHoverMarkdown(slugFixture(), { showVerdict: true }));
 
     assert.doesNotMatch(
       firstLine,

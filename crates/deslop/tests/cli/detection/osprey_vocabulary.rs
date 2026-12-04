@@ -17,10 +17,8 @@ const EXPECTED_LANGUAGE: &str = "osprey";
 
 #[test]
 fn renamed_osprey_handlers_with_no_surviving_literal_are_not_reported() -> Result<()> {
-    let (tmp, root) = seeded_fixture_root(FIXTURE)?;
-    let prefix = tmp.path().join(REPORT_OUTPUT_STEM);
-    run_scan(&root, &prefix, &[])?;
-    let json = fs::read_to_string(with_ext(&prefix, "json"))?;
+    let (_tmp, root, out) = seeded_run(FIXTURE, &[])?;
+    let json = fs::read_to_string(&out.json)?;
     assert_eq!(
         files_analysed(&json)?,
         EXPECTED_FILES,

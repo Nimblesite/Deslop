@@ -33,6 +33,7 @@ const LINUX_PLATFORM = "linux";
 const ARM64_ARCH = "arm64";
 const X64_ARCH = "x64";
 const EXECUTABLE_MODE = 0o755;
+const NON_EXECUTABLE_MODE = 0o644;
 const MISSING_BINARY_PATH = "/nope";
 const EMPTY_PATH_ENV_VALUE = "";
 
@@ -45,6 +46,34 @@ function platformId(): string {
 function writeVersionScript(filePath: string, name: string, version: string): void {
   writeFileSync(filePath, `#!/bin/sh\necho '${name} ${version}'\n`);
   chmodSync(filePath, EXECUTABLE_MODE);
+}
+
+function assertVersionScriptRejected(tmpDir: string, fixtureName: string, scriptName: string, version: string, expected: RegExp): void {
+  const extension = resolve(tmpDir, fixtureName);
+  const binaryDirectory = resolve(extension, BINARY_DIRECTORY, platformId());
+  mkdirSync(binaryDirectory, { recursive: true });
+  writeVersionScript(resolve(binaryDirectory, LSP_BINARY_NAME), scriptName, version);
+  assert.throws(
+    () => resolveBinary(extension, LSP_KIND, manifest(), {}, { [PATH_ENV_VAR]: EMPTY_PATH_ENV_VALUE }),
+    expected,
+  );
+}
+
+/** Stages `script` as the binary `binaryName` under `dir`'s platform folder, with `mode`. */
+function stageBinary(dir: string, binaryName: string, script: string, mode: number = EXECUTABLE_MODE): string {
+  const binary = resolve(dir, BINARY_DIRECTORY, platformId(), binaryName);
+  mkdirSync(resolve(binary, ".."), { recursive: true });
+  writeFileSync(binary, script);
+  chmodSync(binary, mode);
+  return binary;
+}
+
+/** `resolveBinary` of `kind` over `dir` fails verification, and the error says `fragment`. */
+function assertProbeRejected(dir: string, kind: BinaryKind, fragment: string): void {
+  assert.throws(
+    () => resolveBinary(dir, kind, manifest()),
+    (err: unknown) => err instanceof BinaryVerificationError && err.message.includes(fragment),
+  );
 }
 
 // A binary whose FIRST exec stalls past the warm probe budget and whose
@@ -217,31 +246,11 @@ suite("binary resolver", () => {
   });
 
   test("binary name mismatch blocks activation", () => {
-    const mismatchExt = resolve(tmp, "mismatch-ext");
-    const mismatchBin = resolve(mismatchExt, BINARY_DIRECTORY, platformId());
-    mkdirSync(mismatchBin, { recursive: true });
-    writeVersionScript(resolve(mismatchBin, LSP_BINARY_NAME), PRODUCT_ID, EXPECTED_VERSION);
-    assert.throws(
-      () =>
-        resolveBinary(mismatchExt, LSP_KIND, manifest(), {}, {
-          [PATH_ENV_VAR]: EMPTY_PATH_ENV_VALUE,
-        }),
-      /Found deslop 0\.1\.0/,
-    );
+    assertVersionScriptRejected(tmp, "mismatch-ext", PRODUCT_ID, EXPECTED_VERSION, /Found deslop 0\.1\.0/);
   });
 
   test("bundled version mismatch blocks activation", () => {
-    const staleExt = resolve(tmp, "stale-ext");
-    const staleBin = resolve(staleExt, BINARY_DIRECTORY, platformId());
-    mkdirSync(staleBin, { recursive: true });
-    writeVersionScript(resolve(staleBin, LSP_BINARY_NAME), LSP_BINARY_NAME, MISMATCH_VERSION);
-    assert.throws(
-      () =>
-        resolveBinary(staleExt, LSP_KIND, manifest(), {}, {
-          [PATH_ENV_VAR]: EMPTY_PATH_ENV_VALUE,
-        }),
-      /Expected 0\.1\.0/,
-    );
+    assertVersionScriptRejected(tmp, "stale-ext", LSP_BINARY_NAME, MISMATCH_VERSION, /Expected 0\.1\.0/);
   });
 
   test("UnsupportedPlatformError has expected shape", () => {
@@ -330,29 +339,14 @@ suite("deployment manifest edges", () => {
 
   test("a binary that exits non-zero fails verification with its stderr", () => {
     const dir = resolve(tmp, "crash");
-    const probe = resolve(dir, BINARY_DIRECTORY, platformId(), LSP_BINARY_NAME);
-    mkdirSync(resolve(probe, ".."), { recursive: true });
-    writeFileSync(probe, "#!/bin/sh\necho 'boom' >&2\nexit 3\n");
-    chmodSync(probe, EXECUTABLE_MODE);
-    assert.throws(
-      () => resolveBinary(dir, LSP_KIND, manifest()),
-      (err: unknown) =>
-        err instanceof BinaryVerificationError && err.message.includes("boom"),
-    );
+    stageBinary(dir, LSP_BINARY_NAME, "#!/bin/sh\necho 'boom' >&2\nexit 3\n");
+    assertProbeRejected(dir, LSP_KIND, "boom");
   });
 
   test("a binary that prints an unparsable version line fails verification with the raw line", () => {
     const dir = resolve(tmp, "garbage");
-    const probe = resolve(dir, BINARY_DIRECTORY, platformId(), MCP_BINARY_NAME);
-    mkdirSync(resolve(probe, ".."), { recursive: true });
-    writeFileSync(probe, `#!/bin/sh\necho 'totally-unparsable'\n`);
-    chmodSync(probe, EXECUTABLE_MODE);
-    assert.throws(
-      () => resolveBinary(dir, MCP_KIND, manifest()),
-      (err: unknown) =>
-        err instanceof BinaryVerificationError &&
-        err.message.includes("totally-unparsable"),
-    );
+    stageBinary(dir, MCP_BINARY_NAME, `#!/bin/sh\necho 'totally-unparsable'\n`);
+    assertProbeRejected(dir, MCP_KIND, "totally-unparsable");
   });
 
   test("loadDeploymentManifest reads shipwright.json two levels above the extension path", () => {
@@ -403,10 +397,7 @@ suite("deployment manifest probe edges", () => {
     base.hosts = { vscode: { activationVerifies: ["ghost"] } };
     // resolvedBinary stamps the kind only after a fully verified binary,
     // so the probe target must exist with the expected version first.
-    const ghost = resolve(tmp, BINARY_DIRECTORY, platformId(), "ghost");
-    mkdirSync(resolve(ghost, ".."), { recursive: true });
-    writeFileSync(ghost, `#!/bin/sh\necho 'ghost ${EXPECTED_VERSION}'\n`);
-    chmodSync(ghost, EXECUTABLE_MODE);
+    stageBinary(tmp, "ghost", `#!/bin/sh\necho 'ghost ${EXPECTED_VERSION}'\n`);
     assert.throws(
       () => resolveHostBinaries(tmp, "vscode", base),
       (err: unknown) =>
@@ -416,10 +407,7 @@ suite("deployment manifest probe edges", () => {
 
   test("an existing but non-executable probe target fails verification with the spawn error", () => {
     const dir = resolve(tmp, "noexec");
-    const probe = resolve(dir, BINARY_DIRECTORY, platformId(), LSP_BINARY_NAME);
-    mkdirSync(resolve(probe, ".."), { recursive: true });
-    writeFileSync(probe, "#!/bin/sh\necho 'deslop-lsp 0.1.0'\n");
-    chmodSync(probe, 0o644);
+    stageBinary(dir, LSP_BINARY_NAME, "#!/bin/sh\necho 'deslop-lsp 0.1.0'\n", NON_EXECUTABLE_MODE);
     assert.throws(
       () => resolveBinary(dir, LSP_KIND, manifest()),
       (err: unknown) =>

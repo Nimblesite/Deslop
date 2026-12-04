@@ -1,6 +1,46 @@
 import { expect, test } from "./helpers/issues.js";
+import { expectNoHorizontalOverflow } from "./helpers/layout.js";
+import { contrastRatio, READABLE_CONTRAST } from "./helpers/contrast.js";
 
 const DOCS_LINK_COUNT = 13;
+const PHONE_VIEWPORT = { width: 390, height: 844 };
+const DESKTOP_VIEWPORT = { width: 1440, height: 900 };
+const DOCS_CLUSTER_PANEL_ROUTE = "/docs/vscode-cluster-panel/";
+const RETIRED_OSPREY_DOC_LINK = 'a[href$="/docs/osprey/"]';
+
+/** The docs sidebar: every documented page linked once, and never the retired Osprey page. */
+async function expectDocsNavLinks(page) {
+  const docsNav = page.locator(".docs-sidebar__nav");
+  await expect(docsNav.locator("a")).toHaveCount(DOCS_LINK_COUNT);
+  await expect(docsNav.locator(RETIRED_OSPREY_DOC_LINK)).toHaveCount(0);
+  return docsNav;
+}
+
+/** The page's total height stays within a viewport of `height`. */
+async function expectPageFitsViewportHeight(page, height) {
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(height);
+}
+
+/** A box starts exactly where the sidebar ends. */
+function expectRightOfSidebar(box, sidebarBox) {
+  expect(box.x).toBeCloseTo(sidebarBox.x + sidebarBox.width, 0);
+}
+
+/** A box starts exactly where the header ends. */
+function expectBelowHeader(box, headerBox) {
+  expect(box.y).toBeCloseTo(headerBox.y + headerBox.height, 0);
+}
+
+/** The page at desktop width, reloaded, with the bounding box of each selector measured. */
+async function desktopBoxes(page, selectors) {
+  await page.setViewportSize(DESKTOP_VIEWPORT);
+  await page.reload();
+  const boxes = {};
+  for (const [name, selector] of Object.entries(selectors)) {
+    boxes[name] = await page.locator(selector).boundingBox();
+  }
+  return boxes;
+}
 
 // The org-level Priority field options and lane labels — see scripts/issues/rules.py.
 const PRIORITY_LADDER = ["showstopper", "critical", "normal", "low", "unset"];
@@ -9,7 +49,7 @@ const UNASSIGNED_LANE = "unassigned";
 
 test.describe("documentation navigation", () => {
   test("keeps releases and issue tools inside the docs menu", async ({ page }) => {
-    await page.goto("/docs/vscode-cluster-panel/");
+    await page.goto(DOCS_CLUSTER_PANEL_ROUTE);
 
     await expect(
       page.locator(".site-header .nav-links").getByRole("link", {
@@ -24,12 +64,10 @@ test.describe("documentation navigation", () => {
       }),
     ).toHaveCount(0);
 
-    const docsNav = page.locator(".docs-sidebar__nav");
+    const docsNav = await expectDocsNavLinks(page);
     await expect(page.locator(".docs-sidebar").getByText("The Manuscript", { exact: true })).toHaveCount(0);
     await expect(page.locator(".docs-sidebar").getByText(/Live duplicate-code analysis/)).toHaveCount(0);
     await expect(docsNav.locator("details.docs-nav-group")).toHaveCount(4);
-    await expect(docsNav.locator("a")).toHaveCount(DOCS_LINK_COUNT);
-    await expect(docsNav.locator('a[href$="/docs/osprey/"]')).toHaveCount(0);
     await expect(
       docsNav.locator('[data-docs-group="guides"]'),
     ).toHaveAttribute("open", "");
@@ -43,7 +81,7 @@ test.describe("documentation navigation", () => {
 
   test("rotates the accordion chevron when sections expand or collapse", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/docs/vscode-cluster-panel/");
+    await page.goto(DOCS_CLUSTER_PANEL_ROUTE);
     const start = page.locator('[data-docs-group="start"]');
     const guides = page.locator('[data-docs-group="guides"]');
     const indicator = (locator) =>
@@ -72,12 +110,10 @@ test.describe("documentation navigation", () => {
   });
 
   test("localizes the grouped documentation navigation", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize(PHONE_VIEWPORT);
     await page.goto("/zh/docs/");
 
-    const docsNav = page.locator(".docs-sidebar__nav");
-    await expect(docsNav.locator("a")).toHaveCount(DOCS_LINK_COUNT);
-    await expect(docsNav.locator('a[href$="/docs/osprey/"]')).toHaveCount(0);
+    const docsNav = await expectDocsNavLinks(page);
     await expect(docsNav.locator("summary")).toHaveText([
       "入门",
       "使用指南",
@@ -94,8 +130,8 @@ test.describe("documentation navigation", () => {
   });
 
   test("expands grouped docs navigation without overflowing a phone", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/docs/vscode-cluster-panel/");
+    await page.setViewportSize(PHONE_VIEWPORT);
+    await page.goto(DOCS_CLUSTER_PANEL_ROUTE);
     await page.getByRole("button", { name: "Toggle menu" }).click();
 
     const sidebar = page.locator(".docs-sidebar");
@@ -111,9 +147,7 @@ test.describe("documentation navigation", () => {
       .locator("summary")
       .evaluate((element) => element.getBoundingClientRect().height);
     expect(summaryHeight).toBeGreaterThanOrEqual(44);
-    const viewportWidth = await page.evaluate(() => document.documentElement.clientWidth);
-    const bodyWidth = await page.evaluate(() => document.body.scrollWidth);
-    expect(bodyWidth).toBeLessThanOrEqual(viewportWidth);
+    await expectNoHorizontalOverflow(page);
 
     await trustGroup.locator('a[href="/issues/"]').click();
     await expect(page).toHaveURL(/\/issues\/$/);
@@ -165,21 +199,18 @@ test.describe("issue atlas", () => {
   });
 
   test("fills the viewport below the header with no content above the graph", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.reload();
-    const headerBox = await page.locator(".site-header").boundingBox();
-    const sidebarBox = await page.locator(".docs-sidebar").boundingBox();
-    const visualizerBox = await page.locator(".issue-atlas--graph").boundingBox();
-    const stageBox = await page.locator(".atlas-stage").boundingBox();
-    const canvasBox = await page.locator(".network-canvas").boundingBox();
+    const { header, sidebar, visualizer, stage, canvas } = await desktopBoxes(page, {
+      header: ".site-header", sidebar: ".docs-sidebar", visualizer: ".issue-atlas--graph",
+      stage: ".atlas-stage", canvas: ".network-canvas",
+    });
 
-    expect(visualizerBox.x).toBeCloseTo(sidebarBox.x + sidebarBox.width, 0);
-    expect(visualizerBox.width).toBeCloseTo(1440 - sidebarBox.width, 0);
-    expect(visualizerBox.y).toBeCloseTo(headerBox.y + headerBox.height, 0);
-    expect(visualizerBox.height).toBeCloseTo(900 - headerBox.height, 0);
-    expect(stageBox.y).toBeCloseTo(visualizerBox.y, 0);
-    expect(canvasBox.width).toBeCloseTo(visualizerBox.width, 0);
-    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(900);
+    expectRightOfSidebar(visualizer, sidebar);
+    expect(visualizer.width).toBeCloseTo(DESKTOP_VIEWPORT.width - sidebar.width, 0);
+    expectBelowHeader(visualizer, header);
+    expect(visualizer.height).toBeCloseTo(DESKTOP_VIEWPORT.height - header.height, 0);
+    expect(stage.y).toBeCloseTo(visualizer.y, 0);
+    expect(canvas.width).toBeCloseTo(visualizer.width, 0);
+    await expectPageFitsViewportHeight(page, DESKTOP_VIEWPORT.height);
   });
 
   test("cannot switch the graph-only page to a dashboard view", async ({ page }) => {
@@ -285,7 +316,7 @@ test.describe("issue atlas", () => {
   });
 
   test("keeps the hover bubble inside the graph at every edge", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize(PHONE_VIEWPORT);
     await page.reload();
     const canvas = page.locator(".network-canvas");
     const bounds = await canvas.boundingBox();
@@ -328,7 +359,7 @@ test.describe("issue atlas", () => {
   });
 
   test("keeps the primary experience usable on a phone", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize(PHONE_VIEWPORT);
     await page.reload();
     await expect(page.locator(".network-svg")).toBeVisible();
     await expect(page.locator(".atlas-hero")).toHaveCount(0);
@@ -347,9 +378,7 @@ test.describe("issue atlas", () => {
       .boundingBox();
     expect(closeBox.width).toBeGreaterThanOrEqual(44);
     expect(closeBox.height).toBeGreaterThanOrEqual(44);
-    const viewportWidth = await page.evaluate(() => document.documentElement.clientWidth);
-    const bodyWidth = await page.evaluate(() => document.body.scrollWidth);
-    expect(bodyWidth).toBeLessThanOrEqual(viewportWidth);
+    await expectNoHorizontalOverflow(page);
   });
 });
 
@@ -360,24 +389,19 @@ test.describe("issue planner document", () => {
   });
 
   test("fills the remaining viewport with exactly one active planner tab", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.reload();
-    const headerBox = await page.locator(".site-header").boundingBox();
-    const sidebarBox = await page.locator(".docs-sidebar").boundingBox();
-    const workspaceBox = await page.locator(".docs-workspace").boundingBox();
-    const appBox = await page.locator(".atlas-app--planner").boundingBox();
-    const tabsBox = await page.locator(".view-tabs").boundingBox();
-    const stageBox = await page.locator(".atlas-stage").boundingBox();
-    const panelBox = await page.locator("[data-view-panel]").boundingBox();
+    const { header, sidebar, workspace, app, tabs, stage, panel } = await desktopBoxes(page, {
+      header: ".site-header", sidebar: ".docs-sidebar", workspace: ".docs-workspace",
+      app: ".atlas-app--planner", tabs: ".view-tabs", stage: ".atlas-stage", panel: "[data-view-panel]",
+    });
 
-    expect(workspaceBox.x).toBeCloseTo(sidebarBox.x + sidebarBox.width, 0);
-    expect(workspaceBox.width).toBeCloseTo(1440 - sidebarBox.width, 0);
-    expect(workspaceBox.height).toBeCloseTo(900 - headerBox.height, 0);
-    expect(appBox.width).toBeCloseTo(workspaceBox.width, 0);
-    expect(appBox.height).toBeCloseTo(workspaceBox.height, 0);
-    expect(panelBox.width).toBeCloseTo(stageBox.width, 0);
-    expect(panelBox.height).toBeCloseTo(stageBox.height, 0);
-    expect(tabsBox.width).toBeLessThan(workspaceBox.width * 0.6);
+    expectRightOfSidebar(workspace, sidebar);
+    expect(workspace.width).toBeCloseTo(DESKTOP_VIEWPORT.width - sidebar.width, 0);
+    expect(workspace.height).toBeCloseTo(DESKTOP_VIEWPORT.height - header.height, 0);
+    expect(app.width).toBeCloseTo(workspace.width, 0);
+    expect(app.height).toBeCloseTo(workspace.height, 0);
+    expect(panel.width).toBeCloseTo(stage.width, 0);
+    expect(panel.height).toBeCloseTo(stage.height, 0);
+    expect(tabs.width).toBeLessThan(workspace.width * 0.6);
     await expect(page.locator(".view-tab")).toHaveText(["Priority", "Queue", "Statistics", "Runway"]);
     expect(await page.locator(".view-tab").evaluateAll((tabs) => tabs.map((tab) => tab.getAttribute("aria-controls")))).toEqual([
       "panel-board", "panel-queue", "panel-statistics", "panel-runway",
@@ -386,7 +410,7 @@ test.describe("issue planner document", () => {
     await expect(page.getByRole("tab", { name: "Priority", exact: true })).toHaveAttribute("aria-selected", "true");
     await expect(page.locator("[data-view-panel=board]")).toHaveAttribute("aria-labelledby", "tab-board");
     await expect(page).not.toHaveURL(/view=/);
-    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(900);
+    await expectPageFitsViewportHeight(page, DESKTOP_VIEWPORT.height);
   });
 
   test("supports keyboard navigation across tabs in visual order", async ({ page }) => {
@@ -442,22 +466,13 @@ test.describe("issue planner document", () => {
   test("renders GitHub label colors with readable text", async ({ page }) => {
     const chips = page.locator(".priority-board .label-chip");
     expect(await chips.count()).toBeGreaterThan(0);
-    const contrasts = await chips.evaluateAll((elements) => elements.map((element) => {
-      const luminance = (color) => {
-        const values = color.match(/[\d.]+/g).slice(0, 3).map((value) => Number(value) / 255);
-        const linear = values.map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
-        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
-      };
-      const style = getComputedStyle(element);
-      const foreground = luminance(style.color);
-      const background = luminance(style.backgroundColor);
-      return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
-    }));
-    expect(Math.min(...contrasts)).toBeGreaterThanOrEqual(4.5);
+    for (const chip of await chips.all()) {
+      expect(await contrastRatio(chip)).toBeGreaterThanOrEqual(READABLE_CONTRAST);
+    }
   });
 
   test("keeps every priority card inside its own lane", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.setViewportSize(DESKTOP_VIEWPORT);
     await page.reload();
     const violations = await page.locator(".board-lane").evaluateAll((lanes) =>
       lanes.flatMap((lane) => {
@@ -516,14 +531,12 @@ test.describe("issue planner document", () => {
   });
 
   test("keeps every planner tab usable on a phone", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize(PHONE_VIEWPORT);
     await page.reload();
     for (const view of ["Priority", "Queue", "Statistics", "Runway"]) {
       await page.getByRole("tab", { name: view }).click();
       await expect(page.locator("[data-view-panel]")).toHaveCount(1);
-      const viewportWidth = await page.evaluate(() => document.documentElement.clientWidth);
-      const bodyWidth = await page.evaluate(() => document.body.scrollWidth);
-      expect(bodyWidth).toBeLessThanOrEqual(viewportWidth);
+      await expectNoHorizontalOverflow(page);
     }
   });
 });

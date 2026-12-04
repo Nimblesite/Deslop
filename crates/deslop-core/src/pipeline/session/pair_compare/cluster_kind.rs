@@ -222,12 +222,12 @@ impl<'corpus> ClusterKindMeasurer<'corpus> {
         let Some(key) = canonical.index.zip(member.index) else {
             return self.classify_pair(canonical, member, axes);
         };
-        if let PairKindLookup::Seen(known) = self
+        let lookup = self
             .kinds
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .get(key)
-        {
+            .get(key);
+        if let PairKindLookup::Seen(known) = lookup {
             return known;
         }
         let kind = self.classify_pair(canonical, member, axes);

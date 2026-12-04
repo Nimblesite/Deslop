@@ -35,7 +35,8 @@ use crate::common::{
     clusters, field, fixture,
     judged_pairs::{
         all_repos, answering_spans, assert_every_judgment_holds, copy_tree, files_under, register,
-        register_for, scan_and_score, seed_repos, with_list, JUDGED_FIXTURE, LANGUAGES,
+        register_for, scan_and_score, scored_fixture, seed_repos, with_list, JUDGED_FIXTURE,
+        LANGUAGES,
     },
     temp_scan_dir,
 };
@@ -185,9 +186,7 @@ fn judged_copies_and_judged_unrelated_strings_scanned_together() -> Result<()> {
 #[test]
 fn judged_string_pairs_survive_crlf_line_endings() -> Result<()> {
     let register = register()?;
-    let (_tmp, lf_root) = temp_scan_dir(JUDGED_FIXTURE)?;
-    seed_repos(&lf_root, &all_repos())?;
-    let (lf_report, lf_score) = scan_and_score(&lf_root, &register)?;
+    let (_tmp, _lf_root, lf_report, lf_score) = scored_fixture(&register)?;
     assert_every_judgment_holds(&lf_score, "LF");
 
     let (_tmp, crlf_root) = temp_scan_dir(JUDGED_FIXTURE)?;
@@ -219,9 +218,7 @@ fn judged_string_pairs_survive_crlf_line_endings() -> Result<()> {
 #[test]
 fn judged_string_pairs_hold_in_reversed_discovery_order() -> Result<()> {
     let register = register()?;
-    let (_tmp, root) = temp_scan_dir(JUDGED_FIXTURE)?;
-    seed_repos(&root, &all_repos())?;
-    let (report, score) = scan_and_score(&root, &register)?;
+    let (_tmp, _root, report, score) = scored_fixture(&register)?;
 
     let (_tmp, reordered) = temp_scan_dir(JUDGED_FIXTURE)?;
     let repos = all_repos();

@@ -55,21 +55,14 @@ fn render() -> Result<Value> {
 /// files. The count is the assertion: two clusters over one pair *is*
 /// the defect, whatever each one is labelled.
 fn clusters_over_pair<'a>(report: &'a Value, case: &LangCase) -> Vec<&'a Value> {
-    clusters(report)
-        .iter()
-        .filter(|cluster| {
-            occurrence_files(cluster)
-                .iter()
-                .any(|file| case.files().contains(&file.as_str()))
-        })
-        .collect()
+    clusters_over(report, case.files().as_slice())
 }
 
 /// The occurrence rendered for one file of a pair.
 fn occurrence_for<'a>(cluster: &'a Value, file: &str) -> Result<&'a Value> {
-    occurrences(cluster)
-        .iter()
-        .find(|occurrence| occurrence_path(occurrence).is_ok_and(|path| path.ends_with(file)))
+    occurrences_in(cluster, file)
+        .first()
+        .copied()
         .ok_or_else(|| anyhow::anyhow!("cluster published no occurrence in {file}"))
 }
 

@@ -7,7 +7,8 @@ use tree_sitter::Node;
 use crate::{
     ast::named_children,
     lang::merge_emit::{
-        emit_merge_helper, BraceStyle, HelperDialect, HelperPlacement, InsertionPoint,
+        binds_name, declared_type_in, declared_type_when, emit_merge_helper, BraceStyle,
+        HelperDialect, HelperPlacement, InsertionPoint, ParameterStyle,
     },
     refactor::{
         emit::line_indent_at,
@@ -15,7 +16,6 @@ use crate::{
         preconditions::{field_text, node_text},
         tables::{BoundaryKind, MergeTables},
     },
-    wire_generated::MergeParameter,
 };
 
 /// C# merge tables ([AUTOFIX-MERGE-SAFETY] B and D,
@@ -67,19 +67,13 @@ const INDENT_STEP: &str = "    ";
 /// inside `function`. `var` declarations carry no explicit type and
 /// yield `None` (which refuses the merge).
 pub(super) fn declared_type_of(function: Node<'_>, name: &str, source: &[u8]) -> Option<String> {
-    let mut stack = vec![function];
-    while let Some(node) = stack.pop() {
-        if node.kind() == "parameter" && field_text(node, "name", source).as_deref() == Some(name) {
-            return field_text(node, "type", source);
+    declared_type_in(function, name, source, |node, name, source| {
+        match node.kind() {
+            "parameter" => declared_type_when(binds_name(node, "name", name, source), node, source),
+            "variable_declaration" => declarator_type(node, name, source),
+            _ => None,
         }
-        if node.kind() == "variable_declaration" {
-            if let Some(found) = declarator_type(node, name, source) {
-                return Some(found);
-            }
-        }
-        stack.extend(named_children(node));
-    }
-    None
+    })
 }
 
 /// The declared type of `name` when this `variable_declaration` binds
@@ -119,24 +113,10 @@ const MERGE_DIALECT: HelperDialect = HelperDialect {
     name_prefix: "MergedFromCluster_",
     indent_step: INDENT_STEP,
     brace: BraceStyle::OwnLine,
-    parameter: merge_parameter_text,
-    signature: merge_signature_text,
+    parameter: ParameterStyle::TypeThenNameWithDefault,
+    declaration_prefix: "private static void ",
     call: call_text,
 };
-
-/// Renders one C# parameter as `Type name`, with ` = default` when the
-/// parameter carries one ([AUTOFIX-MERGE-DEFAULTS]).
-fn merge_parameter_text(parameter: &MergeParameter) -> String {
-    match &parameter.default_value {
-        Some(default) => format!("{} {} = {default}", parameter.type_name, parameter.name),
-        None => format!("{} {}", parameter.type_name, parameter.name),
-    }
-}
-
-/// Renders the C# helper declaration line.
-fn merge_signature_text(helper_name: &str, parameters: &str) -> String {
-    format!("private static void {helper_name}({parameters})")
-}
 
 /// One site's call, eliding trailing arguments equal to their default.
 fn call_text(request: &MergeEmitRequest<'_, '_>, helper_name: &str, site: usize) -> String {

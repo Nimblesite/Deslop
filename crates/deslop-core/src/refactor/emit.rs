@@ -9,7 +9,7 @@
 
 use tree_sitter::Node;
 
-use crate::refactor::preconditions::OccurrenceScope;
+use crate::{ast::ByteRange, refactor::preconditions::OccurrenceScope};
 
 /// Everything a language plugin needs to emit the extract-method text
 /// ([AUTOFIX-EXTRACT-EMITTER]).
@@ -54,6 +54,37 @@ pub struct PlannedEdit {
     pub new_text: String,
 }
 
+impl PlannedEdit {
+    /// The edit replacing `span` with `text`.
+    fn replacing(span: ByteRange, text: String) -> Self {
+        Self {
+            start_byte: span.start,
+            end_byte: span.end,
+            new_text: text,
+        }
+    }
+
+    /// The edit list that replaces each span with its text and inserts
+    /// `insertion` at `offset`, in descending start order so earlier edits
+    /// never shift later offsets.
+    pub(crate) fn assembled(
+        replacements: impl IntoIterator<Item = (ByteRange, String)>,
+        insertion: (usize, String),
+    ) -> Vec<Self> {
+        let mut edits: Vec<Self> = replacements
+            .into_iter()
+            .map(|(span, text)| Self::replacing(span, text))
+            .collect();
+        edits.push(Self {
+            start_byte: insertion.0,
+            end_byte: insertion.0,
+            new_text: insertion.1,
+        });
+        edits.sort_unstable_by_key(|edit| std::cmp::Reverse(edit.start_byte));
+        edits
+    }
+}
+
 /// The complete, apply-ready extract-method refactor for one cluster
 /// ([AUTOFIX-EXTRACT]).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,27 +125,16 @@ pub fn assemble_plan(
     scopes: &[OccurrenceScope<'_>],
     free_variables: Vec<String>,
 ) -> ExtractMethodPlan {
-    let mut edits: Vec<PlannedEdit> = scopes
+    let call_sites = scopes
         .iter()
-        .map(|scope| {
-            let span = scope.span();
-            PlannedEdit {
-                start_byte: span.start,
-                end_byte: span.end,
-                new_text: outcome.call_text.clone(),
-            }
-        })
-        .collect();
-    edits.push(PlannedEdit {
-        start_byte: outcome.insertion_offset,
-        end_byte: outcome.insertion_offset,
-        new_text: outcome.insertion_text,
-    });
-    edits.sort_unstable_by_key(|edit| std::cmp::Reverse(edit.start_byte));
+        .map(|scope| (scope.span(), outcome.call_text.clone()));
     ExtractMethodPlan {
         method_name: outcome.method_name,
         free_variables,
-        edits,
+        edits: PlannedEdit::assembled(
+            call_sites,
+            (outcome.insertion_offset, outcome.insertion_text),
+        ),
     }
 }
 

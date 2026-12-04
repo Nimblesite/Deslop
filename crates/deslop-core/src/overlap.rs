@@ -288,8 +288,7 @@ impl<'corpus> OverlapMeasurer<'corpus> {
         let bound = endpoint_count_bound(left, right);
         if bound < floor {
             let key = pair_key(left, right);
-            if let Some(&cached) = self.bound_results.get(&key) {
-                bump(&mut self.stats.bound_hits);
+            if let Some(cached) = memo_hit(&self.bound_results, &key, &mut self.stats.bound_hits) {
                 return Some(cached);
             }
             bump(&mut self.stats.bound_skips);
@@ -300,15 +299,10 @@ impl<'corpus> OverlapMeasurer<'corpus> {
 
     /// Exact results and reusable below-rescue bounds share one lookup.
     fn cached_bounded_overlap(&mut self, key: PairKey) -> Option<f64> {
-        if let Some(&cached) = self.exact_results.get(&key) {
-            bump(&mut self.stats.exact_hits);
-            return Some(cached);
+        if let Some(exact) = memo_hit(&self.exact_results, &key, &mut self.stats.exact_hits) {
+            return Some(exact);
         }
-        if let Some(&bound) = self.bound_results.get(&key) {
-            bump(&mut self.stats.bound_hits);
-            return Some(bound);
-        }
-        None
+        memo_hit(&self.bound_results, &key, &mut self.stats.bound_hits)
     }
 
     /// Applies two sound bounds before paying for an exact alignment.
@@ -477,4 +471,11 @@ fn pair_key(left: &Fingerprint, right: &Fingerprint) -> PairKey {
     } else {
         (right.hash, left.hash)
     }
+}
+
+/// The value `memo` holds for `key`, counting the read in `hits`.
+fn memo_hit(memo: &HashMap<PairKey, f64>, key: &PairKey, hits: &mut u64) -> Option<f64> {
+    let cached = *memo.get(key)?;
+    bump(hits);
+    Some(cached)
 }

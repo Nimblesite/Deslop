@@ -6,7 +6,7 @@
 use std::{
     fs,
     io::{BufReader, Read},
-    path::Path,
+    path::{Path, PathBuf},
     process::{Child, ChildStderr, ChildStdin, ChildStdout},
     sync::mpsc::{self, Receiver},
     time::{Duration, Instant},
@@ -14,7 +14,7 @@ use std::{
 
 use anyhow::{anyhow, ensure, Result};
 
-use crate::common::*;
+use crate::common::{reports::REPORT_TIMEOUT, *};
 
 /// A decoded protocol frame or a reader failure.
 pub(crate) type FrameResult = std::result::Result<serde_json::Value, String>;
@@ -25,10 +25,45 @@ mod ipc;
 #[path = "notifications/pair_compare.rs"]
 mod pair_compare;
 
+/// Two-file C# fixture holding one clone pair.
+const CSHARP_FIXTURE: &str = "csharp-small";
+/// Dart fixture holding one clone pair.
+const DART_FIXTURE: &str = "dart-small";
+/// The `csharp-small` file whose rewrite retires the fixture's cluster.
+const BETA_FILE: &str = "Beta.cs";
+/// The `dart-small` file whose rewrite retires the fixture's cluster.
+const DART_BETA_FILE: &str = "beta.dart";
+/// Read-only generation history request method.
+const REPORT_DELTA: &str = "deslop/reportDelta";
+/// Server notification proving the watcher completed analysis.
+const REPORT_CHANGED: &str = "deslop/reportChanged";
+/// Generation history request baseline field.
+const SINCE_GENERATION: &str = "since_generation";
+/// Start of the generation history requested for synchronization.
+const ZERO_GENERATION: u64 = 0;
+/// First generation a published report carries.
+const FIRST_GENERATION: u64 = 1;
+/// Generation history response pointer.
+const DELTA_GENERATION: &str = "/result/to_generation";
+/// Published notification generation pointer.
+const NOTIFIED_GENERATION: &str = "/params/generation";
+/// Removed-cluster count carried by a notification's summary.
+const NOTIFIED_REMOVED: &str = "/params/summary/clusters_removed";
+/// Bound on the wait for a notification an external save must push.
+const CHANGE_TIMEOUT: Duration = Duration::from_secs(10);
+/// Bound on the wait for the startup threshold warning.
+const WARNING_TIMEOUT: Duration = Duration::from_secs(15);
+/// The `.deslop.toml` gate the startup-warning scenario configures.
+const BREACH_BUDGET_PERCENT: f64 = 5.0;
+/// `window/logMessage` Info level (LSP `MessageType::INFO`).
+const LOG_LEVEL_INFO: u64 = 3;
+/// `window/showMessage` Warning level (LSP `MessageType::WARN`).
+const SHOW_LEVEL_WARNING: u64 = 2;
+
 /// Accepts normal VS Code notifications without fallback warnings.
 #[test]
 fn vscode_core_notifications_are_implemented_or_explicitly_nooped() -> Result<()> {
-    let workspace = copy_fixture("csharp-small")?;
+    let workspace = copy_fixture(CSHARP_FIXTURE)?;
     let alpha = workspace.path().join("Alpha.cs");
     let mut child = spawn_lsp(workspace.path())?;
     let (mut stdin, mut stdout, stderr) = take_io(&mut child)?;
@@ -54,25 +89,15 @@ fn vscode_core_notifications_are_implemented_or_explicitly_nooped() -> Result<()
 /// ids through reportDelta.
 #[test]
 fn report_changed_fires_for_pure_removal_delta() -> Result<()> {
-    let workspace = copy_fixture("csharp-small")?;
-    let beta = workspace.path().join("Beta.cs");
-    let (_guard, mut stdin, frames, initial) = spawn_lsp_with_initial_report(workspace.path())?;
+    let mut live = LiveFixture::open_with_clusters(CSHARP_FIXTURE)?;
+    let changed = live.save_notifying_change(BETA_FILE, unrelated_csharp())?;
     ensure!(
-        cluster_count(&initial) > 0,
-        "fixture must start with duplicate clusters"
-    );
-
-    fs::write(&beta, unrelated_csharp())?;
-    write_frame(&mut stdin, &watched_file_changed(&beta)?)?;
-    let changed = recv_method(&frames, "deslop/reportChanged", Duration::from_secs(5))?;
-    let removed = json_u64(&changed, "/params/summary/clusters_removed")?;
-    ensure!(
-        removed > 0,
+        json_u64(&changed, NOTIFIED_REMOVED)? > 0,
         "reportChanged must describe at least one removed cluster"
     );
 
-    let params = serde_json::json!({ "since_generation": 1 });
-    let delta = request_response(&mut stdin, &frames, "deslop/reportDelta", &params)?;
+    let params = serde_json::json!({ (SINCE_GENERATION): FIRST_GENERATION });
+    let delta = request_response(&mut live.stdin, &live.frames, REPORT_DELTA, &params)?;
     ensure!(
         json_array_len(&delta, "/result/clusters_removed")? > 0,
         "reportDelta must include removed cluster ids"
@@ -91,27 +116,18 @@ fn report_changed_fires_for_pure_removal_delta() -> Result<()> {
 /// naming the pass and its cluster delta.
 #[test]
 fn analysis_pass_surfaces_a_window_log_message() -> Result<()> {
-    let workspace = copy_fixture("csharp-small")?;
-    let beta = workspace.path().join("Beta.cs");
-    let (_guard, _stdin, frames, initial) = spawn_lsp_with_initial_report(workspace.path())?;
-    ensure!(
-        cluster_count(&initial) > 0,
-        "fixture must start with duplicate clusters"
-    );
+    let live = LiveFixture::open_with_clusters(CSHARP_FIXTURE)?;
 
     // Break the clone pair on disk. The watcher runs a fresh analysis
     // pass, which must announce itself on the LSP log channel.
-    fs::write(&beta, unrelated_csharp())?;
-    let logged = recv_method(&frames, "window/logMessage", Duration::from_secs(10))?;
-    let message_type = json_u64(&logged, "/params/type")?;
-    ensure!(
-        message_type == 3,
-        "an analysis-pass log must be Info (LSP MessageType 3), got {message_type}: {logged}"
-    );
-    let message = logged
-        .pointer("/params/message")
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| anyhow!("logMessage frame carries no message: {logged}"))?;
+    fs::write(live.path(BETA_FILE), unrelated_csharp())?;
+    let message = message_of_type(
+        &live.frames,
+        "window/logMessage",
+        CHANGE_TIMEOUT,
+        LOG_LEVEL_INFO,
+        "an analysis-pass log must be Info (LSP MessageType 3)",
+    )?;
     ensure!(
         message.contains("Deslop") && message.contains("pass") && message.contains("removed"),
         "the analysis-pass log must name Deslop, the pass, and its cluster delta so the \
@@ -129,27 +145,19 @@ fn analysis_pass_surfaces_a_window_log_message() -> Result<()> {
 /// dedup guard must not silently swallow the second save.
 #[test]
 fn report_changed_fires_for_each_external_save_of_the_same_path() -> Result<()> {
-    let workspace = copy_fixture("csharp-small")?;
-    let beta = workspace.path().join("Beta.cs");
-    let (_guard, _stdin, frames, initial) = spawn_lsp_with_initial_report(workspace.path())?;
-    ensure!(
-        cluster_count(&initial) > 0,
-        "fixture must start with duplicate clusters"
-    );
+    let live = LiveFixture::open_with_clusters(CSHARP_FIXTURE)?;
 
     // First external save: rewrite Beta.cs to break the duplication.
-    fs::write(&beta, unrelated_csharp())?;
-    let first = recv_method(&frames, "deslop/reportChanged", Duration::from_secs(10))?;
-    let first_generation = json_u64(&first, "/params/generation")?;
+    let first = live.save_awaiting_change(BETA_FILE, unrelated_csharp())?;
+    let first_generation = json_u64(&first, NOTIFIED_GENERATION)?;
 
     // Second external save of the same path: rewrite again to introduce a
     // different unique body. The watcher's dedup guard previously dropped
     // every event after the first one for any given path, so the LSP would
     // never push reportChanged again — exactly the "tree freezes" symptom
     // the user reported.
-    fs::write(&beta, second_unrelated_csharp())?;
-    let second = recv_method(&frames, "deslop/reportChanged", Duration::from_secs(10))?;
-    let second_generation = json_u64(&second, "/params/generation")?;
+    let second = live.save_awaiting_change(BETA_FILE, second_unrelated_csharp())?;
+    let second_generation = json_u64(&second, NOTIFIED_GENERATION)?;
     ensure!(
         second_generation > first_generation,
         "second save on the same path must yield a strictly newer generation \
@@ -164,22 +172,14 @@ fn report_changed_fires_for_each_external_save_of_the_same_path() -> Result<()> 
 /// no LSP notification must still push `deslop/reportChanged`.
 #[test]
 fn report_changed_fires_for_external_save_of_dart_file() -> Result<()> {
-    let workspace = copy_fixture("dart-small")?;
-    let beta = workspace.path().join("beta.dart");
-    let (_guard, _stdin, frames, initial) = spawn_lsp_with_initial_report(workspace.path())?;
-    ensure!(
-        cluster_count(&initial) > 0,
-        "dart fixture must start with duplicate clusters"
-    );
+    let live = LiveFixture::open_with_clusters(DART_FIXTURE)?;
 
     // Pure external save: rewrite beta.dart on disk to break the clone
     // pair. No didChangeWatchedFiles is sent — only the filesystem
     // watcher can deliver this event to the scheduler.
-    fs::write(&beta, unrelated_dart())?;
-    let changed = recv_method(&frames, "deslop/reportChanged", Duration::from_secs(10))?;
-    let removed = json_u64(&changed, "/params/summary/clusters_removed")?;
+    let changed = live.save_awaiting_change(DART_BETA_FILE, unrelated_dart())?;
     ensure!(
-        removed > 0,
+        json_u64(&changed, NOTIFIED_REMOVED)? > 0,
         "external .dart save must remove the broken clone cluster"
     );
     Ok(())
@@ -197,62 +197,45 @@ fn report_changed_fires_for_external_save_of_dart_file() -> Result<()> {
 /// because the fixture is clean.
 #[test]
 fn threshold_breach_pushes_non_blocking_warning_on_startup() -> Result<()> {
-    let workspace = copy_fixture("csharp-small")?;
+    let workspace = copy_fixture(CSHARP_FIXTURE)?;
     fs::write(
         workspace.path().join(".deslop.toml"),
-        "[threshold]\nmax_duplication_percent = 5.0\n",
+        format!("[threshold]\nmax_duplication_percent = {BREACH_BUDGET_PERCENT:.1}\n"),
     )?;
-    let (_guard, mut stdin, frames, initial) = spawn_lsp_with_initial_report(workspace.path())?;
-    let measured = initial
-        .pointer("/result/metrics/duplication_percent")
-        .and_then(serde_json::Value::as_f64)
-        .ok_or_else(|| anyhow!("report carries no duplication_percent: {initial}"))?;
+    let mut live = LiveFixture::on_workspace(workspace)?;
+    let measured = json_f64(&live.initial, "/result/metrics/duplication_percent")?;
     ensure!(
-        measured > 5.0,
-        "fixture + config must smash the 5% budget so a missing warning is the only gap (measured {measured}%)"
+        measured > BREACH_BUDGET_PERCENT,
+        "fixture + config must smash the {BREACH_BUDGET_PERCENT}% budget so a missing warning is the only gap (measured {measured}%)"
     );
     // The live render path must resolve the .deslop.toml gate onto
     // RepoMetrics.threshold so the LSP/MCP DUPLICATION panel can show it —
-    // not only the CLI. Before the fix this stayed source="none".
-    let threshold = initial
-        .pointer("/result/metrics/threshold")
-        .ok_or_else(|| anyhow!("live report carries no metrics.threshold: {initial}"))?;
-    let source = threshold
-        .pointer("/source")
-        .and_then(serde_json::Value::as_str);
-    let breached = threshold
-        .pointer("/breached")
-        .and_then(serde_json::Value::as_bool);
-    let percent = threshold
-        .pointer("/percent")
-        .and_then(serde_json::Value::as_f64);
+    // not only the CLI. Before this fix this stayed source="none".
+    let threshold = at_pointer(&live.initial, "/result/metrics/threshold");
     ensure!(
-        source == Some("config"),
+        at_pointer(threshold, "/source") == "config",
         "the live threshold must be sourced from .deslop.toml config: {threshold}"
     );
     ensure!(
-        breached == Some(true),
-        "a smashed 5% budget must mark the live threshold breached: {threshold}"
+        at_pointer(threshold, "/breached") == true,
+        "a smashed {BREACH_BUDGET_PERCENT}% budget must mark the live threshold breached: {threshold}"
     );
     ensure!(
-        percent == Some(5.0),
-        "the live threshold must carry the configured 5% gate: {threshold}"
+        at_pointer(threshold, "/percent") == BREACH_BUDGET_PERCENT,
+        "the live threshold must carry the configured {BREACH_BUDGET_PERCENT}% gate: {threshold}"
     );
 
     write_frame(
-        &mut stdin,
+        &mut live.stdin,
         &notification("initialized", &serde_json::json!({}))?,
     )?;
-    let warning = recv_method(&frames, "window/showMessage", Duration::from_secs(15))?;
-    let message_type = json_u64(&warning, "/params/type")?;
-    ensure!(
-        message_type == 2,
-        "a smashed budget must surface as a non-blocking Warning (type 2), got {message_type}: {warning}"
-    );
-    let message = warning
-        .pointer("/params/message")
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| anyhow!("showMessage frame carries no message: {warning}"))?;
+    let message = message_of_type(
+        &live.frames,
+        "window/showMessage",
+        WARNING_TIMEOUT,
+        SHOW_LEVEL_WARNING,
+        "a smashed budget must surface as a non-blocking Warning (type 2)",
+    )?;
     ensure!(
         message.contains("smashed") && message.contains("5%") && message.contains(".deslop.toml"),
         "the warning must name the smashed 5% threshold and its .deslop.toml source: {message}"
@@ -265,9 +248,108 @@ fn unrelated_dart() -> &'static str {
     "String describe(String name) {\n  return 'value: ' + name;\n}\n"
 }
 
+/// Replacement content with no duplicated method body.
+fn unrelated_csharp() -> &'static str {
+    "public class Beta {\n    public string Name() {\n        return \"unique\";\n    }\n}\n"
+}
+
 /// Second replacement body for the back-to-back saves test above.
 fn second_unrelated_csharp() -> &'static str {
     "public class Beta {\n    public string Description() {\n        return \"distinct\";\n    }\n}\n"
+}
+
+/// A live server on a copied workspace, past the handshake, with its frames
+/// decoded on a background thread and its first `deslop/reportGet` in hand.
+/// Field order is drop order: stdin closes first so the server sees EOF,
+/// the guard then reaps it, and only then does the workspace go.
+pub(crate) struct LiveFixture {
+    /// The child's stdin, held open for the server's lifetime.
+    pub stdin: ChildStdin,
+    /// Decoded server frames.
+    pub frames: Receiver<FrameResult>,
+    /// The first `deslop/reportGet` response.
+    pub initial: serde_json::Value,
+    /// Reaps the child on drop.
+    _guard: LspGuard,
+    /// The copied workspace; deleted on drop.
+    pub workspace: tempfile::TempDir,
+}
+
+impl LiveFixture {
+    /// Copies `fixture`, starts a guarded server on it, completes the
+    /// handshake, and reads the first report.
+    pub fn open(fixture: &str) -> Result<Self> {
+        Self::on_workspace(copy_fixture(fixture)?)
+    }
+
+    /// As [`Self::open`], requiring the first report to hold duplicate
+    /// clusters so a later "nothing was removed" can only be the server's.
+    pub fn open_with_clusters(fixture: &str) -> Result<Self> {
+        let live = Self::open(fixture)?;
+        ensure!(
+            cluster_count(&live.initial) > 0,
+            "{fixture} fixture must start with duplicate clusters"
+        );
+        Ok(live)
+    }
+
+    /// Starts a guarded server on the already-prepared `workspace`,
+    /// completes the handshake, and reads the first report.
+    pub fn on_workspace(workspace: tempfile::TempDir) -> Result<Self> {
+        let (guard, stdin, frames, initial) = spawn_lsp_with_initial_report(workspace.path())?;
+        Ok(Self {
+            stdin,
+            frames,
+            initial,
+            _guard: guard,
+            workspace,
+        })
+    }
+
+    /// The path of `file` inside the workspace.
+    pub fn path(&self, file: &str) -> PathBuf {
+        self.workspace.path().join(file)
+    }
+
+    /// Saves `file` inside the workspace with `text` and returns the
+    /// `deslop/reportChanged` the watcher must push for it.
+    pub fn save_awaiting_change(&self, file: &str, text: &str) -> Result<serde_json::Value> {
+        fs::write(self.path(file), text)?;
+        recv_method(&self.frames, REPORT_CHANGED, CHANGE_TIMEOUT)
+    }
+
+    /// Writes `text` to `file`, tells the server through
+    /// `workspace/didChangeWatchedFiles` as a client does, and waits for the
+    /// resulting `deslop/reportChanged`.
+    pub fn save_notifying_change(&mut self, file: &str, text: &str) -> Result<serde_json::Value> {
+        let path = self.path(file);
+        fs::write(&path, text)?;
+        write_frame(&mut self.stdin, &watched_file_changed(&path)?)?;
+        recv_method(&self.frames, REPORT_CHANGED, CHANGE_TIMEOUT)
+    }
+
+    /// The current published generation without requesting a scan.
+    pub fn generation(&mut self) -> Result<u64> {
+        generation(&mut self.stdin, &self.frames)
+    }
+
+    /// Sends `method` and returns the paired response frame.
+    pub fn call(&mut self, method: &str, params: &serde_json::Value) -> Result<serde_json::Value> {
+        request_response(&mut self.stdin, &self.frames, method, params)
+    }
+
+    /// Waits for a `deslop/reportChanged` strictly newer than `previous`.
+    pub fn changed_after(&self, previous: u64) -> Result<u64> {
+        changed_after(&self.frames, previous)
+    }
+}
+
+/// Requests the current live report over a frame channel.
+pub(crate) fn report_get(
+    stdin: &mut ChildStdin,
+    frames: &Receiver<FrameResult>,
+) -> Result<serde_json::Value> {
+    request_response(stdin, frames, "deslop/reportGet", &serde_json::json!({}))
 }
 
 /// Drives the `initialize` handshake over a frame channel.
@@ -277,17 +359,9 @@ fn frame_handshake(stdin: &mut ChildStdin, frames: &Receiver<FrameResult>) -> Re
     Ok(())
 }
 
-/// Requests the current live report over a frame channel.
-fn frame_report_get(
-    stdin: &mut ChildStdin,
-    frames: &Receiver<FrameResult>,
-) -> Result<serde_json::Value> {
-    request_response(stdin, frames, "deslop/reportGet", &serde_json::json!({}))
-}
-
 /// Spawns a guarded LSP, starts its frame reader, completes the handshake, and
 /// returns the guard, stdin, frame channel, and the initial `deslop/reportGet`.
-pub(crate) fn spawn_lsp_with_initial_report(
+fn spawn_lsp_with_initial_report(
     workspace: &Path,
 ) -> Result<(
     LspGuard,
@@ -298,13 +372,13 @@ pub(crate) fn spawn_lsp_with_initial_report(
     let (guard, mut stdin, stdout) = spawn_lsp_guarded(workspace)?;
     let frames = spawn_frame_reader(stdout);
     frame_handshake(&mut stdin, &frames)?;
-    let initial = frame_report_get(&mut stdin, &frames)?;
+    let initial = report_get(&mut stdin, &frames)?;
     Ok((guard, stdin, frames, initial))
 }
 
 /// Reads frames on a background thread so tests can time out waiting
 /// for notifications without blocking forever on stdout.
-fn spawn_frame_reader(mut stdout: BufReader<ChildStdout>) -> Receiver<FrameResult> {
+pub(crate) fn spawn_frame_reader(mut stdout: BufReader<ChildStdout>) -> Receiver<FrameResult> {
     let (tx, rx) = mpsc::channel();
     let _reader = std::thread::spawn(move || loop {
         let frame = read_frame(&mut stdout).map_err(|error| error.to_string());
@@ -323,7 +397,7 @@ fn send_and_recv_frame(
     payload: &str,
 ) -> Result<serde_json::Value> {
     write_frame(stdin, payload)?;
-    recv_response(frames, id, Duration::from_secs(10))
+    recv_response(frames, id, CHANGE_TIMEOUT)
 }
 
 /// Builds, sends, and receives a JSON-RPC request.
@@ -350,6 +424,21 @@ fn recv_response(
             return Ok(frame);
         }
     }
+}
+
+/// The next `method` notification within `timeout`, required to carry
+/// `level` for `why`; returns its message text.
+fn message_of_type(
+    frames: &Receiver<FrameResult>,
+    method: &str,
+    timeout: Duration,
+    level: u64,
+    why: &str,
+) -> Result<String> {
+    let frame = recv_method(frames, method, timeout)?;
+    let message_type = json_u64(&frame, "/params/type")?;
+    ensure!(message_type == level, "{why}, got {message_type}: {frame}");
+    Ok(json_str(&frame, "/params/message")?.to_owned())
 }
 
 /// Waits until a notification with `method` arrives.
@@ -387,6 +476,33 @@ fn recv_next(
     frame.map_err(|error| anyhow!(error))
 }
 
+/// The current published generation, read from `report/delta` over
+/// `[0, now]` without requesting a scan.
+pub(crate) fn generation(stdin: &mut ChildStdin, frames: &Receiver<FrameResult>) -> Result<u64> {
+    let params = serde_json::json!({ (SINCE_GENERATION): ZERO_GENERATION });
+    json_u64(
+        &request_response(stdin, frames, REPORT_DELTA, &params)?,
+        DELTA_GENERATION,
+    )
+}
+
+/// Awaits a `deslop/reportChanged` with a generation strictly newer than
+/// `previous`, within [`REPORT_TIMEOUT`]; re-announcements of the current
+/// generation (buffer acknowledgements) are skipped.
+pub(crate) fn changed_after(frames: &Receiver<FrameResult>, previous: u64) -> Result<u64> {
+    let deadline = Instant::now()
+        .checked_add(REPORT_TIMEOUT)
+        .ok_or_else(|| anyhow!("deadline overflow"))?;
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let frame = recv_method(frames, REPORT_CHANGED, remaining)?;
+        let next = json_u64(&frame, NOTIFIED_GENERATION)?;
+        if next > previous {
+            return Ok(next);
+        }
+    }
+}
+
 /// Builds the notification set VS Code sends during normal operation.
 fn normal_vscode_notifications(path: &Path) -> Result<Vec<String>> {
     let uri = deslop_lsp::backend::path_to_uri(path)
@@ -417,11 +533,6 @@ fn normal_vscode_notifications(path: &Path) -> Result<Vec<String>> {
             &serde_json::json!({ "textDocument": { "uri": uri.as_str() } }),
         )?,
     ])
-}
-
-/// Replacement content with no duplicated method body.
-fn unrelated_csharp() -> &'static str {
-    "public class Beta {\n    public string Name() {\n        return \"unique\";\n    }\n}\n"
 }
 
 /// Stops the child process and returns stderr. Takes `stdin` so the server

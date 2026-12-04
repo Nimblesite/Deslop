@@ -28,6 +28,9 @@ import {
 } from "./verifier-fixtures.mjs";
 import { writeFakeBinary } from "../lib/fake-binary.mjs";
 
+/** One rule a verifier enforces: the fixture option that breaks it and the refusal it must give. */
+/** @typedef {readonly [rule: string, options: object, expected: RegExp]} Rule */
+
 const verifyManifest = join(repoRoot, "scripts/deployment/verify-deployment-manifest.mjs");
 const verifyBinaries = join(repoRoot, "scripts/deployment/verify-deployment-binaries.mjs");
 const verifyJetBrains = join(repoRoot, "scripts/deployment/verify-jetbrains-package.mjs");
@@ -35,6 +38,33 @@ const verifyVsix = join(repoRoot, "clients/vscode/scripts/verify-vsix-package.mj
 const verifyReleaseWorkflow = join(repoRoot, "scripts/release/verify-release-workflow-gates.mjs");
 const platform = hostPlatform;
 const validVersion = VALID_VERSION;
+
+// ---------- packaged-artifact verifiers ----------
+// [DEPLOY-JETBRAINS-PACKAGE] [DEPLOY-VSIX-PACKAGE] Each row is one contract
+// rule: the fixture option that breaks it, and the refusal the verifier must give.
+
+/** @type {readonly Rule[]} */
+const JETBRAINS_RULES = [
+  ["a missing manifest", { manifest: null }, /Missing .*shipwright\.json/],
+  ["a missing bundled binary", { skipBundledLsp: true }, /Missing .*deslop-lsp/],
+  ["a wrong version bundle", { lspVersion: "0.0.9" }, /reported deslop-lsp 0\.0\.9/],
+  ["a wrong component name bundle", { lspName: "deslop" }, /reported deslop 0\.0\.0-dev/],
+  ["an undeclared bundle", { extraBinName: "rogue-helper" }, /Undeclared JetBrains binary/],
+  ["a content module jar", { sharedJarUnderModules: true }, /under lib\/modules\//],
+  ["a missing shared jar", { skipSharedJar: true }, /missing the shared UI jar/],
+];
+
+/** @type {readonly Rule[]} */
+const VSIX_RULES = [
+  ["a missing manifest", { manifest: null }, /Missing extension\/shipwright\.json/],
+  ["a missing bundled LSP", { skipBundledLsp: true }, /Missing extension\/bin\/.*\/deslop-lsp/],
+  ["a missing bundled MCP", { skipBundledMcp: true }, /Missing extension\/bin\/.*\/deslop-mcp/],
+  ["a wrong version bundle", { lspVersion: "0.0.9" }, /reported deslop-lsp 0\.0\.9/],
+  ["a wrong component name bundle", { lspName: "wrong-name" }, /reported wrong-name 0\.0\.0-dev/],
+  ["an undeclared bundle", { extraBinName: "rogue-helper" }, /Undeclared executable in VSIX/],
+  ["a foreign platform bundle", { extraPlatform: foreignPlatform() }, /must contain only/],
+  ["compiled output from outside the extension", { extraOutFile: true }, /from outside the extension: [^\n]*extension\/out\//],
+];
 
 const cases = [
   manifestRejectsMissingProductId, manifestRejectsLooseSemver,
@@ -46,19 +76,30 @@ const cases = [
   binariesRejectWrongComponentName, binariesRejectMissingBinary,
   binariesNameTheFileEachTargetPlatformSpells,
   binariesRejectStaleJsonManifestVersion, binariesAcceptValidContract,
-  jetbrainsRejectsMissingManifest, jetbrainsRejectsMissingBundledBinary,
-  jetbrainsRejectsWrongVersionBundle, jetbrainsRejectsWrongComponentNameBundle,
-  jetbrainsRejectsUndeclaredBundle, jetbrainsRejectsContentModuleJar,
-  jetbrainsRejectsMissingSharedJar, jetbrainsAcceptsValidPackage,
-  vsixRejectsMissingManifest, vsixRejectsMissingBundledLsp,
-  vsixRejectsMissingBundledMcp, vsixRejectsWrongVersionBundle,
-  vsixRejectsWrongComponentNameBundle, vsixRejectsUndeclaredBundle,
-  vsixRejectsForeignPlatformBundle, vsixRejectsCompiledOutDir,
-  vsixAcceptsValidPackage, releaseWorkflowRejectsMissingManifestGate,
+  ...packageProofs("jetbrains", JETBRAINS_RULES, jetbrainsRejects, jetbrainsAccepts, /Verified JetBrains package/),
+  ...packageProofs("vsix", VSIX_RULES, vsixRejects, vsixAccepts, /Verified deployment manifest/),
+  releaseWorkflowRejectsMissingManifestGate,
   releaseWorkflowRejectsMissingBinaryGate, releaseWorkflowRejectsMissingVsixGate,
   releaseWorkflowRejectsMissingVersionStamper, releaseWorkflowRejectsBareVsce,
   releaseWorkflowAcceptsRepoWorkflow,
 ];
+
+/**
+ * A proof `runContractSuite` reports under `name`: the harness reads a
+ * function's `name`, so a table-driven proof carries its title the same way.
+ */
+function proof(name, run) {
+  return Object.defineProperty(run, "name", { value: name });
+}
+
+/** Every rejection and the one acceptance a packaged-artifact verifier is held to. */
+function packageProofs(verifier, rules, rejects, accepts, accepted) {
+  return [
+    ...rules.map(([rule, options, expected]) =>
+      proof(`${verifier} rejects ${rule}`, (work) => rejects(work, options, expected))),
+    proof(`${verifier} accepts a valid package`, (work) => accepts(work, {}, accepted)),
+  ];
+}
 
 runContractSuite(cases, "verifier proof", "deslop-verifier-");
 
@@ -199,78 +240,6 @@ function binariesRejectStaleJsonManifestVersion(work) {
 
 function binariesAcceptValidContract(work) {
   binariesAccept(work, versionAnswers("deslop", validVersion, "cli"), /Verified deployment binaries/);
-}
-
-// ---------- jetbrains package verifier ----------
-
-function jetbrainsRejectsMissingManifest(work) {
-  jetbrainsRejects(work, { manifest: null }, /Missing .*shipwright\.json/);
-}
-
-function jetbrainsRejectsMissingBundledBinary(work) {
-  jetbrainsRejects(work, { skipBundledLsp: true }, /Missing .*deslop-lsp/);
-}
-
-function jetbrainsRejectsWrongVersionBundle(work) {
-  jetbrainsRejects(work, { lspVersion: "0.0.9" }, /reported deslop-lsp 0\.0\.9/);
-}
-
-function jetbrainsRejectsWrongComponentNameBundle(work) {
-  jetbrainsRejects(work, { lspName: "deslop" }, /reported deslop 0\.0\.0-dev/);
-}
-
-function jetbrainsRejectsUndeclaredBundle(work) {
-  jetbrainsRejects(work, { extraBinName: "rogue-helper" }, /Undeclared JetBrains binary/);
-}
-
-function jetbrainsRejectsContentModuleJar(work) {
-  jetbrainsRejects(work, { sharedJarUnderModules: true }, /under lib\/modules\//);
-}
-
-function jetbrainsRejectsMissingSharedJar(work) {
-  jetbrainsRejects(work, { skipSharedJar: true }, /missing the shared UI jar/);
-}
-
-function jetbrainsAcceptsValidPackage(work) {
-  jetbrainsAccepts(work, {}, /Verified JetBrains package/);
-}
-
-// ---------- vsix package verifier ----------
-
-function vsixRejectsMissingManifest(work) {
-  vsixRejects(work, { manifest: null }, /Missing extension\/shipwright\.json/);
-}
-
-function vsixRejectsMissingBundledLsp(work) {
-  vsixRejects(work, { skipBundledLsp: true }, /Missing extension\/bin\/.*\/deslop-lsp/);
-}
-
-function vsixRejectsMissingBundledMcp(work) {
-  vsixRejects(work, { skipBundledMcp: true }, /Missing extension\/bin\/.*\/deslop-mcp/);
-}
-
-function vsixRejectsWrongVersionBundle(work) {
-  vsixRejects(work, { lspVersion: "0.0.9" }, /reported deslop-lsp 0\.0\.9/);
-}
-
-function vsixRejectsWrongComponentNameBundle(work) {
-  vsixRejects(work, { lspName: "wrong-name" }, /reported wrong-name 0\.0\.0-dev/);
-}
-
-function vsixRejectsUndeclaredBundle(work) {
-  vsixRejects(work, { extraBinName: "rogue-helper" }, /Undeclared executable in VSIX/);
-}
-
-function vsixRejectsForeignPlatformBundle(work) {
-  vsixRejects(work, { extraPlatform: foreignPlatform() }, /must contain only/);
-}
-
-function vsixRejectsCompiledOutDir(work) {
-  vsixRejects(work, { extraOutFile: true }, /from outside the extension: [^\n]*extension\/out\//);
-}
-
-function vsixAcceptsValidPackage(work) {
-  vsixAccepts(work, {}, /Verified deployment manifest/);
 }
 
 // ---------- release workflow gate verifier ----------

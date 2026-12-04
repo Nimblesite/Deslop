@@ -73,8 +73,6 @@ mod csharp_type1_type2_byte_truth;
 mod csharp_unrelated_xunit_classes;
 #[path = "dart_forwarding_fail_open.rs"]
 mod dart_forwarding_fail_open;
-#[path = "dart_issue_119_embedding_role_mismatch.rs"]
-mod dart_issue_119_embedding_role_mismatch;
 #[path = "dart_issue_197_single_file_structural_only.rs"]
 mod dart_issue_197_single_file_structural_only;
 #[path = "dart_signatures.rs"]
@@ -97,6 +95,8 @@ mod embedding_discovery_route;
 mod embedding_non_finite;
 #[path = "embedding_perf.rs"]
 mod embedding_perf;
+#[path = "embedding_role_mismatch.rs"]
+mod embedding_role_mismatch;
 #[path = "embedding_route_invariance.rs"]
 mod embedding_route_invariance;
 #[path = "fsharp_call_target_families.rs"]
@@ -232,8 +232,6 @@ mod python_issue_112_dict_fixture;
 mod python_issue_115_pydantic_partial;
 #[path = "python_issue_115_strenum.rs"]
 mod python_issue_115_strenum;
-#[path = "python_issue_119_embedding_role_mismatch.rs"]
-mod python_issue_119_embedding_role_mismatch;
 #[path = "python_issue_133_constant_table.rs"]
 mod python_issue_133_constant_table;
 #[path = "python_issue_467_copy_paste_pair.rs"]

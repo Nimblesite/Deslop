@@ -8,8 +8,14 @@ import * as vscode from "vscode";
 import { LanguageClient } from "vscode-languageclient/node";
 import type { ExtensionApi } from "../../extension";
 import { INDENTATION_ONLY_VERDICT } from "../../compare/title";
-import { kindTitle, type ReportCluster } from "../../types/report";
-import { compareWithCanonicalOneClick, linesWithoutIndentation, waitForDiffTab } from "../compare.helpers";
+import { kindTitle, type ReportCluster, type ReportOccurrence } from "../../types/report";
+import {
+  compareWithCanonicalOneClick,
+  diffDocuments,
+  linesWithoutIndentation,
+  populatedDiffDocuments,
+  waitForDiffTab,
+} from "../compare.helpers";
 import {
   deleteRange,
   editThenRestore,
@@ -97,8 +103,7 @@ suite("cluster navigation", () => {
     assert.ok(!diff.label.includes(INDENTATION_ONLY_VERDICT), `no indentation claim for a rename: ${diff.label}`);
     assert.ok(diff.label.endsWith(kindTitle(cluster.kind)), `title ends with the pair's kind: ${diff.label}`);
     assert.ok(diff.label.includes(ALPHA_FILE) && diff.label.includes(BETA_FILE), `title names Alpha and Beta: ${diff.label}`);
-    const original = (await vscode.workspace.openTextDocument(diff.input.original)).getText();
-    const modified = (await vscode.workspace.openTextDocument(diff.input.modified)).getText();
+    const { original, modified } = await diffDocuments(diff.input);
     assert.notDeepEqual(
       linesWithoutIndentation(original),
       linesWithoutIndentation(modified),
@@ -122,8 +127,7 @@ suite("cluster navigation", () => {
       diff.label.includes(GAMMA_FILE) && diff.label.includes(DELTA_FILE),
       `title names both copies: ${diff.label}`,
     );
-    const original = (await vscode.workspace.openTextDocument(diff.input.original)).getText();
-    const modified = (await vscode.workspace.openTextDocument(diff.input.modified)).getText();
+    const { original, modified } = await diffDocuments(diff.input);
     assert.notEqual(original, modified, "the two copies are not the same bytes");
     assert.deepEqual(
       linesWithoutIndentation(original),
@@ -133,27 +137,25 @@ suite("cluster navigation", () => {
   });
 
   test("comparePair opens populated virtual documents for two explicit endpoints with real relative paths", async () => {
+    const { left, right } = await relativePathEndpoints();
+    // [VSIX-PAIR-COMPARE] Both endpoints are passed explicitly; the command
+    // has no single-argument form.
+    await vscode.commands.executeCommand("deslop.comparePair", left, right);
+    const diff = await waitForDiffTab();
+    assert.notEqual(diff.original.toString(), diff.modified.toString());
+    await populatedDiffDocuments(diff, "compare document must be populated");
+  });
+
+  /** The first cluster whose paths are relative, closed over so a diff can open. */
+  async function relativePathEndpoints(): Promise<{ left: ReportOccurrence; right: ReportOccurrence }> {
     assert.ok(api.client, "extension must expose the real LanguageClient");
     const cluster = await waitForRelativePathCluster(api.client);
     const left = cluster.occurrences[0];
     const right = cluster.occurrences[1];
     assert.ok(left && right, "cluster must expose two endpoints to compare");
-
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
-    // [VSIX-PAIR-COMPARE] Both endpoints are passed explicitly; the command
-    // has no single-argument form.
-    await vscode.commands.executeCommand("deslop.comparePair", left, right);
-    const diff = await waitForDiffTab();
-
-    assert.equal(diff.original.scheme, "deslop-compare");
-    assert.equal(diff.modified.scheme, "deslop-compare");
-    assert.notEqual(diff.original.toString(), diff.modified.toString());
-
-    const original = await vscode.workspace.openTextDocument(diff.original);
-    const modified = await vscode.workspace.openTextDocument(diff.modified);
-    assert.ok(original.getText().trim().length > 0, "left compare document must be populated");
-    assert.ok(modified.getText().trim().length > 0, "right compare document must be populated");
-  });
+    return { left, right };
+  }
 
   // [VSIX-STATE-DIRTY] (#130): editing one peer of a 2-occurrence cluster used
   // to drop the cluster from the canonical store, which made command-by-id
@@ -161,13 +163,7 @@ suite("cluster navigation", () => {
   // the visible projection — the diff command must still resolve through
   // canonical even while the file is dirty.
   test("comparePair works on a cluster whose file is edited but unsaved (#130)", async () => {
-    assert.ok(api.client, "extension must expose the real LanguageClient");
-    const cluster = await waitForRelativePathCluster(api.client);
-    const left = cluster.occurrences[0];
-    const right = cluster.occurrences[1];
-    assert.ok(left && right, "cluster must expose two endpoints to compare");
-
-    await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+    const { left, right } = await relativePathEndpoints();
     const dirtyUri = path.isAbsolute(left.path)
       ? vscode.Uri.file(left.path)
       : vscode.Uri.file(path.join(fixtureRoot(), left.path));
@@ -185,17 +181,9 @@ suite("cluster navigation", () => {
       await vscode.commands.executeCommand("deslop.comparePair", left, right);
       const diff = await waitForDiffTab();
 
-      assert.equal(diff.original.scheme, "deslop-compare");
-      assert.equal(diff.modified.scheme, "deslop-compare");
-      const original = await vscode.workspace.openTextDocument(diff.original);
-      const modified = await vscode.workspace.openTextDocument(diff.modified);
-      assert.ok(
-        original.getText().trim().length > 0,
-        "left compare document must populate from the canonical report even when a peer file is dirty",
-      );
-      assert.ok(
-        modified.getText().trim().length > 0,
-        "right compare document must populate from the canonical report even when a peer file is dirty",
+      await populatedDiffDocuments(
+        diff,
+        "compare document must populate from the canonical report even when a peer file is dirty",
       );
     } finally {
       // Always restore the buffer so the dirty set does not leak into later

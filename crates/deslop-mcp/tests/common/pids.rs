@@ -10,6 +10,23 @@ use std::{
 
 use anyhow::{ensure, Context, Result};
 
+/// How long a signalled orphan gets to exit before the next signal.
+const SIGNAL_GRACE: Duration = Duration::from_secs(1);
+/// Gap between two liveness probes.
+const PROBE_INTERVAL: Duration = Duration::from_millis(50);
+
+/// Runs `kill <signal> <pid>` with its output discarded, returning its status.
+#[cfg(unix)]
+fn kill(signal: &str, pid: u32, what: &'static str) -> Result<std::process::ExitStatus> {
+    Command::new("kill")
+        .arg(signal)
+        .arg(pid.to_string())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .context(what)
+}
+
 /// Shell wrapper that launches `deslop-mcp` as a grandchild and prints its
 /// pid to stderr, so the orphan-exit suites can kill the launching parent
 /// while keeping the MCP child stdio open.
@@ -39,7 +56,7 @@ pub fn wait_for_pid_exit(pid: u32, duration: Duration) -> Result<bool> {
         if !pid_exists(pid)? {
             return Ok(true);
         }
-        thread::sleep(Duration::from_millis(50));
+        thread::sleep(PROBE_INTERVAL);
     }
     Ok(false)
 }
@@ -47,14 +64,7 @@ pub fn wait_for_pid_exit(pid: u32, duration: Duration) -> Result<bool> {
 /// Probes whether `pid` is alive via `kill -0`.
 #[cfg(unix)]
 pub fn pid_exists(pid: u32) -> Result<bool> {
-    let status = Command::new("kill")
-        .arg("-0")
-        .arg(pid.to_string())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .context("probe process existence with kill -0")?;
-    Ok(status.success())
+    Ok(kill("-0", pid, "probe process existence with kill -0")?.success())
 }
 
 /// Best-effort terminate of an orphaned MCP pid: `SIGTERM`, then `SIGKILL`
@@ -64,23 +74,11 @@ pub fn terminate_pid(pid: u32) -> Result<()> {
     if !pid_exists(pid)? {
         return Ok(());
     }
-    let _term_status = Command::new("kill")
-        .arg("-TERM")
-        .arg(pid.to_string())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .context("terminate orphaned mcp pid")?;
-    if wait_for_pid_exit(pid, Duration::from_secs(1))? {
+    let _term_status = kill("-TERM", pid, "terminate orphaned mcp pid")?;
+    if wait_for_pid_exit(pid, SIGNAL_GRACE)? {
         return Ok(());
     }
-    let _kill_status = Command::new("kill")
-        .arg("-KILL")
-        .arg(pid.to_string())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .context("kill orphaned mcp pid")?;
-    let _exited = wait_for_pid_exit(pid, Duration::from_secs(1))?;
+    let _kill_status = kill("-KILL", pid, "kill orphaned mcp pid")?;
+    let _exited = wait_for_pid_exit(pid, SIGNAL_GRACE)?;
     Ok(())
 }

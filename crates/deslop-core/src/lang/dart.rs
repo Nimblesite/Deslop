@@ -18,88 +18,78 @@
 //! - `comment`, `block_comment`, `documentation_block_comment` are dropped.
 //! - All other named node kinds pass through with their grammar name.
 //!
-//! Shared walking / interning plumbing lives in [`super::shared`].
+//! The plugin also carries the Dart refactor tables and the mechanical
+//! merge ([AUTOFIX-MERGE]); Dart has no Tier-1 verbatim emitter yet
+//! ([AUTOFIX-EXTRACT-EMITTER] covers C#/Rust/Python). Shared walking /
+//! interning plumbing lives in [`super::shared`].
 
 use crate::{
-    ast::named_children,
     lang::{
         merge_emit::{
-            emit_merge_helper, plain_call, BraceStyle, HelperDialect, HelperPlacement,
-            InsertionPoint,
+            binds_name, declared_type_in, declared_type_when, emit_merge_above_line, plain_call,
+            BraceStyle, HelperDialect, ParameterStyle,
         },
-        shared::normalise_kind_with,
-        LanguageParser, LanguageSpec,
+        LanguageSpec, MergeSupport, RefactorTables, SpecParser,
     },
     refactor::{
-        emit::{line_indent_at, line_start_at},
         merge::{MergeEmitOutcome, MergeEmitRequest},
-        preconditions::{field_text, node_text},
         tables::{
             BindingKind, BoundaryKind, FrameKind, MergeTables, ReferenceTable, ScopeKinds,
             WriteKind,
         },
     },
-    wire_generated::MergeParameter,
 };
 
-/// Stable language identifier reported by [`DartParser::id`].
-const LANGUAGE_ID: &str = "dart";
-
-/// Dart implementation of [`LanguageParser`].
-#[derive(Debug, Default)]
-pub struct DartParser;
-
-impl DartParser {
-    /// Creates a new parser. Stateless — safe to share across threads.
-    #[must_use]
-    pub const fn new() -> Self {
-        Self
-    }
-}
-
-/// What the `DartParser` grammar is made of ([PIPELINE-LANG-TRAIT]).
+/// What the Dart plugin is made of ([PIPELINE-LANG-TRAIT]): the grammar and
+/// the identifier / literal / trivia families emitted by `tree-sitter-dart`.
+/// Collapsing the outer string node makes `'x'` and `"x"` fingerprint
+/// identically regardless of quote style, escaping, or value, while
+/// `template_substitution` interpolation expressions stay structural.
 static SPEC: LanguageSpec = LanguageSpec {
-    id: LANGUAGE_ID,
+    id: "dart",
     file_extensions: &["dart"],
     grammar: || tree_sitter_dart::LANGUAGE.into(),
-    is_comment_kind,
-    normalise_kind,
+    comment_kinds: &["comment", "block_comment", "documentation_block_comment"],
+    identifier_kinds: &["identifier", "identifier_dollar_escaped", "type_identifier"],
+    literal_kinds: &[
+        "decimal_integer_literal",
+        "hex_integer_literal",
+        "decimal_floating_point_literal",
+        "true",
+        "false",
+        "null_literal",
+        "symbol_literal",
+        "string_literal",
+        "string_literal_single_quotes",
+        "string_literal_single_quotes_multiple",
+        "string_literal_double_quotes",
+        "string_literal_double_quotes_multiple",
+        "raw_string_literal_single_quotes",
+        "raw_string_literal_single_quotes_multiple",
+        "raw_string_literal_double_quotes",
+        "raw_string_literal_double_quotes_multiple",
+        "template_chars_single",
+        "template_chars_single_single",
+        "template_chars_double",
+        "template_chars_double_single",
+        "template_chars_raw_slash",
+    ],
+    prologue_kinds: &[],
+    refactor: Some(RefactorTables {
+        bindings: BINDING_KINDS,
+        references: REFERENCE_TABLE,
+        scope_kinds: SCOPE_KINDS,
+        emit_extract: None,
+        merge: Some(MergeSupport {
+            tables: MERGE_TABLES,
+            declared_type_of,
+            emit_merge,
+        }),
+    }),
 };
 
-impl LanguageParser for DartParser {
-    fn spec(&self) -> &'static LanguageSpec {
-        &SPEC
-    }
-
-    fn binding_node_kinds(&self) -> &'static [BindingKind] {
-        BINDING_KINDS
-    }
-
-    fn identifier_reference_kinds(&self) -> &'static ReferenceTable {
-        &REFERENCE_TABLE
-    }
-
-    fn extract_scope_kinds(&self) -> Option<&'static ScopeKinds> {
-        Some(&SCOPE_KINDS)
-    }
-
-    fn merge_tables(&self) -> Option<&'static MergeTables> {
-        Some(&MERGE_TABLES)
-    }
-
-    fn declared_type_of(
-        &self,
-        function: tree_sitter::Node<'_>,
-        name: &str,
-        source: &[u8],
-    ) -> Option<String> {
-        declared_type_of(function, name, source)
-    }
-
-    fn emit_merge_method(&self, request: &MergeEmitRequest<'_, '_>) -> Option<MergeEmitOutcome> {
-        emit_merge(request)
-    }
-}
+/// The Dart implementation of [`LanguageParser`](crate::lang::LanguageParser).
+pub static PARSER: SpecParser = SpecParser(&SPEC);
 
 /// Binding-introducing Dart nodes for [AUTOFIX-EXTRACT-FREE-VARS] /
 /// [AUTOFIX-MERGE-SAFETY]: variable definitions, formal parameters,
@@ -201,19 +191,10 @@ const INDENT_STEP: &str = "  ";
 /// explicit type of `name`'s formal parameter inside `function`.
 /// `final`/`var` locals carry no explicit type and yield `None`.
 fn declared_type_of(function: tree_sitter::Node<'_>, name: &str, source: &[u8]) -> Option<String> {
-    let mut stack = vec![function];
-    while let Some(node) = stack.pop() {
-        if node.kind() == "formal_parameter"
-            && field_text(node, "name", source).as_deref() == Some(name)
-        {
-            return named_children(node)
-                .into_iter()
-                .find(|child| child.kind() == "type")
-                .and_then(|child| node_text(child, source));
-        }
-        stack.extend(named_children(node));
-    }
-    None
+    declared_type_in(function, name, source, |node, name, source| {
+        let parameter = node.kind() == "formal_parameter" && binds_name(node, "name", name, source);
+        declared_type_when(parameter, node, source)
+    })
 }
 
 /// Builds the Dart merged-helper emission: a lowerCamel top-level
@@ -221,103 +202,16 @@ fn declared_type_of(function: tree_sitter::Node<'_>, name: &str, source: &[u8]) 
 /// function ([AUTOFIX-MERGE-NAMES]).
 fn emit_merge(request: &MergeEmitRequest<'_, '_>) -> Option<MergeEmitOutcome> {
     let anchor = request.scopes.first()?.function?.start_byte();
-    let placement = HelperPlacement {
-        insertion_offset: line_start_at(request.source, anchor),
-        indent: line_indent_at(request.source, anchor),
-        point: InsertionPoint::LineStart,
-    };
-    Some(emit_merge_helper(request, &placement, &MERGE_DIALECT))
+    Some(emit_merge_above_line(request, anchor, &MERGE_DIALECT))
 }
 
-/// How Dart spells a merged helper: a lowerCamel top-level function
-/// whose parameters are `Type name`.
+/// How Dart spells a merged helper: a lowerCamel top-level `void`
+/// function whose parameters are `Type name`.
 const MERGE_DIALECT: HelperDialect = HelperDialect {
     name_prefix: "mergedFromCluster_",
     indent_step: INDENT_STEP,
     brace: BraceStyle::SameLine,
-    parameter: merge_parameter_text,
-    signature: merge_signature_text,
+    parameter: ParameterStyle::TypeThenName,
+    declaration_prefix: "void ",
     call: plain_call,
 };
-
-/// Renders one Dart parameter as `Type name`.
-fn merge_parameter_text(parameter: &MergeParameter) -> String {
-    format!("{} {}", parameter.type_name, parameter.name)
-}
-
-/// Renders the Dart helper declaration line.
-fn merge_signature_text(helper_name: &str, parameters: &str) -> String {
-    format!("void {helper_name}({parameters})")
-}
-
-/// Maps a tree-sitter Dart node kind to its normalised form. Returns
-/// `None` when the node should be dropped entirely (pure trivia). The
-/// returned `&'static str` comes from a fixed placeholder set or is
-/// interned on first sight so downstream hashing is cheap and stable.
-fn normalise_kind(raw: &str) -> Option<&'static str> {
-    normalise_kind_with(raw, is_comment_kind, is_identifier_kind, is_literal_kind)
-}
-
-/// Dart trivia.
-fn is_comment_kind(raw: &str) -> bool {
-    matches!(
-        raw,
-        "comment" | "block_comment" | "documentation_block_comment"
-    )
-}
-
-/// Dart identifier leaves, collapsed for Type-2 renamed-clone detection.
-fn is_identifier_kind(raw: &str) -> bool {
-    matches!(
-        raw,
-        "identifier" | "identifier_dollar_escaped" | "type_identifier"
-    )
-}
-
-/// Returns true when `raw` is a Dart literal node collapsed by
-/// normalisation — every numeric / boolean / `null` / symbol scalar and
-/// every string form (including the `template_chars_*` text chunks).
-/// Collapsing the outer string node makes `'x'` and `"x"` fingerprint
-/// identically regardless of quote style, escaping, or value, while
-/// `template_substitution` interpolation expressions stay structural.
-#[must_use]
-pub(crate) fn is_literal_kind(raw: &str) -> bool {
-    is_scalar_literal_kind(raw) || is_string_literal_kind(raw)
-}
-
-/// Returns true for Dart numeric, boolean, `null`, and symbol literal
-/// node kinds.
-fn is_scalar_literal_kind(raw: &str) -> bool {
-    matches!(
-        raw,
-        "decimal_integer_literal"
-            | "hex_integer_literal"
-            | "decimal_floating_point_literal"
-            | "true"
-            | "false"
-            | "null_literal"
-            | "symbol_literal"
-    )
-}
-
-/// Returns true for every Dart string node kind — all quote/raw/multiline
-/// variants and their `template_chars_*` text chunks.
-fn is_string_literal_kind(raw: &str) -> bool {
-    matches!(
-        raw,
-        "string_literal"
-            | "string_literal_single_quotes"
-            | "string_literal_single_quotes_multiple"
-            | "string_literal_double_quotes"
-            | "string_literal_double_quotes_multiple"
-            | "raw_string_literal_single_quotes"
-            | "raw_string_literal_single_quotes_multiple"
-            | "raw_string_literal_double_quotes"
-            | "raw_string_literal_double_quotes_multiple"
-            | "template_chars_single"
-            | "template_chars_single_single"
-            | "template_chars_double"
-            | "template_chars_double_single"
-            | "template_chars_raw_slash"
-    )
-}

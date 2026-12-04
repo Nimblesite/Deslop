@@ -90,12 +90,45 @@ pub(crate) struct RunOutputs {
 
 /// Renders the three output paths for an `--output <dir>/report` layout.
 pub(crate) fn outputs_under(dir: &Path) -> RunOutputs {
-    let base = dir.join(REPORT_OUTPUT_STEM);
+    outputs_at(&dir.join(REPORT_OUTPUT_STEM))
+}
+
+/// Renders the three output paths a run with `--output <prefix>` writes.
+fn outputs_at(prefix: &Path) -> RunOutputs {
     RunOutputs {
-        json: with_ext(&base, "json"),
-        txt: with_ext(&base, "txt"),
-        html: with_ext(&base, "html"),
+        json: with_ext(prefix, "json"),
+        txt: with_ext(prefix, "txt"),
+        html: with_ext(prefix, "html"),
     }
+}
+
+impl RunOutputs {
+    /// The three renderings these paths name, read into memory.
+    pub(crate) fn read(&self) -> Result<RenderedReports> {
+        RenderedReports::read(&self.json, &self.txt, &self.html)
+    }
+}
+
+/// The provenance line every human rendering carries when Ollama produced
+/// the embeddings, naming the provider and the model.
+pub(crate) const OLLAMA_PROVENANCE_LINE: &str = "embeddings: ollama/nomic-embed-text@";
+
+/// Asserts the text and HTML renderings both carry the Ollama provenance
+/// line, so a human or agent reading either knows which model produced the
+/// `embedding_cos` evidence ([OUTPUT-HUMAN-HTML], [CLI-TEXT]).
+pub(crate) fn assert_provenance_in_views(out: &RunOutputs) -> Result<()> {
+    let rendered = out.read()?;
+    assert_contains(
+        &rendered.txt,
+        OLLAMA_PROVENANCE_LINE,
+        "the text rendering must carry the Ollama provenance line",
+    );
+    assert_contains(
+        &rendered.html,
+        OLLAMA_PROVENANCE_LINE,
+        "the HTML rendering must carry the Ollama provenance line",
+    );
+    Ok(())
 }
 
 /// Reads the raw JSON report text a run wrote under `<tmp>/report.json`.
@@ -132,16 +165,45 @@ pub(crate) struct RenderedReports {
     pub(crate) html: String,
 }
 
+impl RenderedReports {
+    /// Reads the three files into memory.
+    fn read(json: &Path, txt: &Path, html: &Path) -> Result<Self> {
+        Ok(Self {
+            json: fs::read_to_string(json)?,
+            txt: fs::read_to_string(txt)?,
+            html: fs::read_to_string(html)?,
+        })
+    }
+
+    /// The three renderings a run with `--output <output_prefix>` wrote,
+    /// for suites that drive the command themselves and still assert on
+    /// every derived view.
+    pub(crate) fn under(output_prefix: &Path) -> Result<Self> {
+        outputs_at(output_prefix).read()
+    }
+}
+
+/// The exit code of a successful run.
+pub(crate) const SUCCESS_EXIT_CODE: i32 = 0;
+
+/// Runs `cmd` with `args`, asserting exit `code`, and reads the three
+/// renderings under `out` ([OUTPUT-SCHEMA-JSON], [CLI-TEXT],
+/// [OUTPUT-HUMAN-HTML]) into memory before the temp workspace drops.
+pub(crate) fn render_outputs(
+    out: &RunOutputs,
+    cmd: &mut Command,
+    args: &[&str],
+    code: i32,
+) -> Result<RenderedReports> {
+    let _assertion = cmd.args(args).assert().code(code);
+    RenderedReports::read(&out.json, &out.txt, &out.html)
+}
+
 /// Runs the CLI over fixture `name` with `args` and returns all three
 /// renderings, asserting the process succeeded.
 pub(crate) fn fixture_run_reports(name: &str, args: &[&str]) -> Result<RenderedReports> {
     let (_tmp, out, mut cmd) = fixture_run(name)?;
-    let _assertion = cmd.args(args).assert().success();
-    Ok(RenderedReports {
-        json: std::fs::read_to_string(&out.json)?,
-        txt: std::fs::read_to_string(&out.txt)?,
-        html: std::fs::read_to_string(&out.html)?,
-    })
+    render_outputs(&out, &mut cmd, args, SUCCESS_EXIT_CODE)
 }
 
 /// The JSON rendering alone, for suites that assert on nothing else.
@@ -154,6 +216,16 @@ pub(crate) fn fixture_run_json_text(name: &str, args: &[&str]) -> Result<String>
 pub(crate) fn fixture_run_command(name: &str) -> Result<(TempDir, Command)> {
     let (tmp, _outputs, command) = fixture_run(name)?;
     Ok((tmp, command))
+}
+
+/// A seeded copy of fixture `name` (a mutable scan root), scanned once
+/// with `args` into `<tmp>/report`: the workspace (bind it), the scan root
+/// and the output paths the run wrote.
+pub(crate) fn seeded_run(name: &str, args: &[&str]) -> Result<(TempDir, PathBuf, RunOutputs)> {
+    let (tmp, scan_root) = seeded_fixture_root(name)?;
+    let out = outputs_under(tmp.path());
+    run_scan(&scan_root, &tmp.path().join(REPORT_OUTPUT_STEM), args)?;
+    Ok((tmp, scan_root, out))
 }
 
 pub(crate) fn deslop_command(scan_root: &Path, output_prefix: &Path) -> Result<Command> {
@@ -232,6 +304,31 @@ pub(crate) fn find_timestamped_logs(report_dir: &Path) -> Result<Vec<PathBuf>> {
 }
 
 // Implements [CLI-INVOCATION-VERSION]: `deslop --version` prints the
+
+/// A private `csharp-small` copy under `<tmp>/src` with its three output
+/// paths — the workspace every suite that scans the canonical C# pair
+/// with a mutable scan root (the store, a live embedding provider)
+/// starts from.
+pub(crate) fn seeded_csharp_small() -> Result<(TempDir, PathBuf, RunOutputs)> {
+    seeded_scan("src", |root| {
+        seed_scan_root(&fixture(CSHARP_SMALL_FIXTURE), root)
+    })
+}
+
+/// Implements the help-text contract: `deslop --help` succeeds and
+/// documents `flag`.
+pub(crate) fn assert_help_documents(flag: &str) -> Result<()> {
+    let mut cmd = Command::cargo_bin("deslop")?;
+    let _assertion = cmd.arg("--help").assert().success().stdout(contains(flag));
+    Ok(())
+}
+
+/// [METRICS-REPO] An empty corpus reports zero analysed and duplicated
+/// lines — the floor every other metric figure is read against.
+pub(crate) fn assert_zero_loc_metrics(json: &Value) {
+    assert_eq!(metric_field(json, "analysed_loc").as_u64(), Some(0));
+    assert_eq!(metric_field(json, "duplicated_loc").as_u64(), Some(0));
+}
 
 pub(crate) fn write_clone_pair(dir: &Path) -> Result<u64> {
     fs::create_dir_all(dir)?;

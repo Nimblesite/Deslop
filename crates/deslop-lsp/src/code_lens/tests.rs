@@ -54,6 +54,29 @@ fn occurrence_on_line(path: &str, start: usize, end: usize, start_line: i64) -> 
     }
 }
 
+/// A two-file cluster of mass four — the cluster every title test reads.
+fn titled_cluster() -> ReportCluster {
+    make_cluster(
+        "c",
+        vec![occurrence("A.cs", 0, 1), occurrence("B.cs", 0, 1)],
+    )
+}
+
+/// The title [`titled_cluster`] renders: kind, copy count, mass and the
+/// jump hint.
+const TITLED: &str = "Nearly identical code × 2 — mass 4 — jump to next";
+
+/// The jump command's `(cluster id, occurrence index)` arguments.
+fn jump_arguments(command: &lsp_types::Command) -> Result<(serde_json::Value, serde_json::Value)> {
+    let arguments = command
+        .arguments
+        .as_ref()
+        .ok_or_else(|| anyhow!("command arguments populated"))?;
+    let first = arguments.first().ok_or_else(|| anyhow!("first argument"))?;
+    let second = arguments.get(1).ok_or_else(|| anyhow!("second argument"))?;
+    Ok((first.clone(), second.clone()))
+}
+
 #[test]
 fn build_for_file_emits_one_lens_per_matching_occurrence_with_full_command() -> Result<()> {
     let cluster = make_cluster(
@@ -99,12 +122,11 @@ fn build_for_file_emits_one_lens_per_matching_occurrence_with_full_command() -> 
             .as_ref()
             .ok_or_else(|| anyhow!("command arguments populated"))?;
         assert_eq!(arguments.len(), PAIR_SIZE, "cluster id + occurrence index");
-        let first_arg = arguments.first().ok_or_else(|| anyhow!("first argument"))?;
-        let second_arg = arguments.get(1).ok_or_else(|| anyhow!("second argument"))?;
-        assert_eq!(*first_arg, serde_json::json!("cluster-alpha"));
+        let (first_arg, second_arg) = jump_arguments(command)?;
+        assert_eq!(first_arg, serde_json::json!("cluster-alpha"));
         let expected_occurrence_index = usize::from(expected_index != 0);
         assert_eq!(
-            *second_arg,
+            second_arg,
             serde_json::json!(expected_occurrence_index),
             "occurrence index is the absolute position in cluster.occurrences"
         );
@@ -188,13 +210,9 @@ fn lens_for_occurrence_preserves_cluster_id_and_index() -> Result<()> {
     let lens = lens_for_occurrence(&cluster, 4, &target);
     assert_eq!(lens.range, first_line_range(&target));
     let command = lens.command.ok_or_else(|| anyhow!("command populated"))?;
-    let arguments = command
-        .arguments
-        .ok_or_else(|| anyhow!("arguments populated"))?;
-    let first_arg = arguments.first().ok_or_else(|| anyhow!("first argument"))?;
-    let second_arg = arguments.get(1).ok_or_else(|| anyhow!("second argument"))?;
-    assert_eq!(*first_arg, serde_json::json!("xyz-789"));
-    assert_eq!(*second_arg, serde_json::json!(4_usize));
+    let (first_arg, second_arg) = jump_arguments(&command)?;
+    assert_eq!(first_arg, serde_json::json!("xyz-789"));
+    assert_eq!(second_arg, serde_json::json!(4_usize));
     assert!(
         command
             .title
@@ -227,12 +245,8 @@ fn first_line_range_without_a_line_anchors_at_the_top_of_the_file() {
 
 #[test]
 fn title_for_renders_the_category_count_and_mass() {
-    let cluster = make_cluster(
-        "c",
-        vec![occurrence("A.cs", 0, 1), occurrence("B.cs", 0, 1)],
-    );
-    let title = title_for(&cluster);
-    assert_eq!(title, "Nearly identical code × 2 — mass 4 — jump to next");
+    let title = title_for(&titled_cluster());
+    assert_eq!(title, TITLED);
     assert!(title.ends_with("jump to next"), "{}", title);
     assert!(!title.contains(BAND_GLYPH), "{title}");
 }
@@ -242,12 +256,8 @@ fn title_for_renders_the_category_count_and_mass() {
 // them. The title states the copy count only.
 #[test]
 fn title_for_renders_no_pair_evidence() {
-    let cluster = make_cluster(
-        "c",
-        vec![occurrence("A.cs", 0, 1), occurrence("B.cs", 0, 1)],
-    );
-    let title = title_for(&cluster);
-    assert_eq!(title, "Nearly identical code × 2 — mass 4 — jump to next");
+    let title = title_for(&titled_cluster());
+    assert_eq!(title, TITLED);
     for (gone, axis) in [
         ("structural", "shape"),
         ("jaccard", "token"),
@@ -411,26 +421,29 @@ fn a_kind_the_total_excludes_gets_no_lens() {
     }
 }
 
-#[test]
-fn a_counted_kind_keeps_one_lens_per_occurrence() {
-    for kind in DEFAULT_INCLUDES {
-        let lenses = build_for_file(&alpha_report(kind), &DEFAULT_INCLUDES);
-        assert_eq!(
-            lenses.len(),
-            PAIR_SIZE,
-            "{kind:?} counts toward the total: {lenses:?}"
-        );
+/// Requires every kind in `kinds` to render one lens per occurrence
+/// under `includes`; `why` completes the message.
+fn assert_one_lens_per_occurrence(
+    kinds: impl IntoIterator<Item = ClusterKind>,
+    includes: &[ClusterKind],
+    why: &str,
+) {
+    for kind in kinds {
+        let lenses = build_for_file(&alpha_report(kind), includes);
+        assert_eq!(lenses.len(), PAIR_SIZE, "{kind:?} {why}: {lenses:?}");
     }
 }
 
 #[test]
+fn a_counted_kind_keeps_one_lens_per_occurrence() {
+    assert_one_lens_per_occurrence(
+        DEFAULT_INCLUDES,
+        &DEFAULT_INCLUDES,
+        "counts toward the total",
+    );
+}
+
+#[test]
 fn including_a_kind_in_the_total_brings_its_lenses_back() {
-    for kind in EXCLUDED_BY_DEFAULT {
-        let lenses = build_for_file(&alpha_report(kind), &ALL_CLONES);
-        assert_eq!(
-            lenses.len(),
-            PAIR_SIZE,
-            "{kind:?} is counted once included: {lenses:?}"
-        );
-    }
+    assert_one_lens_per_occurrence(EXCLUDED_BY_DEFAULT, &ALL_CLONES, "is counted once included");
 }

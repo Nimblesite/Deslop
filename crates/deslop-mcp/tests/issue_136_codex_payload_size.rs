@@ -22,8 +22,8 @@ use std::{fs, path::Path};
 
 use anyhow::{anyhow, ensure, Result};
 use common::{
-    call_tool, copied_fixture, initialized_mcp, lsp_child::lsp_workspace_with_socket,
-    spawn_lsp_and_wait_for_socket, str_field, structured_content,
+    call_tool, copied_fixture, initialized_mcp, live_mcp_on_fixture, mcp_on_fixture_without_lsp,
+    spawn_lsp_and_wait_for_socket, str_field, structured_content, tool_by_name, tools_list,
 };
 use serde_json::{json, Value};
 
@@ -47,13 +47,15 @@ const TOOL_DESCRIPTION_MAX_CHARS: usize = 200;
 const EXPECTED_TOOL_COUNT: usize = 8;
 /// Complete tools/call response frame limit, including the newline.
 const COMPLETE_FRAME_CAP: usize = 200 * 1024;
+/// Slack over the cap a serialised `duplicates` frame may spend on
+/// envelope bytes the cap does not count.
+const FRAME_HEADROOM: usize = 4096;
 
 /// [MCP-RESULT-SIZE-CAP] An identifier cannot force an oversized error frame either.
 #[test]
 fn oversized_request_identifier_is_rejected_with_a_bounded_frame() -> Result<()> {
     const ID_CHARACTER: &str = "a";
-    let (workspace, _lsp_guard, _socket) = lsp_workspace_with_socket()?;
-    let mut mcp = initialized_mcp(workspace.path())?;
+    let (_workspace, _lsp_guard, mut mcp) = live_mcp_on_fixture()?;
     mcp.raw_rpc().send_frame(
         &json!({"jsonrpc": "2.0", "id": ID_CHARACTER.repeat(COMPLETE_FRAME_CAP),
         "method": "tools/call", "params": {"name": "session", "arguments": {}}}),
@@ -92,8 +94,7 @@ fn assert_rejected_identifier_response(line: &str) -> Result<()> {
 fn recovery_error_with_a_large_identifier_stays_within_the_wire_budget() -> Result<()> {
     const ID_HEADROOM: usize = 1_000;
     const ID_CHARACTER: &str = "a";
-    let workspace = copied_fixture()?;
-    let mut mcp = initialized_mcp(workspace.path())?;
+    let (_workspace, mut mcp) = mcp_on_fixture_without_lsp()?;
     mcp.raw_rpc().send_frame(&json!({"jsonrpc": "2.0",
         "id": ID_CHARACTER.repeat(COMPLETE_FRAME_CAP - ID_HEADROOM),
         "method": "tools/call", "params": {"name": "duplicates", "arguments": {}}}))?;
@@ -108,8 +109,7 @@ fn escaped_identifiers_cannot_overflow_other_protocol_errors() -> Result<()> {
     const CASES: [(&str, &str, i64); 2] =
         [("9.9", "ping", -32_600), ("2.0", "unknown-method", -32_601)];
     const ESCAPED_ID: &str = "\"\\\n";
-    let workspace = copied_fixture()?;
-    let mut mcp = initialized_mcp(workspace.path())?;
+    let (_workspace, mut mcp) = mcp_on_fixture_without_lsp()?;
     for (version, method, code) in CASES {
         mcp.raw_rpc().send_frame(&json!({"jsonrpc": version, "id": ESCAPED_ID.repeat(COMPLETE_FRAME_CAP), "method": method, "params": {}}))?;
         let line = mcp.raw_rpc().read_raw_line()?;
@@ -123,10 +123,9 @@ fn escaped_identifiers_cannot_overflow_other_protocol_errors() -> Result<()> {
 #[test]
 fn tools_list_payload_stays_under_codex_wire_budget() -> Result<()> {
     // Tests [MCP-RESULT-SIZE-CAP]
-    let (workspace, _lsp_guard, _socket) = lsp_workspace_with_socket()?;
-    let mut mcp = initialized_mcp(workspace.path())?;
+    let (_workspace, _lsp_guard, mut mcp) = live_mcp_on_fixture()?;
 
-    let response = mcp.request("tools/list", &json!({}))?;
+    let response = tools_list(&mut mcp)?;
     assert_tools_list_within_budget(&response)?;
     assert_every_description_within_budget(&response)?;
     Ok(())
@@ -187,11 +186,9 @@ fn check_one_description(tool: &Value) -> Result<()> {
 /// `compare-pair` ([MCP-TOOL-FINDSIMILAR]).
 #[test]
 fn find_similar_description_still_leads_with_prevention() -> Result<()> {
-    let (workspace, _lsp_guard, _socket) = lsp_workspace_with_socket()?;
-    let mut mcp = initialized_mcp(workspace.path())?;
+    let (_workspace, _lsp_guard, mut mcp) = live_mcp_on_fixture()?;
 
-    let response = mcp.request("tools/list", &json!({}))?;
-    let description = find_description(&response, "find-similar")?;
+    let description = find_description(&tools_list(&mut mcp)?, "find-similar")?;
     ensure!(
         description.starts_with("Call before writing code to prevent duplication"),
         "issue #136: slim find-similar description must still lead with prevention: {description}"
@@ -209,13 +206,17 @@ fn find_similar_description_still_leads_with_prevention() -> Result<()> {
 
 /// Pulls one tool's description out of a `tools/list` response.
 fn find_description(response: &Value, tool_name: &str) -> Result<String> {
-    response
+    let tools = response
         .pointer("/result/tools")
         .and_then(Value::as_array)
-        .ok_or_else(|| anyhow!("tools/list must return result.tools array"))?
-        .iter()
-        .find(|tool| tool.get("name").and_then(Value::as_str) == Some(tool_name))
-        .and_then(|tool| tool.get("description").and_then(Value::as_str))
+        .ok_or_else(|| anyhow!("tools/list must return result.tools array"))?;
+    let tool = tool_by_name(
+        tools,
+        tool_name,
+        &format!("tool {tool_name} missing from tools/list"),
+    )?;
+    tool.get("description")
+        .and_then(Value::as_str)
         .map(str::to_owned)
         .ok_or_else(|| anyhow!("tool {tool_name} missing description in tools/list"))
 }
@@ -244,9 +245,8 @@ fn duplicates_result_capped_at_two_hundred_kilobytes() -> Result<()> {
     )?;
     let serialised = serde_json::to_vec(&response)?;
     let size = serialised.len();
-    let cap = 200 * 1024;
     ensure!(
-        size <= cap + 4096,
+        size <= COMPLETE_FRAME_CAP + FRAME_HEADROOM,
         "issue #136: duplicates wire frame must stay within ~200 KB cap; got {size} bytes"
     );
     let structured = structured_content(&response, "duplicates")?;
@@ -291,7 +291,7 @@ fn assert_truncation_marker(structured: &Value) -> Result<()> {
         .and_then(Value::as_u64)
         .unwrap_or(0);
     ensure!(
-        at_bytes == 200 * 1024,
+        at_bytes == u64::try_from(COMPLETE_FRAME_CAP)?,
         "truncated_at_bytes must match the documented 200 KB cap; got {at_bytes}"
     );
     Ok(())
@@ -338,9 +338,8 @@ fn issue_286_report_query_stays_within_the_wire_cap() -> Result<()> {
         .ok_or_else(|| anyhow!("duplicates returned no structuredContent: {fat}"))?;
     let size = serde_json::to_vec(payload)?.len();
     ensure!(
-        size <= 200 * 1024,
-        "issue #286: an opted-in per-file page over {files} files must still respect the {} byte cap; got {size} bytes",
-        200 * 1024
+        size <= COMPLETE_FRAME_CAP,
+        "issue #286: an opted-in per-file page over {files} files must still respect the {COMPLETE_FRAME_CAP} byte cap; got {size} bytes"
     );
     assert_truncation_marker(payload)?;
     Ok(())
@@ -385,8 +384,7 @@ fn inflate_workspace_with_clones(root: &Path) -> Result<()> {
 #[test]
 fn unknown_method_returns_well_formed_method_not_found() -> Result<()> {
     // Tests [MCP-WIRE-FRAMING]
-    let (workspace, _lsp_guard, _socket) = lsp_workspace_with_socket()?;
-    let mut mcp = initialized_mcp(workspace.path())?;
+    let (_workspace, _lsp_guard, mut mcp) = live_mcp_on_fixture()?;
 
     let response = mcp.request("resources/unknown", &json!({}))?;
     assert_method_not_found_envelope(&response)?;

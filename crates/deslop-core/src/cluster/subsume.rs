@@ -154,6 +154,10 @@ fn publish_group(
 /// Records which cluster subsumed which, so a surprising collapse is
 /// traceable without re-running the pipeline.
 fn log_subsumption(survivor: &Cluster, discarded: &Cluster, decision: &'static str) {
+    let (survivor_spans, discarded_spans) = (
+        span_summary(&survivor.members),
+        span_summary(&discarded.members),
+    );
     tracing::debug!(
         decision,
         survivor = survivor.id.as_str(),
@@ -162,8 +166,8 @@ fn log_subsumption(survivor: &Cluster, discarded: &Cluster, decision: &'static s
         discarded = discarded.id.as_str(),
         discarded_size = discarded.members.len(),
         discarded_mass = discarded.mass,
-        survivor_spans = span_summary(&survivor.members).as_str(),
-        discarded_spans = span_summary(&discarded.members).as_str(),
+        survivor_spans = survivor_spans.as_str(),
+        discarded_spans = discarded_spans.as_str(),
         "cross-cluster subsumption",
     );
 }
@@ -187,19 +191,9 @@ fn span_summary(members: &[Fingerprint]) -> String {
 /// byte with an occurrence in `cover` in the same file.
 fn all_occurrences_overlap(covered: &[Fingerprint], cover: &[Fingerprint]) -> bool {
     !covered.is_empty()
-        && covered.iter().all(|candidate| {
-            cover
-                .iter()
-                .any(|other| occurrences_overlap(other, candidate))
-        })
-}
-
-/// Returns `true` when two occurrences in the same file share at least
-/// one byte.
-fn occurrences_overlap(left: &Fingerprint, right: &Fingerprint) -> bool {
-    left.file_id == right.file_id
-        && left.byte_range.start < right.byte_range.end
-        && right.byte_range.start < left.byte_range.end
+        && covered
+            .iter()
+            .all(|candidate| cover.iter().any(|other| other.overlaps(candidate)))
 }
 
 /// Whether the nominated view physically encloses its rival.

@@ -1,23 +1,13 @@
-import { FIXTURE_ROUTING } from "../cluster.helpers";
 import * as assert from "node:assert/strict";
 import * as vscode from "vscode";
 import { StatusTicker, TopOffendersProvider } from "../../tree/providers";
 import { ReportStore } from "../../reportStore";
-import { cluster, labelText, metrics, report, storeWith, topOffenders, withGroupBy } from "./tree.helpers";
+import { assertRootCollapsible, cluster, countTreeRefreshes, labelText, report, storeWith, topOffenders, useClusterGrouping, withGroupBy } from "./tree.helpers";
+import { delta } from "./report-store.helpers";
 import { HIGHEST_CLUSTER_MASS, HIGH_CLUSTER_MASS, TIED_CLUSTER_MASS, MIXED_FILE_PATH, REPO_A_PATH, REPO_B_PATH, ANALYSING_PHASE, FIRST_CLUSTER_ID, SECOND_CLUSTER_ID, FIRST_FIXTURE_PATH, PAIR_COUNT, SECOND_GENERATION, CACHE_HIT_COUNT, EXPECTED_TREE_REFRESH_COUNT, MIN_VISIBLE_NODE_COUNT, LOW_CLUSTER_WEIGHT, DIRTY_OCCURRENCE_START_BYTE, DIRTY_FILE_PATH, reportOccurrence, withOccurrences } from "./tree.topOffenders.fixtures";
 
 suite("TopOffendersProvider lifecycle", () => {
-  suiteSetup(async () => {
-    await vscode.workspace
-      .getConfiguration("deslop")
-      .update("topOffenders.groupBy", "cluster", vscode.ConfigurationTarget.Global);
-  });
-
-  suiteTeardown(async () => {
-    await vscode.workspace
-      .getConfiguration("deslop")
-      .update("topOffenders.groupBy", undefined, vscode.ConfigurationTarget.Global);
-  });
+  useClusterGrouping();
 
   test("renders an Analysing… placeholder before the first report arrives", () => {
     const store = new ReportStore();
@@ -82,15 +72,12 @@ suite("TopOffendersProvider lifecycle", () => {
     // hook the activation bridge calls when the setting changes.
     const store = storeWith(report([cluster("c", HIGHEST_CLUSTER_MASS, MIXED_FILE_PATH)]));
     const provider = topOffenders(store);
-    let fires = 0;
-    const sub = provider.onDidChangeTreeData(() => {
-      fires += 1;
-    });
+    const fires = countTreeRefreshes(provider);
     try {
       provider.refresh();
-      assert.ok(fires >= 1, "refresh must fire the tree-data change emitter");
+      assert.ok(fires.count() >= 1, "refresh must fire the tree-data change emitter");
     } finally {
-      sub.dispose();
+      fires.dispose();
     }
   });
 
@@ -106,43 +93,34 @@ suite("TopOffendersProvider lifecycle", () => {
     const store = new ReportStore();
     const ticker = new StatusTicker();
     const provider = new TopOffendersProvider(store, ticker);
-    let treeRefreshes = 0;
-    const sub = provider.onDidChangeTreeData(() => {
-      treeRefreshes += 1;
-    });
+    const treeRefreshes = countTreeRefreshes(provider);
 
     try {
       store.setSnapshot(report([cluster("stale", 1, "/stale.cs")]), 1);
-      assert.equal(treeRefreshes, 1, "snapshot must refresh the tree");
+      assert.equal(treeRefreshes.count(), 1, "snapshot must refresh the tree");
       assert.match(
         String(provider.getChildren()[0]?.description ?? ""),
         /\brank\s+#1\b.*\b\d+ copies\b/,
         "description must show rank then copy count after snapshot",
       );
 
-      store.applyDelta({
-      routing: FIXTURE_ROUTING,
+      store.applyDelta(delta({
         from_generation: 1,
         to_generation: SECOND_GENERATION,
         clusters_added: [cluster("fresh", TIED_CLUSTER_MASS, "/fresh.cs")],
         clusters_removed: ["stale"],
-        clusters_updated: [],
-    literal_findings_added: [],
-    literal_findings_removed: [],
-    literal_findings_updated: [],
-        metrics: metrics(),
         cache_stats: { hits: CACHE_HIT_COUNT, misses: 0 },
         tool_version: "v2",
-      });
+      }));
 
-      assert.equal(treeRefreshes, EXPECTED_TREE_REFRESH_COUNT, "delta must refresh the tree");
+      assert.equal(treeRefreshes.count(), EXPECTED_TREE_REFRESH_COUNT, "delta must refresh the tree");
       assert.match(
         String(provider.getChildren()[0]?.description ?? ""),
         /\brank\s+#1\b.*\b\d+ copies\b/,
         "description must show rank then copy count after delta",
       );
     } finally {
-      sub.dispose();
+      treeRefreshes.dispose();
       provider.dispose();
       ticker.dispose();
     }
@@ -159,20 +137,13 @@ suite("TopOffendersProvider lifecycle", () => {
     );
     const provider = topOffenders(store);
 
-    store.applyDelta({
-      routing: FIXTURE_ROUTING,
+    store.applyDelta(delta({
       from_generation: 1,
       to_generation: SECOND_GENERATION,
-      clusters_added: [],
       clusters_removed: ["fixed"],
-      clusters_updated: [],
-    literal_findings_added: [],
-    literal_findings_removed: [],
-    literal_findings_updated: [],
-      metrics: metrics(),
       cache_stats: { hits: CACHE_HIT_COUNT, misses: 0 },
       tool_version: "v2",
-    });
+    }));
 
     const nodes = provider.getChildren();
     const labels = nodes.map(labelText);
@@ -218,10 +189,7 @@ suite("TopOffendersProvider lifecycle", () => {
     const store = storeWith(report([dirtyOnly, mixedSingleton, mixedPeers, clean]), 9);
     const ticker = new StatusTicker();
     const provider = new TopOffendersProvider(store, ticker);
-    let treeRefreshes = 0;
-    const sub = provider.onDidChangeTreeData(() => {
-      treeRefreshes += 1;
-    });
+    const treeRefreshes = countTreeRefreshes(provider);
 
     try {
       const before = provider.getChildren();
@@ -234,7 +202,7 @@ suite("TopOffendersProvider lifecycle", () => {
       const labels = after.map(labelText);
       const mixedNode = after.find((node) => labelText(node).includes("CleanA.cs"));
 
-      assert.equal(treeRefreshes, 1, "dirty pruning must refresh the tree once");
+      assert.equal(treeRefreshes.count(), 1, "dirty pruning must refresh the tree once");
       assert.equal(after.length, PAIR_COUNT, "dirty-only and singleton clusters must disappear from top offenders");
       assert.doesNotMatch(labels.join("\n"), /Dirty\.cs/, "stale dirty-file offsets must be hidden");
       assert.doesNotMatch(labels.join("\n"), /Clean\.cs/, "one-copy mixed cluster must be hidden");
@@ -252,7 +220,7 @@ suite("TopOffendersProvider lifecycle", () => {
       );
       assert.equal(provider.getChildren(mixedNode).length, PAIR_COUNT, "only clean peer occurrences remain expandable");
     } finally {
-      sub.dispose();
+      treeRefreshes.dispose();
       provider.dispose();
       ticker.dispose();
     }
@@ -296,45 +264,29 @@ suite("TopOffendersProvider lifecycle", () => {
       1,
     );
     const provider = topOffenders(store);
-    let fires = 0;
-    const sub = provider.onDidChangeTreeData(() => {
-      fires += 1;
-    });
+    const fires = countTreeRefreshes(provider);
     try {
-      const naturalFirst = provider.getChildren()[0] as vscode.TreeItem;
-      assert.equal(
-        provider.getTreeItem(naturalFirst).collapsibleState,
-        vscode.TreeItemCollapsibleState.Collapsed,
-        "clusters default to collapsed",
-      );
+      assertRootCollapsible(provider, vscode.TreeItemCollapsibleState.Collapsed, "clusters default to collapsed");
 
       provider.setBulkExpansion("expand");
-      assert.ok(fires >= 1, "Expand All refreshes the tree");
-      assert.equal(
-        provider.getTreeItem(provider.getChildren()[0] as vscode.TreeItem).collapsibleState,
-        vscode.TreeItemCollapsibleState.Expanded,
-        "Expand All forces every expandable row open",
-      );
+      assert.ok(fires.count() >= 1, "Expand All refreshes the tree");
+      assertRootCollapsible(provider, vscode.TreeItemCollapsibleState.Expanded, "Expand All forces every expandable row open");
 
       provider.setBulkExpansion("collapse");
-      assert.equal(
-        provider.getTreeItem(provider.getChildren()[0] as vscode.TreeItem).collapsibleState,
-        vscode.TreeItemCollapsibleState.Collapsed,
-        "Collapse All forces every expandable row closed",
-      );
+      assertRootCollapsible(provider, vscode.TreeItemCollapsibleState.Collapsed, "Collapse All forces every expandable row closed");
 
       provider.setBulkExpansion("expand");
       store.setSnapshot(
         report([cluster("a", HIGHEST_CLUSTER_MASS, REPO_A_PATH), cluster("b", HIGH_CLUSTER_MASS, REPO_B_PATH)]),
         SECOND_GENERATION,
       );
-      assert.equal(
-        provider.getTreeItem(provider.getChildren()[0] as vscode.TreeItem).collapsibleState,
+      assertRootCollapsible(
+        provider,
         vscode.TreeItemCollapsibleState.Collapsed,
         "a fresh report releases the bulk override back to the natural collapsed state",
       );
     } finally {
-      sub.dispose();
+      fires.dispose();
     }
   });
 });

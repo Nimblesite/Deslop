@@ -110,7 +110,7 @@ pub async fn report_get(
         elapsed_ms,
         "deslop/reportGet handler complete"
     );
-    Ok(serde_json::to_value(&slim).unwrap_or(serde_json::Value::Null))
+    Ok(wire_value(&slim))
 }
 
 /// Returns the current CPU/work observability snapshot.
@@ -124,7 +124,7 @@ pub async fn cpu_report(
     _params: IgnoredParams,
 ) -> LspResult<serde_json::Value> {
     backend.observability().record_handler(CPU_REPORT);
-    Ok(serde_json::to_value(backend.observability().snapshot()).unwrap_or(serde_json::Value::Null))
+    Ok(wire_value(backend.observability().snapshot()))
 }
 
 /// Forwards `report/schemaDoc`. Returns the markdown that used to ride
@@ -164,7 +164,7 @@ pub async fn report_delta(
         None => previous_generation(backend).await,
     };
     let delta = backend.service().report_delta(since).await;
-    Ok(serde_json::to_value(delta).unwrap_or(serde_json::Value::Null))
+    Ok(wire_value(delta))
 }
 
 /// Returns the generation immediately before the current live snapshot.
@@ -212,7 +212,7 @@ pub async fn report_for_file(
     for cluster in &mut result.clusters {
         truncate_cluster_for_wire(cluster);
     }
-    Ok(serde_json::to_value(result).unwrap_or(serde_json::Value::Null))
+    Ok(wire_value(result))
 }
 
 /// Forwards `report/forRange`.
@@ -232,7 +232,7 @@ pub async fn report_for_range(
     for cluster in &mut clusters {
         truncate_cluster_for_wire(cluster);
     }
-    Ok(serde_json::to_value(clusters).unwrap_or(serde_json::Value::Null))
+    Ok(wire_value(clusters))
 }
 
 /// Forwards `cluster/byId`.
@@ -245,10 +245,7 @@ pub async fn cluster_by_id(
     backend: &LspBackend,
     params: ClusterIdParams,
 ) -> LspResult<serde_json::Value> {
-    match backend.service().cluster_by_id(&params.id).await {
-        Ok(cluster) => Ok(serde_json::to_value(cluster).unwrap_or(serde_json::Value::Null)),
-        Err(error) => Err(into_jsonrpc(&error)),
-    }
+    lift(backend.service().cluster_by_id(&params.id).await)
 }
 
 /// Recomputes evidence for exactly the two requested occurrence endpoints.
@@ -261,10 +258,7 @@ pub async fn pair_compare(
     backend: &LspBackend,
     params: PairComparisonParams,
 ) -> LspResult<serde_json::Value> {
-    match backend.service().pair_compare(&params).await {
-        Ok(comparison) => Ok(serde_json::to_value(comparison).unwrap_or(serde_json::Value::Null)),
-        Err(error) => Err(into_jsonrpc(&error)),
-    }
+    lift(backend.service().pair_compare(&params).await)
 }
 
 /// Forwards `duplicates/findSimilar`.
@@ -277,10 +271,7 @@ pub async fn find_similar(
     backend: &LspBackend,
     params: FindSimilarRequest,
 ) -> LspResult<serde_json::Value> {
-    match backend.service().find_similar(&params).await {
-        Ok(result) => Ok(serde_json::to_value(result).unwrap_or(serde_json::Value::Null)),
-        Err(error) => Err(into_jsonrpc(&error)),
-    }
+    lift(backend.service().find_similar(&params).await)
 }
 
 /// Forwards `embedding/listModels`.
@@ -294,7 +285,7 @@ pub async fn embedding_list_models(
     _params: IgnoredParams,
 ) -> LspResult<serde_json::Value> {
     let models = backend.service().embedding_list_models().await;
-    Ok(serde_json::to_value(models).unwrap_or(serde_json::Value::Null))
+    Ok(wire_value(models))
 }
 
 /// Forwards `embedding/setModel`.
@@ -312,18 +303,16 @@ pub async fn embedding_set_model(
     backend: &LspBackend,
     params: SetModelParams,
 ) -> LspResult<serde_json::Value> {
-    let outcome = backend
-        .service()
-        .embedding_set_model(
-            &params.provider_id,
-            &params.model_id,
-            params.endpoint.as_deref(),
-        )
-        .await;
-    match outcome {
-        Ok(result) => Ok(serde_json::to_value(result).unwrap_or(serde_json::Value::Null)),
-        Err(error) => Err(into_jsonrpc(&error)),
-    }
+    lift(
+        backend
+            .service()
+            .embedding_set_model(
+                &params.provider_id,
+                &params.model_id,
+                params.endpoint.as_deref(),
+            )
+            .await,
+    )
 }
 
 /// Forwards `session/config`.
@@ -337,7 +326,22 @@ pub async fn session_config(
     _params: IgnoredParams,
 ) -> LspResult<serde_json::Value> {
     let config = backend.service().session_config().await;
-    Ok(serde_json::to_value(config).unwrap_or(serde_json::Value::Null))
+    Ok(wire_value(config))
+}
+
+/// A result as the wire's JSON value: `null` when it does not serialise.
+fn wire_value<T: Serialize>(value: T) -> serde_json::Value {
+    serde_json::to_value(value).unwrap_or(serde_json::Value::Null)
+}
+
+/// A live call's result as a JSON-RPC success or fault.
+fn lift<T: Serialize>(
+    result: Result<T, deslop_core::live::LiveError>,
+) -> LspResult<serde_json::Value> {
+    match result {
+        Ok(value) => Ok(wire_value(value)),
+        Err(error) => Err(into_jsonrpc(&error)),
+    }
 }
 
 /// Lifts a [`deslop_core::live::LiveError`] into the JSON-RPC fault

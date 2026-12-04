@@ -27,6 +27,17 @@ fn class_source(stem: &str, round: u32) -> String {
     )
 }
 
+/// Writes each of `names` as its own class at round 0, so every one is
+/// analysed.
+fn write_classes(root: &Path, names: impl IntoIterator<Item = &'static str>) -> Result<()> {
+    for name in names {
+        let stem = name.trim_end_matches(".cs");
+        fs::write(root.join(name), class_source(stem, 0))
+            .with_context(|| format!("write {name}"))?;
+    }
+    Ok(())
+}
+
 /// Feeds `paths` through one pass, as a watcher flush would.
 fn apply(session: &mut AnalysisSession, paths: &[&Path]) -> Result<()> {
     let owned: Vec<_> = paths.iter().map(|path| path.to_path_buf()).collect();
@@ -55,11 +66,7 @@ fn assert_one_handle_per_file(session: &AnalysisSession, on_disk: usize, when: &
 fn deletes_and_rename_saves_leave_one_handle_per_file() -> Result<()> {
     let workspace = tempfile::tempdir().context("tempdir")?;
     let root = workspace.path();
-    for name in RESIDENT_FILES.iter().chain([&CHURNED_FILE]) {
-        let stem = name.trim_end_matches(".cs");
-        fs::write(root.join(name), class_source(stem, 0))
-            .with_context(|| format!("write {name}"))?;
-    }
+    write_classes(root, RESIDENT_FILES.iter().copied().chain([CHURNED_FILE]))?;
     let all_files = RESIDENT_FILES.len() + 1;
     let mut session = live_session(root)?;
     assert_one_handle_per_file(&session, all_files, "cold")?;
@@ -115,11 +122,7 @@ fn handles_and_analysed(session: &AnalysisSession, when: &str) -> Result<(usize,
 fn a_file_skipped_at_startup_holds_no_handle_before_or_after_it_is_repaired() -> Result<()> {
     let workspace = tempfile::tempdir().context("tempdir")?;
     let root = workspace.path();
-    for name in RESIDENT_FILES {
-        let stem = name.trim_end_matches(".cs");
-        fs::write(root.join(name), class_source(stem, 0))
-            .with_context(|| format!("write {name}"))?;
-    }
+    write_classes(root, RESIDENT_FILES)?;
     let unanalysable = root.join(UNANALYSABLE_FILE);
     let nested = format!(
         "var x = {}{};\n",

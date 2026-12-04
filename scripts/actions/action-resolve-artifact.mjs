@@ -7,8 +7,7 @@
 // Writes `version`, `artifact`, `archive`, `stage`, `url` and `checksum-url` to
 // $GITHUB_OUTPUT.
 
-import { pathToFileURL } from "node:url";
-
+import { runWhenEntry } from "../lib/run-when-entry.mjs";
 import { writeOutputs } from "./action-github-output.mjs";
 
 const RELEASE_BASE = "https://github.com/Nimblesite/Deslop/releases/download";
@@ -115,6 +114,4 @@ function main(argv) {
   console.log(`deslop ${release.version} for ${release.artifact}: ${release.archive}`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main(process.argv.slice(2));
-}
+runWhenEntry(import.meta.url, main);

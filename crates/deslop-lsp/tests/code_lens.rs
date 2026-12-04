@@ -7,9 +7,10 @@ use anyhow::{anyhow, Result};
 use serde_json::{json, Value};
 
 use crate::common::{
-    call, handshake, notification,
+    json_array, json_str, json_u64, notification,
     reports::{report_clusters, wait_for_report},
-    spawn_lsp_on_fixture_guarded, workspace_file_uri, write_frame,
+    session::FixtureSession,
+    write_frame,
 };
 
 const CODE_LENS: &str = "textDocument/codeLens";
@@ -43,33 +44,32 @@ const LENSES: [(u64, &str, usize, usize); 5] = [
 ];
 const FIRST_COLUMN: u64 = 0;
 
-/// Reads `pointer` from `value` as an unsigned integer.
-fn number_at(value: &Value, pointer: &str) -> Result<u64> {
-    value
-        .pointer(pointer)
-        .and_then(Value::as_u64)
-        .ok_or_else(|| anyhow!("{pointer} is not a number: {value}"))
+/// True once the published report holds clusters.
+fn has_clusters(report: &Value) -> bool {
+    report_clusters(report).is_ok_and(|clusters| !clusters.is_empty())
 }
 
-/// Reads `pointer` from `value` as a string.
-fn text_at<'a>(value: &'a Value, pointer: &str) -> Result<&'a str> {
-    value
-        .pointer(pointer)
-        .and_then(Value::as_str)
-        .ok_or_else(|| anyhow!("{pointer} is not a string: {value}"))
+/// A session on the fixture once its first analysis pass has published
+/// clusters, with that first report.
+fn settled_session() -> Result<(FixtureSession, Value)> {
+    let mut session = FixtureSession::open(FIXTURE)?;
+    let report = wait_for_report(&mut session.stdin, &mut session.stdout, has_clusters)?;
+    Ok((session, report))
+}
+
+/// The `textDocument` params naming the fixture file in `session`.
+fn document_params(session: &FixtureSession) -> Result<Value> {
+    Ok(json!({ "textDocument": { "uri": session.file_uri(FIXTURE_FILE)?.as_str() } }))
 }
 
 /// The (first, last) lines of every occurrence of `cluster`.
 fn spans(cluster: &Value) -> Result<Vec<(u64, u64)>> {
-    cluster
-        .pointer("/occurrences")
-        .and_then(Value::as_array)
-        .ok_or_else(|| anyhow!("cluster carries occurrences: {cluster}"))?
+    json_array(cluster, "/occurrences")?
         .iter()
         .map(|occurrence| {
             Ok((
-                number_at(occurrence, "/start_line")?,
-                number_at(occurrence, "/end_line")?,
+                json_u64(occurrence, "/start_line")?,
+                json_u64(occurrence, "/end_line")?,
             ))
         })
         .collect()
@@ -78,17 +78,13 @@ fn spans(cluster: &Value) -> Result<Vec<(u64, u64)>> {
 /// Lenses or diagnostics sorted by their first line.
 fn by_line(items: &[Value]) -> Vec<Value> {
     let mut sorted = items.to_vec();
-    sorted.sort_by_key(|item| number_at(item, "/range/start/line").unwrap_or(u64::MAX));
+    sorted.sort_by_key(|item| json_u64(item, "/range/start/line").unwrap_or(u64::MAX));
     sorted
 }
 
 #[test]
 fn one_lens_per_occurrence_anchored_at_the_occurrence_first_line() -> Result<()> {
-    let (workspace, _guard, mut stdin, mut stdout) = spawn_lsp_on_fixture_guarded(FIXTURE)?;
-    let _init = handshake(&mut stdin, &mut stdout)?;
-    let report = wait_for_report(&mut stdin, &mut stdout, |report| {
-        report_clusters(report).is_ok_and(|clusters| !clusters.is_empty())
-    })?;
+    let (mut session, report) = settled_session()?;
 
     // Pin the fixture the lenses are projected from: the three methods,
     // then the identical interior two of them share, every occurrence
@@ -104,27 +100,17 @@ fn one_lens_per_occurrence_anchored_at_the_occurrence_first_line() -> Result<()>
         METHOD_SPANS,
         "the three tier methods rank first, in file order: {methods}"
     );
-    assert_eq!(text_at(methods, "/kind")?, "nearly_identical", "{methods}");
+    assert_eq!(json_str(methods, "/kind")?, "nearly_identical", "{methods}");
     assert_eq!(
         spans(identical)?,
         IDENTICAL_SPANS,
         "Bronze's and Silver's identical interior is its own finding: {identical}"
     );
-    assert_eq!(text_at(identical, "/kind")?, "identical", "{identical}");
-    let cluster_ids = [text_at(methods, "/id")?, text_at(identical, "/id")?];
+    assert_eq!(json_str(identical, "/kind")?, "identical", "{identical}");
+    let cluster_ids = [json_str(methods, "/id")?, json_str(identical, "/id")?];
 
-    let response = call(
-        &mut stdin,
-        &mut stdout,
-        CODE_LENS,
-        &json!({ "textDocument": { "uri": workspace_file_uri(workspace.path(), FIXTURE_FILE)? } }),
-    )?;
-    let lenses = by_line(
-        response
-            .pointer("/result")
-            .and_then(Value::as_array)
-            .ok_or_else(|| anyhow!("code lens result missing: {response}"))?,
-    );
+    let response = session.call(CODE_LENS, &document_params(&session)?)?;
+    let lenses = by_line(json_array(&response, "/result")?);
     assert_eq!(
         lenses.len(),
         LENSES.len(),
@@ -134,22 +120,22 @@ fn one_lens_per_occurrence_anchored_at_the_occurrence_first_line() -> Result<()>
     for (lens, (start_line, title_prefix, cluster, index)) in lenses.iter().zip(LENSES) {
         let expected_line = start_line - 1;
         assert_eq!(
-            number_at(lens, "/range/start/line")?,
+            json_u64(lens, "/range/start/line")?,
             expected_line,
             "[LSP-CODE-LENS] lens {index} sits at the first line of its occurrence: {lens}"
         );
         assert_eq!(
-            number_at(lens, "/range/end/line")?,
+            json_u64(lens, "/range/end/line")?,
             expected_line,
             "the lens anchor is a single line: {lens}"
         );
         assert_eq!(
-            number_at(lens, "/range/start/character")?,
+            json_u64(lens, "/range/start/character")?,
             FIRST_COLUMN,
             "the lens anchors at column zero: {lens}"
         );
         assert_eq!(
-            text_at(lens, "/command/command")?,
+            json_str(lens, "/command/command")?,
             JUMP_COMMAND,
             "the lens navigates via Deslop's own command: {lens}"
         );
@@ -161,7 +147,7 @@ fn one_lens_per_occurrence_anchored_at_the_occurrence_first_line() -> Result<()>
                 .as_ref(),
             "the lens names its cluster and occurrence index: {lens}"
         );
-        let title = text_at(lens, "/command/title")?;
+        let title = json_str(lens, "/command/title")?;
         assert!(
             title.starts_with(title_prefix) && title.ends_with(JUMP_ACTION_SUFFIX),
             "the lens states the clone kind, count and mass, then the jump action: {title}"
@@ -175,41 +161,26 @@ fn one_lens_per_occurrence_anchored_at_the_occurrence_first_line() -> Result<()>
 /// are opt-in, so the pull is empty until the setting turns them on.
 #[test]
 fn lens_and_diagnostic_sit_on_the_same_line_and_say_the_same_thing() -> Result<()> {
-    let (workspace, _guard, mut stdin, mut stdout) = spawn_lsp_on_fixture_guarded(FIXTURE)?;
-    let _init = handshake(&mut stdin, &mut stdout)?;
-    let _report = wait_for_report(&mut stdin, &mut stdout, |report| {
-        report_clusters(report).is_ok_and(|clusters| !clusters.is_empty())
-    })?;
-    let document =
-        json!({ "textDocument": { "uri": workspace_file_uri(workspace.path(), FIXTURE_FILE)? } });
+    let (mut session, _report) = settled_session()?;
+    let document = document_params(&session)?;
 
-    let before = call(&mut stdin, &mut stdout, DIAGNOSTIC, &document)?;
+    let before = session.call(DIAGNOSTIC, &document)?;
     assert_eq!(
-        before
-            .pointer("/result/items")
-            .and_then(Value::as_array)
-            .map(Vec::len),
-        Some(0),
+        json_array(&before, "/result/items")?.len(),
+        0,
         "diagnostics are off by default: {before}"
     );
 
     let settings = json!({ "settings": { "deslop": { "diagnostics": { "enabled": true } } } });
-    write_frame(&mut stdin, &notification(CONFIG_CHANGED, &settings)?)?;
-    let diagnostics = call(&mut stdin, &mut stdout, DIAGNOSTIC, &document)?;
-    let items = by_line(
-        diagnostics
-            .pointer("/result/items")
-            .and_then(Value::as_array)
-            .ok_or_else(|| anyhow!("diagnostic items missing: {diagnostics}"))?,
-    );
-
-    let lenses = call(&mut stdin, &mut stdout, CODE_LENS, &document)?;
-    let lenses = by_line(
-        lenses
-            .pointer("/result")
-            .and_then(Value::as_array)
-            .ok_or_else(|| anyhow!("code lens result missing: {lenses}"))?,
-    );
+    write_frame(
+        &mut session.stdin,
+        &notification(CONFIG_CHANGED, &settings)?,
+    )?;
+    let items = by_line(json_array(
+        &session.call(DIAGNOSTIC, &document)?,
+        "/result/items",
+    )?);
+    let lenses = by_line(json_array(&session.call(CODE_LENS, &document)?, "/result")?);
     assert_eq!(
         items.len(),
         LENSES.len(),
@@ -222,25 +193,25 @@ fn lens_and_diagnostic_sit_on_the_same_line_and_say_the_same_thing() -> Result<(
     );
 
     for ((item, lens), (start_line, title_prefix, _, _)) in items.iter().zip(&lenses).zip(LENSES) {
-        let lens_line = number_at(lens, "/range/start/line")?;
+        let lens_line = json_u64(lens, "/range/start/line")?;
         assert_eq!(
             lens_line,
             start_line - 1,
             "the lens sits on the occurrence: {lens}"
         );
         assert_eq!(
-            number_at(item, "/range/start/line")?,
+            json_u64(item, "/range/start/line")?,
             lens_line,
             "the diagnostic starts where the lens sits: {item}"
         );
-        let message = text_at(item, "/message")?;
+        let message = json_str(item, "/message")?;
         assert!(
             message.starts_with(title_prefix),
             "the diagnostic states its own cluster's kind and count: {item}"
         );
         let expected_title = format!("{message}{JUMP_ACTION_SUFFIX}");
         assert_eq!(
-            text_at(lens, "/command/title")?,
+            json_str(lens, "/command/title")?,
             expected_title,
             "the lens says what the diagnostic says, plus the jump action: {lens}"
         );

@@ -10,13 +10,18 @@
 use std::{path::PathBuf, sync::Arc};
 
 use super::{
-    alignment::aligned_shared_nodes, build_view, credit::credit_shared_nodes,
-    kind_shared_upper_bound, EndpointView, OverlapMeasurer, ALIGNMENT_MAX_NODES,
-    ENDPOINT_VIEW_MEMO_MAX, EXACT_RESULT_MEMO_MAX,
+    alignment::aligned_shared_nodes,
+    build_view,
+    credit::credit_shared_nodes,
+    kind_shared_upper_bound,
+    shapes::{accumulator_lines, wide_function},
+    EndpointView, OverlapMeasurer, ALIGNMENT_MAX_NODES, ENDPOINT_VIEW_MEMO_MAX,
+    EXACT_RESULT_MEMO_MAX,
 };
 use crate::{
     ast::{ByteRange, NormalizedNode},
-    fingerprint::{collect_fingerprints, subtree_hash, Fingerprint, HashScratch},
+    cluster_fixtures::fingerprint_of,
+    fingerprint::{collect_fingerprints, Fingerprint},
     lang::LanguageParser,
     registry_fixtures::{pair_ids, rust_pair_ids, ABSENT_RS, LEFT_RS, WIDE_LEFT_RS, WIDE_RIGHT_RS},
     state::{FileId, FileRegistry},
@@ -32,17 +37,13 @@ pub(super) struct Parsed {
 
 /// Parses `source` as Rust and fingerprints its root.
 fn parse(source: &str, file_id: FileId) -> Result<Parsed, String> {
-    let tree = crate::lang::rust_lang::RustParser
+    let tree = crate::lang::rust_lang::PARSER
         .parse_and_normalize(source.as_bytes(), file_id)
         .map_err(|error| format!("the Rust fixture must parse: {error}"))?;
-    let node_count = tree.subtree_node_count();
-    let whole = Fingerprint {
-        hash: subtree_hash(&tree, &mut HashScratch::default()),
-        file_id,
-        byte_range: tree.byte_range,
-        node_count,
-    };
-    Ok(Parsed { tree, whole })
+    Ok(Parsed {
+        whole: fingerprint_of(&tree),
+        tree,
+    })
 }
 
 /// Parses `left_source` and `right_source` as two Rust files.
@@ -77,26 +78,19 @@ fn views_of(left_source: &str, right_source: &str) -> Result<(EndpointView, Endp
     endpoint_views(&trees, &left.whole, &right.whole)
 }
 
+/// Indent of statements inside the boost block.
+const BLOCK_INDENT: &str = "        ";
+
 /// A nested block large enough to exercise the credited fallback.
 fn boost_block(statements: usize) -> String {
-    let body = (0..statements).fold(String::new(), |mut body, index| {
-        use std::fmt::Write as _;
-        let _written = writeln!(body, "        inner = inner + {index};");
-        body
-    });
+    let body = accumulator_lines(statements, BLOCK_INDENT, "inner");
     format!("    let boost = {{\n        let mut inner = seed;\n{body}        inner\n    }};\n")
 }
 
-/// A function past the alignment cap whose tail nests `block`.
+/// A function past the alignment cap whose tail nests `block` and yields
+/// `total + boost`.
 fn host_function(statements: usize, block: &str) -> String {
-    let body = (0..statements).fold(String::new(), |mut body, index| {
-        use std::fmt::Write as _;
-        let _written = writeln!(body, "    total = total + {index};");
-        body
-    });
-    format!(
-        "fn alpha(seed: u32) -> u32 {{\n    let mut total = seed;\n{body}{block}    total + boost\n}}\n"
-    )
+    wide_function("alpha", statements, &format!("{block}    total + boost\n"))
 }
 
 /// A small function whose body is exactly `block`.

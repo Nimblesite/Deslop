@@ -6,16 +6,16 @@
 
 use std::{fs, os::unix::fs::PermissionsExt, path::Path, sync::Arc};
 
+use crate::common::{
+    copy_fixture,
+    live_edits::{assert_clustered_files, comparable, observed, save_round},
+    live_session, CapturedEvents, DEFAULT_LIVE_MIN_NODES,
+};
 use anyhow::{anyhow, ensure, Context, Result};
 use deslop_core::{
     embedding::{test_support::StubProvider, EmbeddingMode},
     live::AnalysisSession,
     report::Report,
-};
-use serde_json::Value;
-
-use crate::common::{
-    copy_fixture, live_session, CaptureSubscriber, CapturedEvents, DEFAULT_LIVE_MIN_NODES,
 };
 
 const FIXTURE: &str = "csharp-small";
@@ -24,8 +24,6 @@ const EDITED_FILE: &str = "Ledger.cs";
 /// The fixture's clone pair; `Alpha.cs` sorts first, so it is the centre of every star the pair shares.
 const CENTRE_FILE: &str = "Alpha.cs";
 const CLONE_FILES: [&str; 2] = [CENTRE_FILE, "Beta.cs"];
-/// The report field that records cache reuse, the one permitted difference from a cold report.
-const CACHE_STATS_FIELD: &str = "cache_stats";
 const STAGE_MESSAGE: &str = "cluster stage complete";
 const PAIRING_STAGE: &str = "candidate_pairs";
 const EDIT_ROUNDS: u8 = 3;
@@ -63,15 +61,6 @@ fn stub_session(root: &Path, mode: EmbeddingMode) -> Result<AnalysisSession> {
     .context("embedding session")
 }
 
-/// A report as comparable JSON, without the cache-reuse record.
-fn comparable(report: &Report) -> Result<Value> {
-    let mut value = serde_json::to_value(report).context("serialise report")?;
-    if let Some(fields) = value.as_object_mut() {
-        drop(fields.remove(CACHE_STATS_FIELD));
-    }
-    Ok(value)
-}
-
 /// Asserts the live report equals `cold` and still carries the clone pair, whole.
 fn assert_matches(live: &Report, cold: &Report, when: &str) -> Result<()> {
     assert_eq!(
@@ -79,28 +68,8 @@ fn assert_matches(live: &Report, cold: &Report, when: &str) -> Result<()> {
         comparable(cold)?,
         "{when}: live report differs from cold"
     );
-    let pair = live.clusters.iter().find(|cluster| {
-        CLONE_FILES.iter().all(|name| {
-            cluster
-                .occurrences
-                .iter()
-                .any(|occurrence| occurrence.path.ends_with(name))
-        })
-    });
-    assert_eq!(
-        pair.map(|cluster| cluster.occurrences.len()),
-        Some(CLONE_FILES.len()),
-        "{when}: Alpha/Beta pair, two occurrences"
-    );
+    assert_clustered_files(live, &CLONE_FILES, when);
     Ok(())
-}
-
-/// Runs `pass` under a capturing subscriber; returns its value and what it logged.
-fn observed<T>(pass: impl FnOnce() -> Result<T>) -> Result<(T, CapturedEvents)> {
-    let captured = CapturedEvents::default();
-    let subscriber = CaptureSubscriber::new(captured.clone());
-    let value = tracing::subscriber::with_default(subscriber, pass)?;
-    Ok((value, captured))
 }
 
 /// One numeric field of the last `message` record whose `filter` field holds `value`.
@@ -136,16 +105,6 @@ fn pairing_input(captured: &CapturedEvents) -> Result<u64> {
     )
 }
 
-/// Saves round `round` of the edited file and feeds it through one pass.
-fn save_edit(session: &mut AnalysisSession, root: &Path, round: u8) -> Result<()> {
-    let path = root.join(EDITED_FILE);
-    fs::write(&path, ledger_source(round)).with_context(|| format!("save round {round}"))?;
-    session
-        .apply_changes(&[path])
-        .map(drop)
-        .context("apply edit")
-}
-
 /// The fixture plus the edited file at round 0.
 fn workspace() -> Result<tempfile::TempDir> {
     let workspace = copy_fixture(FIXTURE)?;
@@ -168,7 +127,8 @@ fn with_embeddings_on_every_edit_pairs_the_whole_corpus_and_matches_cold() -> Re
     add_twins(root)?;
     let mut session = stub_session(root, EmbeddingMode::Auto)?;
     for round in 1..=EDIT_ROUNDS {
-        let ((), edit) = observed(|| save_edit(&mut session, root, round))?;
+        let ((), edit) =
+            observed(|| save_round(&mut session, root, EDITED_FILE, ledger_source, round))?;
         let (cold, whole) = observed(|| stub_session(root, EmbeddingMode::Auto))?;
         let embedding_pairs = last_count(&edit, EMBEDDING_MESSAGE, None, "pair_count")?;
         ensure!(
@@ -219,7 +179,7 @@ fn an_edit_in_a_failed_pass_survives(order: [&str; 2]) -> Result<()> {
     let when = format!("{order:?}: after the failed pass");
     assert_matches(&session.report(), &live_session(root)?.report(), &when)?;
     for round in 2..=EDIT_ROUNDS {
-        save_edit(&mut session, root, round)?;
+        save_round(&mut session, root, EDITED_FILE, ledger_source, round)?;
         let when = format!("{order:?}: round {round}");
         assert_matches(&session.report(), &live_session(root)?.report(), &when)?;
     }

@@ -22,6 +22,11 @@ pub mod corpus_record;
 pub mod corpus_scope;
 pub mod corpus_score;
 pub mod enclosure;
+pub mod find_similar_fixture;
+pub mod fixtures;
+pub mod lsp_position;
+pub mod memory_fixture;
+pub mod pipeline;
 #[cfg(test)]
 #[path = "protocol/tests.rs"]
 mod protocol_tests;
@@ -42,7 +47,7 @@ use std::{
 };
 
 use anyhow::{anyhow, Context, Result};
-use serde::de::DeserializeOwned;
+use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
 
 /// Recursively copies the tree at `src` into `dst`, creating directories
@@ -82,6 +87,16 @@ pub fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {
     serde_json::from_str(&read_text(path)?).with_context(|| format!("not JSON: {}", path.display()))
 }
 
+/// Writes pretty JSON with a trailing newline, naming `path` on failure.
+///
+/// # Errors
+///
+/// Returns an error when serialization fails or `path` cannot be written.
+pub fn write_json_pretty(path: &Path, value: &impl Serialize) -> Result<()> {
+    let rendered = serde_json::to_string_pretty(value)?;
+    fs::write(path, rendered + "\n").with_context(|| format!("cannot write {}", path.display()))
+}
+
 /// Appends `.<ext>` to the file name of `base`, returning the new path.
 /// E.g. `with_ext("/tmp/report", "json")` is `/tmp/report.json`. Used by the
 /// CLI tests to derive the rendered report path from an `--output` prefix.
@@ -113,6 +128,33 @@ pub fn assert_version_manifest(value: &Value, name: &str, kind: &str, version: &
     assert_eq!(value.get("kind"), Some(&Value::from(kind)));
     assert_eq!(value.get("language"), Some(&Value::from("rust")));
     assert_eq!(value.get("product"), Some(&Value::from("deslop")));
+}
+
+/// The workspace `package.version` every crate inherits: what `--version`
+/// prints for any binary built from this workspace.
+pub const WORKSPACE_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// [`assert_version_manifest`] for a binary built from this workspace, at
+/// [`WORKSPACE_VERSION`] — read once here instead of once per test crate.
+///
+/// # Panics
+///
+/// Panics (failing the test) when any manifest field is absent or does not
+/// match the expected value.
+pub fn assert_workspace_version_manifest(value: &Value, name: &str, kind: &str) {
+    assert_version_manifest(value, name, kind, WORKSPACE_VERSION);
+}
+
+/// `pairs` as owned `(String, String)` rows: the shape every registry
+/// (curated skips, conditional tests, skipped files) compares a scan's
+/// output against.
+pub fn owned_pairs<'a>(
+    pairs: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> Vec<(String, String)> {
+    pairs
+        .into_iter()
+        .map(|(left, right)| (left.to_owned(), right.to_owned()))
+        .collect()
 }
 
 /// Writes one LSP-framed (`Content-Length`) payload to a child's stdin.
@@ -217,11 +259,12 @@ pub fn write_dart_data_table_fixture(src: &Path) -> Result<()> {
         ("Christ Redeemer", "Brazil", "Brazilian", "1931 AD"),
     ];
     for (index, (title, wonder, culture, date)) in rows.iter().enumerate() {
-        let _ = writeln!(
+        writeln!(
             table,
             "  HighlightData(title: \"{title}\", wonder: \"{wonder}\", \
              artifactId: \"a{index}\", culture: \"{culture}\", date: \"{date}\"),"
-        );
+        )
+        .unwrap_or_default();
     }
     table.push_str("];\n");
     std::fs::write(src.join("highlight_data.dart"), table)?;

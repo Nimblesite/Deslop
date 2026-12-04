@@ -11,8 +11,8 @@ use super::{
     record::{
         holding, scored, scored_as, seed, the_engine, FIRST_RUN, FOURTH_RUN, SECOND_RUN, THIRD_RUN,
     },
-    write, CheckFailure, CheckOutcome, CHECKS, ELAPSED_MS, FAILING_CHECK, FAILURE_DETAIL,
-    PEAK_RSS_MB, REGISTER, REPO, REPORT, RUN, SOURCE_COMMIT, STEM, STRICT, TIMING,
+    write, CheckOutcome, CHECKS, ELAPSED_MS, FAILING_CHECK, FAILURE_DETAIL, PEAK_RSS_MB, REGISTER,
+    REPO, REPORT, RUN, SOURCE_COMMIT, STEM, STRICT, TIMING,
 };
 use crate::corpus_score::{
     history::{

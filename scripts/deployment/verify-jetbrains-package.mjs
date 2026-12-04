@@ -1,8 +1,9 @@
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
+import { assertExecutable, firstLine } from "../lib/binary-verify.mjs";
 import { openArchive } from "../lib/zip.mjs";
 import { currentPlatform, executableName } from "../release/vsix-platforms.mjs";
 
@@ -85,7 +86,7 @@ function verifyBundledEntry(archive, entry, component) {
   const temp = mkdtempSync(join(tmpdir(), "deslop-jetbrains-"));
   try {
     const binaryPath = archive.extract(entry, temp);
-    assertExecutable(binaryPath);
+    assertExecutable(binaryPath, platform);
     assertVersion(binaryPath, component);
   } finally {
     rmSync(temp, { recursive: true, force: true });
@@ -127,18 +128,7 @@ function binEntries(entries, root) {
   return entries.filter((entry) => entry.startsWith(prefix) && !entry.endsWith("/"));
 }
 
-function assertExecutable(binaryPath) {
-  if (platform.startsWith("win32")) return;
-  if ((statSync(binaryPath).mode & 0o111) === 0) throw new Error(`${binaryPath} is not executable`);
-}
-
 function assertEntry(entries, entry, packagePath) {
   if (!entries.includes(entry)) throw new Error(`Missing ${entry} in ${packagePath}`);
-}
-
-function firstLine(text) {
-  const end = text.indexOf("\n");
-  const line = end >= 0 ? text.slice(0, end) : text;
-  return line.endsWith("\r") ? line.slice(0, -1) : line;
 }
 

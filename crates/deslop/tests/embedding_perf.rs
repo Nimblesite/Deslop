@@ -11,13 +11,18 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use anyhow::{anyhow, Result};
+use anyhow::Result;
 use serde_json::Value;
 
 use crate::{
     common::{
-        cluster_size, embeddings::run_mock_embedding_report, expect_cluster_spanning,
-        occurrence_files, scan_dir::temp_scan_dir, signals::has_verbatim_pair,
+        cluster_size,
+        embeddings::{
+            embedding_provenance, provenance_metric as metric, run_mock_embedding_report,
+        },
+        expect_cluster_spanning, occurrence_files,
+        scan_dir::temp_scan_dir,
+        signals::has_verbatim_pair,
     },
     mock_ollama::MockOllama,
 };
@@ -55,7 +60,7 @@ struct CloneRun {
     /// The report's `embedding_provenance` object.
     provenance: Value,
     /// The scan root, so byte-proven facts can be read from the source.
-    corpus_root: std::path::PathBuf,
+    corpus_root: PathBuf,
 }
 
 /// [FUSED-EMBED-PROVIDER] Byte-identical subtrees are embedded once and
@@ -69,17 +74,26 @@ struct CloneRun {
             byte-verbatim proof; embedding routes are a 0.33.0 non-goal. Assertions are intact — \
             run with `-- --ignored`."]
 fn duplicate_subtree_embeddings_are_collapsed_before_ann() -> Result<()> {
-    let run = run_clone_corpus(Namespace::PerFile)?;
-    assert_collapse_provenance(&run.provenance);
-    let cluster = clone_cluster(&run.report)?;
-    assert_every_occurrence_survives(cluster);
     // [PIPELINE-CLUSTER-CLOSURE] The shape axes are pair-scoped now; the
     // byte-proven fact pins the acceptance: the byte-identical bodies are
     // still reported as one byte-proven cluster after the ANN collapse.
+    assert_collapse_keeps_the_clone(
+        Namespace::PerFile,
+        "byte-identical bodies must still be byte-proven after the collapse",
+    )
+}
+
+/// Runs the eight-file clone corpus under `namespace` and asserts the
+/// ANN collapse provably happened yet cost the byte-proven cluster
+/// nothing: `why` says what a missing proof would mean.
+fn assert_collapse_keeps_the_clone(namespace: Namespace, why: &str) -> Result<()> {
+    let run = run_clone_corpus(namespace)?;
+    assert_collapse_provenance(&run.provenance);
+    let cluster = clone_cluster(&run.report)?;
+    assert_every_occurrence_survives(cluster);
     assert!(
         has_verbatim_pair(&run.corpus_root, cluster)?,
-        "byte-identical bodies must still be byte-proven after the collapse: \
-         {cluster:#}"
+        "{why}: {cluster:#}"
     );
     Ok(())
 }
@@ -97,20 +111,17 @@ fn duplicate_subtree_embeddings_are_collapsed_before_ann() -> Result<()> {
 /// pins it alongside the provenance that proves the collapse happened.
 #[test]
 fn every_owner_of_a_collapsed_ann_point_keeps_its_measured_cosine() -> Result<()> {
-    let run = run_clone_corpus(Namespace::Shared)?;
-    assert_collapse_provenance(&run.provenance);
-    let cluster = clone_cluster(&run.report)?;
-    assert_every_occurrence_survives(cluster);
     // [PIPELINE-CLUSTER-CLOSURE] The measured cosine is pair-scoped now —
     // the many-owner collapse cost is pinned by the byte-proven fact
     // instead: every byte-identical owner must still be reported as one
     // byte-proven cluster.
-    assert!(
-        has_verbatim_pair(&run.corpus_root, cluster)?,
-        "all {CLONE_FILES} occurrences are byte-identical and must be \
-         byte-proven after the collapse — the collapse dropped owners: {cluster:#}"
-    );
-    Ok(())
+    assert_collapse_keeps_the_clone(
+        Namespace::Shared,
+        &format!(
+            "all {CLONE_FILES} occurrences are byte-identical and must be \
+             byte-proven after the collapse — the collapse dropped owners"
+        ),
+    )
 }
 
 /// [FUSED-PAIR-SIGNALS] Within-file mass duplication survives the
@@ -278,21 +289,4 @@ fn clone_source(namespace: Namespace, index: usize) -> String {
          }}\n\
          }}\n"
     )
-}
-
-fn embedding_provenance(tmp: &Path) -> Result<Value> {
-    let mut path: PathBuf = tmp.join("report");
-    let _replaced = path.set_extension("json");
-    let report: Value = serde_json::from_str(&fs::read_to_string(path)?)?;
-    report
-        .get("embedding_provenance")
-        .cloned()
-        .ok_or_else(|| anyhow!("embedding_provenance missing: {report}"))
-}
-
-fn metric(provenance: &Value, field: &str) -> u64 {
-    provenance
-        .get(field)
-        .and_then(Value::as_u64)
-        .unwrap_or_default()
 }

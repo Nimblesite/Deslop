@@ -1,7 +1,10 @@
 use tree_sitter::Node;
 
 use super::{
-    super::{node_intersects_range, parse_for, trimmed_snippet_range, Snippet},
+    super::{
+        helpers::{field_of_kind, node_bytes, of_kind, parse_member},
+        node_intersects_range, Snippet,
+    },
     struct_fields,
 };
 use crate::ast::{named_children, ByteRange};
@@ -16,10 +19,9 @@ const INERT_KINDS: &[&str] = &["identifier", "line_comment", "block_comment"];
 /// member that merely contains the chain among other logic is not the
 /// idiom ([CLONE-NOISE-RUST-ITER-COLLECT]).
 pub(super) fn snippet_is_iter_collect_idiom(snippet: &Snippet<'_>) -> bool {
-    let Some(tree) = parse_for(snippet) else {
+    let Some((tree, range)) = parse_member(snippet) else {
         return false;
     };
-    let range = trimmed_snippet_range(snippet).unwrap_or(snippet.range);
     let mut idioms = 0_usize;
     idiom_carries(tree.root_node(), range, snippet.source, &mut idioms) && idioms > 0
 }
@@ -68,13 +70,30 @@ fn logic_children(node: Node<'_>, inside: bool) -> Option<Vec<Node<'_>>> {
 /// Returns true when `call` is a `.collect()` / `.collect::<...>()` call
 /// whose receiver is `.iter().map(<single-method-closure>)`.
 fn call_is_iter_collect_idiom(call: Node<'_>, source: &[u8]) -> bool {
-    let Some(function) = call.child_by_field_name("function") else {
+    let Some(map_call) = iter_collect_map_call(call, source) else {
         return false;
     };
-    let Some(receiver) = receiver_for_method(function, source, "collect") else {
+    let Some(arguments) = map_call.child_by_field_name("arguments") else {
         return false;
     };
-    map_call_has_field_method_closure(receiver, source)
+    closure_body_is_field_method_call(arguments, source)
+}
+
+/// The `.map(...)` call of the idiom: `call` collects the receiver of a
+/// `.map(...)` whose own receiver starts with a no-argument `.iter()` call.
+fn iter_collect_map_call<'tree>(call: Node<'tree>, source: &[u8]) -> Option<Node<'tree>> {
+    let collect_function = call.child_by_field_name("function")?;
+    let map_call = receiver_for_method(collect_function, source, "collect")?;
+    let map_function = called_function(map_call)?;
+    let iter_call = receiver_for_method(map_function, source, "map")?;
+    let iter_function = called_function(iter_call)?;
+    let _iter = receiver_for_method(iter_function, source, "iter")?;
+    Some(map_call)
+}
+
+/// The function a `call_expression` calls.
+fn called_function(call: Node<'_>) -> Option<Node<'_>> {
+    of_kind(call, "call_expression")?.child_by_field_name("function")
 }
 
 /// Returns the receiver expression when `function` is a `field_expression`
@@ -85,56 +104,16 @@ fn receiver_for_method<'tree>(
     source: &[u8],
     name: &str,
 ) -> Option<Node<'tree>> {
-    let field_expression = if function.kind() == "generic_function" {
-        function.child_by_field_name("function")?
-    } else {
-        function
+    let selector = match function.kind() {
+        "generic_function" => function.child_by_field_name("function")?,
+        _ => function,
     };
-    if field_expression.kind() != "field_expression" {
+    let selector = of_kind(selector, "field_expression")?;
+    let field = field_of_kind(selector, "field", "field_identifier")?;
+    if node_bytes(field, source)? != name.as_bytes() {
         return None;
     }
-    let field = field_expression.child_by_field_name("field")?;
-    if field.kind() != "field_identifier" {
-        return None;
-    }
-    let field_bytes = source.get(field.start_byte()..field.end_byte())?;
-    if field_bytes != name.as_bytes() {
-        return None;
-    }
-    field_expression.child_by_field_name("value")
-}
-
-/// Returns true when `receiver` is a `<expr>.iter().map(|x| body)` call
-/// whose closure body is a single `x.field.method(...)` access.
-fn map_call_has_field_method_closure(receiver: Node<'_>, source: &[u8]) -> bool {
-    if receiver.kind() != "call_expression" {
-        return false;
-    }
-    let Some(map_callee) = receiver.child_by_field_name("function") else {
-        return false;
-    };
-    let Some(iter_receiver) = receiver_for_method(map_callee, source, "map") else {
-        return false;
-    };
-    if !receiver_chain_has_iter_call(iter_receiver, source) {
-        return false;
-    }
-    let Some(map_args) = receiver.child_by_field_name("arguments") else {
-        return false;
-    };
-    closure_body_is_field_method_call(map_args, source)
-}
-
-/// Returns true when `expr` is itself a `.iter()` call expression with
-/// no arguments — that's the start of the idiom chain.
-fn receiver_chain_has_iter_call(expr: Node<'_>, source: &[u8]) -> bool {
-    if expr.kind() != "call_expression" {
-        return false;
-    }
-    let Some(function) = expr.child_by_field_name("function") else {
-        return false;
-    };
-    receiver_for_method(function, source, "iter").is_some()
+    selector.child_by_field_name("value")
 }
 
 /// Returns true when the call's `arguments` is exactly one closure whose
@@ -156,42 +135,30 @@ fn closure_body_is_field_method_call(arguments: Node<'_>, source: &[u8]) -> bool
     closure_body_matches_field_method(body, source, closure_arg)
 }
 
-/// Returns the byte range of the single identifier parameter declared
-/// by the closure, or `None` when the closure has zero / multiple / non
-/// trivial parameters (we only suppress single-arg field projections).
+/// Returns the bytes of the single identifier parameter declared by the
+/// closure, or `None` when the closure has zero / multiple / non-trivial
+/// parameters (we only suppress single-arg field projections).
 fn sole_closure_parameter_bytes<'a>(closure: Node<'_>, source: &'a [u8]) -> Option<&'a [u8]> {
     let parameters = closure.child_by_field_name("parameters")?;
     let named = named_children(parameters);
     let [first] = named.as_slice() else {
         return None;
     };
-    if first.kind() != "identifier" {
-        return None;
-    }
-    source.get(first.start_byte()..first.end_byte())
+    node_bytes(of_kind(*first, "identifier")?, source)
 }
 
 /// Returns true when `body` is exactly `<closure_arg>.<field>.<method>(...)`.
 fn closure_body_matches_field_method(body: Node<'_>, source: &[u8], closure_arg: &[u8]) -> bool {
-    if body.kind() != "call_expression" {
-        return false;
-    }
-    let Some(function) = body.child_by_field_name("function") else {
+    let Some(function) = called_function(body) else {
         return false;
     };
-    if function.kind() != "field_expression" {
-        return false;
-    }
-    let Some(method_field) = function.child_by_field_name("field") else {
+    let Some(function) = of_kind(function, "field_expression") else {
         return false;
     };
-    if method_field.kind() != "field_identifier" {
-        return false;
-    }
-    let Some(field_value) = function.child_by_field_name("value") else {
-        return false;
-    };
-    field_expression_projects_closure_arg(field_value, source, closure_arg)
+    field_of_kind(function, "field", "field_identifier").is_some()
+        && function
+            .child_by_field_name("value")
+            .is_some_and(|value| field_expression_projects_closure_arg(value, source, closure_arg))
 }
 
 /// Returns true when `node` is `<closure_arg>.<field>` (one field hop).
@@ -200,19 +167,12 @@ fn field_expression_projects_closure_arg(
     source: &[u8],
     closure_arg: &[u8],
 ) -> bool {
-    if node.kind() != "field_expression" {
-        return false;
-    }
-    let Some(base) = node.child_by_field_name("value") else {
+    let Some(node) = of_kind(node, "field_expression") else {
         return false;
     };
-    if base.kind() != "identifier" {
+    let Some(base) = field_of_kind(node, "value", "identifier") else {
         return false;
-    }
-    let base_bytes = source.get(base.start_byte()..base.end_byte());
-    if base_bytes != Some(closure_arg) {
-        return false;
-    }
-    node.child_by_field_name("field")
-        .is_some_and(|field| field.kind() == "field_identifier")
+    };
+    node_bytes(base, source) == Some(closure_arg)
+        && field_of_kind(node, "field", "field_identifier").is_some()
 }

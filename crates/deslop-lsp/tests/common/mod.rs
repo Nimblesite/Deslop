@@ -9,7 +9,8 @@ pub mod reports;
 pub mod session;
 
 pub use documents::{did_open, whole_buffer_change};
-pub use json::{json_array_len, json_u64};
+pub use json::{at_pointer, json_array, json_array_len, json_f64, json_str, json_u64};
+pub use poll::poll_result;
 
 use std::{
     fs,
@@ -31,12 +32,7 @@ static NEXT_ID: AtomicI64 = AtomicI64::new(10_000);
 /// Returns the absolute path to a fixture under `crates/deslop/tests/fixtures/`.
 #[must_use]
 pub fn fixture(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("deslop")
-        .join("tests")
-        .join("fixtures")
-        .join(name)
+    deslop_test_support::fixtures::cli_fixture(name)
 }
 
 /// Copies a fixture into a temp directory so the LSP can write caches.
@@ -352,24 +348,16 @@ pub fn wait_for_report_matching(
     timeout: Duration,
     predicate: impl Fn(&Value) -> bool,
 ) -> Result<Value> {
-    let deadline = Instant::now()
-        .checked_add(timeout)
-        .unwrap_or_else(Instant::now);
-    loop {
+    let mut latest = Value::Null;
+    poll_result(timeout, || {
         let frame = call(stdin, stdout, "deslop/reportGet", &json!({}))?;
         let report = frame
             .get("result")
             .ok_or_else(|| anyhow!("reportGet returned no result: {frame}"))?;
-        if predicate(report) {
-            return Ok(report.clone());
-        }
-        if Instant::now() >= deadline {
-            return Err(anyhow!(
-                "report state did not converge within {timeout:?}: {report}"
-            ));
-        }
-        std::thread::sleep(POLL_INTERVAL);
-    }
+        latest = report.clone();
+        Ok(predicate(report).then(|| report.clone()))
+    })?
+    .ok_or_else(|| anyhow!("report state did not converge within {timeout:?}: {latest}"))
 }
 
 /// Analysis must settle within this budget on any dev machine; the
@@ -377,7 +365,7 @@ pub fn wait_for_report_matching(
 pub const ANALYSIS_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// Poll cadence while waiting for the first analysis pass.
-pub const POLL_INTERVAL: Duration = Duration::from_millis(50);
+pub const POLL_INTERVAL: Duration = poll::PROBE_INTERVAL;
 
 /// Waits up to `timeout` for `child` to end, returning `None` when it is
 /// still running. Shared by every suite that asserts on how the server
@@ -436,23 +424,12 @@ pub fn wait_for_actions(
     stdout: &mut BufReader<ChildStdout>,
     params: &Value,
 ) -> Result<Vec<Value>> {
-    let deadline = Instant::now()
-        .checked_add(ANALYSIS_TIMEOUT)
-        .unwrap_or_else(Instant::now);
-    loop {
+    poll_result(ANALYSIS_TIMEOUT, || {
         let response = call(stdin, stdout, "textDocument/codeAction", params)?;
-        if let Some(actions) = response.pointer("/result").and_then(Value::as_array) {
-            if !actions.is_empty() {
-                return Ok(actions.clone());
-            }
-        }
-        if Instant::now() >= deadline {
-            return Err(anyhow!(
-                "no code action surfaced within {ANALYSIS_TIMEOUT:?}"
-            ));
-        }
-        std::thread::sleep(POLL_INTERVAL);
-    }
+        let actions = response.pointer("/result").and_then(Value::as_array);
+        Ok(actions.filter(|actions| !actions.is_empty()).cloned())
+    })?
+    .ok_or_else(|| anyhow!("no code action surfaced within {ANALYSIS_TIMEOUT:?}"))
 }
 
 /// Finds the lazily-resolved `refactor.rewrite` offer with `title`

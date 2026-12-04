@@ -21,14 +21,14 @@ fn ipc_startup_failure_pushes_an_editor_error() -> Result<()> {
     let workspace = copy_fixture(FIXTURE)?;
     fs::create_dir_all(workspace.path().join(IPC_SOCKET_PATH))?;
     fs::create_dir_all(workspace.path().join(IPC_PORT_PATH))?;
-    let (_guard, mut stdin, frames, initial) = spawn_lsp_with_initial_report(workspace.path())?;
-    ensure!(cluster_count(&initial) >= MINIMUM_FIXTURE_CLUSTERS);
+    let mut live = LiveFixture::on_workspace(workspace)?;
+    ensure!(cluster_count(&live.initial) >= MINIMUM_FIXTURE_CLUSTERS);
     write_frame(
-        &mut stdin,
+        &mut live.stdin,
         &notification(INITIALIZED, &serde_json::json!({}))?,
     )?;
-    let error = recv_method(&frames, IPC_ERROR_NOTIFICATION, IPC_ERROR_TIMEOUT)?;
-    assert_ipc_startup_error(&error, workspace.path())
+    let error = recv_method(&live.frames, IPC_ERROR_NOTIFICATION, IPC_ERROR_TIMEOUT)?;
+    assert_ipc_startup_error(&error, live.workspace.path())
 }
 
 /// Preserve the root and OS cause so users can diagnose an unavailable MCP.

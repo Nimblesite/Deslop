@@ -12,8 +12,8 @@ use std::{
 };
 
 use super::{
-    fingerprint_cache_for, load_or_parse_file, log_corpus_progress, parser_for_language,
-    read_source, CorpusBuildState, FingerprintCorpus,
+    add_cache_stats, fingerprint_cache_for, load_or_parse_file, log_corpus_progress,
+    parser_for_language, read_source, CorpusBuildState, FingerprintCorpus,
 };
 use crate::{
     boilerplate::collect_import_boilerplate_ranges,
@@ -172,14 +172,7 @@ pub(super) fn parallel_file_work(
             shards.push(shard_files);
             state_out.build.absorb(&state.build);
             state_out.skipped.extend(state.skipped);
-            state_out.cache_stats.hits = state_out
-                .cache_stats
-                .hits
-                .saturating_add(state.cache_stats.hits);
-            state_out.cache_stats.misses = state_out
-                .cache_stats
-                .misses
-                .saturating_add(state.cache_stats.misses);
+            add_cache_stats(&mut state_out.cache_stats, &state.cache_stats);
         }
         Ok(())
     });

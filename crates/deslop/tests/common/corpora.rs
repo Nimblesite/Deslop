@@ -5,7 +5,7 @@
 //! Split from `common` proper, which walks a report the tool already
 //! rendered. These helpers run before the tool does.
 
-use std::fs;
+use std::{fs, path::Path};
 
 use serde_json::Value;
 
@@ -69,6 +69,19 @@ pub(crate) fn genuine_pair(first: &str, second: &str, source: &str) -> [(String,
         (first.to_owned(), source.to_owned()),
         (second.to_owned(), source.to_owned()),
     ]
+}
+
+/// Creates `dir` and writes each `(name, source)` pair into it: how
+/// every suite seeds a scan root it authors in code.
+pub(crate) fn write_files<N: AsRef<Path>, S: AsRef<[u8]>>(
+    dir: &Path,
+    files: &[(N, S)],
+) -> Result<()> {
+    fs::create_dir_all(dir)?;
+    for (name, source) in files {
+        fs::write(dir.join(name), source)?;
+    }
+    Ok(())
 }
 
 /// Writes `(file_name, source)` pairs into a temp scan root and returns

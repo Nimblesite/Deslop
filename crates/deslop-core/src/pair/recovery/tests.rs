@@ -3,15 +3,13 @@
 
 use std::{
     collections::BTreeSet,
-    path::PathBuf,
     sync::atomic::{AtomicUsize, Ordering},
 };
 
 use super::*;
 use crate::{
-    ast::ByteRange,
-    pair::{FusedEdge, PairScore},
-    state::FileRegistry,
+    cluster_fixtures::{family, pair_keys as keys, tagged_fingerprints as fixture_fingerprints},
+    pair::PairScore,
 };
 
 const COMPLETE_PAIR: &[usize] = &[0, 1];
@@ -46,9 +44,6 @@ const MIXED_BRIDGE_EDGES: &[(usize, usize)] = &[(0, 2), (1, 2), (2, 4), (3, 4)];
 const FIRST_HASH_PAIR: (usize, usize) = (0, 1);
 const SECOND_HASH_PAIR: (usize, usize) = (2, 3);
 const EXPECTED_HASH_GROUPS: usize = 2;
-const FIXTURE_PATH: &str = "mixed.rs";
-const FIXTURE_START: usize = 0;
-const FIXTURE_END: usize = 1;
 const FIXTURE_NODES: usize = 40;
 const NONTRANSITIVE_HASHES: [[u8; 32]; 5] =
     [HASH_SECOND, HASH_FIRST, HASH_FIRST, HASH_FIRST, HASH_FIRST];
@@ -89,34 +84,6 @@ const PARITY_EXISTING_STRIDE: usize = 3;
 /// Workers the parity walk is dealt to.
 const PARITY_WORKERS: usize = 4;
 
-fn fixture_fingerprints(hashes: &[[u8; 32]]) -> Vec<Fingerprint> {
-    let mut registry = FileRegistry::new();
-    let file_id = registry.register(PathBuf::from(FIXTURE_PATH));
-    hashes
-        .iter()
-        .map(|hash| Fingerprint {
-            hash: *hash,
-            file_id,
-            byte_range: ByteRange {
-                start: FIXTURE_START,
-                end: FIXTURE_END,
-            },
-            node_count: FIXTURE_NODES,
-        })
-        .collect()
-}
-
-fn family(members: &[usize], edges: &[(usize, usize)]) -> FusedCluster {
-    FusedCluster {
-        members: members.to_vec(),
-        edges: edges
-            .iter()
-            .map(|&(left, right)| FusedEdge { left, right })
-            .collect(),
-        shape_family: None,
-    }
-}
-
 fn candidate((left, right): (usize, usize)) -> CandidatePair {
     CandidatePair {
         left,
@@ -133,10 +100,6 @@ fn candidate((left, right): (usize, usize)) -> CandidatePair {
             embedding_cos: NO_SCORE,
         },
     }
-}
-
-fn keys(pairs: &[CandidatePair]) -> Vec<(usize, usize)> {
-    pairs.iter().map(|pair| (pair.left, pair.right)).collect()
 }
 
 /// A weld that joins every pair and counts how often it was asked.

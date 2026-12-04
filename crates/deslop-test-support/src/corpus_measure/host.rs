@@ -73,7 +73,8 @@ impl MeasureLock {
     fn acquire_at(path: PathBuf) -> Result<Self> {
         let mut announced = false;
         loop {
-            match OpenOptions::new().write(true).create_new(true).open(&path) {
+            let opened = OpenOptions::new().write(true).create_new(true).open(&path);
+            match opened {
                 Ok(mut file) => {
                     write!(file, "{}", std::process::id())
                         .with_context(|| format!("writing {}", path.display()))?;
@@ -96,7 +97,7 @@ impl MeasureLock {
                     thread::sleep(LOCK_POLL);
                 }
                 Err(error) => {
-                    return Err(error).with_context(|| format!("creating {}", path.display()))
+                    return Err(error).with_context(|| format!("creating {}", path.display()));
                 }
             }
         }

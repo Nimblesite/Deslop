@@ -4,7 +4,7 @@
 //! client-bound `window/showDocument` requests so command handlers run
 //! through the same transport a real editor uses.
 
-use anyhow::{anyhow, Result};
+use anyhow::Result;
 use command_cases::{
     assert_advertised_commands, assert_open_cluster_command, assert_open_cluster_invalid_id,
     assert_open_report_command, assert_pick_embedding_model_command,
@@ -16,12 +16,12 @@ use deslop_lsp::commands::{
     OPEN_CLUSTER, OPEN_REPORT, PICK_EMBEDDING_MODEL, REFRESH_REPORT, TOGGLE_INCREMENTAL,
 };
 use harness::{
-    call_with_show_document_response, execute, in_process_lsp, initialize_in_process,
-    only_show_request, show_external, show_take_focus, show_uri,
+    assert_production_model_rows, assert_show_document, call_with_show_document_response, execute,
+    in_process_lsp, initialize_in_process, only_show_request,
 };
 use serde_json::{json, Value};
 
-use crate::common::{call, copy_fixture, session::FixtureSession};
+use crate::common::{at_pointer, copy_fixture, json_array, session::FixtureSession};
 
 #[path = "execute_command/command_cases.rs"]
 mod command_cases;
@@ -33,6 +33,7 @@ const CSHARP_FIXTURE: &str = "csharp-small";
 const EXECUTE_COMMAND: &str = "workspace/executeCommand";
 const COMMAND_FIELD: &str = "command";
 const RESULT_COMMAND_POINTER: &str = "/result/command";
+const INCREMENTAL_POINTER: &str = "/result/incremental";
 const PROVIDER_ID_FIELD: &str = "provider_id";
 /// The `csharp-small` file whose deletion retires the fixture's only cluster.
 const BETA_FILE: &str = "Beta.cs";
@@ -42,6 +43,28 @@ const CLUSTERS_REMOVED_POINTER: &str = "/clustersRemoved";
 const NOTIFIED_GENERATION_POINTER: &str = "/params/generation";
 /// Removed-cluster count carried by the pushed notification's summary.
 const NOTIFIED_REMOVED_POINTER: &str = "/params/summary/clusters_removed";
+const SESSION_CONFIG: &str = "deslop/sessionConfig";
+/// Generation the first `refreshReport` publishes after the cold pass.
+const REFRESHED_GENERATION: u64 = 2;
+/// Cluster-count fields every refresh reply carries.
+const REFRESH_COUNTS: [&str; 3] = ["clustersAdded", "clustersRemoved", "clustersUpdated"];
+
+/// Sends `deslop/sessionConfig` and returns the response.
+fn session_config(lsp: &mut FixtureSession) -> Result<Value> {
+    lsp.call(SESSION_CONFIG, &json!({}))
+}
+
+/// Executes `command` and requires the reply to name it.
+fn execute_named(lsp: &mut FixtureSession, command: &str) -> Result<Value> {
+    let reply = execute(
+        &mut lsp.stdin,
+        &mut lsp.stdout,
+        &json!({ COMMAND_FIELD: command }),
+    )?;
+    assert_eq!(at_pointer(&reply, RESULT_COMMAND_POINTER), command);
+    Ok(reply)
+}
+
 #[test]
 fn execute_command_provider_advertises_and_opens_virtual_documents() -> Result<()> {
     let mut lsp = FixtureSession::open(CSHARP_FIXTURE)?;
@@ -50,40 +73,30 @@ fn execute_command_provider_advertises_and_opens_virtual_documents() -> Result<(
     let (report_response, report_shows) = call_with_show_document_response(
         &mut lsp.stdin,
         &mut lsp.stdout,
-        &json!({ (COMMAND_FIELD): OPEN_REPORT }),
+        &json!({ "command": OPEN_REPORT }),
     )?;
     assert_eq!(report_shows.len(), 1, "expected one showDocument request");
-    let report_show = only_show_request(&report_shows)?;
-    assert_eq!(show_uri(report_show)?, "deslop://report");
-    assert_eq!(show_take_focus(report_show), Some(true));
-    assert_eq!(show_external(report_show), Some(false));
+    assert_show_document(only_show_request(&report_shows)?, "deslop://report");
     assert_eq!(
-        report_response
-            .pointer("/result/uri")
-            .and_then(Value::as_str),
-        Some("deslop://report")
+        at_pointer(&report_response, "/result/uri"),
+        "deslop://report"
     );
 
     let (cluster_response, cluster_shows) = call_with_show_document_response(
         &mut lsp.stdin,
         &mut lsp.stdout,
-        &json!({ (COMMAND_FIELD): OPEN_CLUSTER, "arguments": ["abc123"] }),
+        &json!({ "command": OPEN_CLUSTER, "arguments": ["abc123"] }),
     )?;
     assert_eq!(cluster_shows.len(), 1, "expected one cluster document open");
-    let cluster_show = only_show_request(&cluster_shows)?;
-    assert_eq!(show_uri(cluster_show)?, "deslop://cluster/abc123");
-    assert_eq!(
-        cluster_response
-            .pointer(RESULT_COMMAND_POINTER)
-            .and_then(Value::as_str),
-        Some(OPEN_CLUSTER)
+    assert_show_document(
+        only_show_request(&cluster_shows)?,
+        "deslop://cluster/abc123",
     );
     assert_eq!(
-        cluster_response
-            .pointer("/result/shown")
-            .and_then(Value::as_bool),
-        Some(true)
+        at_pointer(&cluster_response, RESULT_COMMAND_POINTER),
+        OPEN_CLUSTER
     );
+    assert_eq!(at_pointer(&cluster_response, "/result/shown"), true);
 
     drop(lsp);
     Ok(())
@@ -92,102 +105,32 @@ fn execute_command_provider_advertises_and_opens_virtual_documents() -> Result<(
 #[test]
 fn execute_command_dispatches_refresh_models_and_incremental_toggle() -> Result<()> {
     let mut lsp = FixtureSession::open(CSHARP_FIXTURE)?;
-    let initial_config = lsp.call("deslop/sessionConfig", &json!({}))?;
     assert_eq!(
-        initial_config
-            .pointer("/result/incremental")
-            .and_then(Value::as_bool),
-        Some(true)
+        at_pointer(&session_config(&mut lsp)?, INCREMENTAL_POINTER),
+        true
     );
 
-    let toggled = execute(
-        &mut lsp.stdin,
-        &mut lsp.stdout,
-        &json!({
-            (COMMAND_FIELD): TOGGLE_INCREMENTAL
-        }),
-    )?;
+    let toggled = execute_named(&mut lsp, TOGGLE_INCREMENTAL)?;
+    assert_eq!(at_pointer(&toggled, INCREMENTAL_POINTER), false);
     assert_eq!(
-        toggled
-            .pointer(RESULT_COMMAND_POINTER)
-            .and_then(Value::as_str),
-        Some(TOGGLE_INCREMENTAL)
-    );
-    assert_eq!(
-        toggled
-            .pointer("/result/incremental")
-            .and_then(Value::as_bool),
-        Some(false)
-    );
-    let updated_config = call(
-        &mut lsp.stdin,
-        &mut lsp.stdout,
-        "deslop/sessionConfig",
-        &json!({}),
-    )?;
-    assert_eq!(
-        updated_config
-            .pointer("/result/incremental")
-            .and_then(Value::as_bool),
-        Some(false)
+        at_pointer(&session_config(&mut lsp)?, INCREMENTAL_POINTER),
+        false
     );
 
-    let refreshed = execute(
-        &mut lsp.stdin,
-        &mut lsp.stdout,
-        &json!({
-            (COMMAND_FIELD): REFRESH_REPORT
-        }),
-    )?;
+    let refreshed = execute_named(&mut lsp, REFRESH_REPORT)?;
     assert_eq!(
-        refreshed
-            .pointer(RESULT_COMMAND_POINTER)
-            .and_then(Value::as_str),
-        Some(REFRESH_REPORT)
+        at_pointer(&refreshed, "/result/generation"),
+        REFRESHED_GENERATION
     );
-    assert_eq!(
-        refreshed
-            .pointer("/result/generation")
-            .and_then(Value::as_u64),
-        Some(2)
-    );
-    assert!(refreshed.pointer("/result/clustersAdded").is_some());
-    assert!(refreshed.pointer("/result/clustersRemoved").is_some());
-    assert!(refreshed.pointer("/result/clustersUpdated").is_some());
-
-    let models = execute(
-        &mut lsp.stdin,
-        &mut lsp.stdout,
-        &json!({
-            (COMMAND_FIELD): PICK_EMBEDDING_MODEL
-        }),
-    )?;
-    assert_eq!(
-        models
-            .pointer(RESULT_COMMAND_POINTER)
-            .and_then(Value::as_str),
-        Some(PICK_EMBEDDING_MODEL)
-    );
-    // [REMOVE-STUB] Production listing only carries Ollama-provided
-    // entries — when Ollama is unreachable the list is empty, when it
-    // is running every row reports `provider_id == "ollama"`. Either
-    // way no `stub` row may appear.
-    let models_array = models
-        .pointer("/result/models")
-        .and_then(Value::as_array)
-        .ok_or_else(|| anyhow!("models field missing: {models}"))?;
-    for entry in models_array {
-        assert_ne!(
-            entry.get(PROVIDER_ID_FIELD).and_then(Value::as_str),
-            Some("stub"),
-            "production payload must not include the deterministic stub: {entry}",
-        );
-        assert_eq!(
-            entry.get(PROVIDER_ID_FIELD).and_then(Value::as_str),
-            Some("ollama"),
-            "production listing must only expose ollama-provided models: {entry}",
+    for count in REFRESH_COUNTS {
+        assert!(
+            refreshed.pointer(&format!("/result/{count}")).is_some(),
+            "refresh reply must carry {count}: {refreshed}"
         );
     }
+
+    let models = execute_named(&mut lsp, PICK_EMBEDDING_MODEL)?;
+    assert_production_model_rows(json_array(&models, "/result/models")?);
 
     drop(lsp);
     Ok(())
@@ -195,7 +138,7 @@ fn execute_command_dispatches_refresh_models_and_incremental_toggle() -> Result<
 
 #[tokio::test(flavor = "current_thread")]
 async fn execute_command_handlers_run_in_process_for_coverage() -> Result<()> {
-    let workspace = copy_fixture("csharp-small")?;
+    let workspace = copy_fixture(CSHARP_FIXTURE)?;
     let (mut service, mut socket) = in_process_lsp(workspace.path())?;
     let init = initialize_in_process(&mut service).await?;
     assert_advertised_commands(&init)?;

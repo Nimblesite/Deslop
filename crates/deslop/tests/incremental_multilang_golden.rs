@@ -241,14 +241,8 @@ fn assert_metric_arithmetic(golden: &Value) -> Result<()> {
         MULTILANG_FILE_COUNT,
         "every analysed file needs its own per-file row: {golden:#}"
     );
-    let summed_analysed: u64 = rows
-        .iter()
-        .map(|row| field(row, "analysed_loc").as_u64().unwrap_or_default())
-        .sum();
-    let summed_duplicated: u64 = rows
-        .iter()
-        .map(|row| field(row, "duplicated_loc").as_u64().unwrap_or_default())
-        .sum();
+    let summed_analysed = summed_per_file(golden, "analysed_loc");
+    let summed_duplicated = summed_per_file(golden, "duplicated_loc");
     assert_eq!(
         (summed_analysed, summed_duplicated),
         (

@@ -9,24 +9,18 @@ import {
   findClusterContaining,
 } from "../../commands/register";
 import { ReportCluster } from "../../types/report";
-import { occurrence, wireCluster } from "../cluster.helpers";
+import { rangeCluster } from "../cluster.helpers";
+import { plaintextDocument } from "../editor.helpers";
 
-async function mkDoc(content: string): Promise<vscode.TextDocument> {
-  return await vscode.workspace.openTextDocument({ content, language: "plaintext" });
-}
+const UNIT_WEIGHT = 1;
 
 function cluster(path: string, start: number, end: number): ReportCluster {
-  return wireCluster({
-    id: `${path}:${start}:${end}`,
-    mass: 1,
-        canonical_node_count: 1,
-        occurrences: [occurrence(path, start, end)],
-  });
+  return rangeCluster(path, start, end, UNIT_WEIGHT, UNIT_WEIGHT);
 }
 
 suite("register helpers", () => {
   test("byteToPosition round-trips through utf8ByteOffset", async () => {
-    const doc = await mkDoc("hello\nworld");
+    const doc = await plaintextDocument("hello\nworld");
     const end = new vscode.Position(1, 3);
     const byte = utf8ByteOffset(doc, end);
     const pos = byteToPosition(doc, byte);
@@ -35,14 +29,14 @@ suite("register helpers", () => {
   });
 
   test("byteToPosition clamps when byte >= document length", async () => {
-    const doc = await mkDoc("abc");
+    const doc = await plaintextDocument("abc");
     const pos = byteToPosition(doc, 9999);
     assert.equal(pos.line, 0);
     assert.equal(pos.character, 3);
   });
 
   test("findClusterContaining returns the matching cluster at cursor", async () => {
-    const doc = await mkDoc("hello world");
+    const doc = await plaintextDocument("hello world");
     const clusters = [
       cluster("/tmp/hello.txt", 0, 5),
       cluster("/tmp/hello.txt", 6, 11),
@@ -53,7 +47,7 @@ suite("register helpers", () => {
   });
 
   test("findClusterContaining returns undefined when no cluster overlaps", async () => {
-    const doc = await mkDoc("hello");
+    const doc = await plaintextDocument("hello");
     const clusters = [cluster("/other", 0, 5)];
     const miss = findClusterContaining(clusters, "/tmp/file", doc, new vscode.Position(0, 0));
     assert.equal(miss, undefined);

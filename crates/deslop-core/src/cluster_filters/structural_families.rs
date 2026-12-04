@@ -46,7 +46,11 @@
 use std::{collections::HashMap, hash::BuildHasher};
 
 use super::family::{families_by, restrict};
-use crate::{fingerprint::Fingerprint, pair::FusedCluster, state::FileId};
+use crate::{
+    fingerprint::{endpoint_pair, Fingerprint},
+    pair::FusedCluster,
+    state::FileId,
+};
 
 /// [PIPELINE-CLUSTER-ELECT-CONTAINER] — election of concatenation
 /// members out of a welded component.
@@ -283,12 +287,7 @@ fn covers(inner: &[usize], outer: &[usize], fingerprints: &[Fingerprint]) -> boo
 /// unresolvable member counts as overlapping, so a missing fingerprint can
 /// only ever stop a split, never cause one.
 fn shares_bytes(left: usize, right: usize, fingerprints: &[Fingerprint]) -> bool {
-    let (Some(left), Some(right)) = (fingerprints.get(left), fingerprints.get(right)) else {
-        return true;
-    };
-    left.file_id == right.file_id
-        && left.byte_range.start < right.byte_range.end
-        && right.byte_range.start < left.byte_range.end
+    endpoint_pair(fingerprints, left, right).is_some_and(|(left, right)| left.overlaps(right))
 }
 
 #[cfg(test)]

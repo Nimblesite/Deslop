@@ -13,12 +13,8 @@
 use std::{fs, path::Path};
 
 use anyhow::{anyhow, Context, Result};
-use deslop_core::{
-    buckets::ClusterKind,
-    pipeline::{run, EmbeddingSettings, PipelineConfig},
-    report::Report,
-    EmbeddingMode,
-};
+use deslop_core::{buckets::ClusterKind, report::Report, EmbeddingMode};
+use deslop_test_support::pipeline::run_pipeline;
 
 use crate::common::*;
 
@@ -186,27 +182,11 @@ fn capture_run(min_nodes: u32) -> Result<CapturedRun> {
     write_fixture(root.path()).context("write fixture")?;
     let captured = CapturedEvents::default();
     let subscriber = CaptureSubscriber::new(captured.clone());
-    let report =
-        tracing::subscriber::with_default(subscriber, || run_pipeline(root.path(), min_nodes))
-            .context("observed pipeline run")?;
-    Ok(CapturedRun { report, captured })
-}
-
-/// Analyses `root` with embeddings off, so the run is deterministic.
-fn run_pipeline(root: &Path, min_nodes: u32) -> Result<Report> {
-    run(&PipelineConfig {
-        root: root.to_path_buf(),
-        min_nodes,
-        config_path: None,
-        embedding: EmbeddingSettings {
-            mode: EmbeddingMode::Off,
-            provider: None,
-            batch_yield: None,
-            progress: None,
-        },
-        incremental: false,
+    let report = tracing::subscriber::with_default(subscriber, || {
+        run_pipeline(root.path(), min_nodes, EmbeddingMode::Off, None)
     })
-    .context("pipeline run")
+    .context("observed pipeline run")?;
+    Ok(CapturedRun { report, captured })
 }
 
 /// Every noise-totals record carrying `stage`.

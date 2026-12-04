@@ -1,3 +1,5 @@
+import { BYTE_RANGE_FIELD_OVERRIDES } from "./field-overrides.mjs";
+
 export const CORE_TYPE_CONFIG = {
   IpcEndpointFile: {
     docs: "On-disk discovery record for the TCP loopback IPC transport ([LIVE-IPC-TCP]). Written to `.deslop/cache/deslop.port` by deslop-lsp when TCP carries the IPC protocol (default on Windows, opt-in elsewhere via `--ipc-transport tcp`); read by deslop-mcp to locate and authenticate against the live server ([MCP-IPC-DISCOVERY]).",
@@ -39,11 +41,7 @@ export const CORE_TYPE_CONFIG = {
     docs: "Discriminated input to `duplicates/findSimilar`. See `docs/models/live-ipc.td`.",
     derives: ["Debug", "Clone", "Serialize", "Deserialize"],
     serdeAttrs: ['tag = "kind"', 'rename_all = "snake_case"'],
-    fieldOverrides: {
-      path: "PathBuf",
-      start_byte: "usize",
-      end_byte: "usize",
-    },
+    fieldOverrides: BYTE_RANGE_FIELD_OVERRIDES,
     variantDocs: {
       OpenRange: "Look up clusters overlapping a byte range in an open file.",
       Snippet: "Parse a snippet against a registered language and look up.",
@@ -291,11 +289,7 @@ export const CORE_TYPE_CONFIG = {
   ReportBoilerplateOccurrence: {
     docs: "One suppressed import/prologue range surfaced in the report.",
     derives: ["Debug", "Clone", "Serialize", "Deserialize"],
-    fieldOverrides: {
-      path: "PathBuf",
-      start_byte: "usize",
-      end_byte: "usize",
-    },
+    fieldOverrides: BYTE_RANGE_FIELD_OVERRIDES,
     fieldDocs: {
       path: "Source path, relative to the scan root when possible.",
       start_byte: "Inclusive start byte of the suppressed range.",

@@ -8,7 +8,8 @@ use std::sync::Arc;
 use anyhow::{anyhow, ensure, Context, Result};
 use deslop_core::{
     live::{merge::merge_plan_for, AnalysisSession, LiveError},
-    wire_generated::MergeVerdict,
+    report::ReportCluster,
+    wire_generated::{MergePlan, MergeVerdict},
     NoopProvider,
 };
 
@@ -29,17 +30,23 @@ fn live_session(name: &str) -> Result<(tempfile::TempDir, AnalysisSession)> {
     Ok((workspace, session))
 }
 
-/// The leaf-gap fixture merges mechanically through the live glue.
-#[test]
-fn live_session_returns_mechanical_plan() -> Result<()> {
-    let (_workspace, session) = live_session("csharp-merge-leafgap")?;
+/// Resolves a plan for `cluster` through the live public surface.
+fn plan_for_cluster(session: &AnalysisSession, cluster: &ReportCluster) -> Result<MergePlan> {
+    merge_plan_for(session, &cluster.id).map_err(|error| anyhow!("merge_plan_for: {error}"))
+}
+
+/// Resolves the first reported cluster through the live public surface.
+fn first_plan(session: &AnalysisSession) -> Result<MergePlan> {
     let report = session.report();
     let cluster = report.clusters.first().context("cluster present")?;
-    let plan = merge_plan_for(&session, &cluster.id)
-        .map_err(|error| anyhow!("merge_plan_for: {error}"))?;
+    plan_for_cluster(session, cluster)
+}
+
+/// Requires a mechanical plan with its wire edit.
+fn assert_mechanical(plan: &MergePlan, subject: &str) -> Result<()> {
     ensure!(
         matches!(plan.verdict, MergeVerdict::Mechanical),
-        "the leaf-gap cluster merges mechanically, got {:?}",
+        "{subject}, got {:?}",
         plan.verdict
     );
     ensure!(
@@ -47,6 +54,22 @@ fn live_session_returns_mechanical_plan() -> Result<()> {
         "mechanical plans carry the wire WorkspaceEdit"
     );
     Ok(())
+}
+
+/// Consumes a reasoned refusal, rejecting a mechanical or partial answer.
+fn refusal_reason<'a>(plan: &'a MergePlan, subject: &str) -> Result<&'a str> {
+    let MergeVerdict::AiOrHuman { reason } = &plan.verdict else {
+        return Err(anyhow!("{subject}"));
+    };
+    Ok(reason)
+}
+
+/// The leaf-gap fixture merges mechanically through the live glue.
+#[test]
+fn live_session_returns_mechanical_plan() -> Result<()> {
+    let (_workspace, session) = live_session("csharp-merge-leafgap")?;
+    let plan = first_plan(&session)?;
+    assert_mechanical(&plan, "the leaf-gap cluster merges mechanically")
 }
 
 /// Unknown ids surface `LiveError::UnknownCluster`.
@@ -65,13 +88,8 @@ fn live_session_rejects_unknown_ids() -> Result<()> {
 #[test]
 fn live_session_refuses_drifted_cluster() -> Result<()> {
     let (_workspace, session) = live_session("csharp-merge-drift")?;
-    let report = session.report();
-    let cluster = report.clusters.first().context("cluster present")?;
-    let plan = merge_plan_for(&session, &cluster.id)
-        .map_err(|error| anyhow!("merge_plan_for: {error}"))?;
-    let MergeVerdict::AiOrHuman { reason } = plan.verdict else {
-        return Err(anyhow!("drifted cluster must refuse"));
-    };
+    let plan = first_plan(&session)?;
+    let reason = refusal_reason(&plan, "drifted cluster must refuse")?;
     ensure!(!reason.is_empty(), "refusal carries a reason");
     Ok(())
 }
@@ -89,7 +107,7 @@ fn cache_seed_window_refuses_with_reason() -> Result<()> {
         MIN_NODES,
         false,
         None,
-        provider.clone(),
+        std::sync::Arc::clone(&provider),
     )
     .map_err(|error| anyhow!("warm session: {error}"))?;
     warm.persist_seed_cache();
@@ -107,11 +125,8 @@ fn cache_seed_window_refuses_with_reason() -> Result<()> {
     )
     .context("seed cache must hydrate a session")?;
     ensure!(seeded.is_seed_only(), "seeded session has no pipeline yet");
-    let plan =
-        merge_plan_for(&seeded, &cluster.id).map_err(|error| anyhow!("merge_plan_for: {error}"))?;
-    let MergeVerdict::AiOrHuman { reason } = plan.verdict else {
-        return Err(anyhow!("cache-seed window must refuse"));
-    };
+    let plan = plan_for_cluster(&seeded, cluster)?;
+    let reason = refusal_reason(&plan, "cache-seed window must refuse")?;
     ensure!(
         reason.contains("warming up"),
         "the refusal names the cache-seed window, got {reason}"
@@ -135,18 +150,11 @@ fn live_session_consolidates_cross_file_cluster() -> Result<()> {
         cluster.occurrences.len() == 2,
         "the identical definition is reported once per module"
     );
-    let plan = merge_plan_for(&session, &cluster.id)
-        .map_err(|error| anyhow!("merge_plan_for: {error}"))?;
-    ensure!(
-        matches!(plan.verdict, MergeVerdict::Mechanical),
-        "the identical `normalise_labels` definition consolidates mechanically, got {:?}",
-        plan.verdict
-    );
-    ensure!(
-        plan.workspace_edit.is_some(),
-        "mechanical plans carry the wire WorkspaceEdit"
-    );
-    Ok(())
+    let plan = plan_for_cluster(&session, &cluster)?;
+    assert_mechanical(
+        &plan,
+        "the identical `normalise_labels` definition consolidates mechanically",
+    )
 }
 
 /// [AUTOFIX-CONSOLIDATE-GATE] binding drift through the live glue
@@ -158,11 +166,8 @@ fn live_session_refuses_binding_drifted_consolidation() -> Result<()> {
     let (_workspace, session) = live_session("rust-consolidate-drift")?;
     let report = session.report();
     let cluster = crate::common::clusters::cross_file_identical_cluster(&report)?;
-    let plan = merge_plan_for(&session, &cluster.id)
-        .map_err(|error| anyhow!("merge_plan_for: {error}"))?;
-    let MergeVerdict::AiOrHuman { reason } = plan.verdict else {
-        return Err(anyhow!("drifted consolidation must refuse"));
-    };
+    let plan = plan_for_cluster(&session, &cluster)?;
+    let reason = refusal_reason(&plan, "drifted consolidation must refuse")?;
     ensure!(
         reason.contains("shift"),
         "the drifting symbol is named in the refusal, got {reason}"

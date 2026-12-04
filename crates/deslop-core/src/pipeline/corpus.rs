@@ -49,6 +49,7 @@ pub use registry::{
 };
 pub use shards::skip_reason;
 use shards::{absorb_file_work, parallel_file_work, serial_file_work, AbsorbTarget, PassState};
+use stats::add_cache_stats;
 pub use stats::{CorpusBuildState, CorpusBuildStats};
 
 /// Files between corpus-build progress records
@@ -135,12 +136,7 @@ fn fingerprint_corpus_with_workers(
     // store's canonical order ([PIPELINE-DETERMINISM]) — computed
     // *before* parsing so each file's records append directly onto the
     // flat vectors. No per-file map, no second copy, no re-flatten.
-    let mut ordered: Vec<&DiscoveredFile> = files.iter().collect();
-    ordered.sort_by(|left, right| {
-        left.path
-            .cmp(&right.path)
-            .then(left.file_id.cmp(&right.file_id))
-    });
+    let ordered = DiscoveredFile::in_canonical_order(files);
     // [PERF-FLUTTER-TODO-CORPUS] A cold, non-incremental build parses
     // and folds each file independently — the dominant wall cost
     // (parse + fingerprint + signature, ~80 s on the Flutter corpus) —
@@ -199,25 +195,11 @@ fn fingerprint_corpus_with_workers(
         )?;
         pass_state.build.absorb(&shard_state.build);
         pass_state.skipped = std::mem::take(&mut shard_state.skipped);
-        pass_state.cache_stats.hits = pass_state
-            .cache_stats
-            .hits
-            .saturating_add(shard_state.cache_stats.hits);
-        pass_state.cache_stats.misses = pass_state
-            .cache_stats
-            .misses
-            .saturating_add(shard_state.cache_stats.misses);
+        add_cache_stats(&mut pass_state.cache_stats, &shard_state.cache_stats);
         fingerprints_running = target.fingerprints_running;
     }
     corpus.skipped = std::mem::take(&mut pass_state.skipped);
-    corpus.cache_stats.hits = corpus
-        .cache_stats
-        .hits
-        .saturating_add(pass_state.cache_stats.hits);
-    corpus.cache_stats.misses = corpus
-        .cache_stats
-        .misses
-        .saturating_add(pass_state.cache_stats.misses);
+    add_cache_stats(&mut corpus.cache_stats, &pass_state.cache_stats);
     log_corpus_built(
         files.len(),
         fingerprints_running,

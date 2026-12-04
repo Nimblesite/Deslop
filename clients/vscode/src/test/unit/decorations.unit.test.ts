@@ -5,20 +5,17 @@ import * as assert from "node:assert/strict";
 import * as vscode from "vscode";
 import { hoverFor, byteRangeToRange } from "../../decorations/manager";
 import { kindTitle, ReportCluster, ReportOccurrence } from "../../types/report";
-import { FIXTURE_KIND, occurrence, wireCluster } from "../cluster.helpers";
+import { FIXTURE_KIND, occurrence, pairCluster } from "../cluster.helpers";
 import { assertCanonicalComparison } from "./comparison.helpers";
 
+const HOVER_CLUSTER_ID = "cluster-1";
+const HOVER_CLUSTER_MASS = 10;
+const HOVER_CLUSTER_NODE_COUNT = 2;
+const HOVER_CLUSTER_COPIES = 4;
+const HOVER_PATHS = ["/a.cs", "/b.cs"] as const;
+
 function cluster(): ReportCluster {
-  return wireCluster({
-    id: "cluster-1",
-    mass: 10,
-        canonical_node_count: 2,
-        occurrences: [
-      occurrence("/a.cs", 0, 10),
-      occurrence("/b.cs", 0, 10),
-    ],
-    occurrence_count: 4,
-  });
+  return pairCluster(HOVER_CLUSTER_ID, HOVER_CLUSTER_MASS, HOVER_PATHS, HOVER_CLUSTER_NODE_COUNT, HOVER_CLUSTER_COPIES);
 }
 
 suite("decorations helpers", () => {
@@ -56,10 +53,7 @@ suite("decorations helpers", () => {
       content: "abc\ndef\n",
       language: "plaintext",
     });
-    const targetOccurrence: ReportOccurrence = {path: "/x", language: "plaintext",
-      start_byte: 0,
-      end_byte: 9999,
-      hidden: false, start_line: 1, end_line: 2};
+    const targetOccurrence: ReportOccurrence = { ...occurrence("/x", 0, 9999), language: "plaintext" };
     assert.equal(byteRangeToRange(doc, targetOccurrence), null);
   });
 
@@ -68,10 +62,7 @@ suite("decorations helpers", () => {
       content: "hello\nworld\n",
       language: "plaintext",
     });
-    const targetOccurrence: ReportOccurrence = {path: "/x", language: "plaintext",
-      start_byte: 0,
-      end_byte: 5,
-      hidden: false, start_line: 1, end_line: 2};
+    const targetOccurrence: ReportOccurrence = { ...occurrence("/x", 0, 5), language: "plaintext" };
     const range = byteRangeToRange(doc, targetOccurrence);
     assert.ok(range);
     assert.equal(range.start.line, 0);

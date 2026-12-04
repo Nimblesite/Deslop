@@ -40,11 +40,13 @@ const IF_CHAIN: (u64, u64) = (9, 17);
 const TITLE_GROUP: (u64, u64) = (6, 22);
 const DESCRIPTION_GROUP: (u64, u64) = (24, 40);
 
-/// A same-file rename whose literals drifted with it stays a clone.
+/// A same-file rename whose literals drifted with it stays a clone, and
+/// so do two consistently renamed test groups in one file.
 #[test]
-fn renamed_accessor_pairs_with_renamed_literal_keys_publish() -> Result<()> {
+fn same_file_renames_publish_whether_their_literals_drifted_or_not() -> Result<()> {
     let report = run_report(&fixture(FIXTURE), MIN_NODES)?;
     assert_visible_clone_covering(&report, COOKIE, &[NAME_ACCESSORS, VALUE_ACCESSORS]);
+    assert_visible_clone_covering(&report, EVENT_TEST, &[TITLE_GROUP, DESCRIPTION_GROUP]);
     Ok(())
 }
 
@@ -62,14 +64,6 @@ fn renamed_constant_family_across_files_publishes() -> Result<()> {
     for file in [TLS_VERSION, CURL_FACTORY] {
         assert_visible_clone_covering(&report, file, &[IF_CHAIN]);
     }
-    Ok(())
-}
-
-/// Two consistently renamed test groups in one file stay a clone.
-#[test]
-fn renamed_test_groups_in_one_file_publish() -> Result<()> {
-    let report = run_report(&fixture(FIXTURE), MIN_NODES)?;
-    assert_visible_clone_covering(&report, EVENT_TEST, &[TITLE_GROUP, DESCRIPTION_GROUP]);
     Ok(())
 }
 

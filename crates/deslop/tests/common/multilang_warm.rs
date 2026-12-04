@@ -16,14 +16,13 @@ use serde_json::Value;
 
 use super::{
     incremental::{
-        assert_pass, assert_reports_equal, cold_then_warm, run_report_with_store, run_store_on,
-        ColdThenWarm, ReuseCounters, Store,
+        assert_pass, assert_reports_equal, run_report_with_store, run_store_on,
+        seeded_cold_then_warm, ColdThenWarm, ReuseCounters, Store,
     },
     multilang::{
         assert_multilang_contract, expect_lang_clone, seed_multilang, MULTILANG_CASES,
         MULTILANG_FILE_COUNT, MULTILANG_MIN_NODES,
     },
-    scan_dir::temp_scan_dir,
     seed, Result,
 };
 
@@ -46,10 +45,8 @@ impl WarmCorpus {
     /// so a scenario can never start from a store that was quietly
     /// empty, and "the edit caused this miss" is provable.
     pub(crate) fn warm() -> Result<Self> {
-        let (tmp, scan_root) = temp_scan_dir("src")?;
-        seed_multilang(&scan_root)?;
-
-        let cycle = cold_then_warm(&scan_root, tmp.path(), MIN, MULTILANG_FILE_COUNT)?;
+        let (tmp, scan_root, cycle) =
+            seeded_cold_then_warm(seed_multilang, MIN, MULTILANG_FILE_COUNT)?;
         assert_multilang_contract(&cycle.warm, "warm baseline")?;
 
         Ok(Self {

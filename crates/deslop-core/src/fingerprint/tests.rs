@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use super::{collect_fingerprints, collect_non_boilerplate_fingerprints, Fingerprint};
 use crate::{
     ast::NormalizedNode,
-    lang::{go::GoParser, python::PythonParser, LanguageParser},
+    lang::{go, python, LanguageParser},
     state::FileRegistry,
 };
 
@@ -37,6 +37,18 @@ fn parse(parser: &dyn LanguageParser, source: &str) -> Result<NormalizedNode, St
         .map_err(|error| format!("the fixture must parse: {error}"))
 }
 
+/// Parses `source` with `parser` and collects its non-boilerplate
+/// fingerprints in `language`.
+fn parsed(
+    parser: &dyn LanguageParser,
+    source: &str,
+    language: &'static str,
+) -> Result<(NormalizedNode, Vec<Fingerprint>), String> {
+    let tree = parse(parser, source)?;
+    let fingerprints = collect_non_boilerplate_fingerprints(&tree, EVERY_SUBTREE, language);
+    Ok((tree, fingerprints))
+}
+
 /// The fingerprints that span the tree's own extent.
 fn views_of_whole_file(tree: &NormalizedNode, fingerprints: &[Fingerprint]) -> usize {
     fingerprints
@@ -47,8 +59,7 @@ fn views_of_whole_file(tree: &NormalizedNode, fingerprints: &[Fingerprint]) -> u
 
 #[test]
 fn a_python_module_copied_whole_is_a_view_at_the_extent_of_the_file() -> Result<(), String> {
-    let tree = parse(&PythonParser, PYTHON_MODULE)?;
-    let fingerprints = collect_non_boilerplate_fingerprints(&tree, EVERY_SUBTREE, PYTHON);
+    let (tree, fingerprints) = parsed(&python::PARSER, PYTHON_MODULE, PYTHON)?;
     assert_eq!(
         views_of_whole_file(&tree, &fingerprints),
         1,
@@ -59,8 +70,7 @@ fn a_python_module_copied_whole_is_a_view_at_the_extent_of_the_file() -> Result<
 
 #[test]
 fn a_go_file_is_never_a_view_because_its_package_clause_is_mandated() -> Result<(), String> {
-    let tree = parse(&GoParser, GO_MODULE)?;
-    let fingerprints = collect_non_boilerplate_fingerprints(&tree, EVERY_SUBTREE, GO);
+    let (tree, fingerprints) = parsed(&go::PARSER, GO_MODULE, GO)?;
     assert_eq!(
         views_of_whole_file(&tree, &fingerprints),
         0,
@@ -84,8 +94,7 @@ fn a_go_file_is_never_a_view_because_its_package_clause_is_mandated() -> Result<
 
 #[test]
 fn a_root_that_re_describes_its_only_child_yields_to_that_child() -> Result<(), String> {
-    let tree = parse(&PythonParser, PYTHON_SINGLE_DEF)?;
-    let fingerprints = collect_non_boilerplate_fingerprints(&tree, EVERY_SUBTREE, PYTHON);
+    let (tree, fingerprints) = parsed(&python::PARSER, PYTHON_SINGLE_DEF, PYTHON)?;
     assert_eq!(
         views_of_whole_file(&tree, &fingerprints),
         1,

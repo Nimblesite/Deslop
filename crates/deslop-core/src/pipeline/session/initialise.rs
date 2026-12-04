@@ -13,6 +13,24 @@ use crate::{
 };
 use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
+/// The configuration every session constructor assembles from the same
+/// five inputs.
+fn config(
+    root: PathBuf,
+    min_nodes: u32,
+    config_path: Option<PathBuf>,
+    embedding: EmbeddingSettings<'_>,
+    incremental: bool,
+) -> PipelineConfig<'_> {
+    PipelineConfig {
+        root,
+        min_nodes,
+        config_path,
+        embedding,
+        incremental,
+    }
+}
+
 impl PipelineSession {
     /// Runs the first full analysis against `root` and returns the
     /// session plus the initial [`Report`]. The session is then ready
@@ -50,13 +68,7 @@ impl PipelineSession {
         config_path: Option<PathBuf>,
         embedding: EmbeddingSettings<'_>,
     ) -> Result<(Self, Report), CoreError> {
-        let config = PipelineConfig {
-            root,
-            min_nodes,
-            config_path,
-            embedding,
-            incremental,
-        };
+        let config = config(root, min_nodes, config_path, embedding, incremental);
         Self::initialise_from_sources(config, None, &OpenBuffers::default(), true)
     }
 
@@ -78,13 +90,7 @@ impl PipelineSession {
         embedding: EmbeddingSettings<'_>,
         diff: Option<&crate::diff_scope::ParsedDiff>,
     ) -> Result<(Self, Report), CoreError> {
-        let config = PipelineConfig {
-            root,
-            min_nodes,
-            config_path,
-            embedding,
-            incremental,
-        };
+        let config = config(root, min_nodes, config_path, embedding, incremental);
         Self::initialise_from_sources(config, diff, &OpenBuffers::default(), false)
     }
 

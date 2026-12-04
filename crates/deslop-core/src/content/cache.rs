@@ -53,7 +53,7 @@ impl ContentMeasurer {
             self.endpoints.retain(|key, _| self.reused.contains(key));
             self.reused.clear();
         }
-        let _ = self.endpoints.insert(fingerprint.clone(), measured.clone());
+        drop(self.endpoints.insert(fingerprint.clone(), measured.clone()));
         measured
     }
 
@@ -169,15 +169,19 @@ impl ContentPair {
         self.left.as_deref().zip(self.right.as_deref())
     }
 }
-
 #[cfg(test)]
 mod tests {
     use std::{collections::HashMap, sync::Arc};
 
-    use super::{ContentMeasurer, CONTENT_FRONTIER_HOT_MAX, CONTENT_FRONTIER_MEMO_MAX};
+    use super::{
+        ContentMeasurer, ContentPair, CONTENT_FRONTIER_HOT_MAX, CONTENT_FRONTIER_MEMO_MAX,
+    };
     use crate::{
         ast::{ByteRange, NormalizedNode},
-        content::{measure_aligned_core, measure_pair_content_indexed, ContentEvidence, PairScope},
+        content::{
+            measure_aligned_core, measure_pair_content_indexed, ContentEvidence, MemberContent,
+            PairScope,
+        },
         fingerprint::{collect_fingerprints, Fingerprint},
         lang::LanguageParser,
         registry_fixtures::rust_pair_ids,
@@ -188,54 +192,113 @@ mod tests {
     const EVERY_SUBTREE: usize = 1;
     const LANGUAGE: &str = "rust";
     const UNRESOLVABLE_OFFSET: usize = usize::MAX;
+    /// Leading hash bytes a cold endpoint's ordinal overwrites.
+    const ORDINAL_HASH_BYTES: usize = size_of::<usize>();
+    /// Cold rounds per rotation the hot-anchor test runs.
+    const ROTATION_ROUNDS: usize = 2;
+    const FIRST_ENDPOINT: usize = 0;
+    /// Distance of the last element from the end of a slice.
+    const LAST_FROM_END: usize = 1;
+    const WHOLE_SCOPE: PairScope = PairScope {
+        same_file: true,
+        interior: false,
+        core: false,
+    };
+
+    /// One parsed [`SOURCE`] tree with its inputs and a fresh measurer.
+    struct Harness {
+        tree: NormalizedNode,
+        fingerprints: Vec<Fingerprint>,
+        sources: HashMap<FileId, Vec<u8>>,
+        languages: HashMap<FileId, &'static str>,
+        measurer: ContentMeasurer,
+    }
+
+    impl Harness {
+        fn new() -> Result<Self, String> {
+            let (tree, fingerprints) = fixture()?;
+            let (sources, languages) = inputs(tree.file_id);
+            Ok(Self {
+                tree,
+                fingerprints,
+                sources,
+                languages,
+                measurer: ContentMeasurer::default(),
+            })
+        }
+
+        /// The first collected fingerprint.
+        fn first(&self) -> Result<Fingerprint, String> {
+            self.endpoint(FIRST_ENDPOINT, "first endpoint exists")
+        }
+
+        /// The last collected fingerprint.
+        fn last(&self) -> Result<Fingerprint, String> {
+            let index = self.fingerprints.len().saturating_sub(LAST_FROM_END);
+            self.endpoint(index, "last endpoint exists")
+        }
+
+        /// The collected fingerprint at `index`, or `missing` when there is none.
+        fn endpoint(&self, index: usize, missing: &str) -> Result<Fingerprint, String> {
+            self.fingerprints
+                .get(index)
+                .cloned()
+                .ok_or_else(|| missing.to_string())
+        }
+
+        fn member(&mut self, fingerprint: &Fingerprint) -> Option<Arc<MemberContent>> {
+            let trees = trees(&self.tree);
+            self.measurer
+                .member(fingerprint, &trees, &self.sources, &self.languages)
+        }
+
+        fn pair(&mut self, endpoints: (&Fingerprint, &Fingerprint)) -> ContentPair {
+            let trees = trees(&self.tree);
+            self.measurer
+                .pair(endpoints, &trees, &self.sources, &self.languages)
+        }
+    }
+
+    /// The harness tree, keyed for the memo lookups.
+    fn trees(tree: &NormalizedNode) -> HashMap<FileId, &NormalizedNode> {
+        HashMap::from([(tree.file_id, tree)])
+    }
 
     // [FUSED-CONTENT-GATE-MEMO] A cheap resolution bit must mean exactly
     // what the full content algebra's `measured` bit means.
     #[test]
     fn resolved_matches_whole_evidence_for_present_and_missing_endpoints() -> Result<(), String> {
-        let (tree, fingerprints) = fixture()?;
-        let endpoint = fingerprints.first().ok_or("endpoint exists")?;
-        let trees = HashMap::from([(tree.file_id, &tree)]);
-        let (sources, languages) = inputs(tree.file_id);
-        let mut measurer = ContentMeasurer::default();
-        let scope = PairScope {
-            same_file: true,
-            interior: false,
-            core: false,
-        };
-        let resolved = measurer.pair((endpoint, endpoint), &trees, &sources, &languages);
+        let mut harness = Harness::new()?;
+        let endpoint = harness.first()?;
+        let resolved = harness.pair((&endpoint, &endpoint));
         assert!(resolved.resolved(), "a present endpoint resolves");
         assert!(
             resolved.same_frontier_keys(),
             "the same authored frontier matches itself"
         );
-        assert!(resolved.exact_frontier_match(&sources));
+        assert!(resolved.exact_frontier_match(&harness.sources));
         assert_eq!(
             resolved.resolved(),
-            resolved.whole(&sources, scope).measured
+            resolved.whole(&harness.sources, WHOLE_SCOPE).measured
         );
-        let mut missing = endpoint.clone();
-        missing.byte_range = ByteRange {
-            start: UNRESOLVABLE_OFFSET,
-            end: UNRESOLVABLE_OFFSET,
-        };
-        let unresolved = measurer.pair((endpoint, &missing), &trees, &sources, &languages);
+        let missing = unresolvable(&endpoint);
+        let unresolved = harness.pair((&endpoint, &missing));
         assert!(
             !unresolved.resolved(),
             "an invalid byte range cannot resolve"
         );
         assert!(!unresolved.same_frontier_keys());
-        assert!(!unresolved.exact_frontier_match(&sources));
+        assert!(!unresolved.exact_frontier_match(&harness.sources));
         assert_eq!(
             unresolved.resolved(),
-            unresolved.whole(&sources, scope).measured
+            unresolved.whole(&harness.sources, WHOLE_SCOPE).measured
         );
         Ok(())
     }
 
     fn fixture() -> Result<(NormalizedNode, Vec<Fingerprint>), String> {
         let file_id = rust_pair_ids().0;
-        let tree = crate::lang::rust_lang::RustParser
+        let tree = crate::lang::rust_lang::PARSER
             .parse_and_normalize(SOURCE.as_bytes(), file_id)
             .map_err(|error| error.to_string())?;
         let fingerprints = collect_fingerprints(&tree, EVERY_SUBTREE);
@@ -249,12 +312,31 @@ mod tests {
         )
     }
 
-    fn same_range_pair(fingerprints: &[Fingerprint]) -> Option<(&Fingerprint, &Fingerprint)> {
+    /// `anchor` with its leading hash bytes replaced by `ordinal`: an
+    /// endpoint of the same shape the memo has never measured.
+    fn cold(anchor: &Fingerprint, ordinal: usize) -> Fingerprint {
+        let mut cold = anchor.clone();
+        cold.hash[..ORDINAL_HASH_BYTES].copy_from_slice(&ordinal.to_le_bytes());
+        cold
+    }
+
+    /// `endpoint` moved to a byte range no tree can resolve.
+    fn unresolvable(endpoint: &Fingerprint) -> Fingerprint {
+        let mut missing = endpoint.clone();
+        missing.byte_range = ByteRange {
+            start: UNRESOLVABLE_OFFSET,
+            end: UNRESOLVABLE_OFFSET,
+        };
+        missing
+    }
+
+    /// Two fingerprints of one byte span whose normalised shapes differ.
+    fn same_range_pair(fingerprints: &[Fingerprint]) -> Option<(Fingerprint, Fingerprint)> {
         fingerprints.iter().find_map(|first| {
             fingerprints
                 .iter()
                 .find(|second| first.byte_range == second.byte_range && first.hash != second.hash)
-                .map(|second| (first, second))
+                .map(|second| (first.clone(), second.clone()))
         })
     }
 
@@ -262,20 +344,12 @@ mod tests {
     // structures. Both need their own reusable frontier.
     #[test]
     fn same_range_fingerprints_keep_distinct_cached_frontiers() -> Result<(), String> {
-        let (tree, fingerprints) = fixture()?;
-        let (wrapper, child) = same_range_pair(&fingerprints).ok_or("same-range pair exists")?;
-        let trees = HashMap::from([(tree.file_id, &tree)]);
-        let (sources, languages) = inputs(tree.file_id);
-        let mut measurer = ContentMeasurer::default();
-        let first = measurer
-            .member(wrapper, &trees, &sources, &languages)
-            .ok_or("wrapper resolves")?;
-        let second = measurer
-            .member(child, &trees, &sources, &languages)
-            .ok_or("child resolves")?;
-        let repeated = measurer
-            .member(wrapper, &trees, &sources, &languages)
-            .ok_or("wrapper reuses")?;
+        let mut harness = Harness::new()?;
+        let (wrapper, child) =
+            same_range_pair(&harness.fingerprints).ok_or("same-range pair exists")?;
+        let first = harness.member(&wrapper).ok_or("wrapper resolves")?;
+        let second = harness.member(&child).ok_or("child resolves")?;
+        let repeated = harness.member(&wrapper).ok_or("wrapper reuses")?;
         assert_eq!(first.shape, wrapper.hash);
         assert_eq!(second.shape, child.hash);
         assert!(
@@ -293,22 +367,13 @@ mod tests {
     // endpoints rather than permanently recomputing the long tail.
     #[test]
     fn later_frontiers_are_reused_after_cache_rotation() -> Result<(), String> {
-        let (tree, fingerprints) = fixture()?;
-        let anchor = fingerprints.first().ok_or("anchor exists")?;
-        let trees = HashMap::from([(tree.file_id, &tree)]);
-        let (sources, languages) = inputs(tree.file_id);
-        let mut measurer = ContentMeasurer::default();
+        let mut harness = Harness::new()?;
+        let anchor = harness.first()?;
         for ordinal in 0..CONTENT_FRONTIER_MEMO_MAX {
-            let mut missing = anchor.clone();
-            missing.hash[..8].copy_from_slice(&ordinal.to_le_bytes());
-            let _ = measurer.member(&missing, &trees, &sources, &languages);
+            drop(harness.member(&cold(&anchor, ordinal)));
         }
-        let first = measurer
-            .member(anchor, &trees, &sources, &languages)
-            .ok_or("first resolves")?;
-        let second = measurer
-            .member(anchor, &trees, &sources, &languages)
-            .ok_or("repeat resolves")?;
+        let first = harness.member(&anchor).ok_or("first resolves")?;
+        let second = harness.member(&anchor).ok_or("repeat resolves")?;
         assert!(
             Arc::ptr_eq(&first, &second),
             "later endpoint must be cached"
@@ -319,23 +384,15 @@ mod tests {
     // [FUSED-CONTENT-GATE-MEMO] A repeated anchor survives cold endpoints.
     #[test]
     fn hot_frontier_survives_cache_rotation() -> Result<(), String> {
-        let (tree, fingerprints) = fixture()?;
-        let anchor = fingerprints.first().ok_or("anchor exists")?;
-        let trees = HashMap::from([(tree.file_id, &tree)]);
-        let (sources, languages) = inputs(tree.file_id);
-        let mut measurer = ContentMeasurer::default();
-        let original = measurer
-            .member(anchor, &trees, &sources, &languages)
-            .ok_or("anchor resolves")?;
-        for ordinal in 0..CONTENT_FRONTIER_MEMO_MAX.saturating_mul(2) {
-            let mut cold = anchor.clone();
-            cold.hash[..8].copy_from_slice(&ordinal.to_le_bytes());
-            let _ = measurer.member(&cold, &trees, &sources, &languages);
-            assert!(measurer.endpoints.len() <= CONTENT_FRONTIER_MEMO_MAX);
-            assert!(measurer.reused.len() <= CONTENT_FRONTIER_HOT_MAX);
-            let reused = measurer
-                .member(anchor, &trees, &sources, &languages)
-                .ok_or("anchor still resolves")?;
+        let mut harness = Harness::new()?;
+        let anchor = harness.first()?;
+        let original = harness.member(&anchor).ok_or("anchor resolves")?;
+        let rounds = CONTENT_FRONTIER_MEMO_MAX.saturating_mul(ROTATION_ROUNDS);
+        for ordinal in 0..rounds {
+            drop(harness.member(&cold(&anchor, ordinal)));
+            assert!(harness.measurer.endpoints.len() <= CONTENT_FRONTIER_MEMO_MAX);
+            assert!(harness.measurer.reused.len() <= CONTENT_FRONTIER_HOT_MAX);
+            let reused = harness.member(&anchor).ok_or("anchor still resolves")?;
             assert!(
                 Arc::ptr_eq(&original, &reused),
                 "hot anchor was rebuilt at {ordinal}"
@@ -348,34 +405,36 @@ mod tests {
     // evidence nor the aligned-core verdict for the same exact endpoint.
     #[test]
     fn cached_pair_matches_uncached_whole_and_core_evidence() -> Result<(), String> {
-        let (tree, fingerprints) = fixture()?;
-        let endpoint = fingerprints.first().ok_or("endpoint exists")?;
-        let trees = HashMap::from([(tree.file_id, &tree)]);
-        let (sources, languages) = inputs(tree.file_id);
-        let mut measurer = ContentMeasurer::default();
-        let pair = measurer.pair((endpoint, endpoint), &trees, &sources, &languages);
-        let whole_scope = PairScope {
-            same_file: true,
-            interior: false,
-            core: false,
-        };
+        let mut harness = Harness::new()?;
+        let endpoint = harness.first()?;
+        let pair = harness.pair((&endpoint, &endpoint));
         let core_scope = PairScope {
             core: true,
-            ..whole_scope
+            ..WHOLE_SCOPE
         };
         let core = [(endpoint.clone(), endpoint.clone())];
-        let uncached_whole =
-            measure_pair_content_indexed(endpoint, endpoint, &trees, &sources, &languages, false);
+        let trees = trees(&harness.tree);
+        let uncached_whole = measure_pair_content_indexed(
+            &endpoint,
+            &endpoint,
+            &trees,
+            &harness.sources,
+            &harness.languages,
+            false,
+        );
         let uncached_core = measure_aligned_core(
-            (endpoint, endpoint),
+            (&endpoint, &endpoint),
             &core,
             &trees,
-            &sources,
-            &languages,
+            &harness.sources,
+            &harness.languages,
             core_scope,
         );
-        assert_evidence_eq(pair.whole(&sources, whole_scope), uncached_whole);
-        assert_evidence_eq(pair.core(&core, &sources, core_scope), uncached_core);
+        assert_evidence_eq(pair.whole(&harness.sources, WHOLE_SCOPE), uncached_whole);
+        assert_evidence_eq(
+            pair.core(&core, &harness.sources, core_scope),
+            uncached_core,
+        );
         Ok(())
     }
 
@@ -385,22 +444,14 @@ mod tests {
     #[test]
     fn gate_measurement_matches_whole_verdict_at_every_floor() -> Result<(), String> {
         const FLOORS: [f64; 5] = [0.0, 0.5, 0.7, 0.85, 1.0];
-        let (tree, fingerprints) = fixture()?;
-        let first = fingerprints.first().ok_or("first endpoint exists")?;
-        let last = fingerprints.last().ok_or("last endpoint exists")?;
-        let trees = HashMap::from([(tree.file_id, &tree)]);
-        let (sources, languages) = inputs(tree.file_id);
-        let scope = PairScope {
-            same_file: true,
-            interior: false,
-            core: false,
-        };
-        let mut measurer = ContentMeasurer::default();
-        for (left, right) in [(first, first), (first, last), (last, first)] {
-            let pair = measurer.pair((left, right), &trees, &sources, &languages);
-            let whole = pair.whole(&sources, scope);
+        let mut harness = Harness::new()?;
+        let first = harness.first()?;
+        let last = harness.last()?;
+        for (left, right) in [(&first, &first), (&first, &last), (&last, &first)] {
+            let pair = harness.pair((left, right));
+            let whole = pair.whole(&harness.sources, WHOLE_SCOPE);
             for floor in FLOORS {
-                let gate = pair.gate(&sources, scope, floor);
+                let gate = pair.gate(&harness.sources, WHOLE_SCOPE, floor);
                 assert_eq!(gate.clears(floor), whole.clears(floor), "floor {floor}");
                 assert_eq!(gate.measured, whole.measured);
                 assert_eq!(gate.contradiction, whole.contradiction);

@@ -6,6 +6,7 @@ use std::fs;
 use anyhow::Result;
 use common::{
     mcp_calls::init_and_tool_response,
+    mcp_child::McpChild,
     mcp_wire::{
         ALPHA_FILE_NAME, ARGUMENTS_FIELD, CSHARP_LANGUAGE, END_BYTE_FIELD, ERROR_CODE_POINTER,
         FIND_SIMILAR_TOOL, LANGUAGE_FIELD, PATH_FIELD, REQUESTED_TOP_OFFENDERS_COUNT,
@@ -70,12 +71,9 @@ fn find_similar_requires_exactly_one_input_variant() -> Result<()> {
     common::mcp_calls::assert_tool_rejects_invalid_params(FIND_SIMILAR_TOOL, &json!({}))
 }
 
-#[test]
-fn find_similar_range_finds_clone_on_alpha() -> Result<()> {
-    // [MCP-IPC-CLIENT] find-similar delegates to the live LSP via
-    // IPC. Range input on a file already in the corpus must surface
-    // its sibling cluster on Beta.cs.
-    let mut child = common::mcp_child::spawn_and_init()?;
+/// Sends a range `find-similar` over the whole of `Alpha.cs` with `top_n`
+/// and returns the clusters it reports.
+fn range_find_similar(child: &mut McpChild, top_n: usize) -> Result<Vec<serde_json::Value>> {
     // Use a workspace-relative path so the MCP's `resolve_within_root`
     // canonical form lines up with the LSP's pinned workspace root —
     // macOS exposes `/private/var/...` vs `/var/...` for the same
@@ -89,15 +87,25 @@ fn find_similar_range_finds_clone_on_alpha() -> Result<()> {
                 (PATH_FIELD): ALPHA_FILE_NAME,
                 (START_BYTE_FIELD): 0,
                 (END_BYTE_FIELD): source.len(),
-                "top_n": REQUESTED_TOP_OFFENDERS_COUNT,
+                "top_n": top_n,
             }
         }),
     )?;
     let clusters = value_array(&response, STRUCTURED_CLUSTERS_POINTER)?;
     assert!(
         !clusters.is_empty(),
-        "find-similar on Alpha.cs must return at least the Beta sibling cluster: {response}",
+        "find-similar over Alpha.cs must return at least the Beta sibling cluster: {response}",
     );
+    Ok(clusters)
+}
+
+#[test]
+fn find_similar_range_finds_clone_on_alpha() -> Result<()> {
+    // [MCP-IPC-CLIENT] find-similar delegates to the live LSP via
+    // IPC. Range input on a file already in the corpus must surface
+    // its sibling cluster on Beta.cs.
+    let mut child = common::mcp_child::spawn_and_init()?;
+    let _clusters = range_find_similar(&mut child, REQUESTED_TOP_OFFENDERS_COUNT)?;
     let _ = child.finish();
     Ok(())
 }
@@ -108,21 +116,7 @@ fn find_similar_with_top_n_zero_falls_back_to_default() -> Result<()> {
     // than returning an empty list. The find-similar IPC roundtrip
     // surfaces at least the Beta sibling.
     let mut child = common::mcp_child::spawn_and_init()?;
-    // Workspace-relative path keeps the MCP↔LSP canonical view
-    // aligned (see find_similar_range_finds_clone_on_alpha).
-    let source = fs::read_to_string(child.workspace_root().join(ALPHA_FILE_NAME))?;
-    let response = child.request(
-        TOOLS_CALL_METHOD,
-        &json!({
-            (NAME_FIELD): FIND_SIMILAR_TOOL,
-            (ARGUMENTS_FIELD): { (PATH_FIELD): ALPHA_FILE_NAME, (START_BYTE_FIELD): 0, (END_BYTE_FIELD): source.len(), "top_n": 0 }
-        }),
-    )?;
-    let clusters = value_array(&response, STRUCTURED_CLUSTERS_POINTER)?;
-    assert!(
-        !clusters.is_empty(),
-        "find-similar with top_n=0 must fall back to default and return clusters: {response}",
-    );
+    let _clusters = range_find_similar(&mut child, 0)?;
     let _ = child.finish();
     Ok(())
 }

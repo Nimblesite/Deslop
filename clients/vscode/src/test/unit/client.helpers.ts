@@ -3,6 +3,27 @@
 // same stub, so it lives here once rather than being retyped per test.
 
 import type { LanguageClient } from "vscode-languageclient/node";
+import * as vscode from "vscode";
+
+const DEFAULT_EMBEDDING_PROVIDER = "ollama";
+const DEFAULT_EMBEDDING_MODEL = "nomic-embed-text";
+const DEFAULT_EMBEDDING_ENDPOINT = "http://127.0.0.1:11434";
+
+export interface EmbeddingConfigFixture {
+  mode: string;
+  provider?: string;
+  model?: string;
+  endpoint?: string;
+}
+
+/** Persists the four embedding settings used by LSP synchronization tests. */
+export async function setEmbeddingConfig(values: EmbeddingConfigFixture): Promise<void> {
+  const config = vscode.workspace.getConfiguration("deslop");
+  await config.update("embedding.mode", values.mode, vscode.ConfigurationTarget.Global);
+  await config.update("embedding.provider", values.provider ?? DEFAULT_EMBEDDING_PROVIDER, vscode.ConfigurationTarget.Global);
+  await config.update("embedding.model", values.model ?? DEFAULT_EMBEDDING_MODEL, vscode.ConfigurationTarget.Global);
+  await config.update("embedding.endpoint", values.endpoint ?? DEFAULT_EMBEDDING_ENDPOINT, vscode.ConfigurationTarget.Global);
+}
 
 /** One `sendRequest` the recording client observed, in dispatch order. */
 export interface RecordedCall {
@@ -21,13 +42,16 @@ export function recordingClient(reply: ClientReply = () => undefined): {
   client: LanguageClient;
 } {
   const calls: RecordedCall[] = [];
-  const client = {
-    sendRequest: (method: string, params: unknown) => {
-      calls.push({ method, params });
-      return Promise.resolve(reply(method, params));
-    },
-  } as unknown as LanguageClient;
+  const client = { sendRequest: recordingSendRequest(calls, reply) } as unknown as LanguageClient;
   return { calls, client };
+}
+
+/** The `sendRequest` every recording client shares: record the call, answer through `reply`. */
+function recordingSendRequest(calls: RecordedCall[], reply: ClientReply) {
+  return (method: string, params: unknown) => {
+    calls.push({ method, params });
+    return Promise.resolve(reply(method, params));
+  };
 }
 
 /** A client that answers every `sendRequest` through `reply` and records
@@ -71,10 +95,7 @@ export function notifyingClient(reply: ClientReply = () => null): {
     onNotification: (name: string, handler: (payload: unknown) => void) => {
       handlers.set(name, handler);
     },
-    sendRequest: (method: string, params: unknown) => {
-      calls.push({ method, params });
-      return Promise.resolve(reply(method, params));
-    },
+    sendRequest: recordingSendRequest(calls, reply),
   } as unknown as LanguageClient;
   return {
     calls,

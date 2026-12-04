@@ -24,6 +24,7 @@ use crate::{
     buckets::{TotalInclude, DEFAULT_TOTAL_INCLUDES},
     cluster::Cluster,
     diff_scope::DiffScope,
+    report_location::count_newlines,
     report_render::{relative_to_scan_root, LineIndex, LineIndices},
     state::{FileId, FileRegistry},
 };
@@ -390,16 +391,6 @@ pub fn count_analysed_lines(source: &[u8]) -> u64 {
 /// loop to sidestep the `naive_bytecount` clippy lint — without
 /// pulling in the `bytecount` crate for a value the analysis never
 /// reads in a hot loop.
-fn count_newlines(bytes: &[u8]) -> u64 {
-    let mut count: u64 = 0;
-    for byte in bytes {
-        if *byte == b'\n' {
-            count = count.saturating_add(1);
-        }
-    }
-    count
-}
-
 /// `100 * num / denom`, clamped into `[0, 100]`. Returns `0.0` when
 /// `denom == 0`. The `u64 -> u32 -> f64` reduction is safe because
 /// both inputs are physical line counts — real repos never reach

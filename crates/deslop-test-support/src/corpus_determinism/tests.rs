@@ -16,6 +16,25 @@ const STABLE_ID: &str = "0f1e2d3c4b5a6978";
 /// A second cluster id, for the reordering case.
 const OTHER_ID: &str = "1122334455667788";
 
+fn cluster(
+    id: &str,
+    bucket: &str,
+    fused: f64,
+    agreement: f64,
+    occurrences: [(&str, u64, u64); 2],
+) -> Value {
+    let occurrences = occurrences.map(|(path, start_line, end_line)| {
+        json!({ "path": path, "start_line": start_line, "end_line": end_line })
+    });
+    json!({
+        "id": id,
+        "bucket": bucket,
+        "size": 2,
+        "signals": { "fused": fused, "structural": 1.0, "agreement": agreement },
+        "occurrences": occurrences,
+    })
+}
+
 /// One rendered report with two clusters, as the corpus gate sees it.
 fn report() -> Value {
     json!({
@@ -26,26 +45,26 @@ fn report() -> Value {
         "cache_stats": { "hits": 0, "misses": 2835 },
         "metrics": { "duplication_percent": 27.822, "duplicated_loc": 91_234 },
         "clusters": [
-            {
-                "id": STABLE_ID,
-                "bucket": "identical",
-                "size": 2,
-                "signals": { "fused": 1.0, "structural": 1.0, "agreement": 1.0 },
-                "occurrences": [
-                    { "path": "django/db/models/query.py", "start_line": 41, "end_line": 178 },
-                    { "path": "django/db/models/sql/compiler.py", "start_line": 12, "end_line": 149 }
-                ]
-            },
-            {
-                "id": OTHER_ID,
-                "bucket": "nearly_identical",
-                "size": 2,
-                "signals": { "fused": 0.91, "structural": 1.0, "agreement": 0.82 },
-                "occurrences": [
-                    { "path": "django/forms/fields.py", "start_line": 3, "end_line": 60 },
-                    { "path": "django/forms/widgets.py", "start_line": 8, "end_line": 65 }
-                ]
-            }
+            cluster(
+                STABLE_ID,
+                "identical",
+                1.0,
+                1.0,
+                [
+                    ("django/db/models/query.py", 41, 178),
+                    ("django/db/models/sql/compiler.py", 12, 149),
+                ],
+            ),
+            cluster(
+                OTHER_ID,
+                "nearly_identical",
+                0.91,
+                0.82,
+                [
+                    ("django/forms/fields.py", 3, 60),
+                    ("django/forms/widgets.py", 8, 65),
+                ],
+            )
         ]
     })
 }

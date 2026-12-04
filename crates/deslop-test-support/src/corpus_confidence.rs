@@ -124,7 +124,9 @@ fn mass_detail(cluster: &Value, index: usize, expected: u64) -> String {
     let carried = ReportField::OccurrencesTotal.count(cluster);
     let occurrences = ReportField::OccurrenceCount.count(cluster);
     let equation = mass_expectation(cluster, expected);
-    format!("cluster {position} has mass {actual} with {carried} carried and {occurrences} visible occurrences; expected {equation} from at least {MIN_CARRIED_OCCURRENCES} carried")
+    format!(
+        "cluster {position} has mass {actual} with {carried} carried and {occurrences} visible occurrences; expected {equation} from at least {MIN_CARRIED_OCCURRENCES} carried"
+    )
 }
 
 /// Enforces one-based report order on the engine-stamped rank.
@@ -146,27 +148,44 @@ fn check_rank(cluster: &Value, index: usize, failures: &mut Vec<Failure>) {
     }
 }
 
-/// Verifies every curated exact-copy family is visible and within its rank ceiling.
-pub fn check_curated_recall(manifest: &Value, report: &Value, failures: &mut Vec<Failure>) {
+/// Applies `check` to every entry in the manifest's `field` collection.
+fn check_curated_entries(
+    manifest: &Value,
+    report: &Value,
+    failures: &mut Vec<Failure>,
+    field: &str,
+    check: fn(&Value, &Value, &mut Vec<Failure>),
+) {
     let entries = manifest
-        .get("must_find")
+        .get(field)
         .and_then(Value::as_array)
         .map_or_default(Vec::as_slice);
     for entry in entries {
-        check_one_curated_clone(entry, report, failures);
+        check(entry, report, failures);
     }
+}
+
+/// Verifies every curated exact-copy family is visible and within its rank ceiling.
+pub fn check_curated_recall(manifest: &Value, report: &Value, failures: &mut Vec<Failure>) {
+    check_curated_entries(
+        manifest,
+        report,
+        failures,
+        "must_find",
+        check_one_curated_clone,
+    );
 }
 
 /// Verifies every curated Type-2 family is visible at its curated extent
 /// and, when the entry curates one, within its rank ceiling.
 pub fn check_type2_curated_recall(manifest: &Value, report: &Value, failures: &mut Vec<Failure>) {
-    let entries = manifest
-        .get("must_find_type2")
-        .and_then(Value::as_array)
-        .map_or_default(Vec::as_slice);
-    for entry in entries {
-        check_one_curated_type2(entry, report, failures);
-    }
+    check_curated_entries(
+        manifest,
+        report,
+        failures,
+        "must_find_type2",
+        check_one_curated_type2,
+    );
 }
 
 /// Checks one curated exact-copy family.

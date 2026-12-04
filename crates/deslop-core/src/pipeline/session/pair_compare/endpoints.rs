@@ -180,11 +180,7 @@ impl ResolvedPair<'_> {
 
 /// Canonical absolute identity of a wire endpoint path.
 fn canonical_endpoint_path(root: &Path, path: &Path) -> PathBuf {
-    let absolute = if path.is_absolute() {
-        path.to_path_buf()
-    } else {
-        root.join(path)
-    };
+    let absolute = crate::paths::absolute_under(root, path);
     std::fs::canonicalize(&absolute).unwrap_or(absolute)
 }
 

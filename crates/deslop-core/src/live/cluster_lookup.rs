@@ -92,7 +92,9 @@ mod tests {
             cluster_with_id("ffffffffaaaaaaaa"),
             cluster_with_id("00112233aabbccdd"),
         ];
-        let slug = &canonical[..MIN_CLUSTER_ID_PREFIX_LEN];
+        let slug = canonical
+            .get(..MIN_CLUSTER_ID_PREFIX_LEN)
+            .unwrap_or_default();
         assert_eq!(
             slug.len(),
             7,

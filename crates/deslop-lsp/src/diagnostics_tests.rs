@@ -104,6 +104,21 @@ fn two_file_cluster() -> ReportCluster {
 }
 
 /// Diagnostics published for a single-cluster report rooted at `path`.
+/// The one diagnostic `cluster` publishes for `file`, which `what` names.
+fn one_diagnostic(
+    cluster: ReportCluster,
+    file: &str,
+    workspace: &Path,
+    what: &str,
+) -> Result<Diagnostic> {
+    let diagnostics = diagnostics_for(cluster, file, workspace);
+    assert_eq!(diagnostics.len(), 1, "one diagnostic for {what}");
+    diagnostics
+        .first()
+        .cloned()
+        .ok_or_else(|| anyhow!("diagnostic for {what} present"))
+}
+
 fn diagnostics_for(cluster: ReportCluster, path: &str, workspace: &Path) -> Vec<Diagnostic> {
     let total_occurrences = file_report_total_occurrences(std::slice::from_ref(&cluster));
     let file_report = FileReport {
@@ -273,15 +288,12 @@ fn build_for_file_emits_warning_for_near_copy_with_canonical_link() -> Result<()
         occurrence("Beta.cs", 2, FIXTURE_END_BYTE),
     ];
     let cluster = sample_cluster("cluster-1", HEAVY_CLUSTER_MASS, occurrences);
-    let diagnostics = diagnostics_for(cluster, ALPHA_FILE, workspace.path());
-    assert_eq!(
-        diagnostics.len(),
-        1,
-        "one diagnostic for the Alpha.cs occurrence"
-    );
-    let diagnostic = diagnostics
-        .first()
-        .ok_or_else(|| anyhow!("diagnostic present"))?;
+    let diagnostic = one_diagnostic(
+        cluster,
+        ALPHA_FILE,
+        workspace.path(),
+        "the Alpha.cs occurrence",
+    )?;
     assert_eq!(diagnostic.source.as_deref(), Some("deslop"));
     // [FUSED-PAIR-SIGNALS] The diagnostic is a cluster surface and renders
     // no pair signals.
@@ -307,7 +319,7 @@ fn build_for_file_emits_warning_for_near_copy_with_canonical_link() -> Result<()
         "cluster hash must not be visible as deslop(<id>) in editor hovers"
     );
     assert_eq!(cluster_id_of(diagnostic.data.as_ref())?, "cluster-1");
-    assert_single_canonical_link(diagnostic, "a two-occurrence cluster")?;
+    assert_single_canonical_link(&diagnostic, "a two-occurrence cluster")?;
     assert_eq!(
         diagnostic.range.start.line, 0,
         "start on first line of Alpha.cs"
@@ -327,15 +339,12 @@ fn build_for_file_publishes_every_rank_with_kind_severity() -> Result<()> {
             vec![occurrence(A_CAPITAL_FILE, 0, 2)],
         );
         cluster.rank = rank;
-        let diagnostics = diagnostics_for(cluster, A_CAPITAL_FILE, workspace.path());
-        assert_eq!(
-            diagnostics.len(),
-            1,
-            "rank {rank} must produce a diagnostic"
-        );
-        let diag = diagnostics
-            .first()
-            .ok_or_else(|| anyhow!("no diagnostic for rank {rank}"))?;
+        let diag = one_diagnostic(
+            cluster,
+            A_CAPITAL_FILE,
+            workspace.path(),
+            &format!("rank {rank}"),
+        )?;
         assert_eq!(
             diag.severity,
             Some(expected_severity),

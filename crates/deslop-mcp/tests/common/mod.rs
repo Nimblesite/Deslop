@@ -14,6 +14,8 @@
 /// The per-cluster `language` label contract over `duplicates`,
 /// shared by every language whose label regressed.
 pub mod language_label;
+/// The live LSP→MCP chain preambles and the calls they share.
+pub mod live_chain;
 /// Spawning a real `deslop-lsp` and waiting for its IPC endpoint.
 pub mod lsp_child;
 /// Request/response and error-envelope helpers for the CLI suites.
@@ -41,10 +43,10 @@ use std::{
 };
 
 use anyhow::{anyhow, ensure, Context, Result};
-use lsp_child::drain_in_background;
-pub use lsp_child::{
-    spawn_lsp_and_wait_for_socket, spawn_lsp_with_args, wait_for_path, ChildKillOnDrop,
-};
+// Glob re-exports: each test binary uses a different slice of these, and
+// the Windows-only `tcp_transport` binary uses only a few.
+pub use live_chain::*;
+pub use lsp_child::*;
 #[cfg(unix)]
 pub use pids::{
     pid_exists, read_mcp_pid, terminate_pid, wait_for_pid_exit, KILLABLE_PARENT_SCRIPT,
@@ -148,33 +150,18 @@ impl Drop for McpHandle {
     }
 }
 
-/// Workspace-relative path of the live-report state file the LSP publishes.
-pub const LIVE_REPORT_STATE_FILE: &str = ".deslop/cache/live-report.json";
-
-/// Waits for the LSP to publish its live-report state file under `workspace`,
-/// then returns an initialized MCP handle — the standard preamble shared by
-/// every MCP-over-live-LSP test.
-pub fn wait_for_state_then_init_mcp(workspace: &Path) -> Result<McpHandle> {
-    let state_file = workspace.join(LIVE_REPORT_STATE_FILE);
-    wait_for_path(&state_file, SOCKET_TIMEOUT).context("wait for state file")?;
-    initialized_mcp(workspace)
+/// The one tool descriptor in a `tools/list` array named `name`, erroring
+/// with `missing` when the list does not carry it.
+pub fn tool_by_name<'a>(tools: &'a [Value], name: &str, missing: &str) -> Result<&'a Value> {
+    tools
+        .iter()
+        .find(|tool| tool.get("name").and_then(Value::as_str) == Some(name))
+        .ok_or_else(|| anyhow!("{missing}"))
 }
 
-/// Spawns + initializes an MCP child against `root`.
-pub fn initialized_mcp(root: &Path) -> Result<McpHandle> {
-    let mut mcp = McpHandle::spawn(root)?;
-    initialize_mcp(&mut mcp)?;
-    Ok(mcp)
-}
-
-/// Performs the MCP `initialize` request for an already-spawned client.
-pub fn initialize_mcp(mcp: &mut McpHandle) -> Result<()> {
-    let response = mcp.rpc.initialize("phase5-e2e")?;
-    ensure!(
-        response.get("error").is_none(),
-        "MCP initialize failed: {response}"
-    );
-    Ok(())
+/// Serialises `value` and measures its wire size in bytes.
+pub fn serialised_size(value: &Value) -> Result<usize> {
+    Ok(serde_json::to_vec(value)?.len())
 }
 
 /// Drives `tools/call` for `tool` with `arguments` and returns its
@@ -197,6 +184,21 @@ pub fn request_duplicates_summary(mcp: &mut McpHandle, limit: u64) -> Result<Val
             "arguments": { "offset": 0, "limit": limit, "detail": "summary" }
         }),
     )
+}
+
+/// Requests the tool descriptors (`tools/list`), returning the raw
+/// JSON-RPC response so an error frame stays inspectable.
+pub fn tools_list(mcp: &mut McpHandle) -> Result<Value> {
+    mcp.request("tools/list", &json!({}))
+}
+
+/// A copied fixture with an initialised MCP child and no LSP: for the
+/// suites that exercise the MCP's own wire behaviour. Keep the workspace
+/// bound for the whole conversation.
+pub fn mcp_on_fixture_without_lsp() -> Result<(TempDir, McpHandle)> {
+    let workspace = copied_fixture()?;
+    let mcp = initialized_mcp(workspace.path())?;
+    Ok((workspace, mcp))
 }
 
 /// Extracts the `structuredContent` envelope from a successful tools/call.
@@ -224,45 +226,55 @@ pub fn cluster_ids(page: &Value) -> Vec<String> {
         })
 }
 
-/// Calls the `rescan` MCP tool and returns the structured payload.
-pub fn rescan_call(mcp: &mut McpHandle, paths: &[String]) -> Result<Value> {
-    let response = mcp.request(
-        "tools/call",
-        &json!({
-            "name": "rescan",
-            "arguments": {
-                "paths": paths,
-                "limit": 8,
-            }
-        }),
-    )?;
-    structured_content(&response, "rescan")
+/// Reads the value at `pointer` through `read`. The error names the kind of
+/// field and the payload that lacked it, so a missing field is diagnosable
+/// without the caller re-formatting the response.
+fn required<'a, T>(
+    value: &'a Value,
+    pointer: &str,
+    kind: &str,
+    read: impl FnOnce(&'a Value) -> Option<T>,
+) -> Result<T> {
+    value
+        .pointer(pointer)
+        .and_then(read)
+        .ok_or_else(|| anyhow!("{pointer} missing or not {kind} in {value}"))
 }
 
-/// Reads `field` off `value` as an unsigned integer. The error names
-/// the payload that lacked it, so a missing field is diagnosable
-/// without the caller re-formatting the response.
+/// Reads `field` off `value` as an unsigned integer.
 pub fn u64_field(value: &Value, field: &str) -> Result<u64> {
-    value
-        .get(field)
-        .and_then(Value::as_u64)
-        .ok_or_else(|| anyhow!("{field} missing or not a number in {value}"))
+    value_u64(value, &format!("/{field}"))
 }
 
 /// Reads `field` off `value` as a string.
 pub fn str_field<'a>(value: &'a Value, field: &str) -> Result<&'a str> {
-    value
-        .get(field)
-        .and_then(Value::as_str)
-        .ok_or_else(|| anyhow!("{field} missing or not a string in {value}"))
+    value_str(value, &format!("/{field}"))
 }
 
 /// Reads `field` off `value` as an array.
 pub fn array_field<'a>(value: &'a Value, field: &str) -> Result<&'a Vec<Value>> {
-    value
-        .get(field)
-        .and_then(Value::as_array)
-        .ok_or_else(|| anyhow!("{field} missing or not an array in {value}"))
+    required(value, &format!("/{field}"), "an array", Value::as_array)
+}
+
+/// Reads the value at `pointer` as an unsigned integer.
+pub fn value_u64(value: &Value, pointer: &str) -> Result<u64> {
+    required(value, pointer, "a number", Value::as_u64)
+}
+
+/// Reads the value at `pointer` as a string.
+pub fn value_str<'a>(value: &'a Value, pointer: &str) -> Result<&'a str> {
+    required(value, pointer, "a string", Value::as_str)
+}
+
+/// Reads the value at `pointer` as a boolean.
+pub fn value_bool(value: &Value, pointer: &str) -> Result<bool> {
+    required(value, pointer, "a boolean", Value::as_bool)
+}
+
+/// Resolves `pointer` to the value it names, or `Null` when the path is
+/// absent, so an `assert_eq!` against a missing field fails loudly.
+pub fn at_pointer<'a>(value: &'a Value, pointer: &str) -> &'a Value {
+    value.pointer(pointer).unwrap_or(&Value::Null)
 }
 
 /// `name` key, carried by both tool descriptors and model rows.
@@ -319,10 +331,7 @@ pub fn value_get(value: &Value, pointer: &str) -> Result<Value> {
 /// Resolves a JSON pointer in `value` and clones the array it points at,
 /// erroring when the pointer is absent or does not name an array.
 pub fn value_array(value: &Value, pointer: &str) -> Result<Vec<Value>> {
-    value_get(value, pointer)?
-        .as_array()
-        .cloned()
-        .ok_or_else(|| anyhow!("pointer {pointer} is not an array in {value}"))
+    Ok(required(value, pointer, "an array", Value::as_array)?.clone())
 }
 
 /// Extracts the `/error` frame and its string `message` from a JSON-RPC

@@ -35,7 +35,7 @@ pub fn render_text(report: &Report) -> String {
 /// keep local runs terse.
 fn write_metrics(out: &mut String, report: &Report) {
     let metrics = &report.metrics;
-    let _ = writeln!(
+    writeln!(
         out,
         "repo: {percent:.1}% duplicated ({dup} / {total} LOC, {clusters} clusters across {files} files)",
         percent = metrics.duplication_percent,
@@ -43,33 +43,36 @@ fn write_metrics(out: &mut String, report: &Report) {
         total = metrics.analysed_loc,
         clusters = repo_cluster_count(report),
         files = metrics.duplicated_files,
-    );
+    ).unwrap_or_default();
     // [METRICS-TOTAL-INCLUDE] The headline counts only the kinds named
     // here, so the total is never mistaken for every relation found.
     // An explicit empty set is named too.
-    let _ = writeln!(
+    writeln!(
         out,
         "total counts: {kinds}",
         kinds = included_kind_titles(&metrics.total_includes),
-    );
+    )
+    .unwrap_or_default();
     if let Some(verdict) = threshold_verdict(&metrics.threshold) {
-        let _ = writeln!(
+        writeln!(
             out,
             "threshold: {pct:.2}% ({verdict})",
             pct = metrics.threshold.percent,
-        );
+        )
+        .unwrap_or_default();
     }
     // [EXIT-CODES] Per-kind gates print beside the total's, in display
     // order, only when the user set one.
     for row in &metrics.per_kind {
         if let Some(kind_verdict) = threshold_verdict(&row.threshold) {
-            let _ = writeln!(
+            writeln!(
                 out,
                 "{title} threshold: {pct:.2}% ({verdict})",
                 title = row.kind.labels().title,
                 pct = row.threshold.percent,
                 verdict = kind_verdict,
-            );
+            )
+            .unwrap_or_default();
         }
     }
 }
@@ -83,19 +86,21 @@ fn write_diff_metrics(out: &mut String, report: &Report) {
     let Some(diff) = report.metrics.diff.as_ref() else {
         return;
     };
-    let _ = writeln!(
+    writeln!(
         out,
         "diff: {percent:.1}% of added lines duplicated ({dup} / {added} added LOC)",
         percent = diff.duplication_percent,
         dup = diff.duplicated_added_loc,
         added = diff.added_loc,
-    );
+    )
+    .unwrap_or_default();
     if let Some(verdict) = threshold_verdict(&diff.threshold) {
-        let _ = writeln!(
+        writeln!(
             out,
             "diff threshold: {pct:.2}% ({verdict})",
             pct = diff.threshold.percent,
-        );
+        )
+        .unwrap_or_default();
     }
     write_diff_delta(out, report);
 }
@@ -109,14 +114,14 @@ fn write_diff_delta(out: &mut String, report: &Report) {
     let Some(delta) = DiffDelta::of(report) else {
         return;
     };
-    let _ = writeln!(
+    writeln!(
         out,
         "delta: {touched} cluster(s) intersect the diff — {newly} newly introduced, {cross_file} cross-file with untouched code; {outside} untouched cluster(s) omitted",
         touched = delta.touched(),
         newly = delta.newly,
         cross_file = delta.cross_file,
         outside = delta.outside,
-    );
+    ).unwrap_or_default();
 }
 
 /// Writes the incremental-cache line so a human running back-to-back
@@ -128,43 +133,46 @@ fn write_cache_stats(out: &mut String, report: &Report) {
     if stats.hits == 0 && stats.misses == 0 {
         return;
     }
-    let _ = writeln!(
+    writeln!(
         out,
         "cache: {hits} hit / {misses} miss",
         hits = stats.hits,
         misses = stats.misses,
-    );
+    )
+    .unwrap_or_default();
 }
 
 /// Writes the one-line summary header.
 fn write_header(out: &mut String, report: &Report) {
-    let _ = writeln!(
+    writeln!(
         out,
         "deslop {tool} -- {files} file(s), {clusters} cluster(s), {hidden} hidden",
         tool = report.tool_version,
         files = report.files_analysed,
         clusters = report.metrics.clusters_total,
         hidden = report.clusters_hidden,
-    );
+    )
+    .unwrap_or_default();
     for skipped in &report.files_skipped {
-        let _ = writeln!(out, "skipped {}: {}", skipped.path, skipped.reason);
+        writeln!(out, "skipped {}: {}", skipped.path, skipped.reason).unwrap_or_default();
     }
 }
 
 /// Writes the embedding provenance line when the pass ran.
 fn write_provenance(out: &mut String, report: &Report) {
     let Some(provenance) = report.embedding_provenance.as_ref() else {
-        let _ = writeln!(out, "embeddings: off");
+        writeln!(out, "embeddings: off").unwrap_or_default();
         return;
     };
-    let _ = writeln!(
+    writeln!(
         out,
         "embeddings: {provider}/{model}@{version} ({dims}-d)",
         provider = provenance.provider_id,
         model = provenance.model_id,
         version = provenance.model_version,
         dims = provenance.dimensions,
-    );
+    )
+    .unwrap_or_default();
 }
 
 /// Writes import/prologue hygiene hints when report mode is enabled.
@@ -172,16 +180,17 @@ fn write_boilerplate_hints(out: &mut String, report: &Report) {
     if report.boilerplate_hints.is_empty() {
         return;
     }
-    let _ = writeln!(out, "-- boilerplate hints --");
+    writeln!(out, "-- boilerplate hints --").unwrap_or_default();
     for hint in &report.boilerplate_hints {
         let count = hint.occurrences.len();
-        let _ = writeln!(
+        writeln!(
             out,
             "  [{lang}/{kind}] {rec} ({count} occurrence(s))",
             lang = hint.language,
             kind = hint.kind,
             rec = hint.recommendation,
-        );
+        )
+        .unwrap_or_default();
     }
 }
 
@@ -189,18 +198,19 @@ fn write_boilerplate_hints(out: &mut String, report: &Report) {
 /// the folded clone kind ([CLONE-KIND-FOLD]).
 fn write_cluster(out: &mut String, cluster: &ReportCluster) {
     if !cluster.kind.is_clone() {
-        let _ = writeln!(
+        writeln!(
             out,
             "[{}] {} matches={} kind={}",
             cluster.id,
             super::INFORMATIONAL_FINDING_NOTE,
             cluster.occurrence_count,
             cluster.kind.wire_label()
-        );
+        )
+        .unwrap_or_default();
         write_cluster_occurrences(out, cluster);
         return;
     }
-    let _ = writeln!(
+    writeln!(
         out,
         "#{rank} [{id}] mass={mass} occurrences={occurrences} canonical_nodes={nodes} kind={kind}",
         rank = cluster.rank,
@@ -209,7 +219,8 @@ fn write_cluster(out: &mut String, cluster: &ReportCluster) {
         occurrences = cluster.occurrence_count,
         nodes = cluster.canonical_node_count,
         kind = cluster.kind.wire_label(),
-    );
+    )
+    .unwrap_or_default();
     write_cluster_occurrences(out, cluster);
 }
 
@@ -227,12 +238,13 @@ fn write_cluster_occurrences(out: &mut String, cluster: &ReportCluster) {
         } else {
             String::new()
         };
-        let _ = writeln!(
+        writeln!(
             out,
             "  - {path}:{start}:{end}{badge}{hidden}",
             path = occurrence.path.display(),
             start = occurrence.start_line,
             end = occurrence.end_line,
-        );
+        )
+        .unwrap_or_default();
     }
 }

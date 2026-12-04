@@ -57,6 +57,14 @@ suite("live include configuration", () => {
     const client = api.client;
     assert.ok(store && client);
     const live: Live = { store, run: api.effect };
+    /** The first fixture file's document diagnostic report, asserted full. */
+    const firstFileDiagnostics = async (): Promise<FullDocumentDiagnosticReport> => {
+      const report = await client.sendRequest<FullDocumentDiagnosticReport>(DocumentDiagnosticRequest.method, {
+        textDocument: { uri: fixtureUri(FIRST_FILE).toString() },
+      });
+      assert.ok(report.kind === "full", `expected a full document report, got ${String(report.kind)}`);
+      return report;
+    };
     const original = await settledReport(store, api.effect);
     assert.deepEqual(original.metrics.total_includes, DEFAULT_INCLUDES);
     assert.ok(original.clusters.length > 0);
@@ -67,7 +75,7 @@ suite("live include configuration", () => {
     await settings.update(DIAGNOSTICS_ENABLED, true, vscode.ConfigurationTarget.Workspace);
     await client.sendNotification(DidChangeConfigurationNotification.method, { settings: { deslop: { diagnostics: { enabled: true } } } });
     try {
-      const initialDiagnostic = await client.sendRequest<FullDocumentDiagnosticReport>(DocumentDiagnosticRequest.method, { textDocument: { uri: fixtureUri(FIRST_FILE).toString() } });
+      const initialDiagnostic = await firstFileDiagnostics();
       assert.equal(initialDiagnostic.items.length, 1, "enabled diagnostics must be visible before exclusion");
       const excluded = await changeConfig(live, configPath, EMPTY_CONFIG, []);
       assert.deepEqual(excluded.clusters, original.clusters, "cluster IDs, paths, kinds, copies, ranks and mass survive");
@@ -76,8 +84,7 @@ suite("live include configuration", () => {
       assert.ok(excluded.metrics.per_file.every((row) => row.duplicated_loc === 0));
       assert.ok(excluded.metrics.per_kind.every((row) => !row.included_in_total));
       assert.deepEqual(decoratableClusters(excluded), []);
-      const diagnostics = await client.sendRequest<FullDocumentDiagnosticReport>(DocumentDiagnosticRequest.method, { textDocument: { uri: fixtureUri(FIRST_FILE).toString() } });
-      assert.ok(diagnostics.kind === "full");
+      const diagnostics = await firstFileDiagnostics();
       assert.deepEqual(diagnostics.items, []);
     } finally {
       try {
@@ -86,8 +93,7 @@ suite("live include configuration", () => {
       assert.equal(restored.metrics.duplicated_loc, original.metrics.duplicated_loc);
       assert.equal(restored.metrics.duplication_percent, original.metrics.duplication_percent);
       assert.ok(decoratableClusters(restored).length > 0);
-      const diagnostics = await client.sendRequest<FullDocumentDiagnosticReport>(DocumentDiagnosticRequest.method, { textDocument: { uri: fixtureUri(FIRST_FILE).toString() } });
-      assert.ok(diagnostics.kind === "full");
+      const diagnostics = await firstFileDiagnostics();
       assert.equal(diagnostics.items.length, 1, "restoring the kind restores the real editor diagnostic");
       } finally {
         await settings.update(DIAGNOSTICS_ENABLED, diagnosticSetting, vscode.ConfigurationTarget.Workspace);

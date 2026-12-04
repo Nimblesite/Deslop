@@ -34,10 +34,13 @@
 use tree_sitter::Node;
 
 use super::{
-    data_rows::members_are_copies, node_intersects_range, parse_for, raw_snippet_texts_differ,
-    rust_constant_values::rust_table_values_differ, trimmed_snippet_range, Snippet,
+    data_rows::members_are_copies,
+    helpers::{field_of_kind, of_kind, parse_member},
+    node_intersects_range, raw_snippet_texts_differ,
+    rust_constant_values::rust_table_values_differ,
+    Snippet,
 };
-use crate::ast::named_children;
+use crate::ast::{named_children, ByteRange};
 
 /// Compare each table with its immediate neighbour.
 const ADJACENT_TABLE_SIZE: usize = 2;
@@ -72,14 +75,13 @@ fn covers_only_constants(snippet: &Snippet<'_>) -> bool {
     let Some(grammar) = Grammar::of(snippet.language) else {
         return false;
     };
-    let Some(tree) = parse_for(snippet) else {
+    let Some((tree, range)) = parse_member(snippet) else {
         return false;
     };
     let root = tree.root_node();
     if root.kind() != grammar.module_kind {
         return false;
     }
-    let range = trimmed_snippet_range(snippet).unwrap_or(snippet.range);
     let covered = named_children(root)
         .into_iter()
         .filter(|child| node_intersects_range(*child, range))
@@ -101,12 +103,9 @@ fn covers_only_constants(snippet: &Snippet<'_>) -> bool {
 /// the whole range, even when literal bindings surround it. Only binding
 /// names and values are compared, so renaming the module does not erase a copy.
 fn fsharp_table_cells<'a>(snippet: &'a Snippet<'_>) -> Option<Vec<(&'a [u8], &'a [u8])>> {
-    let tree = parse_for(snippet)?;
+    let (tree, range) = parse_member(snippet)?;
     let root = tree.root_node();
-    if root.kind() != "file" {
-        return None;
-    }
-    let range = trimmed_snippet_range(snippet).unwrap_or(snippet.range);
+    let _file = of_kind(root, "file")?;
     fsharp_collect_cells(root, range, snippet.source)
 }
 
@@ -121,9 +120,7 @@ fn fsharp_collect_cells<'a>(
     let mut cells = Vec::new();
     while let Some(node) = pending.pop() {
         if fsharp_is_container(node.kind()) {
-            pending.extend(named_children(node).into_iter().filter(|child| {
-                node_intersects_range(*child, range) && !fsharp_module_name(node, *child)
-            }));
+            fsharp_queue_children(node, range, &mut pending);
         } else if node.kind() == "function_or_value_defn" {
             cells.push(fsharp_declaration_cell(node, source)?);
         } else if !fsharp_is_trivia(node.kind()) {
@@ -159,6 +156,20 @@ pub(super) fn fsharp_is_container(kind: &str) -> bool {
 pub(super) fn fsharp_module_name(parent: Node<'_>, child: Node<'_>) -> bool {
     matches!(parent.kind(), "named_module" | "namespace" | "module_defn")
         && matches!(child.kind(), "long_identifier" | "identifier")
+}
+
+/// Queues a container's children that touch `range`, module headers
+/// excepted.
+pub(super) fn fsharp_queue_children<'tree>(
+    node: Node<'tree>,
+    range: ByteRange,
+    pending: &mut Vec<Node<'tree>>,
+) {
+    pending.extend(
+        named_children(node).into_iter().filter(|child| {
+            node_intersects_range(*child, range) && !fsharp_module_name(node, *child)
+        }),
+    );
 }
 
 /// Only `let NAME = <constant>` is data. The returned source slices exclude
@@ -268,25 +279,27 @@ fn classify_python_expression_statement(node: Node<'_>) -> TopLevel {
     };
     match inner.kind() {
         "string" => TopLevel::Trivia,
-        "assignment" if python_assignment_is_constant(inner) => TopLevel::ConstantDeclaration,
+        "assignment" if binding_is_constant(inner, "left", "right", python_value_is_constant) => {
+            TopLevel::ConstantDeclaration
+        }
         _ => TopLevel::Other,
     }
 }
 
-/// Returns true when `assignment` binds a bare `NAME` (optionally typed)
-/// to a pure literal value — the constant-table entry shape. A target
-/// that is an attribute, subscript, or unpacking pattern is mutation,
-/// not a constant declaration, and disqualifies the entry.
-fn python_assignment_is_constant(assignment: Node<'_>) -> bool {
-    let Some(left) = assignment.child_by_field_name("left") else {
-        return false;
-    };
-    if left.kind() != "identifier" {
-        return false;
-    }
-    assignment
-        .child_by_field_name("right")
-        .is_some_and(python_value_is_constant)
+/// Returns true when `binding` ties the bare name in `name_field` to a
+/// pure literal in `value_field` — the constant-table entry shape. A
+/// target that is an attribute, subscript, or unpacking pattern is
+/// mutation, not a constant declaration, and disqualifies the entry.
+fn binding_is_constant(
+    binding: Node<'_>,
+    name_field: &str,
+    value_field: &str,
+    value_is_constant: fn(Node<'_>) -> bool,
+) -> bool {
+    field_of_kind(binding, name_field, "identifier").is_some()
+        && binding
+            .child_by_field_name(value_field)
+            .is_some_and(value_is_constant)
 }
 
 /// Returns true when `node` is a Python literal value with no embedded
@@ -408,24 +421,13 @@ fn classify_ecmascript_declaration(node: Node<'_>) -> TopLevel {
     if declarators.peek().is_none() {
         return TopLevel::Other;
     }
-    if declarators.all(ecmascript_declarator_is_constant) {
+    if declarators.all(|declarator| {
+        binding_is_constant(declarator, "name", "value", ecmascript_value_is_constant)
+    }) {
         TopLevel::ConstantDeclaration
     } else {
         TopLevel::Other
     }
-}
-
-/// Returns true when a `variable_declarator` binds a bare name to a
-/// literal value.
-fn ecmascript_declarator_is_constant(node: Node<'_>) -> bool {
-    let Some(name) = node.child_by_field_name("name") else {
-        return false;
-    };
-    if name.kind() != "identifier" {
-        return false;
-    }
-    node.child_by_field_name("value")
-        .is_some_and(ecmascript_value_is_constant)
 }
 
 /// Returns true when `node` is an ECMAScript literal value with no

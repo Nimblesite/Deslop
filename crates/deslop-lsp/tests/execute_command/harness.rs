@@ -11,8 +11,14 @@ use futures::FutureExt;
 use lspkit_server::{Message, RequestId};
 use serde_json::{json, Value};
 
-use super::EXECUTE_COMMAND;
-use crate::common::{call, read_frame, request, write_frame};
+use super::{EXECUTE_COMMAND, PROVIDER_ID_FIELD};
+use crate::common::{at, at_pointer, call, json_array, read_frame, request, write_frame};
+
+/// The deterministic test provider, which must never reach a production
+/// payload ([REMOVE-STUB]).
+const STUB_PROVIDER: &str = "stub";
+/// The only provider a production listing reports.
+const OLLAMA_PROVIDER: &str = "ollama";
 
 /// Collects every client-bound frame already queued on `socket` without
 /// blocking. `call_service_with_client` returns the instant the response
@@ -29,10 +35,7 @@ pub(super) fn drain_client_frames(socket: &mut ClientSocket) -> Vec<Value> {
 
 pub(super) fn advertised_commands(response: &Value) -> Result<Vec<String>> {
     let result = response.get("result").unwrap_or(response);
-    result
-        .pointer("/capabilities/executeCommandProvider/commands")
-        .and_then(Value::as_array)
-        .ok_or_else(|| anyhow!("missing executeCommandProvider commands: {response}"))?
+    json_array(result, "/capabilities/executeCommandProvider/commands")?
         .iter()
         .map(|value| {
             value
@@ -43,18 +46,23 @@ pub(super) fn advertised_commands(response: &Value) -> Result<Vec<String>> {
         .collect()
 }
 
-pub(super) fn assert_json_str(value: &Value, pointer: &str, expected: &str) {
-    assert_eq!(
-        value.pointer(pointer).and_then(Value::as_str),
-        Some(expected)
-    );
-}
-
-pub(super) fn assert_json_bool(value: &Value, pointer: &str, expected: bool) {
-    assert_eq!(
-        value.pointer(pointer).and_then(Value::as_bool),
-        Some(expected)
-    );
+/// Asserts an embedding-model listing is a production payload
+/// ([REMOVE-STUB]): no row is the deterministic test stub and every row is
+/// Ollama-provided. When Ollama is unreachable the list is empty; when it is
+/// running every row reports `provider_id == "ollama"`.
+pub(super) fn assert_production_model_rows(models: &[Value]) {
+    for entry in models {
+        assert_ne!(
+            at(entry, PROVIDER_ID_FIELD),
+            STUB_PROVIDER,
+            "production payload must not include the deterministic stub: {entry}"
+        );
+        assert_eq!(
+            at(entry, PROVIDER_ID_FIELD),
+            OLLAMA_PROVIDER,
+            "production listing must only expose ollama-provided models: {entry}"
+        );
+    }
 }
 
 /// Id of the in-process `initialize` request.
@@ -203,17 +211,10 @@ pub(super) fn only_show_request(requests: &[Value]) -> Result<&Value> {
         .ok_or_else(|| anyhow!("expected one showDocument request"))
 }
 
-pub(super) fn show_uri(frame: &Value) -> Result<&str> {
-    frame
-        .pointer("/params/uri")
-        .and_then(Value::as_str)
-        .ok_or_else(|| anyhow!("showDocument URI missing: {frame}"))
-}
-
-pub(super) fn show_take_focus(frame: &Value) -> Option<bool> {
-    frame.pointer("/params/takeFocus").and_then(Value::as_bool)
-}
-
-pub(super) fn show_external(frame: &Value) -> Option<bool> {
-    frame.pointer("/params/external").and_then(Value::as_bool)
+/// Asserts the `window/showDocument` request opened `uri` inside the editor,
+/// with focus and not externally.
+pub(super) fn assert_show_document(show: &Value, uri: &str) {
+    assert_eq!(at_pointer(show, "/params/uri"), uri, "{show}");
+    assert_eq!(at_pointer(show, "/params/takeFocus"), true, "{show}");
+    assert_eq!(at_pointer(show, "/params/external"), false, "{show}");
 }

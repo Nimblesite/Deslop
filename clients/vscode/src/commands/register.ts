@@ -17,6 +17,7 @@ import {
 } from "./topOffendersView";
 import { Report, ReportCluster, ReportOccurrence } from "../types/report";
 import { ClusterNode, OccurrenceNode } from "../tree/providers";
+import type { GroupBy } from "../tree/grouping";
 import { comparePairEndpoints, compareWithCanonicalTarget } from "./compare";
 import { ClientFactory, isNumber, isString, occurrenceFromCommandTarget } from "./deps";
 import {
@@ -51,6 +52,15 @@ interface CommandBinding {
   readonly run: (deps: CommandDeps, ...args: unknown[]) => unknown;
 }
 
+/** Each grouping mode's palette entry, named for the mode it shows. [VSIX-TOP-OFFENDERS-GROUPING] */
+const SHOW_GROUPING_COMMANDS: ReadonlyArray<readonly [GroupBy, string]> = [
+  ["cluster", "deslop.topOffenders.showByCluster"],
+  ["file", "deslop.topOffenders.showByFile"],
+  ["folder", "deslop.topOffenders.showByFolder"],
+  ["kind", "deslop.topOffenders.showByKind"],
+  ["language", "deslop.topOffenders.showByLanguage"],
+];
+
 // [VSIX-COMMANDS] Single source of truth for every command-palette entry.
 // Exported read-only so tests can pin the palette contract without
 // colliding with the real extension's registrations in a shared host.
@@ -73,11 +83,7 @@ export const COMMAND_BINDINGS: readonly CommandBinding[] = [
   { id: "deslop.openAllOccurrences", run: (_deps, node) => openAllOccurrences(node as ClusterNode) },
   { id: "deslop.openCanonicalFile", run: (_deps, node) => openCanonicalOccurrence(node as ClusterNode) },
   { id: "deslop.openClusterDetails", run: ({ context, store }, node) => openClusterDetails(context, store, node as ClusterNode | OccurrenceNode) },
-  { id: "deslop.topOffenders.showByCluster", run: () => setTopOffendersGroupBy("cluster") },
-  { id: "deslop.topOffenders.showByFile", run: () => setTopOffendersGroupBy("file") },
-  { id: "deslop.topOffenders.showByFolder", run: () => setTopOffendersGroupBy("folder") },
-  { id: "deslop.topOffenders.showByKind", run: () => setTopOffendersGroupBy("kind") },
-  { id: "deslop.topOffenders.showByLanguage", run: () => setTopOffendersGroupBy("language") },
+  ...SHOW_GROUPING_COMMANDS.map(([mode, id]) => ({ id, run: () => setTopOffendersGroupBy(mode) })),
   { id: "deslop.topOffenders.chooseGrouping", run: chooseTopOffendersGrouping },
   { id: "deslop.topOffenders.chooseFilter", run: ({ store }) => chooseTopOffendersFilter(store) },
   // Same handler as chooseFilter; separate id so the toolbar can swap in

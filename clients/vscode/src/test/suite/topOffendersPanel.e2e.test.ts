@@ -12,11 +12,19 @@ import type { ExtensionApi } from "../../extension";
 import type { ReportCluster } from "../../types/report";
 import { ClusterNode, OccurrenceNode } from "../../tree/nodes";
 import { sleep, waitForCluster, waitForReport } from "./helpers";
+import { clipboardAfter } from "../editor.helpers";
 
 const DESLOP_CONFIGURATION_NAMESPACE = "deslop";
 const GROUP_BY_SETTING = "topOffenders.groupBy";
 const SORT_BY_SETTING = "topOffenders.sortBy";
 const FILTER_SEVERITIES_SETTING = "topOffenders.filterSeverities";
+const COPY_CLUSTER_CONTEXT_BY_ID = "deslop.copyClusterContextById";
+const COPY_CONTEXT_FOR_AI = "deslop.copyContextForAI";
+const COPY_CLUSTER_LOCATIONS = "deslop.copyClusterLocations";
+const COPY_HUMAN_LOCATION = "deslop.copyHumanLocation";
+const COPY_SOURCE_SNIPPET = "deslop.copySourceSnippet";
+/** How much of a clipboard a failure message quotes. */
+const CLIPBOARD_EXCERPT_LENGTH = 200;
 
 const GROUP_BY_AXES = [
   "cluster",
@@ -124,42 +132,25 @@ suite("top offenders panel and node commands", () => {
 
   test("the copy family writes the cluster facts to the clipboard", async () => {
     const wire = await requireCluster();
-    const clusterNode = new ClusterNode(wire, { showFile: true });
     const first = wire.occurrences[0];
     assert.ok(first, "the cluster must carry a first occurrence");
+    assert.ok(first.path, "the fixture occurrence must name a file");
+    const clusterNode = new ClusterNode(wire, { showFile: true });
     const occurrenceNode = new OccurrenceNode(first, wire, wire.rank, 0);
 
-    await vscode.commands.executeCommand("deslop.copyClusterContextById", wire.id);
-    const byId = await vscode.env.clipboard.readText();
-    assert.ok(
-      byId.includes(wire.id),
-      `copyClusterContextById must carry the cluster id: ${byId.slice(0, 200)}`,
-    );
+    /** Each copy command, the node or id it takes, and the text its clipboard must carry. */
+    const copies: ReadonlyArray<readonly [command: string, argument: unknown, expected: string, what: string]> = [
+      [COPY_CLUSTER_CONTEXT_BY_ID, wire.id, wire.id, "copyClusterContextById must carry the cluster id"],
+      [COPY_CONTEXT_FOR_AI, clusterNode, wire.id, "copyContextForAI must carry the cluster id"],
+      [COPY_CLUSTER_LOCATIONS, clusterNode, first.path, "copyClusterLocations must carry the occurrence path"],
+      [COPY_HUMAN_LOCATION, occurrenceNode, first.path, "copyHumanLocation must carry the occurrence path"],
+    ];
+    for (const [command, argument, expected, what] of copies) {
+      const copied = await clipboardAfter(() => vscode.commands.executeCommand(command, argument));
+      assert.ok(copied.includes(expected), `${what}: ${copied.slice(0, CLIPBOARD_EXCERPT_LENGTH)}`);
+    }
 
-    await vscode.commands.executeCommand("deslop.copyContextForAI", clusterNode);
-    const forAi = await vscode.env.clipboard.readText();
-    assert.ok(
-      forAi.includes(wire.id),
-      `copyContextForAI must carry the cluster id: ${forAi.slice(0, 200)}`,
-    );
-
-    await vscode.commands.executeCommand("deslop.copyClusterLocations", clusterNode);
-    const locations = await vscode.env.clipboard.readText();
-    assert.ok(
-      locations.includes(first.path),
-      `copyClusterLocations must carry the occurrence path: ${locations}`,
-    );
-
-    await vscode.commands.executeCommand("deslop.copyHumanLocation", occurrenceNode);
-    const human = await vscode.env.clipboard.readText();
-    assert.ok(
-      human.includes(first.path),
-      `copyHumanLocation must carry the occurrence path: ${human}`,
-    );
-
-    assert.ok(first.path, "the fixture occurrence must name a file");
-    await vscode.commands.executeCommand("deslop.copySourceSnippet", occurrenceNode);
-    const source = await vscode.env.clipboard.readText();
+    const source = await clipboardAfter(() => vscode.commands.executeCommand(COPY_SOURCE_SNIPPET, occurrenceNode));
     assert.ok(
       source.length > 0,
       "copySourceSnippet must write the source bytes under the occurrence range",

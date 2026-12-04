@@ -97,26 +97,38 @@ async fn forward_broadcasts(
     loop {
         tokio::select! {
             result = report_rx.recv() => {
-                match result {
-                    Ok(n) => push_report_changed(&client, n).await,
-                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
-                    Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
-                        tracing::warn!(skipped = n, "report_changed broadcast lagged");
-                    }
+                if !relay(result, "report_changed", |n| push_report_changed(&client, n)).await {
+                    break;
                 }
             }
             result = state_rx.recv() => {
-                match result {
-                    Ok(s) => push_analysis_state(&client, s).await,
-                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
-                    Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
-                        tracing::warn!(skipped = n, "analysis_state broadcast lagged");
-                    }
+                if !relay(result, "analysis_state", |s| push_analysis_state(&client, s)).await {
+                    break;
                 }
             }
         }
     }
     tracing::debug!("file_watch broadcast forwarder exited");
+}
+
+/// Forwards one received broadcast event, or logs a lag. Returns false
+/// once the `channel` has closed and the forwarder must exit.
+async fn relay<T, Pushed: std::future::Future<Output = ()>>(
+    result: Result<T, tokio::sync::broadcast::error::RecvError>,
+    channel: &str,
+    push: impl FnOnce(T) -> Pushed,
+) -> bool {
+    match result {
+        Ok(event) => {
+            push(event).await;
+            true
+        }
+        Err(tokio::sync::broadcast::error::RecvError::Closed) => false,
+        Err(tokio::sync::broadcast::error::RecvError::Lagged(skipped)) => {
+            tracing::warn!(skipped, channel, "broadcast lagged");
+            true
+        }
+    }
 }
 
 /// Pushes `deslop/reportChanged` for a watcher-triggered analysis pass.

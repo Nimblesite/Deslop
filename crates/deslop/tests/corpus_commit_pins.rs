@@ -15,7 +15,7 @@ use std::fs;
 
 use anyhow::{Context, Result};
 use deslop_test_support::{
-    corpus::{describes_a_repository, repo_root},
+    corpus::{describes_a_repository, file_stem, repo_root},
     read_json,
 };
 use serde_json::Value;
@@ -55,11 +55,7 @@ fn manifests() -> Result<Vec<(String, String, Value)>> {
             .with_context(|| format!("{directory} must be readable"))?
         {
             let path = entry?.path();
-            let stem = path
-                .file_stem()
-                .and_then(|stem| stem.to_str())
-                .unwrap_or_default()
-                .to_owned();
+            let stem = file_stem(&path);
             if describes_a_repository(&path)? {
                 found.push((directory.to_owned(), stem, read_json(&path)?));
             }

@@ -14,18 +14,26 @@ use super::{
 };
 use crate::test_target_parity::manifest;
 
+fn assert_suite_unbuilt(source: &str, why: &str) -> Result<String> {
+    let manifest: toml::Table = source.parse()?;
+    let defect = manifest::suite_target_defect(&manifest);
+    assert!(defect.is_some(), "{why}: {defect:?}");
+    defect.ok_or_else(|| anyhow::anyhow!(why.to_owned()))
+}
+
+fn assert_leaf_gated(rule: &str, why: &str) -> Result<()> {
+    let declared: toml::Table = regression_target(rule).parse()?;
+    assert_gated(&manifest::targets(&declared), why);
+    Ok(())
+}
+
 /// A `[[test]]` behind `required-features` builds on no ordinary run.
 #[test]
 fn a_required_features_target_is_not_counted_as_built() -> Result<()> {
-    let declared: toml::Table = regression_target(&format!(
-        "{REQUIRED_FEATURES_KEY} = [\"{SAMPLE_FEATURE}\"]\n"
-    ))
-    .parse()?;
-    assert_gated(
-        &manifest::targets(&declared),
+    assert_leaf_gated(
+        &format!("{REQUIRED_FEATURES_KEY} = [\"{SAMPLE_FEATURE}\"]\n"),
         "`required-features` means a plain `cargo test` builds no such target",
-    );
-    Ok(())
+    )
 }
 
 /// A `[[test]]` with `test = false` is compiled and never run.
@@ -36,12 +44,10 @@ fn a_required_features_target_is_not_counted_as_built() -> Result<()> {
 /// up as an explicit target.
 #[test]
 fn a_leaf_target_with_test_false_is_not_counted_as_built() -> Result<()> {
-    let declared: toml::Table = regression_target("test = false\n").parse()?;
-    assert_gated(
-        &manifest::targets(&declared),
+    assert_leaf_gated(
+        "test = false\n",
         "Cargo runs no tests in a `test = false` target",
-    );
-    Ok(())
+    )
 }
 
 /// The same target with neither key is counted — proof the two assertions
@@ -106,24 +112,22 @@ fn unwiring_a_file_behind_a_test_false_target_is_still_reported() -> Result<()> 
 /// Cargo compiles none of it.
 #[test]
 fn a_crate_with_no_suite_target_is_reported_as_unbuilt() -> Result<()> {
-    let manifest: toml::Table = NO_SUITE_TARGET_MANIFEST.parse()?;
-    let defect = manifest::suite_target_defect(&manifest);
-    assert!(
-        defect.is_some(),
-        "no [[test]] compiles the suite root, which must be reported: {defect:?}"
-    );
+    let _reason = assert_suite_unbuilt(
+        NO_SUITE_TARGET_MANIFEST,
+        "no [[test]] compiles the suite root, which must be reported",
+    )?;
     Ok(())
 }
 
 /// A suite target behind `required-features` builds on no ordinary run.
 #[test]
 fn a_suite_target_behind_required_features_is_reported_as_unbuilt() -> Result<()> {
-    let manifest: toml::Table =
-        format!("{ENABLED_SUITE_TARGET}{REQUIRED_FEATURES_KEY} = [\"{SAMPLE_FEATURE}\"]\n")
-            .parse()?;
-    let defect = manifest::suite_target_defect(&manifest);
+    let reason = assert_suite_unbuilt(
+        &format!("{ENABLED_SUITE_TARGET}{REQUIRED_FEATURES_KEY} = [\"{SAMPLE_FEATURE}\"]\n"),
+        "a feature-gated suite target compiles on no plain `cargo test`",
+    )?;
     assert!(
-        defect.is_some_and(|reason| reason.contains(REQUIRED_FEATURES_KEY)),
+        reason.contains(REQUIRED_FEATURES_KEY),
         "a feature-gated suite target compiles on no plain `cargo test`"
     );
     Ok(())
@@ -131,14 +135,21 @@ fn a_suite_target_behind_required_features_is_reported_as_unbuilt() -> Result<()
 
 /// A suite target with `test = false` is compiled and never run.
 #[test]
-fn a_suite_target_with_test_false_is_reported_as_unbuilt() -> Result<()> {
-    let manifest: toml::Table = format!("{ENABLED_SUITE_TARGET}test = false\n").parse()?;
-    let defect = manifest::suite_target_defect(&manifest);
-    assert!(
-        defect.is_some(),
-        "`test = false` means Cargo runs none of the suite's tests, which \
-         is a silent skip of every one of them: {defect:?}"
-    );
+fn test_false_and_no_harness_suite_targets_are_reported_as_unbuilt() -> Result<()> {
+    for (gate, why) in [
+        (
+            "test = false\n",
+            "`test = false` means Cargo runs none of the suite's tests, which \
+             is a silent skip of every one of them",
+        ),
+        (
+            "harness = false\n",
+            "a harness-less suite root runs its own `main` and calls no test \
+             in any module it pulls in",
+        ),
+    ] {
+        let _reason = assert_suite_unbuilt(&format!("{ENABLED_SUITE_TARGET}{gate}"), why)?;
+    }
     Ok(())
 }
 
@@ -166,23 +177,8 @@ fn an_enabled_suite_target_is_not_reported_as_unbuilt() -> Result<()> {
 /// reports success having executed nothing.
 #[test]
 fn a_leaf_target_with_no_harness_is_not_counted_as_built() -> Result<()> {
-    let declared: toml::Table = regression_target("harness = false\n").parse()?;
-    assert_gated(
-        &manifest::targets(&declared),
+    assert_leaf_gated(
+        "harness = false\n",
         "`harness = false` means no `#[test]` in the file is ever called",
-    );
-    Ok(())
-}
-
-/// The same, on the suite root itself — where it would silence everything.
-#[test]
-fn a_suite_target_with_no_harness_is_reported_as_unbuilt() -> Result<()> {
-    let manifest: toml::Table = format!("{ENABLED_SUITE_TARGET}harness = false\n").parse()?;
-    let defect = manifest::suite_target_defect(&manifest);
-    assert!(
-        defect.is_some(),
-        "a harness-less suite root runs its own `main` and calls no test \
-         in any module it pulls in: {defect:?}"
-    );
-    Ok(())
+    )
 }

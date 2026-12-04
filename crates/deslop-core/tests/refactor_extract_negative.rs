@@ -8,7 +8,7 @@ use std::fs;
 
 use anyhow::{anyhow, ensure, Context, Result};
 use deslop_core::{
-    lang::{csharp::CSharpParser, LanguageParser},
+    lang::{csharp, LanguageParser},
     refactor,
     report::ReportCluster,
 };
@@ -50,6 +50,18 @@ fn assert_no_plan(fixture_name: &str, file_name: &str) -> Result<()> {
 /// the effective spans are not byte-equivalent
 /// ([AUTOFIX-EXTRACT-PRECONDITIONS] rule 1) — they belong to
 /// [AUTOFIX-MERGE], not to this action.
+/// The positive fixture's two occurrences as an identical cluster, the
+/// second occurrence hidden when `second_hidden`.
+fn invoice_cluster(first: &Span, second: &Span, second_hidden: bool) -> ReportCluster {
+    synthetic_report_cluster(
+        vec![
+            report_occurrence(INVOICE_MATH_FILE, (first.0, first.1), false),
+            report_occurrence(INVOICE_MATH_FILE, (second.0, second.1), second_hidden),
+        ],
+        IDENTICAL_BUCKET,
+    )
+}
+
 #[test]
 fn type2_renamed_identifiers_refused() -> Result<()> {
     assert_no_plan("csharp-extract-type2", "RateMath.cs")
@@ -89,7 +101,7 @@ fn positive_fixture() -> Result<(Vec<u8>, Span, Span)> {
 
 /// Runs `compute_plan` on a synthetic cluster and asserts refusal.
 fn assert_refused(cluster: &ReportCluster, source: &[u8], label: &str) -> Result<()> {
-    let parser = CSharpParser::new();
+    let parser = csharp::PARSER;
     let plan = refactor::compute_plan(cluster, source, &parser)
         .map_err(|error| anyhow!("{label}: unexpected error {error}"))?;
     ensure!(plan.is_none(), "{label}: cluster must be refused");
@@ -116,13 +128,7 @@ fn single_occurrence_refused() -> Result<()> {
 #[test]
 fn truncated_cluster_refused() -> Result<()> {
     let (source, first, second) = positive_fixture()?;
-    let mut cluster = synthetic_report_cluster(
-        vec![
-            report_occurrence(INVOICE_MATH_FILE, (first.0, first.1), false),
-            report_occurrence(INVOICE_MATH_FILE, (second.0, second.1), false),
-        ],
-        IDENTICAL_BUCKET,
-    );
+    let mut cluster = invoice_cluster(&first, &second, false);
     cluster.occurrences_truncated = true;
     assert_refused(&cluster, &source, "truncated cluster")
 }
@@ -131,13 +137,7 @@ fn truncated_cluster_refused() -> Result<()> {
 #[test]
 fn hidden_occurrence_refused() -> Result<()> {
     let (source, first, second) = positive_fixture()?;
-    let cluster = synthetic_report_cluster(
-        vec![
-            report_occurrence(INVOICE_MATH_FILE, (first.0, first.1), false),
-            report_occurrence(INVOICE_MATH_FILE, (second.0, second.1), true),
-        ],
-        IDENTICAL_BUCKET,
-    );
+    let cluster = invoice_cluster(&first, &second, true);
     assert_refused(&cluster, &source, "hidden second occurrence")
 }
 
@@ -161,13 +161,7 @@ fn mid_expression_refused() -> Result<()> {
     let (source, ..) = positive_fixture()?;
     let text = String::from_utf8(source.clone())?;
     let (first, second) = both_spans(&text, "amount * taxRate / 100")?;
-    let cluster = synthetic_report_cluster(
-        vec![
-            report_occurrence(INVOICE_MATH_FILE, (first.0, first.1), false),
-            report_occurrence(INVOICE_MATH_FILE, (second.0, second.1), false),
-        ],
-        IDENTICAL_BUCKET,
-    );
+    let cluster = invoice_cluster(&first, &second, false);
     assert_refused(&cluster, &source, "mid-expression range")
 }
 
@@ -196,14 +190,8 @@ fn non_byte_equivalent_cluster_refused() -> Result<()> {
 #[test]
 fn language_without_tables_refused() -> Result<()> {
     let (source, first, second) = positive_fixture()?;
-    let cluster = synthetic_report_cluster(
-        vec![
-            report_occurrence(INVOICE_MATH_FILE, (first.0, first.1), false),
-            report_occurrence(INVOICE_MATH_FILE, (second.0, second.1), false),
-        ],
-        IDENTICAL_BUCKET,
-    );
-    let parser = deslop_core::lang::fsharp::FSharpParser::new();
+    let cluster = invoice_cluster(&first, &second, false);
+    let parser = deslop_core::lang::fsharp::PARSER;
     ensure!(
         parser.extract_scope_kinds().is_none(),
         "F# has no refactor tables yet"
@@ -243,7 +231,7 @@ fn block_without_enclosing_function_refused() -> Result<()> {
         ],
         IDENTICAL_BUCKET,
     );
-    let parser = deslop_core::lang::rust_lang::RustParser::new();
+    let parser = deslop_core::lang::rust_lang::PARSER;
     let plan = refactor::compute_plan(&cluster, source, &parser)
         .map_err(|error| anyhow!("unexpected error {error}"))?;
     ensure!(
@@ -380,7 +368,7 @@ fn python_attribute_and_kwarg_names_after_span_extract() -> Result<()> {
 /// merges nothing — so no action is ever offered for it.
 #[test]
 fn trait_defaults_refuse_everything() -> Result<()> {
-    let parser = deslop_core::lang::fsharp::FSharpParser::new();
+    let parser = deslop_core::lang::fsharp::PARSER;
     ensure!(
         parser.binding_node_kinds().is_empty(),
         "default binding table is empty"

@@ -6,7 +6,12 @@ use super::{value_array, value_get};
 use anyhow::Result;
 use serde_json::{json, Value};
 
-use super::mcp_wire::{BUCKET_FIELD, CLUSTERS_POINTER, OCCURRENCES_FIELD, TOTAL_CLUSTERS_POINTER};
+use super::mcp_calls::init_and_tool_payload;
+use super::mcp_child::McpChild;
+use super::mcp_wire::{
+    BUCKET_FIELD, CLUSTERS_POINTER, DETAIL_FIELD, DETAIL_SUMMARY, DUPLICATES_TOOL, LIMIT_PARAM,
+    OCCURRENCES_FIELD, OFFSET_PARAM, TOTAL_CLUSTERS_POINTER,
+};
 
 /// Per-cluster keys the mass-only wire never carries on a full cluster
 /// ([PIPELINE-CLUSTER-CLOSURE]).
@@ -44,6 +49,33 @@ pub fn assert_empty_page(page: &Value) -> Result<()> {
 /// carries this key, so its absence is a wire-contract failure.
 pub fn page_clusters(payload: &Value) -> Result<Vec<Value>> {
     value_array(payload, CLUSTERS_POINTER)
+}
+
+/// Requests a `duplicates` summary page of `limit` clusters from the first
+/// page, merged with `filters`, and returns the child and the page's clusters.
+pub fn duplicates_summary(limit: u64, filters: &Value) -> Result<(McpChild, Vec<Value>)> {
+    let mut arguments = json!({
+        (OFFSET_PARAM): 0,
+        (LIMIT_PARAM): limit,
+        (DETAIL_FIELD): DETAIL_SUMMARY,
+    });
+    if let Some((fields, extra)) = arguments.as_object_mut().zip(filters.as_object()) {
+        fields.extend(extra.clone());
+    }
+    let (child, page) = init_and_tool_payload(DUPLICATES_TOOL, &arguments)?;
+    Ok((child, page_clusters(&page)?))
+}
+
+/// Asserts the `clusters[]` array of `payload` is present and empty,
+/// reporting `why` when it is not.
+pub fn assert_no_clusters(payload: &Value, why: &str) -> Result<()> {
+    assert!(
+        value_get(payload, CLUSTERS_POINTER)?
+            .as_array()
+            .is_some_and(Vec::is_empty),
+        "{why}"
+    );
+    Ok(())
 }
 
 /// Total occurrences shipped across `clusters` — the quantity

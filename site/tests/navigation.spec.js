@@ -24,6 +24,11 @@ async function expectTargets(page, selector) {
   }
 }
 
+/** The `href` of every link under `selector`, in document order. */
+function linkHrefs(page, selector) {
+  return page.locator(selector).evaluateAll(links => links.map(link => link.getAttribute('href')));
+}
+
 async function slotStyle(page, selector) {
   return page.locator(selector).first().evaluate(element => {
     const style = getComputedStyle(element);
@@ -37,6 +42,15 @@ async function slotStyle(page, selector) {
       fontWeight: style.fontWeight,
     };
   });
+}
+
+/** An active slot: no edge bar, a tonal fill distinct from `rest`'s, and medium-weight text. */
+function expectActiveSlot(active, rest, theme, what, { bar, border, edge }) {
+  expect(active.boxShadow, `${theme}: active ${what} has no ${bar}`).toBe('none');
+  expect(active[edge], `${theme}: active ${what} has no ${border}`).toBe('0px');
+  expect(active.background, `${theme}: active ${what} is a tonal fill`).not.toBe(TRANSPARENT);
+  expect(active.background, `${theme}: active ${what} fill differs from rest`).not.toBe(rest.background);
+  expect(active.fontWeight, `${theme}: active ${what} uses medium weight`).toBe('600');
 }
 
 async function expectDesktop(page) {
@@ -85,22 +99,14 @@ test('desktop destinations share one surface and drawer rows retain their own sl
     expect(headerSlot.background, `${theme}: inactive links show the shared surface`).toBe(TRANSPARENT);
 
     const activeHeader = await slotStyle(page, '.nav-link.active');
-    expect(activeHeader.boxShadow, `${theme}: active top nav has no underline`).toBe('none');
-    expect(activeHeader.borderBottom, `${theme}: active top nav has no underline border`).toBe('0px');
-    expect(activeHeader.background, `${theme}: active top nav is a tonal fill`).not.toBe(TRANSPARENT);
-    expect(activeHeader.background, `${theme}: active top nav fill differs from rest`).not.toBe(group.background);
-    expect(activeHeader.fontWeight, `${theme}: active top nav uses medium weight`).toBe('600');
+    expectActiveSlot(activeHeader, group, theme, 'top nav', { bar: 'underline', border: 'underline border', edge: 'borderBottom' });
 
     const sidebarRow = await slotStyle(page, '.docs-sidebar__link:not(.is-active)');
     expect(sidebarRow.background, `${theme}: resting sidebar rows blend into the panel`).toBe(TRANSPARENT);
     expect(sidebarRow.radius, `${theme}: sidebar row uses the 4px radius`).toBe(SLOT_RADIUS);
 
     const activeRow = await slotStyle(page, '.docs-sidebar__link.is-active');
-    expect(activeRow.boxShadow, `${theme}: active sidebar row has no left bar`).toBe('none');
-    expect(activeRow.borderLeft, `${theme}: active sidebar row has no left border`).toBe('0px');
-    expect(activeRow.background, `${theme}: active sidebar row is a tonal fill`).not.toBe(TRANSPARENT);
-    expect(activeRow.background, `${theme}: active sidebar fill differs from rest`).not.toBe(sidebarRow.background);
-    expect(activeRow.fontWeight, `${theme}: active sidebar row uses medium weight`).toBe('600');
+    expectActiveSlot(activeRow, sidebarRow, theme, 'sidebar row', { bar: 'left bar', border: 'left border', edge: 'borderLeft' });
   }
 
   await page.setViewportSize(MOBILE);
@@ -150,9 +156,8 @@ test('the docs root lists every documentation page on mobile without opening the
     const index = page.locator('.docs-index');
     await expect(index, `${route}: the index is in the page, not the drawer`).toBeVisible();
     await expect(page.locator('body')).not.toHaveClass(/menu-open/);
-    const indexLinks = await index.locator('a').evaluateAll(links => links.map(link => link.getAttribute('href')));
-    const sidebarLinks = await page.locator('.docs-sidebar__nav a').evaluateAll(links => links.map(link => link.getAttribute('href')));
-    expect(indexLinks, `${route}: the index and the sidebar list the same pages`).toEqual(sidebarLinks);
+    expect(await linkHrefs(page, '.docs-index a'), `${route}: the index and the sidebar list the same pages`)
+      .toEqual(await linkHrefs(page, '.docs-sidebar__nav a'));
     await expect(index.locator(`a[href="${start}"]`)).toBeVisible();
     await index.locator(`a[href="${start}"]`).click();
     await expect(page).toHaveURL(new RegExp(`${start}$`));

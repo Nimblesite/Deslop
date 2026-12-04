@@ -71,6 +71,7 @@ impl NotificationSender {
         if let Some(subscribed) = subscription {
             output.report_subscribed = subscribed;
         }
+        drop(output);
         Ok(())
     }
 }

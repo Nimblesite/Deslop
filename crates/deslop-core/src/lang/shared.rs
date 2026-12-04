@@ -1,20 +1,19 @@
 //! Shared language-parser plumbing.
 //!
-//! Every `LanguageParser` implementation ([PIPELINE-LANG-TRAIT]) walks the
-//! tree-sitter tree, applies a per-language kind normalisation rule, and
-//! produces a [`NormalizedNode`]. The walking, kind interning, and
-//! normalised-root assembly are identical across languages — only the
-//! `raw_kind -> normalised_kind` mapping differs. This module centralises
-//! the shared machinery so a new language is one file with one `match`
-//! arm (see [`crate::lang::csharp`], [`crate::lang::rust_lang`],
-//! [`crate::lang::python`]).
+//! Every [`LanguageParser`](crate::lang::LanguageParser) walks the
+//! tree-sitter tree, applies the kind classification its
+//! [`LanguageSpec`] tables describe ([PIPELINE-LANG-TRAIT]), and produces a
+//! [`NormalizedNode`]. The walking and kind interning are identical across
+//! languages — only the tables differ — so this module centralises the
+//! shared machinery and a new language is one `static LanguageSpec` (see
+//! [`crate::lang::csharp`], [`crate::lang::rust_lang`], [`crate::lang::python`]).
 
 use tree_sitter::{Language, Node, Parser, Tree};
 
 use crate::{
     ast::{ByteRange, NormalizedNode},
     error::CoreError,
-    lang::operators::operator_field_leaf,
+    lang::{operators::operator_field_leaf, LanguageSpec},
     state::FileId,
 };
 
@@ -73,9 +72,9 @@ pub fn parse_source(
     })
 }
 
-/// Walks `tree`'s named children, applies `normalise_kind` to each, and
-/// wraps the result in a `__file__`-rooted [`NormalizedNode`]. Returns a
-/// complete normalised AST ready for fingerprinting
+/// Walks `tree`'s named children, applies `spec`'s kind mapping to each,
+/// and wraps the result in a `__file__`-rooted [`NormalizedNode`]. Returns
+/// a complete normalised AST ready for fingerprinting
 /// ([PIPELINE-NORMALIZE-AST]).
 ///
 /// # Errors
@@ -86,11 +85,10 @@ pub fn parse_source(
 pub fn build_normalised_root(
     tree: &Tree,
     file_id: FileId,
-    normalise_kind: fn(&str) -> Option<&'static str>,
-    language: &'static str,
+    spec: &'static LanguageSpec,
 ) -> Result<NormalizedNode, CoreError> {
     let root = tree.root_node();
-    let children = normalise_children(root, FILE_KIND, file_id, normalise_kind, language, 1)?;
+    let children = normalise_children(root, FILE_KIND, file_id, spec, 1)?;
     Ok(file_root(root, children, file_id))
 }
 
@@ -133,29 +131,28 @@ fn retained_span(children: &[NormalizedNode]) -> Option<ByteRange> {
     Some(ByteRange { start, end })
 }
 
-/// Recursively normalises one tree-sitter [`Node`] at nesting `depth`.
-/// Returns `Ok(None)` when `normalise_kind` drops the node (trivia /
-/// comments / per-language noise) and [`CoreError::AstTooDeep`] when
-/// `depth` exceeds [`MAX_AST_DEPTH`] — the depth guard bounds every
-/// downstream recursive walk by rejecting the file at its single
-/// construction chokepoint.
+/// Recursively normalises one tree-sitter [`Node`] at nesting `depth`,
+/// classifying kinds through `spec`. Returns `Ok(None)` when the spec
+/// drops the node (trivia / comments / per-language noise) and
+/// [`CoreError::AstTooDeep`] when `depth` exceeds [`MAX_AST_DEPTH`] — the
+/// depth guard bounds every downstream recursive walk by rejecting the
+/// file at its single construction chokepoint.
 pub(super) fn normalise_node(
     node: Node<'_>,
     file_id: FileId,
-    normalise_kind: fn(&str) -> Option<&'static str>,
-    language: &'static str,
+    spec: &'static LanguageSpec,
     depth: usize,
 ) -> Result<Option<NormalizedNode>, CoreError> {
     if depth > MAX_AST_DEPTH {
         return Err(CoreError::AstTooDeep {
-            language,
+            language: spec.id,
             limit: MAX_AST_DEPTH,
         });
     }
-    let Some(kind) = normalise_kind(node.kind()) else {
+    let Some(kind) = spec.normalise_kind(node.kind()) else {
         return Ok(None);
     };
-    let children = normalise_children(node, kind, file_id, normalise_kind, language, depth)?;
+    let children = normalise_children(node, kind, file_id, spec, depth)?;
     Ok(Some(NormalizedNode {
         kind,
         children,
@@ -195,23 +192,16 @@ fn normalise_children(
     node: Node<'_>,
     parent_kind: &'static str,
     file_id: FileId,
-    normalise_kind: fn(&str) -> Option<&'static str>,
-    language: &'static str,
+    spec: &'static LanguageSpec,
     depth: usize,
 ) -> Result<Vec<NormalizedNode>, CoreError> {
     let mut children = Vec::new();
     let mut cursor = node.walk();
     for (index, child) in node.children(&mut cursor).enumerate() {
         let normalised = if child.is_named() {
-            normalise_node(
-                child,
-                file_id,
-                normalise_kind,
-                language,
-                depth.saturating_add(1),
-            )?
+            normalise_node(child, file_id, spec, depth.saturating_add(1))?
         } else {
-            operator_field_leaf(node, parent_kind, child, index, file_id, language)
+            operator_field_leaf(node, parent_kind, child, index, file_id, spec.id)
         };
         if let Some(child_node) = normalised {
             children.push(child_node);
@@ -224,41 +214,6 @@ fn normalise_children(
     // share of the corpus's resident bytes.
     children.shrink_to_fit();
     Ok(children)
-}
-
-/// Classifies one raw tree-sitter kind for [PIPELINE-NORMALIZE-AST].
-///
-/// Every language collapses the same three classes and differs only in
-/// how each is spelled, so the dispatch lives here once and each grammar
-/// supplies only its own token predicates: trivia leaves the tree,
-/// identifier leaves collapse to [`IDENTIFIER_KIND`] so a rename cannot
-/// perturb a fingerprint (Type-2 detection), literal leaves collapse to
-/// [`LITERAL_KIND`] so a constant edit cannot either, and every other
-/// kind passes through interned so structure is preserved exactly.
-///
-/// Generic rather than `fn`-pointer so each grammar's `matches!` inlines
-/// at its own call site — this runs once per AST node.
-pub fn normalise_kind_with<Trivia, Identifier, Literal>(
-    raw: &str,
-    is_trivia: Trivia,
-    is_identifier: Identifier,
-    is_literal: Literal,
-) -> Option<&'static str>
-where
-    Trivia: Fn(&str) -> bool,
-    Identifier: Fn(&str) -> bool,
-    Literal: Fn(&str) -> bool,
-{
-    if is_trivia(raw) {
-        return None;
-    }
-    if is_identifier(raw) {
-        return Some(IDENTIFIER_KIND);
-    }
-    if is_literal(raw) {
-        return Some(LITERAL_KIND);
-    }
-    Some(intern_kind(raw))
 }
 
 /// Interns `raw` into the process's one `&'static str` for it

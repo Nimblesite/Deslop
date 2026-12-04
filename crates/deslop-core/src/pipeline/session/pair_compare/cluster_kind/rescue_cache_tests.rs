@@ -9,7 +9,7 @@ use crate::{
     ast::{ByteRange, NormalizedNode},
     embedding::EmbeddingMode,
     fingerprint::Fingerprint,
-    lang::{python::PythonParser, LanguageParser},
+    lang::{python, LanguageParser},
     overlap::OverlapMeasurer,
     pair::{CandidatePair, PairScore, FUSED_THRESHOLD, SHARED_SUBTREE_MIN_OVERLAP},
     pipeline::{EmbeddingSettings, PipelineSession},
@@ -85,7 +85,7 @@ fn parsed_trees(
                 .sources
                 .get(file_id)
                 .ok_or("held fixture source missing")?;
-            PythonParser
+            python::PARSER
                 .parse_and_normalize(source, *file_id)
                 .map_err(|error| error.to_string())
         })
@@ -151,14 +151,32 @@ fn measured_score(
     Ok(exact)
 }
 
-fn ranked_fixture() -> Result<(PipelineSession, Vec<NormalizedNode>, CandidatePair, f64), String> {
+/// The ranked fixture with its pair's endpoints, as the session
+/// fingerprints them.
+struct Ranked {
+    session: PipelineSession,
+    trees: Vec<NormalizedNode>,
+    pair: CandidatePair,
+    exact: f64,
+    endpoints: [Fingerprint; 2],
+}
+
+fn ranked_fixture() -> Result<Ranked, String> {
     let (session, files) = initialized_fixture()?;
     let trees = parsed_trees(&session, &files)?;
     let fingerprints = session.store.fingerprints();
     let indices = candidate_indices(&session, &files)?;
     let exact = measured_score(indices, fingerprints, &trees)?;
     let pair = candidate_pair(indices, fingerprints, exact)?;
-    Ok((session, trees, pair, exact))
+    let (left, right) = pair_endpoints(fingerprints, &pair)?;
+    let endpoints = [left.clone(), right.clone()];
+    Ok(Ranked {
+        session,
+        trees,
+        pair,
+        exact,
+        endpoints,
+    })
 }
 
 fn pair_endpoints<'a>(
@@ -205,12 +223,19 @@ fn judge_over<'corpus>(
 /// ranked overlap cache hits; the rank pass must not repeat alignment.
 #[test]
 fn ranked_fold_reuses_exact_rescue_alignment() -> Result<(), String> {
-    let (session, trees, pair, exact) = ranked_fixture()?;
-    let fingerprints = session.store.fingerprints();
-    let (left, right) = pair_endpoints(fingerprints, &pair)?;
+    let Ranked {
+        session,
+        trees,
+        pair,
+        exact,
+        endpoints: [left, right],
+    } = ranked_fixture()?;
     let judge = judge_over(&session, &trees, &[pair]);
     let mut axes = judge.lease();
-    assert_eq!(axes.overlap.overlap(left, right).to_bits(), exact.to_bits());
+    assert_eq!(
+        axes.overlap.overlap(&left, &right).to_bits(),
+        exact.to_bits()
+    );
     assert_eq!(axes.overlap.stats().alignments, NO_ALIGNMENTS);
     assert_eq!(axes.overlap.stats().exact_hits, ONE_HIT);
     Ok(())
@@ -220,13 +245,20 @@ fn ranked_fold_reuses_exact_rescue_alignment() -> Result<(), String> {
 /// answer ranking's exact overlap query.
 #[test]
 fn ranked_fold_does_not_promote_rescue_bound() -> Result<(), String> {
-    let (session, trees, mut pair, exact) = ranked_fixture()?;
+    let Ranked {
+        session,
+        trees,
+        mut pair,
+        exact,
+        endpoints: [left, right],
+    } = ranked_fixture()?;
     pair.shared_subtree_overlap = BELOW_FLOOR;
-    let fingerprints = session.store.fingerprints();
-    let (left, right) = pair_endpoints(fingerprints, &pair)?;
     let judge = judge_over(&session, &trees, &[pair]);
     let mut axes = judge.lease();
-    assert_eq!(axes.overlap.overlap(left, right).to_bits(), exact.to_bits());
+    assert_eq!(
+        axes.overlap.overlap(&left, &right).to_bits(),
+        exact.to_bits()
+    );
     assert_eq!(axes.overlap.stats().alignments, ONE_ALIGNMENT);
     assert_eq!(axes.overlap.stats().exact_hits, NO_HITS);
     Ok(())
@@ -236,17 +268,23 @@ fn ranked_fold_does_not_promote_rescue_bound() -> Result<(), String> {
 /// whose byte range does not resolve to a normalised view.
 #[test]
 fn seeded_score_does_not_answer_unresolved_endpoint() -> Result<(), String> {
-    let (session, trees, pair, exact) = ranked_fixture()?;
-    let fingerprints = session.store.fingerprints();
-    let (left, right) = pair_endpoints(fingerprints, &pair)?;
-    let mut left = left.clone();
+    let Ranked {
+        session: _,
+        trees,
+        pair: _,
+        exact,
+        endpoints: [mut left, right],
+    } = ranked_fixture()?;
     left.byte_range = ByteRange {
         start: usize::MAX,
         end: usize::MAX,
     };
     let mut overlap = OverlapMeasurer::new(&trees);
-    overlap.remember_rescued_exact(&left, right, exact);
-    assert_eq!(overlap.overlap(&left, right).to_bits(), NO_SIGNAL.to_bits());
+    overlap.remember_rescued_exact(&left, &right, exact);
+    assert_eq!(
+        overlap.overlap(&left, &right).to_bits(),
+        NO_SIGNAL.to_bits()
+    );
     assert_eq!(overlap.stats().alignments, NO_ALIGNMENTS);
     assert_eq!(overlap.stats().exact_hits, NO_HITS);
     Ok(())
@@ -257,9 +295,14 @@ fn seeded_score_does_not_answer_unresolved_endpoint() -> Result<(), String> {
 #[test]
 fn a_fold_resolves_each_member_once() -> Result<(), String> {
     use crate::cluster::ClusterKindJudge;
-    let (session, trees, pair, _exact) = ranked_fixture()?;
+    let Ranked {
+        session,
+        trees,
+        pair,
+        exact: _,
+        endpoints: [left, _right],
+    } = ranked_fixture()?;
     let fingerprints = session.store.fingerprints();
-    let (left, _right) = pair_endpoints(fingerprints, &pair)?;
     let interior = fingerprints
         .iter()
         .enumerate()

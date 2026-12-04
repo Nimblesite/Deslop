@@ -8,12 +8,14 @@ import { FIXTURE_ROUTING } from "../cluster.helpers";
 // and the sequence does not.
 
 import * as assert from "node:assert/strict";
-import { bubbleCluster, renderStep, renderStepOffersNothing, setBubbleMode, withBubble } from "./bubble.helpers";
+import { bubbleCluster, expectInlineStep, renderStep, renderStepOffersNothing, setBubbleMode, withBubble } from "./bubble.helpers";
 import { repoMetrics, reportWithClusters } from "./report.helpers";
 
 
+const PROVEN_COUNT = 4;
+
 function provenClone(id: string, mass: number) {
-  return bubbleCluster(id, mass, { occurrenceTotal: 4 });
+  return bubbleCluster(id, mass, { occurrenceTotal: PROVEN_COUNT });
 }
 
 suite("LiveBubble journeys", () => {
@@ -24,10 +26,7 @@ suite("LiveBubble journeys", () => {
       snapshot: reportWithClusters([family, proven]),
     }, ({ store, capture, bubble }) => {
       // 1. Cursor on the proven clone: it is offered, in full.
-      const first = renderStep(capture, bubble, 0, [proven], "step 1");
-      assert.match(first, /×\s*4/, "step 1: renders the proven clone's occurrence count");
-      assert.match(first, /A\.cs/, "step 1: names the canonical file");
-      assert.ok(capture.visibleHover() !== undefined, "step 1: carries a hover card");
+      expectInlineStep(capture, bubble, 0, [proven], "step 1", PROVEN_COUNT);
 
       // 2. A rescan grows the family: the count on the surface follows.
       const promoted = bubbleCluster("c-2", 900, { occurrenceTotal: 9 });
@@ -45,9 +44,7 @@ suite("LiveBubble journeys", () => {
       );
 
       // 4. The proven clone is still offered — the churn did not lose it.
-      const last = renderStep(capture, bubble, 24, [proven], "step 4");
-      assert.match(last, /×\s*4/, "step 4: the untouched clone keeps its count");
-      assert.ok(capture.visibleHover() !== undefined, "step 4: and its hover card");
+      expectInlineStep(capture, bubble, 24, [proven], "step 4", PROVEN_COUNT);
     
     });
   });
@@ -58,10 +55,8 @@ suite("LiveBubble journeys", () => {
       snapshot: reportWithClusters([proven]),
     }, async ({ capture, bubble }) => {
       // 1. Inline: title, count, hover, no ghost furniture.
-      const inline = renderStep(capture, bubble, 0, [proven], "inline");
+      const inline = expectInlineStep(capture, bubble, 0, [proven], "inline", PROVEN_COUNT);
       assert.doesNotMatch(inline, /└─/, "inline: no ghost prefix");
-      assert.match(inline, /×\s*4/, "inline: carries the count");
-      assert.ok(capture.visibleHover() !== undefined, "inline: carries a hover card");
 
       // 2. Ghost: same verdict, different furniture, no hover.
       await setBubbleMode("ghost");
@@ -75,10 +70,8 @@ suite("LiveBubble journeys", () => {
 
       // 3. Back to inline: the verdict is unchanged across the round trip.
       await setBubbleMode("inline");
-      const back = renderStep(capture, bubble, 12, [proven], "back to inline");
+      const back = expectInlineStep(capture, bubble, 12, [proven], "back to inline", PROVEN_COUNT);
       assert.doesNotMatch(back, /└─/, "back to inline: ghost furniture is gone");
-      assert.match(back, /×\s*4/, "back to inline: the count survived the round trip");
-      assert.ok(capture.visibleHover() !== undefined, "back to inline: hover restored");
 
       // 4. Dismissing clears whichever surface is current.
       bubble.dismiss();

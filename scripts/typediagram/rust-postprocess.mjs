@@ -42,9 +42,7 @@ function applyFieldOverrides(item, overrides, fieldDocs, fieldSerdeAttrs) {
     if (structMatch) {
       const [, indent, fieldName, originalType] = structMatch;
       const newType = overrideType(overrides, fieldName, originalType);
-      if (fieldDocs && fieldDocs[fieldName]) {
-        out.push(`${indent}/// ${fieldDocs[fieldName]}`);
-      }
+      pushFieldDoc(out, fieldDocs, fieldName, indent);
       const serdeAttrs = fieldSerdeAttrs && fieldSerdeAttrs[fieldName];
       if (serdeAttrs && serdeAttrs.length > 0) {
         out.push(`${indent}#[serde(${serdeAttrs.join(", ")})]`);
@@ -63,9 +61,7 @@ function applyFieldOverrides(item, overrides, fieldDocs, fieldSerdeAttrs) {
       for (const entry of fieldEntries) {
         const [fieldName, originalType] = entry;
         const newType = overrideType(overrides, fieldName, originalType);
-        if (fieldDocs && fieldDocs[fieldName]) {
-          out.push(`${childIndent}/// ${fieldDocs[fieldName]}`);
-        }
+        pushFieldDoc(out, fieldDocs, fieldName, childIndent);
         out.push(`${childIndent}${fieldName}: ${newType},`);
       }
       out.push(`${indent}},`);
@@ -138,20 +134,17 @@ function applyVariantDocs(item, variantDocs) {
 // upstream (`union RequestId { Number(Int) String(String) }`).
 function applyTupleVariants(item, tupleVariants) {
   if (!tupleVariants) return item;
-  const inline = item.replace(
-    /^(\s+)(\w+)\s*\{\s*\w+:\s*([^},]+),?\s*\}\s*,?\s*$/gmu,
-    (line, indent, variantName, fieldType) =>
-      tupleVariants.includes(variantName)
-        ? `${indent}${variantName}(${fieldType.trim()}),`
-        : line,
-  );
-  return inline.replace(
-    /^(\s+)(\w+)\s*\{\n\s+(?:\/\/\/[^\n]*\n\s+)?\w+:\s*([^,\n]+),\n\s+\},?$/gmu,
-    (line, indent, variantName, fieldType) =>
-      tupleVariants.includes(variantName)
-        ? `${indent}${variantName}(${fieldType.trim()}),`
-        : line,
-  );
+  const asTupleVariant = (line, indent, variantName, fieldType) =>
+    tupleVariants.includes(variantName) ? `${indent}${variantName}(${fieldType.trim()}),` : line;
+  return item
+    .replace(/^(\s+)(\w+)\s*\{\s*\w+:\s*([^},]+),?\s*\}\s*,?\s*$/gmu, asTupleVariant)
+    .replace(/^(\s+)(\w+)\s*\{\n\s+(?:\/\/\/[^\n]*\n\s+)?\w+:\s*([^,\n]+),\n\s+\},?$/gmu, asTupleVariant);
+}
+
+/** Writes the doc comment `fieldDocs` holds for `fieldName`, indented, when it has one. */
+function pushFieldDoc(out, fieldDocs, fieldName, indent) {
+  const doc = fieldDocs?.[fieldName];
+  if (doc) out.push(`${indent}/// ${doc}`);
 }
 
 // Rewrites unit enum variants `Foo,` to `Foo = <discriminant>,` when
@@ -180,8 +173,12 @@ function applyVariantDiscriminants(item, variantDiscriminants) {
 function decorateItem(item, config) {
   const before = [];
   before.push(`/// ${config.docs}`);
-  if (config.derives && config.derives.length > 0) {
-    before.push(`#[derive(${config.derives.join(", ")})]`);
+  const listAttributes = [
+    ["derive", config.derives],
+    ["serde", config.serdeAttrs],
+  ];
+  for (const [attribute, values] of listAttributes) {
+    if (values && values.length > 0) before.push(`#[${attribute}(${values.join(", ")})]`);
   }
   // Enums declaring numeric discriminants must pin a fixed layout so
   // `as i32` casts (used in JsonRpcError::new for ErrorCode) are
@@ -190,9 +187,6 @@ function decorateItem(item, config) {
   // a first-class language attribute upstream.
   if (config.variantDiscriminants) {
     before.push(`#[repr(${config.repr ?? "i32"})]`);
-  }
-  if (config.serdeAttrs && config.serdeAttrs.length > 0) {
-    before.push(`#[serde(${config.serdeAttrs.join(", ")})]`);
   }
   return [...before, item].join("\n");
 }

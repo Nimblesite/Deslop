@@ -24,6 +24,15 @@ EXTRACTABLE_NODE_FLOOR = 90
 # a constructor call plus a couple of bindings -- with nothing to hoist.
 IDIOM_NODE_CEILING = 40
 
+# The engine's severity bands, in the order the report lists them.
+BANDS = ("worst", "top10", "mid", "faint")
+# How many clusters the closing table lists, largest first.
+LARGEST_CLUSTERS = 15
+
+# Markdown table column alignments.
+LEFT = "---"
+RIGHT = "---:"
+
 
 def load(path):
     with open(path, encoding="utf-8") as handle:
@@ -32,6 +41,27 @@ def load(path):
 
 def is_test_path(path):
     return "/tests/" in path or path.endswith("tests.rs") or ".test." in path
+
+
+def first_path(cluster):
+    """The path of `cluster`'s first occurrence, or `?` when it has none."""
+    occurrences = cluster.get("occurrences", [])
+    return occurrences[0].get("path", "?") if occurrences else "?"
+
+
+def heading(add, title):
+    """Append a `##` heading and the blank line Markdown needs after it."""
+    add(f"## {title}")
+    add("")
+
+
+def table(add, columns, rows):
+    """Append a Markdown table: `columns` are (header, alignment) pairs, `rows` the cells."""
+    add("| " + " | ".join(header for header, _ in columns) + " |")
+    add("| " + " | ".join(align for _, align in columns) + " |")
+    for row in rows:
+        add("| " + " | ".join(str(cell) for cell in row) + " |")
+    add("")
 
 
 def main():
@@ -77,62 +107,42 @@ def main():
         f"`{Path(sys.argv[1]).name}`. Every number below is read out of that "
         f"report; none is hand-entered.")
     add("")
-    add("## Headline")
-    add("")
-    add("| Figure | Value |")
-    add("| --- | --- |")
-    add(f"| Analysed LOC | {metrics.get('analysed_loc', 0)} |")
-    add(f"| Duplicated LOC | {metrics.get('duplicated_loc', 0)} |")
-    add(f"| Duplication percent | {metrics.get('duplication_percent', 0.0):.4f} |")
-    add(f"| Visible clusters | {total} |")
-    add(f"| Duplicated files | {metrics.get('duplicated_files', 0)} |")
-    add("")
-    add("## Can these clusters be merged?")
-    add("")
+    heading(add, "Headline")
+    table(add, [("Figure", LEFT), ("Value", LEFT)], [
+        ("Analysed LOC", metrics.get("analysed_loc", 0)),
+        ("Duplicated LOC", metrics.get("duplicated_loc", 0)),
+        ("Duplication percent", f"{metrics.get('duplication_percent', 0.0):.4f}"),
+        ("Visible clusters", total),
+        ("Duplicated files", metrics.get("duplicated_files", 0)),
+    ])
+    heading(add, "Can these clusters be merged?")
     add(f"A helper only pays for itself above roughly {EXTRACTABLE_NODE_FLOOR} "
         f"canonical nodes (~30 lines). At or below {IDIOM_NODE_CEILING} nodes a "
         f"cluster is a mandatory idiom -- a constructor plus a binding or two, "
         f"or a run of distinct assertions -- with nothing to hoist.")
     add("")
-    add("| Class | Clusters | Share |")
-    add("| --- | ---: | ---: |")
-    add(f"| Extractable (>= {EXTRACTABLE_NODE_FLOOR} nodes) | {extractable} | {pct(extractable):.1f}% |")
-    add(f"| Middle ({IDIOM_NODE_CEILING + 1}-{EXTRACTABLE_NODE_FLOOR - 1} nodes) | {middle} | {pct(middle):.1f}% |")
-    add(f"| Idiom (<= {IDIOM_NODE_CEILING} nodes) | {idiom} | {pct(idiom):.1f}% |")
-    add("")
-    add("## Where the clusters live")
-    add("")
-    add("| Location | Clusters | Share |")
-    add("| --- | ---: | ---: |")
-    add(f"| Test-only (every occurrence under a test path) | {test_clusters} | {pct(test_clusters):.1f}% |")
-    add(f"| Touches production code | {production_clusters} | {pct(production_clusters):.1f}% |")
-    add("")
-    add("## Clone kinds")
-    add("")
-    add("| Kind | Clusters |")
-    add("| --- | ---: |")
-    for kind, count in sorted(kinds.items(), key=lambda row: -row[1]):
-        add(f"| {kind} | {count} |")
-    add("")
-    add("## Severity bands")
-    add("")
-    add("| Band | Clusters | Occurrences |")
-    add("| --- | ---: | ---: |")
-    for band in ("worst", "top10", "mid", "faint"):
-        row = by_band.get(band)
-        if row:
-            add(f"| {band} | {row['clusters']} | {row['occurrences']} |")
-    add("")
-    add("## Largest clusters")
-    add("")
-    add("| Nodes | Occurrences | Kind | First occurrence |")
-    add("| ---: | ---: | --- | --- |")
-    for cluster in sorted(clusters, key=lambda c: -c.get("canonical_node_count", 0))[:15]:
-        occurrences = cluster.get("occurrences", [])
-        first = occurrences[0].get("path", "?") if occurrences else "?"
-        add(f"| {cluster.get('canonical_node_count', 0)} | {len(occurrences)} "
-            f"| {cluster.get('kind', '?')} | `{first}` |")
-    add("")
+    counted = [("Clusters", RIGHT), ("Share", RIGHT)]
+    table(add, [("Class", LEFT), *counted], [
+        (f"Extractable (>= {EXTRACTABLE_NODE_FLOOR} nodes)", extractable, f"{pct(extractable):.1f}%"),
+        (f"Middle ({IDIOM_NODE_CEILING + 1}-{EXTRACTABLE_NODE_FLOOR - 1} nodes)", middle, f"{pct(middle):.1f}%"),
+        (f"Idiom (<= {IDIOM_NODE_CEILING} nodes)", idiom, f"{pct(idiom):.1f}%"),
+    ])
+    heading(add, "Where the clusters live")
+    table(add, [("Location", LEFT), *counted], [
+        ("Test-only (every occurrence under a test path)", test_clusters, f"{pct(test_clusters):.1f}%"),
+        ("Touches production code", production_clusters, f"{pct(production_clusters):.1f}%"),
+    ])
+    heading(add, "Clone kinds")
+    table(add, [("Kind", LEFT), ("Clusters", RIGHT)],
+          sorted(kinds.items(), key=lambda row: -row[1]))
+    heading(add, "Severity bands")
+    table(add, [("Band", LEFT), ("Clusters", RIGHT), ("Occurrences", RIGHT)],
+          [(band, by_band[band]["clusters"], by_band[band]["occurrences"]) for band in BANDS if band in by_band])
+    heading(add, "Largest clusters")
+    table(add, [("Nodes", RIGHT), ("Occurrences", RIGHT), ("Kind", LEFT), ("First occurrence", LEFT)],
+          [(c.get("canonical_node_count", 0), len(c.get("occurrences", [])), c.get("kind", "?"),
+            f"`{first_path(c)}`")
+           for c in sorted(clusters, key=lambda c: -c.get("canonical_node_count", 0))[:LARGEST_CLUSTERS]])
 
     Path(sys.argv[2]).write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"wrote {sys.argv[2]}")

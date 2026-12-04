@@ -107,7 +107,7 @@ pub struct ParseCache {
     /// always asks for both, and fusing them halves the memo lookups.
     call_sequences: Mutex<HashMap<SnippetKey, Option<Arc<CallSequence>>>>,
     /// Signature-only body stream per member range.
-    signature_shapes: Mutex<HashMap<SnippetKey, Option<Arc<Vec<OwnedShapeToken>>>>>,
+    signature_shapes: Mutex<HashMap<SnippetKey, Option<Arc<[OwnedShapeToken]>>>>,
     /// Polymorphic subject per member range.
     subjects: Mutex<HashMap<SnippetKey, Option<Arc<OwnedSubject>>>>,
     /// Body-shape digest per enclosing **function** range. Cluster
@@ -238,6 +238,7 @@ impl ParseCache {
         entry.members = entry.members.saturating_add(members as u64);
         entry.fired = entry.fired.saturating_add(u64::from(fired));
         entry.micros = entry.micros.saturating_add(elapsed.as_micros());
+        drop(map);
     }
 
     /// Emits the aggregate cluster-noise counters once per pass. Sorted
@@ -288,7 +289,8 @@ impl ParseCache {
         language: &'static str,
         source: &[u8],
     ) -> Option<Arc<tree_sitter::Tree>> {
-        if let tree_store::Lookup::Remembered(cached) = locked(&self.trees).hit(file_id) {
+        let lookup = locked(&self.trees).hit(file_id);
+        if let tree_store::Lookup::Remembered(cached) = lookup {
             return cached;
         }
         // Parsed outside the lock: it is the expensive half, and holding

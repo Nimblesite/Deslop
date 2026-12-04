@@ -6,8 +6,9 @@
 use tree_sitter::Node;
 
 use super::{
-    constant_table::{fsharp_is_container, fsharp_is_trivia, fsharp_module_name},
-    language_cluster_shapes, node_intersects_range, parse_for, trimmed_snippet_range, Snippet,
+    constant_table::{fsharp_is_container, fsharp_is_trivia, fsharp_queue_children},
+    helpers::{of_kind, parse_member},
+    language_cluster_shapes, node_intersects_range, Snippet,
 };
 use crate::{ast::named_children, ast::ByteRange};
 
@@ -45,10 +46,9 @@ pub(super) fn is_import_scaffolding_cluster(snippets: &[Snippet<'_>]) -> bool {
 
 /// Rejects a member with multiple or substantial implementation nodes.
 fn member_shape(snippet: &Snippet<'_>) -> Option<MemberShape> {
-    let tree = parse_for(snippet)?;
+    let (tree, range) = parse_member(snippet)?;
     let root = tree.root_node();
-    (root.kind() == "file").then_some(())?;
-    let range = trimmed_snippet_range(snippet).unwrap_or(snippet.range);
+    let _file = of_kind(root, "file")?;
     let (imports, function) = scan_nodes(root, range)?;
     covered_body_shape(function, imports)
 }
@@ -86,22 +86,13 @@ fn inspect_node<'tree>(
         return Some(());
     }
     match node.kind() {
-        kind if fsharp_is_container(kind) => queue_children(node, range, pending),
+        kind if fsharp_is_container(kind) => fsharp_queue_children(node, range, pending),
         "import_decl" => *imports = (*imports).checked_add(1)?,
         "function_or_value_defn" => record_function(node, range, function)?,
         kind if fsharp_is_trivia(kind) || is_directive(kind) => {}
         _ => return None,
     }
     Some(())
-}
-
-/// Module names are headers, not implementation children.
-fn queue_children<'tree>(node: Node<'tree>, range: ByteRange, pending: &mut Vec<Node<'tree>>) {
-    pending.extend(
-        named_children(node).into_iter().filter(|child| {
-            node_intersects_range(*child, range) && !fsharp_module_name(node, *child)
-        }),
-    );
 }
 
 /// A second or partially matched function invalidates the shape proof.

@@ -10,7 +10,7 @@ import { LanguageClient, State } from "vscode-languageclient/node";
 import { ReportStore } from "../../reportStore";
 import { refreshAfterChange, wireSessionReset } from "../../notifications";
 import { Report, ReportCluster } from "../../types/report";
-import { emptyReport } from "./report.helpers";
+import { emptyReport, repoMetrics } from "./report.helpers";
 import { occurrence, wireCluster } from "../cluster.helpers";
 
 type StateChange = { oldState: State; newState: State };
@@ -30,6 +30,13 @@ function fakeClient(): { client: LanguageClient; fire: (change: StateChange) => 
   };
 }
 
+function wiredSession() {
+  const store = new ReportStore();
+  const { client, fire } = fakeClient();
+  wireSessionReset(client, store);
+  return { store, fire };
+}
+
 function cluster(id: string, path: string): ReportCluster {
   return wireCluster({
     id,
@@ -44,20 +51,21 @@ function report(clusterId: string, path: string): Report {
     tool_version: "tool-v1",
     files_analysed: 1,
     files_skipped: [],
-    metrics: {
+    metrics: repoMetrics({
       analysed_loc: 100,
       duplicated_loc: 10,
       duplication_percent: 10,
       clusters_total: 1,
       duplicated_files: 1,
-      threshold: { percent: 0, breached: false, source: "none" },
-      total_includes: ["identical", "nearly_identical"],
-      per_kind: [],
-      per_file: [],
-      folders: [],
-    },
+    }),
     clusters: [cluster(clusterId, path)],
   });
+}
+
+function assertNewSessionAccepted(store: ReportStore, message: string): void {
+  assert.equal(store.setSnapshot(report("new-server", "new.cs"), 1), true, message);
+  assert.equal(store.current.generation, 1);
+  assert.equal(store.current.report?.clusters[0]?.id, "new-server");
 }
 
 const running: StateChange = { oldState: State.Starting, newState: State.Running };
@@ -66,9 +74,7 @@ const starting: StateChange = { oldState: State.Stopped, newState: State.Startin
 
 suite("session reset on LSP restart", () => {
   test("a restarted session's generation-1 snapshot replaces the old generation-100 report", () => {
-    const store = new ReportStore();
-    const { client, fire } = fakeClient();
-    wireSessionReset(client, store);
+    const { store, fire } = wiredSession();
 
     fire(running); // initial session
     assert.equal(store.setSnapshot(report("old-server", "old.cs"), 100), true);
@@ -94,21 +100,13 @@ suite("session reset on LSP restart", () => {
       "revision must advance (never rewind) so in-flight probes go stale",
     );
 
-    assert.equal(
-      store.setSnapshot(report("new-server", "new.cs"), 1),
-      true,
-      "the new session's generation-1 snapshot must be accepted",
-    );
+    assertNewSessionAccepted(store, "the new session's generation-1 snapshot must be accepted");
     const restored = store.current;
-    assert.equal(restored.generation, 1);
-    assert.equal(restored.report?.clusters[0]?.id, "new-server");
     assert.equal(restored.lifecycle.kind, "ready");
   });
 
   test("the initial Running transition does not clobber the activation-seeded store", () => {
-    const store = new ReportStore();
-    const { client, fire } = fakeClient();
-    wireSessionReset(client, store);
+    const { store, fire } = wiredSession();
 
     assert.equal(store.setSnapshot(report("seeded", "seed.cs"), 3), true);
     fire(running); // first session — no reset
@@ -118,9 +116,7 @@ suite("session reset on LSP restart", () => {
   });
 
   test("Stopped and Starting transitions alone never reset the store", () => {
-    const store = new ReportStore();
-    const { client, fire } = fakeClient();
-    wireSessionReset(client, store);
+    const { store, fire } = wiredSession();
 
     fire(running);
     assert.equal(store.setSnapshot(report("held", "held.cs"), 7), true);
@@ -173,14 +169,7 @@ suite("session reset on LSP restart", () => {
     );
     assert.equal(store.current.generation, 0, "the store stays at the new session's baseline");
 
-    assert.equal(
-      store.setSnapshot(report("new-server", "new.cs"), 1),
-      true,
-      "the new session's generation-1 snapshot must still be accepted",
-    );
-    const converged = store.current;
-    assert.equal(converged.generation, 1);
-    assert.equal(converged.report?.clusters[0]?.id, "new-server");
+    assertNewSessionAccepted(store, "the new session's generation-1 snapshot must still be accepted");
   });
 
   test("disposing the wiring stops restart transitions from resetting", () => {

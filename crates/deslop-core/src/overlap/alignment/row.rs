@@ -130,65 +130,38 @@ fn cells<'seq, 'scratch>(
     }
 }
 
-/// Selects the monomorphised recurrence for this row shape.
+/// Selects the monomorphised recurrence for this row shape: a row that
+/// may complete whole-subtree pairs, or one whose cells all splice
+/// completed subtree distances.
 fn fold_cells(row: Row, cells: Cells<'_, '_>, previous: u32) {
     if row.left_whole {
-        fold_whole(row, cells, previous);
+        fold_row(cells, previous, |node, prior, above, earlier, subtree| {
+            whole_cell(row, node, prior, above, earlier, subtree)
+        });
     } else {
-        fold_spliced(row, cells, previous);
+        fold_row(cells, previous, |node, prior, above, earlier, subtree| {
+            splice_cell(row, node, prior, above, earlier, *subtree)
+        });
     }
 }
 
-/// Walks a row that may complete whole-subtree pairs.
-fn fold_whole(row: Row, cells: Cells<'_, '_>, previous: u32) {
-    let Cells {
-        nodes,
-        above,
-        earlier,
-        current,
-        subtree,
-    } = cells;
-    fold_row(
-        nodes,
-        above,
-        current,
-        subtree,
-        previous,
-        |node, prior, pair, cell| whole_cell(row, node, prior, pair, earlier, cell),
-    );
-}
-
-/// Walks a row whose cells all splice completed subtree distances.
-fn fold_spliced(row: Row, cells: Cells<'_, '_>, previous: u32) {
-    let Cells {
-        nodes,
-        above,
-        earlier,
-        current,
-        subtree,
-    } = cells;
-    fold_row(
-        nodes,
-        above,
-        current,
-        subtree,
-        previous,
-        |node, prior, pair, cell| splice_cell(row, node, prior, pair, earlier, *cell),
-    );
-}
-
-/// Walks equal-length row slices with one cell evaluator.
+/// Walks equal-length row slices with one cell evaluator reading the row
+/// above, the earlier keyroot row and its own subtree cell.
 fn fold_row(
-    nodes: &[PostNode],
-    above: &[u32],
-    current: &mut [u32],
-    subtree: &mut [u32],
+    cells: Cells<'_, '_>,
     mut previous: u32,
-    mut evaluate: impl FnMut(&PostNode, u32, &[u32], &mut u32) -> u32,
+    mut evaluate: impl FnMut(&PostNode, u32, &[u32], &[u32], &mut u32) -> u32,
 ) {
+    let Cells {
+        nodes,
+        above,
+        earlier,
+        current,
+        subtree,
+    } = cells;
     let rows = nodes.iter().zip(above.windows(2)).zip(current).zip(subtree);
     for (((node, above), current), subtree) in rows {
-        previous = evaluate(node, previous, above, subtree);
+        previous = evaluate(node, previous, above, earlier, subtree);
         *current = previous;
     }
 }

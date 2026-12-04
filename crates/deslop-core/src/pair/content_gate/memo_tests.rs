@@ -5,7 +5,7 @@ use std::{collections::HashMap, path::PathBuf};
 use super::*;
 use crate::{
     fingerprint::collect_fingerprints,
-    lang::{rust_lang::RustParser, LanguageParser},
+    lang::{rust_lang::PARSER, LanguageParser},
     state::FileRegistry,
 };
 
@@ -36,7 +36,7 @@ type GateCorpus = (
 );
 
 fn parsed_root(file_id: FileId, source: &str) -> Result<(NormalizedNode, Fingerprint), String> {
-    let tree = RustParser
+    let tree = PARSER
         .parse_and_normalize(source.as_bytes(), file_id)
         .map_err(|error| error.to_string())?;
     let found = collect_fingerprints(&tree, EVERY_SUBTREE)
@@ -94,6 +94,26 @@ fn candidate(
     })
 }
 
+/// The pair `(left, right)` judged by the gate, beside the canonical content
+/// measurement the verdict must agree with.
+fn judged(
+    left: usize,
+    right: usize,
+    corpus: &GateCorpus,
+) -> Result<(GateVerdict, crate::content::ContentEvidence), String> {
+    let (trees, fingerprints, sources, languages) = corpus;
+    let pair = candidate(left, right, fingerprints)?;
+    let verdict = verdict_for(&pair, fingerprints, trees, sources, languages)?;
+    let canonical = crate::content::measure_pair_content(
+        fingerprints.get(left).ok_or(MISSING_ENDPOINT)?,
+        fingerprints.get(right).ok_or(MISSING_ENDPOINT)?,
+        trees,
+        sources,
+        languages,
+    );
+    Ok((verdict, canonical))
+}
+
 #[test]
 fn gate_reuses_frontiers_across_exact_content_edges() -> Result<(), String> {
     let (trees, fingerprints, sources, languages) = corpus()?;
@@ -122,16 +142,8 @@ fn gate_reuses_frontiers_across_exact_content_edges() -> Result<(), String> {
 // rename or literal calculation to pass the canonical content floor.
 #[test]
 fn exact_frontier_route_matches_canonical_clearance() -> Result<(), String> {
-    let (trees, fingerprints, sources, languages) = corpus()?;
-    let pair = candidate(FIRST, SECOND, &fingerprints)?;
-    let verdict = verdict_for(&pair, &fingerprints, &trees, &sources, &languages)?;
-    let canonical = crate::content::measure_pair_content(
-        fingerprints.get(FIRST).ok_or(MISSING_ENDPOINT)?,
-        fingerprints.get(SECOND).ok_or(MISSING_ENDPOINT)?,
-        &trees,
-        &sources,
-        &languages,
-    );
+    let corpus = corpus()?;
+    let (verdict, canonical) = judged(FIRST, SECOND, &corpus)?;
     assert!(
         canonical.agreement >= EXACT,
         "exact authored positions agree"
@@ -146,16 +158,8 @@ fn exact_frontier_route_matches_canonical_clearance() -> Result<(), String> {
 // full content evidence and the canonical refusal route.
 #[test]
 fn changed_operator_stays_measured_and_refused() -> Result<(), String> {
-    let (trees, fingerprints, sources, languages) = corpus()?;
-    let pair = candidate(FIRST, THIRD, &fingerprints)?;
-    let verdict = verdict_for(&pair, &fingerprints, &trees, &sources, &languages)?;
-    let canonical = crate::content::measure_pair_content(
-        fingerprints.get(FIRST).ok_or(MISSING_ENDPOINT)?,
-        fingerprints.get(THIRD).ok_or(MISSING_ENDPOINT)?,
-        &trees,
-        &sources,
-        &languages,
-    );
+    let corpus = corpus()?;
+    let (verdict, canonical) = judged(FIRST, THIRD, &corpus)?;
     assert_eq!(verdict.route(), "measured");
     assert_eq!(verdict.admitted(), canonical.clears(CONTENT_SUPPORT_FLOOR));
     assert!(!verdict.admitted(), "a changed operator remains refused");

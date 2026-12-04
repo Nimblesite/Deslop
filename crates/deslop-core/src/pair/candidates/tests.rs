@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use super::{candidate_pairs, candidate_pairs_for_language_policy, CandidatePair, LshPairs};
 use crate::{
     ast::ByteRange,
+    cluster_fixtures::pair_keys as keys,
     fingerprint::Fingerprint,
     lsh::{SignatureIndex, ZEROED_SIGNATURE},
     state::{FileId, FileRegistry},
@@ -80,7 +81,7 @@ fn a_band_collision_between_merkle_equal_members_carries_structural_evidence() {
     let fingerprints: Vec<Fingerprint> = (0..3).map(|position| member(file, position)).collect();
     let collided: Vec<(usize, usize)> = vec![(1, 2)];
     let pairs = pairs_with_lsh(&fingerprints, &collided);
-    let keys: Vec<(usize, usize)> = pairs.iter().map(|pair| (pair.left, pair.right)).collect();
+    let keys = keys(&pairs);
     assert_eq!(keys, vec![(0, 1), (0, 2), (1, 2)]);
     assert!(
         pairs
@@ -138,9 +139,8 @@ fn a_bucket_whose_first_member_is_another_language_still_stars_each_language() {
         &languages,
         CROSS_LANGUAGE_OFF,
     );
-    let keys: Vec<(usize, usize)> = pairs.iter().map(|pair| (pair.left, pair.right)).collect();
     assert_eq!(
-        keys,
+        keys(&pairs),
         PYTHON_STAR.to_vec(),
         "the Python windows must be paired among themselves although a C window sorts first"
     );

@@ -2,13 +2,19 @@
 //! [CONFIG-EXCLUDE-DEPENDENCIES]. The real filesystem watcher must honour
 //! the same opt-in as the cold pipeline scan.
 
-use std::{fs, path::Path, time::Duration};
+use std::{
+    fs,
+    io::BufReader,
+    path::{Path, PathBuf},
+    process::{ChildStdin, ChildStdout},
+    time::Duration,
+};
 
 use anyhow::{Context, Result};
 use common::{
     at, fixture, handshake, path as json_path,
     reports::{assert_initialize_contract, assert_report_shell, dependency_workspace},
-    spawn_lsp_guarded, wait_for_report_matching,
+    spawn_lsp_guarded, wait_for_report_matching, LspGuard,
 };
 
 use crate::common;
@@ -24,20 +30,63 @@ const DUPLICATION_PERCENT_FIELD: &str = "duplication_percent";
 /// Beta.cs is rewritten to unrelated code, so it alone leaves the population.
 const DUPLICATED_AFTER_DEPENDENCY_EDIT: u64 = 3;
 const FULLY_DUPLICATED_PERCENT: f64 = 100.0;
+/// Files the cold scan analyses: the two first-party copies and the
+/// dependency's two, both opted in.
+const COLD_FILES_ANALYSED: u64 = 4;
+
+/// The opted-in dependency workspace with its LSP up and handshaken.
+struct DependencyLsp {
+    workspace: tempfile::TempDir,
+    guard: LspGuard,
+    root: PathBuf,
+    initialize: serde_json::Value,
+    stdin: ChildStdin,
+    stdout: BufReader<ChildStdout>,
+}
+
+/// Builds the dependency workspace, starts its live LSP and completes the
+/// handshake; the initialize response is returned for the caller to check.
+fn dependency_lsp() -> Result<DependencyLsp> {
+    let (workspace, root) = dependency_workspace()?;
+    seed_workspace(&root)?;
+    let (guard, mut stdin, mut stdout) = spawn_lsp_guarded(&root)?;
+    let initialize = handshake(&mut stdin, &mut stdout)?;
+    Ok(DependencyLsp {
+        workspace,
+        guard,
+        root,
+        initialize,
+        stdin,
+        stdout,
+    })
+}
+
+/// The cold report over the four first-party files, shell-checked.
+fn initial_report(
+    stdin: &mut ChildStdin,
+    stdout: &mut BufReader<ChildStdout>,
+) -> Result<serde_json::Value> {
+    let initial = wait_for_report_matching(stdin, stdout, REPORT_TIMEOUT, |report| {
+        at(report, FILES_ANALYSED_FIELD).as_u64() == Some(COLD_FILES_ANALYSED)
+    })?;
+    assert_initial_report(&initial);
+    Ok(initial)
+}
 
 /// [PRINCIPLES-LIVE-IS-REACTIVE] `include_dependencies = true` governs the
 /// whole watcher → scheduler → report loop. A first-party edit proves the OS
 /// watcher is running before a new dependency source file is exercised.
 #[test]
 fn opted_in_dependency_creation_refreshes_the_live_lsp_report() -> Result<()> {
-    let (_workspace, root) = dependency_workspace()?;
-    seed_workspace(&root)?;
-    let (_guard, mut stdin, mut stdout) = spawn_lsp_guarded(&root)?;
-    let _initialize = handshake(&mut stdin, &mut stdout)?;
-    let initial = wait_for_report_matching(&mut stdin, &mut stdout, REPORT_TIMEOUT, |report| {
-        at(report, FILES_ANALYSED_FIELD).as_u64() == Some(4)
-    })?;
-    assert_initial_report(&initial);
+    let DependencyLsp {
+        workspace: _workspace,
+        guard: _guard,
+        root,
+        initialize: _initialize,
+        mut stdin,
+        mut stdout,
+    } = dependency_lsp()?;
+    let initial = initial_report(&mut stdin, &mut stdout)?;
 
     let first_party = root.join("Beta.cs");
     let first_party_source = fs::read_to_string(&first_party)?;
@@ -84,15 +133,17 @@ fn opted_in_dependency_creation_refreshes_the_live_lsp_report() -> Result<()> {
 /// watcher → scheduler → report transition as editing a first-party file.
 #[test]
 fn opted_in_dependency_edit_refreshes_clusters_metrics_and_occurrences() -> Result<()> {
-    let (_workspace, root) = dependency_workspace()?;
-    seed_workspace(&root)?;
-    let (_guard, mut stdin, mut stdout) = spawn_lsp_guarded(&root)?;
-    assert_initialize_contract(&handshake(&mut stdin, &mut stdout)?);
+    let DependencyLsp {
+        workspace: _workspace,
+        guard: _guard,
+        root,
+        initialize,
+        mut stdin,
+        mut stdout,
+    } = dependency_lsp()?;
+    assert_initialize_contract(&initialize);
 
-    let initial = wait_for_report_matching(&mut stdin, &mut stdout, REPORT_TIMEOUT, |report| {
-        at(report, FILES_ANALYSED_FIELD).as_u64() == Some(4)
-    })?;
-    assert_initial_report(&initial);
+    let initial = initial_report(&mut stdin, &mut stdout)?;
     assert_eq!(
         json_path(&initial, &[METRICS_FIELD, "duplicated_files"]),
         4,
@@ -105,21 +156,7 @@ fn opted_in_dependency_edit_refreshes_clusters_metrics_and_occurrences() -> Resu
             && at(report, CLUSTERS_FIELD) != at(&initial, CLUSTERS_FIELD)
     })?;
 
-    assert_eq!(
-        at(&changed, FILES_ANALYSED_FIELD),
-        4,
-        "edited dependency stays analysed"
-    );
-    assert_ne!(
-        at(&changed, CLUSTERS_FIELD),
-        at(&initial, CLUSTERS_FIELD),
-        "cluster wire stayed stale"
-    );
-    assert_ne!(
-        at(&changed, METRICS_FIELD),
-        at(&initial, METRICS_FIELD),
-        "repo metrics stayed stale"
-    );
+    assert_changed_report(&changed, &initial);
     let duplicated_files = json_path(&changed, &[METRICS_FIELD, DUPLICATED_FILES_FIELD])
         .as_u64()
         .with_context(|| {

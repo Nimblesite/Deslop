@@ -1,6 +1,5 @@
 // Unit: compare virtual document URIs and byte-slice provider.
 
-import { languageForPath } from "../../types/languages";
 import * as assert from "node:assert/strict";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
@@ -12,19 +11,10 @@ import {
   buildCompareUri,
   parseCompareUri,
 } from "../../compare/provider";
-import { ReportOccurrence } from "../../types/report";
+import { occurrence } from "../cluster.helpers";
+import { assertCompareUnloadableDiagnostic } from "./comparison.helpers";
 
-function occurrence(sourcePath: string, startByte: number, endByte: number): ReportOccurrence {
-  return {
-    path: sourcePath,
-    language: languageForPath(sourcePath),
-    start_byte: startByte,
-    end_byte: endByte,
-    start_line: 1,
-    end_line: 2,
-    hidden: false,
-  };
-}
+const SELECTED_PAIR_LABEL = "selected-pair";
 
 async function tempSource(contents: string): Promise<string> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "deslop-compare-"));
@@ -91,7 +81,7 @@ suite("compare provider", () => {
         start: "NaN",
         end: "3",
         side: "b",
-        pair: "selected-pair",
+        pair: SELECTED_PAIR_LABEL,
       }),
     );
 
@@ -107,10 +97,6 @@ suite("compare provider", () => {
       buildCompareUri(occurrence(missing, 0, 4), "b"),
     );
 
-    assert.match(text, /Deslop could not load this compare occurrence/);
-    assert.match(text, /Pair: selected-pair/);
-    assert.match(text, /Side: B/);
-    assert.match(text, /Path:/);
-    assert.match(text, /Details:/);
+    assertCompareUnloadableDiagnostic(text, SELECTED_PAIR_LABEL);
   });
 });

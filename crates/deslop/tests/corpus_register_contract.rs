@@ -15,10 +15,14 @@
 //! no `#[ignore]`: they run in `make test`, which is the pipeline a hollowed-out
 //! register would otherwise pass unnoticed.
 
-use std::{fs, path::Path};
+use std::fs;
 
 use anyhow::{Context, Result};
-use deslop_test_support::{corpus::repo_root, corpus_score::clone_type::CloneType, read_json};
+use deslop_test_support::{
+    corpus::{array, file_stem, prose_field, repo_root},
+    corpus_score::clone_type::CloneType,
+    read_json,
+};
 use serde_json::Value;
 
 /// Where the judged registers live, one per target repository.
@@ -93,39 +97,13 @@ fn registers() -> Result<Vec<(String, Value)>> {
     let mut found = Vec::new();
     for entry in fs::read_dir(&directory).context("corpus/register must be readable")? {
         let path = entry?.path();
-        let name = stem(&path);
+        let name = file_stem(&path);
         if path.extension().is_some_and(|ext| ext == "json") && name != OUTCOMES_STEM {
             found.push((name, read_json(&path)?));
         }
     }
     found.sort_by(|left, right| left.0.cmp(&right.0));
     Ok(found)
-}
-
-fn stem(path: &Path) -> String {
-    path.file_stem()
-        .and_then(|stem| stem.to_str())
-        .unwrap_or_default()
-        .to_owned()
-}
-
-/// The entries of one verdict list, empty when the key is absent.
-fn entries<'a>(register: &'a Value, verdict: &str) -> &'a [Value] {
-    register
-        .get(verdict)
-        .and_then(Value::as_array)
-        .map_or(&[][..], Vec::as_slice)
-}
-
-/// A string field, blank when absent — a missing field and an empty one are
-/// the same failure.
-fn text(value: &Value, field: &str) -> String {
-    value
-        .get(field)
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .trim()
-        .to_owned()
 }
 
 /// Splits `path:start-end`, returning the two line numbers.
@@ -146,19 +124,19 @@ fn every_register_pins_a_commit_and_at_least_one_judged_pair() -> Result<()> {
     );
     for (name, register) in &found {
         assert_eq!(
-            text(register, SHA).len(),
+            prose_field(register, SHA).len(),
             40,
             "{name}: a register must pin the full commit its ranges were read at, \
              or every line number in it names something unknown"
         );
-        let judged = entries(register, CLEARLY_IN).len() + entries(register, CLEARLY_OUT).len();
+        let judged = array(register, CLEARLY_IN).len() + array(register, CLEARLY_OUT).len();
         assert!(
             judged > 0,
             "{name}: no CLEARLY IN or CLEARLY OUT entries — a register that judges nothing \
              asserts nothing"
         );
         assert!(
-            !entries(register, CLEARLY_IN).is_empty() || queued.contains(&name.to_lowercase()),
+            !array(register, CLEARLY_IN).is_empty() || queued.contains(&name.to_lowercase()),
             "{name}: no CLEARLY IN entries and not in {JUDGING_QUEUE} — a register that finds no \
              clone yet must wait in the queue for a pass that agrees on one"
         );
@@ -169,9 +147,9 @@ fn every_register_pins_a_commit_and_at_least_one_judged_pair() -> Result<()> {
 /// The lowercased names of every repository waiting in the judging queue.
 fn queued_names() -> Result<Vec<String>> {
     let queue: Value = read_json(&repo_root().join(JUDGING_QUEUE))?;
-    Ok(entries(&queue, QUEUED_REPOSITORIES)
+    Ok(array(&queue, QUEUED_REPOSITORIES)
         .iter()
-        .map(|repository| text(repository, NAME).to_lowercase())
+        .map(|repository| prose_field(repository, NAME).to_lowercase())
         .collect())
 }
 
@@ -179,17 +157,17 @@ fn queued_names() -> Result<Vec<String>> {
 fn every_judged_entry_names_a_pair_it_actually_read() -> Result<()> {
     for (name, register) in registers()? {
         for verdict in [CLEARLY_IN, CLEARLY_OUT] {
-            for (index, entry) in entries(&register, verdict).iter().enumerate() {
+            for (index, entry) in array(&register, verdict).iter().enumerate() {
                 let label = format!("{name} {verdict}[{index}]");
                 assert!(
-                    text(entry, WHY).len() >= MINIMUM_PROSE,
+                    prose_field(entry, WHY).len() >= MINIMUM_PROSE,
                     "{label}: `why` must state the judgement in plain English"
                 );
                 assert!(
-                    text(entry, VERIFIED).len() >= MINIMUM_PROSE,
+                    prose_field(entry, VERIFIED).len() >= MINIMUM_PROSE,
                     "{label}: `verified` must record the diff that was run and what it returned"
                 );
-                let ranges = entries(entry, OCCURRENCES);
+                let ranges = array(entry, OCCURRENCES);
                 assert!(
                     ranges.len() >= MINIMUM_RANGES,
                     "{label}: names {} range(s); a pairing claim needs at least {MINIMUM_RANGES}",
@@ -220,8 +198,8 @@ fn assert_range(label: &str, range: &Value) {
 fn every_range_is_a_well_formed_non_empty_span() -> Result<()> {
     for (name, register) in registers()? {
         for verdict in [CLEARLY_IN, CLEARLY_OUT, NOT_CLEAR] {
-            for entry in entries(&register, verdict) {
-                for range in entries(entry, OCCURRENCES) {
+            for entry in array(&register, verdict) {
+                for range in array(entry, OCCURRENCES) {
                     assert_range(&format!("{name} {verdict}"), range);
                 }
             }
@@ -237,7 +215,7 @@ fn every_range_is_a_well_formed_non_empty_span() -> Result<()> {
 fn every_pinned_clone_type_is_a_research_type_on_a_clearly_in() -> Result<()> {
     for (name, register) in registers()? {
         for verdict in [CLEARLY_IN, CLEARLY_OUT, NOT_CLEAR] {
-            for (index, entry) in entries(&register, verdict).iter().enumerate() {
+            for (index, entry) in array(&register, verdict).iter().enumerate() {
                 let pinned = CloneType::pinned(entry, verdict);
                 assert!(
                     pinned.is_ok(),
@@ -253,9 +231,9 @@ fn every_pinned_clone_type_is_a_research_type_on_a_clearly_in() -> Result<()> {
 #[test]
 fn an_empty_clearly_out_list_states_why_it_is_empty() -> Result<()> {
     for (name, register) in registers()? {
-        if entries(&register, CLEARLY_OUT).is_empty() {
+        if array(&register, CLEARLY_OUT).is_empty() {
             assert!(
-                text(&register, CLEARLY_OUT_STATUS).len() >= MINIMUM_PROSE,
+                prose_field(&register, CLEARLY_OUT_STATUS).len() >= MINIMUM_PROSE,
                 "{name}: `clearly_out` is empty and `{CLEARLY_OUT_STATUS}` does not say so — \
                  an empty list must never read as evidence that precision is good"
             );
@@ -270,7 +248,7 @@ fn every_register_cites_a_protocol_that_exists_on_disk() -> Result<()> {
     for (name, register) in registers()? {
         let protocol = register.get(PROTOCOL).cloned().unwrap_or(Value::Null);
         for field in PROTOCOL_PATH_FIELDS {
-            let cited = text(&protocol, field);
+            let cited = prose_field(&protocol, field);
             assert!(
                 !cited.is_empty(),
                 "{name}: `{PROTOCOL}.{field}` is missing — a register must say which \
@@ -281,8 +259,8 @@ fn every_register_cites_a_protocol_that_exists_on_disk() -> Result<()> {
                 "{name}: `{PROTOCOL}.{field}` points at `{cited}`, which does not exist"
             );
         }
-        let spec = fs::read_to_string(root.join(text(&protocol, SPEC_FIELD)))?;
-        let section = text(&protocol, SPEC_SECTION_FIELD);
+        let spec = fs::read_to_string(root.join(prose_field(&protocol, SPEC_FIELD)))?;
+        let section = prose_field(&protocol, SPEC_SECTION_FIELD);
         assert!(
             spec.contains(&section),
             "{name}: the spec no longer carries section `{section}`"
@@ -295,7 +273,7 @@ fn every_register_cites_a_protocol_that_exists_on_disk() -> Result<()> {
 fn the_judging_protocol_never_names_this_project() -> Result<()> {
     let root = repo_root();
     for (name, register) in registers()? {
-        let cited = text(
+        let cited = prose_field(
             &register.get(PROTOCOL).cloned().unwrap_or(Value::Null),
             JUDGING_SKILL_FIELD,
         );
@@ -317,24 +295,29 @@ fn record() -> Result<Value> {
 
 /// The record's pairs, each with what identifies it.
 fn recorded_pairs(record: &Value) -> Vec<(String, String, Vec<String>, &Value)> {
-    entries(record, PAIRS)
+    array(record, PAIRS)
         .iter()
         .map(|pair| {
-            let occurrences = entries(pair, OCCURRENCES)
+            let occurrences = array(pair, OCCURRENCES)
                 .iter()
                 .map(|range| range.as_str().unwrap_or_default().to_owned())
                 .collect();
-            (text(pair, REPO), text(pair, VERDICT), occurrences, pair)
+            (
+                prose_field(pair, REPO),
+                prose_field(pair, VERDICT),
+                occurrences,
+                pair,
+            )
         })
         .collect()
 }
 
 /// The ranges of every entry under `verdict`, sorted as the record keys them.
 fn judged_pairs(register: &Value, verdict: &str) -> Vec<Vec<String>> {
-    entries(register, verdict)
+    array(register, verdict)
         .iter()
         .map(|entry| {
-            let mut ranges: Vec<String> = entries(entry, OCCURRENCES)
+            let mut ranges: Vec<String> = array(entry, OCCURRENCES)
                 .iter()
                 .map(|range| range.as_str().unwrap_or_default().to_owned())
                 .collect();
@@ -400,14 +383,14 @@ fn the_record_holds_one_outcome_per_pair_in_one_stable_order_and_nothing_else() 
         );
         for field in OUTCOME_FIELDS {
             assert!(
-                !text(pair, field).is_empty(),
+                !prose_field(pair, field).is_empty(),
                 "`{repo}` {occurrences:?} has no `{field}`"
             );
         }
         assert!(
-            OUTCOMES_ALLOWED.contains(&text(pair, OUTCOME).as_str()),
+            OUTCOMES_ALLOWED.contains(&prose_field(pair, OUTCOME).as_str()),
             "`{repo}` {occurrences:?} records `{}`, which is neither pass nor fail",
-            text(pair, OUTCOME)
+            prose_field(pair, OUTCOME)
         );
     }
     let keys: Vec<(&String, &String, &Vec<String>)> = pairs

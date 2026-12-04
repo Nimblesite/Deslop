@@ -12,9 +12,8 @@
 
 use anyhow::{ensure, Result};
 use common::{
-    error_and_message, expected_socket_fragment, initialized_mcp, request_duplicates_summary,
+    error_and_message, expected_socket_fragment, mcp_without_lsp, request_duplicates_summary,
 };
-use tempfile::TempDir;
 
 use crate::common;
 
@@ -23,9 +22,8 @@ const PAGE_LIMIT: u64 = 5;
 
 #[test]
 fn issue_151_top_offenders_error_names_socket_path_when_lsp_absent() -> Result<()> {
-    let workspace = TempDir::new()?;
+    let (workspace, mut mcp) = mcp_without_lsp()?;
     // Intentionally do NOT spawn an LSP. The socket file is absent.
-    let mut mcp = initialized_mcp(workspace.path())?;
     let response = request_duplicates_summary(&mut mcp, PAGE_LIMIT)?;
     let (_error, message) = error_and_message(&response)?;
 

@@ -30,38 +30,33 @@ struct Tags {
     newly: Option<bool>,
 }
 
+/// Builds one row of occurrence and cluster diff tags.
+const fn tags(
+    first: Option<bool>,
+    second: Option<bool>,
+    intersects: Option<bool>,
+    newly: Option<bool>,
+) -> Tags {
+    Tags {
+        first,
+        second,
+        intersects,
+        newly,
+    }
+}
+
 /// The untagged shape: every diff field absent, as on a run without
 /// `--diff`.
-const UNTAGGED: Tags = Tags {
-    first: None,
-    second: None,
-    intersects: None,
-    newly: None,
-};
+const UNTAGGED: Tags = tags(None, None, None, None);
 
 /// The mixed population: changed code cloning an untouched helper.
-const MIXED: Tags = Tags {
-    first: Some(true),
-    second: Some(false),
-    intersects: Some(true),
-    newly: Some(false),
-};
+const MIXED: Tags = tags(Some(true), Some(false), Some(true), Some(false));
 
 /// The wholly-new population: both copies arrived with the diff.
-const FRESH: Tags = Tags {
-    first: Some(true),
-    second: Some(true),
-    intersects: Some(true),
-    newly: Some(true),
-};
+const FRESH: Tags = tags(Some(true), Some(true), Some(true), Some(true));
 
 /// The legacy population: neither copy is touched by the diff.
-const LEGACY: Tags = Tags {
-    first: Some(false),
-    second: Some(false),
-    intersects: Some(false),
-    newly: Some(false),
-};
+const LEGACY: Tags = tags(Some(false), Some(false), Some(false), Some(false));
 
 fn occurrence(name: &str, line: i64, in_diff: Option<bool>) -> ReportOccurrence {
     ReportOccurrence {

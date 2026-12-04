@@ -12,7 +12,7 @@
 //! here first.
 //!
 //! Two halves, mirroring the AST golden guard in
-//! `tests/cli/cache_and_debug.rs`: **unchanged** — the rendered bytes
+//! `tests/cli/debug_ast.rs`: **unchanged** — the rendered bytes
 //! must equal the committed golden byte-for-byte; **correct** — the
 //! committed golden must independently satisfy invariants derived from
 //! the authored fixture sources, so a wrongly-blessed golden cannot

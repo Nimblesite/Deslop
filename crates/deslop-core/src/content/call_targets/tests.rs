@@ -26,12 +26,17 @@ const SELECTOR_SEPARATOR_SIZE: usize = 1;
 const RECEIVER_INDEX: usize = 0;
 const EMPTY_HASH_BYTE: u8 = 0;
 
+/// How the call target changes from the `left` source to the `right` one.
+fn change_between(left: &str, right: &str) -> Option<CallTargetChange> {
+    let (left, right, sources) = target_pair(left, right);
+    changed(&left, &right, &sources)
+}
+
 #[test]
 fn leading_async_affix_is_a_measured_selector_edit() {
-    let (left, right, sources) = target_pair(FOR, ASYNC_FOR);
     assert!(
         matches!(
-            changed(&left, &right, &sources),
+            change_between(FOR, ASYNC_FOR),
             Some(CallTargetChange::AsyncEdit)
         ),
         "For → AsyncFor on the same store is an async edit, not an unrelated operation"
@@ -40,12 +45,8 @@ fn leading_async_affix_is_a_measured_selector_edit() {
 
 #[test]
 fn unrelated_selector_on_the_same_receiver_is_a_contradiction() {
-    let (left, right, sources) = target_pair(FOR, CLEAR);
     assert!(
-        matches!(
-            changed(&left, &right, &sources),
-            Some(CallTargetChange::Other)
-        ),
+        matches!(change_between(FOR, CLEAR), Some(CallTargetChange::Other)),
         "For → Clear on the same store changes the operation"
     );
 }

@@ -204,7 +204,7 @@ fn lift_rename(hole: &Hole, rename_map: &mut HashMap<String, Vec<String>>) -> Re
         .per_site
         .first()
         .map_or_default(|site| site.text.clone());
-    let tuple: Vec<String> = hole.per_site.iter().map(|site| site.text.clone()).collect();
+    let tuple = hole.site_texts();
     match rename_map.get(&canonical) {
         Some(existing) if *existing != tuple => Err(format!(
             "local `{canonical}` is renamed inconsistently across occurrences"

@@ -2,18 +2,21 @@
 
 use std::collections::HashMap;
 
+use crate::common::ranked::{indexed_fingerprint, materialise};
 use anyhow::{Context, Result};
 use deslop_core::{
-    ast::ByteRange,
-    cluster::{build_ranked_fused_clusters, ClusterBuildInputs},
     embedding::EmbeddingPair,
     fingerprint::Fingerprint,
     lsh::{Signature, SignatureIndex, SIGNATURE_LEN},
     pair::{candidate_pairs, cluster_by_transitive_closure, FUSED_THRESHOLD, LSH_ONLY_MIN_JACCARD},
     registry_fixtures::python_pair_ids,
-    report_fixtures::{UniformKind, FIXTURE_KIND},
     state::FileId,
 };
+
+/// Distance between fixture members' start offsets.
+const INDEX_STRIDE: usize = 100;
+/// Length of each fixture member's byte range.
+const SPAN_LENGTH: usize = 50;
 
 #[test]
 fn issue_91_embedding_only_pair_survives_when_lsh_misses_match() -> Result<()> {
@@ -67,15 +70,7 @@ fn issue_91_embedding_only_pair_survives_when_lsh_misses_match() -> Result<()> {
 
     // [RANK-MASS-SUM] Pair evidence admitted the component above; the
     // materialised cluster owns only membership and duplicated mass.
-    let rendered = build_ranked_fused_clusters(&ClusterBuildInputs {
-        fingerprints: &fingerprints,
-        fused_clusters: &clusters,
-        trees: &[],
-        sources: &std::collections::HashMap::new(),
-        file_languages: &HashMap::new(),
-        file_paths: &HashMap::new(),
-        kinds: &UniformKind(FIXTURE_KIND),
-    });
+    let rendered = materialise(&fingerprints, &clusters, &HashMap::new());
     assert_eq!(
         rendered.len(),
         1,
@@ -96,13 +91,5 @@ fn low_jaccard_fixture() -> (Vec<Fingerprint>, Vec<Signature>) {
 }
 
 fn fingerprint(file_id: FileId, index: usize, node_count: usize) -> Fingerprint {
-    Fingerprint {
-        hash: [u8::try_from(index).unwrap_or_default(); 32],
-        file_id,
-        byte_range: ByteRange {
-            start: index.saturating_mul(100),
-            end: index.saturating_mul(100).saturating_add(50),
-        },
-        node_count,
-    }
+    indexed_fingerprint(file_id, index, node_count, INDEX_STRIDE, SPAN_LENGTH)
 }

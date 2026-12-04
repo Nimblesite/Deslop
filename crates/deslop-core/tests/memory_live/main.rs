@@ -11,7 +11,7 @@
 use std::{
     fs,
     path::Path,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
 use anyhow::{anyhow, Context, Result};
@@ -19,6 +19,7 @@ use deslop_core::{
     embedding::test_support::StubProvider,
     live::{AnalysisSession, LiveService},
 };
+use deslop_test_support::memory_fixture::{class_source, write_class as write};
 use peak_alloc::PeakAlloc;
 
 mod churn;
@@ -29,6 +30,29 @@ static ALLOCATOR: PeakAlloc = PeakAlloc;
 
 /// The allocator counts the whole process, so its tests take turns.
 static MEASURING: Mutex<()> = Mutex::new(());
+
+/// A temporary workspace held for one allocator-measuring test's turn.
+struct MeasuredWorkspace {
+    _turn: MutexGuard<'static, ()>,
+    directory: tempfile::TempDir,
+}
+
+impl MeasuredWorkspace {
+    /// Takes the allocator test turn and creates an empty workspace.
+    fn new() -> Result<Self> {
+        let turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
+        let directory = tempfile::tempdir().context("tempdir")?;
+        Ok(Self {
+            _turn: turn,
+            directory,
+        })
+    }
+
+    /// The workspace root.
+    fn root(&self) -> &Path {
+        self.directory.path()
+    }
+}
 
 /// Files that stay in the workspace; they duplicate one another, so the report holds a cluster.
 const RESIDENT_FILES: [&str; 3] = ["Ledger.cs", "Journal.cs", "Statement.cs"];
@@ -50,19 +74,6 @@ const MIN_NODES: u32 = 15;
 const SETTLED: &str = "total = total + amount * 2;";
 /// The body the edited file holds for half a round.
 const EDITED: &str = "total = total - amount * 3;";
-
-/// A class named after its file whose loop holds `body`.
-fn class_source(stem: &str, body: &str) -> String {
-    format!(
-        "namespace Books\n{{\n    public class {stem}\n    {{\n        public int Settle(int[] amounts)\n        {{\n            var total = 0;\n            foreach (var amount in amounts)\n            {{\n                {body}\n                if (total > 1000)\n                {{\n                    total = total / 2;\n                }}\n            }}\n            return total;\n        }}\n    }}\n}}\n"
-    )
-}
-
-/// Writes `name` holding `body`.
-fn write(root: &Path, name: &str, body: &str) -> Result<()> {
-    let stem = name.trim_end_matches(".cs");
-    fs::write(root.join(name), class_source(stem, body)).with_context(|| format!("write {name}"))
-}
 
 /// Feeds `names` through one pass, as a watcher flush would.
 fn apply(session: &mut AnalysisSession, root: &Path, names: &[&str]) -> Result<()> {
@@ -162,14 +173,35 @@ fn shape(session: &AnalysisSession) -> Result<(usize, usize, usize)> {
     ))
 }
 
+/// A measured workspace with its seeded session and the cold shape every
+/// round must restore.
+struct SeededWorkspace {
+    workspace: MeasuredWorkspace,
+    session: AnalysisSession,
+    cold: (usize, usize, usize),
+}
+
+/// Measures a fresh workspace of identical classes from cold.
+fn seeded_workspace() -> Result<SeededWorkspace> {
+    let workspace = MeasuredWorkspace::new()?;
+    let session = seeded_session(workspace.root())?;
+    let cold = shape(&session)?;
+    Ok(SeededWorkspace {
+        workspace,
+        session,
+        cold,
+    })
+}
+
 #[test]
 fn edit_delete_and_rename_save_rounds_return_the_heap_to_where_it_was() -> Result<()> {
-    let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
-    let workspace = tempfile::tempdir().context("tempdir")?;
-    let root = workspace.path();
-    let mut session = seeded_session(root)?;
+    let SeededWorkspace {
+        workspace,
+        mut session,
+        cold,
+    } = seeded_workspace()?;
+    let root = workspace.root();
     let all_files = RESIDENT_FILES.len() + 1;
-    let cold = shape(&session)?;
     assert_eq!(cold.0, all_files, "cold: every file is analysed");
     assert_eq!(cold.1, all_files, "cold: one handle per file");
     assert!(
@@ -204,9 +236,8 @@ fn edit_delete_and_rename_save_rounds_return_the_heap_to_where_it_was() -> Resul
 /// long-running session grew by one whole report per edit.
 #[test]
 fn served_edit_rounds_release_past_reports_and_return_the_heap_to_where_it_was() -> Result<()> {
-    let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
-    let workspace = tempfile::tempdir().context("tempdir")?;
-    let root = workspace.path();
+    let workspace = MeasuredWorkspace::new()?;
+    let root = workspace.root();
     let service = seeded_service(root)?;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .build()
@@ -218,6 +249,7 @@ fn served_edit_rounds_release_past_reports_and_return_the_heap_to_where_it_was()
         grown <= MAX_GROWTH_BYTES,
         "{MEASURED_ROUNDS} served rounds that each restore the workspace left {grown} more heap bytes held: past the {MAX_GROWTH_BYTES}-byte bound, so the LSP keeps every past report"
     );
+    drop(workspace);
     Ok(())
 }
 
@@ -243,11 +275,12 @@ fn transient_round(session: &mut AnalysisSession, root: &Path, round: u32) -> Re
 /// files, renames).
 #[test]
 fn files_that_come_and_go_return_the_heap_to_where_it_was() -> Result<()> {
-    let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
-    let workspace = tempfile::tempdir().context("tempdir")?;
-    let root = workspace.path();
-    let mut session = seeded_session(root)?;
-    let cold = shape(&session)?;
+    let SeededWorkspace {
+        workspace,
+        mut session,
+        cold,
+    } = seeded_workspace()?;
+    let root = workspace.root();
     (0..WARM_ROUNDS).try_for_each(|round| transient_round(&mut session, root, round))?;
     assert_eq!(
         shape(&session)?,
@@ -316,11 +349,12 @@ fn burst_and_restore(session: &mut AnalysisSession, root: &Path) -> Result<()> {
 /// must leave the heap where that burst found it.
 #[test]
 fn mid_corpus_burst_and_shard_growth_return_the_heap_to_where_it_was() -> Result<()> {
-    let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
-    let workspace = tempfile::tempdir().context("tempdir")?;
-    let root = workspace.path();
-    let mut session = seeded_session(root)?;
-    let cold = shape(&session)?;
+    let SeededWorkspace {
+        workspace,
+        mut session,
+        cold,
+    } = seeded_workspace()?;
+    let root = workspace.root();
 
     rounds(&mut session, root, WARM_ROUNDS)?;
     burst_and_restore(&mut session, root)?;
@@ -352,9 +386,8 @@ fn mid_corpus_burst_and_shard_growth_return_the_heap_to_where_it_was() -> Result
 /// `analysed_buffers` even when `apply_changes` sees unchanged bytes on disk.
 #[test]
 fn closing_a_saved_buffer_releases_its_analysed_buffer_copy() -> Result<()> {
-    let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
-    let workspace = tempfile::tempdir().context("tempdir")?;
-    let root = workspace.path();
+    let workspace = MeasuredWorkspace::new()?;
+    let root = workspace.root();
     let mut session = seeded_session(root)?;
     rounds(&mut session, root, WARM_ROUNDS)?;
 
@@ -386,5 +419,6 @@ fn closing_a_saved_buffer_releases_its_analysed_buffer_copy() -> Result<()> {
         grown <= MAX_GROWTH_BYTES,
         "opening, saving, closing, and restoring a {LARGE_BUFFER_PADDING_BYTES}B buffer left {grown} more heap bytes held (from {warm_heap}): past the {MAX_GROWTH_BYTES}-byte bound"
     );
+    drop(workspace);
     Ok(())
 }

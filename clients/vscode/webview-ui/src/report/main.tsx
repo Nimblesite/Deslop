@@ -1,5 +1,3 @@
-import { render } from "preact";
-
 import {
   analysisState,
   filteredClusters,
@@ -8,9 +6,9 @@ import {
   report,
   selectedClusterId,
   severityByClusterId,
-  wireMessagePump,
+  mountApp,
 } from "../store";
-import { COLOR, FONT, GLOBAL_CSS } from "../theme";
+import { COLOR, FONT } from "../theme";
 import { FilterSelect } from "../components/FilterSelect";
 import { MetricHeading } from "../components/MetricHeading";
 import { MetricContext } from "../components/MetricContext";
@@ -214,9 +212,4 @@ function ReportApp() {
   );
 }
 
-wireMessagePump();
-const style = document.createElement("style");
-style.textContent = GLOBAL_CSS;
-document.head.appendChild(style);
-const root = document.getElementById("root");
-if (root) render(<ReportApp />, root);
+mountApp(<ReportApp />);

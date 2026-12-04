@@ -140,19 +140,7 @@ fn mock_ollama_records_provenance_and_runs_embedding_pass() -> Result<()> {
         "\"model_id\": \"nomic-embed-text\"",
         "provenance model_id missing",
     );
-    let txt = fs::read_to_string(&out.txt)?;
-    assert_contains(
-        &txt,
-        "embeddings: ollama/nomic-embed-text@",
-        "text provenance missing",
-    );
-    let html = fs::read_to_string(&out.html)?;
-    assert_contains(
-        &html,
-        "embeddings: ollama/nomic-embed-text@",
-        "html provenance missing",
-    );
-    Ok(())
+    assert_provenance_in_views(&out)
 }
 
 // Implements [FUSED-EMBED-PROVIDER] cache round-trip: a second run

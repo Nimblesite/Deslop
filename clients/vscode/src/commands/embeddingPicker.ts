@@ -170,12 +170,17 @@ async function switchModel(
     await persistModelConfig(model);
     vscode.window.showInformationMessage(`Embedding model switched to ${model.model_id}.`);
   } catch (err) {
-    store?.setPendingEmbeddingModel(null);
-    logError(err, "embedding/setModel");
-    const message = err instanceof Error ? err.message : String(err);
-    vscode.window.showErrorMessage(`Failed to switch embedding model: ${message}`);
+    reportSwitchFailure(store, err, "embedding/setModel", "Failed to switch embedding model");
     log("keeping previous model active");
   }
+}
+
+/** A failed model change: clear the pending marker, log it under `operation`, and tell the user. */
+function reportSwitchFailure(store: ReportStore | undefined, err: unknown, operation: string, failure: string): void {
+  store?.setPendingEmbeddingModel(null);
+  logError(err, operation);
+  const message = err instanceof Error ? err.message : String(err);
+  vscode.window.showErrorMessage(`${failure}: ${message}`);
 }
 
 export async function turnEmbeddingsOff(client: LanguageClient, store: ReportStore): Promise<void> {
@@ -193,10 +198,7 @@ export async function turnEmbeddingsOff(client: LanguageClient, store: ReportSto
     else store.setPendingEmbeddingModel(null);
     vscode.window.showInformationMessage("Embedding analysis turned off.");
   } catch (err) {
-    store.setPendingEmbeddingModel(null);
-    logError(err, "embedding/off");
-    const message = err instanceof Error ? err.message : String(err);
-    vscode.window.showErrorMessage(`Failed to turn embeddings off: ${message}`);
+    reportSwitchFailure(store, err, "embedding/off", "Failed to turn embeddings off");
   }
 }
 

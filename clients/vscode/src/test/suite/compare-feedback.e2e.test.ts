@@ -13,9 +13,11 @@ import type { ExtensionApi } from "../../extension";
 import type { ReportCluster, ReportOccurrence } from "../../types/report";
 import {
   assertDiffEndpoints,
+  canonicalOf,
   CLOSE_ALL_EDITORS,
   COMPARE_PAIR,
   COMPARE_WITH_CANONICAL,
+  firstPeerOf,
   waitForDiff,
 } from "../compare.helpers";
 import { openDiffTabs } from "../verdict-hold.helpers";
@@ -23,8 +25,6 @@ import { waitForClusterHolding, waitForReport } from "./helpers";
 
 const ALPHA_FILE = "Alpha.cs";
 const GAMMA_FILE = "Gamma.cs";
-const CANONICAL_INDEX = 0;
-const FIRST_PEER_INDEX = 1;
 const NO_DIFF_TABS = 0;
 const ONE_MESSAGE = 1;
 /** A byte range the fixture file has, which no cluster reports. */
@@ -59,18 +59,6 @@ function assertToldWhy(shown: string[], what: string, mentions: readonly string[
   const [message] = shown;
   assert.ok(message && message.trim().length > 0, `${what}: the message says something`);
   for (const word of mentions) assert.ok(message.includes(word), `${what}: the message names ${word}: ${message}`);
-}
-
-function canonicalOf(cluster: ReportCluster): ReportOccurrence {
-  const canonical = cluster.occurrences[CANONICAL_INDEX];
-  assert.ok(canonical, `cluster ${cluster.id} has a canonical occurrence`);
-  return canonical;
-}
-
-function firstPeerOf(cluster: ReportCluster): ReportOccurrence {
-  const peer = cluster.occurrences[FIRST_PEER_INDEX];
-  assert.ok(peer, `cluster ${cluster.id} has a peer`);
-  return peer;
 }
 
 suite("compare feedback (#607 #608)", () => {

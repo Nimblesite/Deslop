@@ -4,7 +4,7 @@
 use anyhow::Result;
 use serde_json::Value;
 
-use crate::common::*;
+use crate::common::{signals::assert_rank_and_kind, *};
 
 const FIXTURE: &str = "fsharp-import-scaffolding";
 const MIN_NODES: u32 = 20;
@@ -51,8 +51,7 @@ fn assert_copy(report: &Value) -> Result<()> {
         field(copy, "occurrence_count").as_u64(),
         Some(COPY_OCCURRENCES)
     );
-    assert_eq!(field(copy, "kind").as_str(), Some(COPY_KIND));
-    assert_eq!(field(copy, "rank").as_u64(), Some(COPY_RANK));
+    assert_rank_and_kind(copy, COPY_RANK, COPY_KIND);
     assert_eq!(field(copy, "mass").as_u64(), Some(COPY_MASS));
     Ok(())
 }

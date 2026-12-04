@@ -215,11 +215,11 @@ fn per_file_counts(cluster: &serde_json::Value) -> Vec<(String, usize)> {
     counts.into_iter().collect()
 }
 
-fn first_cluster_count_mismatch(report: &serde_json::Value) -> Option<String> {
-    first_cluster_finding(report, |cluster| {
-        let count = u64_field(cluster, "occurrence_count");
-        let occurrences_total = u64_field(cluster, "occurrences_total");
-        let visible = occurrences_of(cluster)
+/// How many of `cluster`'s reported occurrences are visible, as the
+/// `u64` the wire counts against.
+fn visible_occurrence_count(cluster: &serde_json::Value) -> Result<u64> {
+    u64::try_from(
+        occurrences_of(cluster)
             .iter()
             .filter(|occurrence| {
                 !occurrence
@@ -227,8 +227,16 @@ fn first_cluster_count_mismatch(report: &serde_json::Value) -> Option<String> {
                     .and_then(serde_json::Value::as_bool)
                     .unwrap_or(false)
             })
-            .count();
-        let occurrences_len = u64::try_from(visible).ok()?;
+            .count(),
+    )
+    .map_err(Into::into)
+}
+
+fn first_cluster_count_mismatch(report: &serde_json::Value) -> Option<String> {
+    first_cluster_finding(report, |cluster| {
+        let count = u64_field(cluster, "occurrence_count");
+        let occurrences_total = u64_field(cluster, "occurrences_total");
+        let occurrences_len = visible_occurrence_count(cluster).ok()?;
         let full_len = u64::try_from(occurrences_of(cluster).len()).ok()?;
         let truncated = cluster
             .get("occurrences_truncated")
@@ -330,17 +338,7 @@ fn cluster_size_equals_occurrences_length_for_every_cluster() -> Result<()> {
         // membership excludes report-hidden occurrences
         // ([RANK-MASS-SUM]).
         let count = u64_field(cluster, "occurrence_count");
-        let visible_len = u64::try_from(
-            occurrences_of(cluster)
-                .iter()
-                .filter(|occurrence| {
-                    !occurrence
-                        .get("hidden")
-                        .and_then(serde_json::Value::as_bool)
-                        .unwrap_or(false)
-                })
-                .count(),
-        )?;
+        let visible_len = visible_occurrence_count(cluster)?;
         let occurrences_total = u64_field(cluster, "occurrences_total");
         let truncated = cluster
             .get("occurrences_truncated")

@@ -35,6 +35,11 @@ const REACH_FIELDS: &[&str] = &["function", "attribute", "field", "property", "n
 
 /// One element of a [`body_kind_stream`].
 #[derive(PartialEq, Eq)]
+#[expect(
+    variant_size_differences,
+    reason = "the borrowed identifier slice sets the token's size; widening `Kind` or \
+              `Close` to match it would cost nothing and say nothing"
+)]
 pub(super) enum ShapeToken<'src> {
     /// A node's grammar kind id.
     Kind(u16),

@@ -38,10 +38,10 @@ impl McpParent {
 
 impl Drop for McpParent {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        drop(self.child.kill());
+        drop(self.child.wait());
         if let Some(pid) = self.mcp_pid.take() {
-            let _ = terminate_pid(pid);
+            drop(terminate_pid(pid));
         }
     }
 }

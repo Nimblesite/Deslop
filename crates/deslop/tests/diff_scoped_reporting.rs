@@ -12,7 +12,7 @@
 //! `legacy_b`), and names one file outside the scan root
 //! (`docs/notes.md`) that ingest must ignore.
 
-use std::fs;
+use std::{fs, path::Path};
 
 use anyhow::Context as _;
 use serde_json::Value;
@@ -21,6 +21,52 @@ use crate::common::{
     assert_contains, assert_not_contains, clusters, diff_scope::*, field, fixture, load_json,
     occurrences, signals::has_verbatim_pair, Result,
 };
+
+/// The HTML page's banner follows the governing diff gate, `verdict` being
+/// `ok` or `breached`, so the page agrees with the process exit code.
+fn assert_html_banner(output: &Path, verdict: &str) -> Result<()> {
+    let html = fs::read_to_string(output.with_extension("html"))?;
+    assert_contains(
+        &html,
+        &format!("metrics-banner metrics-banner--{verdict}"),
+        "the HTML banner follows the governing diff gate",
+    );
+    assert_contains(
+        &html,
+        &format!("diff threshold 0.00% ({verdict})"),
+        "the HTML banner names the governing diff verdict",
+    );
+    Ok(())
+}
+
+/// The tagged cluster spanning `paths`: `tags` as
+/// `[intersects_diff, is_newly_introduced, in_diff]` for the cluster and
+/// every occurrence, and a byte-identical pair (`copy_why` says which).
+fn tagged_pair<'a>(
+    report: &'a Value,
+    scan_root: &Path,
+    paths: &[&str; 2],
+    tags: [bool; 3],
+    in_diff_why: &str,
+    copy_why: &str,
+) -> Result<&'a Value> {
+    let [intersects, newly_introduced, in_diff] = tags;
+    let cluster = cluster_with_paths(report, paths)?;
+    assert_eq!(field(cluster, "intersects_diff"), intersects);
+    assert_eq!(field(cluster, "is_newly_introduced"), newly_introduced);
+    assert!(
+        has_verbatim_pair(scan_root, cluster)?,
+        "{copy_why}: {cluster:#}"
+    );
+    for path in paths {
+        assert_eq!(
+            field(occurrence_at(cluster, path)?, "in_diff"),
+            in_diff,
+            "{in_diff_why}"
+        );
+    }
+    Ok(cluster)
+}
 
 // [OUTPUT-SCHEMA-DIFF-TAGS] Without --diff, no diff field may appear —
 // per-run optionality means field absence, not `null` noise.
@@ -58,22 +104,16 @@ fn diff_tags_the_four_populations_and_metrics_add_up() -> Result<()> {
     let scan_root = fixture("diff-scope").join("repo");
     assert_eq!(clusters(&report).len(), 3, "tagging never drops clusters");
 
-    let fresh = cluster_with_paths(&report, &["src/fresh_a.rs", "src/fresh_b.rs"])?;
-    assert_eq!(field(fresh, "intersects_diff"), true);
-    assert_eq!(field(fresh, "is_newly_introduced"), true);
     // The bucket label is gone from the mass-only wire; the byte truth is
     // the copied pair's identity ([PIPELINE-CLUSTER-CLOSURE]).
-    assert!(
-        has_verbatim_pair(&scan_root, fresh)?,
-        "the fresh pair is a byte-identical copy: {fresh:#}"
-    );
-    for path in ["src/fresh_a.rs", "src/fresh_b.rs"] {
-        assert_eq!(
-            field(occurrence_at(fresh, path)?, "in_diff"),
-            true,
-            "{path} is wholly added"
-        );
-    }
+    let _fresh = tagged_pair(
+        &report,
+        &scan_root,
+        &["src/fresh_a.rs", "src/fresh_b.rs"],
+        [true; 3],
+        "the fresh pair is wholly added",
+        "the fresh pair is a byte-identical copy",
+    )?;
 
     let mixed = cluster_with_paths(&report, &["src/helper.rs", "src/caller.rs"])?;
     assert_eq!(field(mixed, "intersects_diff"), true);
@@ -91,16 +131,14 @@ fn diff_tags_the_four_populations_and_metrics_add_up() -> Result<()> {
         false
     );
 
-    let legacy = cluster_with_paths(&report, &["src/legacy_a.rs", "src/legacy_b.rs"])?;
-    assert_eq!(field(legacy, "intersects_diff"), false);
-    assert_eq!(field(legacy, "is_newly_introduced"), false);
-    assert!(
-        has_verbatim_pair(&scan_root, legacy)?,
-        "the legacy pair is a byte-identical copy: {legacy:#}"
-    );
-    for path in ["src/legacy_a.rs", "src/legacy_b.rs"] {
-        assert_eq!(field(occurrence_at(legacy, path)?, "in_diff"), false);
-    }
+    let _legacy = tagged_pair(
+        &report,
+        &scan_root,
+        &["src/legacy_a.rs", "src/legacy_b.rs"],
+        [false; 3],
+        "the legacy pair predates the diff",
+        "the legacy pair is a byte-identical copy",
+    )?;
 
     let diff_metrics = field(field(&report, "metrics"), "diff");
     assert_eq!(
@@ -189,7 +227,7 @@ fn only_changed_filters_untouched_clusters_and_renders_the_delta() -> Result<()>
     assert_eq!(field(&full_metrics, "clusters_total"), 3);
     for metrics in [&mut full_metrics, &mut filtered_metrics] {
         if let Some(map) = metrics.as_object_mut() {
-            let _ = map.remove("clusters_total");
+            let _removed = map.remove("clusters_total");
         }
     }
     assert_eq!(
@@ -254,12 +292,11 @@ fn only_changed_gate_reads_the_diff_percentage() -> Result<()> {
         true,
         "the repo-wide verdict stays honest even when the diff gate passes"
     );
-    let diff_metrics = field(metrics, "diff");
-    assert_eq!(field(diff_metrics, "added_loc"), 0);
-    assert_eq!(field(diff_metrics, "duplicated_added_loc"), 0);
-    assert_eq!(field(diff_metrics, "duplication_percent"), 0.0);
-    assert_eq!(field(field(diff_metrics, "threshold"), "breached"), false);
-    assert_eq!(field(field(diff_metrics, "threshold"), "source"), "cli");
+    assert_empty_diff_scope(&report);
+    assert_eq!(
+        field(field(diff_metrics(&report), "threshold"), "source"),
+        "cli"
+    );
     assert_eq!(clusters(&report).len(), 0, "an empty diff touches nothing");
     assert_eq!(field(&report, "clusters_outside_diff"), 3);
     assert_eq!(
@@ -281,17 +318,7 @@ fn only_changed_gate_reads_the_diff_percentage() -> Result<()> {
     );
     // The governing clean diff gate renders ok even though the repo
     // gate is breached — page and exit code agree.
-    let clean_html = fs::read_to_string(output.with_extension("html"))?;
-    assert_contains(
-        &clean_html,
-        "metrics-banner metrics-banner--ok",
-        "the HTML banner follows the governing (clean) diff gate",
-    );
-    assert_contains(
-        &clean_html,
-        "diff threshold 0.00% (ok)",
-        "the HTML banner names the governing diff verdict",
-    );
+    assert_html_banner(&output, "ok")?;
 
     // A diff that introduces duplication trips the same gate.
     let (output2, _breach_stderr, _tmp2) = run_code(
@@ -310,17 +337,7 @@ fn only_changed_gate_reads_the_diff_percentage() -> Result<()> {
     assert_eq!(field(verdict, "source"), "cli");
     assert_eq!(field(verdict, "percent"), 0.0);
     // The page must agree with exit 3: the governing diff gate breached.
-    let breached_html = fs::read_to_string(output2.with_extension("html"))?;
-    assert_contains(
-        &breached_html,
-        "metrics-banner metrics-banner--breached",
-        "the HTML banner follows the governing (breached) diff gate",
-    );
-    assert_contains(
-        &breached_html,
-        "diff threshold 0.00% (breached)",
-        "the HTML banner names the governing diff verdict",
-    );
+    assert_html_banner(&output2, "breached")?;
 
     // Without --only-changed the repo-wide gate governs, diff or not.
     let _repo_gated = run_code(&["--diff", "patches/empty.patch", "--fail-over", "0"], 3)?;

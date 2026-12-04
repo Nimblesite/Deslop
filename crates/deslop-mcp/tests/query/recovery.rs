@@ -6,8 +6,7 @@ use anyhow::{Context, Result};
 use serde_json::{json, Value};
 
 use crate::common::{
-    call_tool, copied_fixture, initialized_mcp, request_duplicates_summary,
-    spawn_lsp_and_wait_for_socket, wait_for_state_then_init_mcp,
+    call_tool, initialized_mcp, live_mcp_after_state_file, request_duplicates_summary,
 };
 
 const PAGE_LIMIT: u64 = 5;
@@ -89,9 +88,7 @@ fn unavailable_engine_provides_json_first_and_cached_cli_recovery() -> Result<()
 /// [REPORT-CONTEXT-SCOPE] A remote client can open the schema's authoritative links.
 #[test]
 fn live_schema_documentation_has_resolvable_reference_links() -> Result<()> {
-    let workspace = copied_fixture()?;
-    let _lsp = spawn_lsp_and_wait_for_socket(workspace.path())?;
-    let mut mcp = wait_for_state_then_init_mcp(workspace.path())?;
+    let (_workspace, _lsp, mut mcp) = live_mcp_after_state_file()?;
     let reply = call_tool(&mut mcp, "schema-doc", &json!({}))?;
     let schema = reply
         .get("schema_doc")

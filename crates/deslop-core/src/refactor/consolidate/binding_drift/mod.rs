@@ -42,7 +42,11 @@ use scan::{
 use crate::{
     ast::ByteRange,
     lang::{shared::parse_source, LanguageParser},
-    refactor::{consolidate::DefinitionSite, preconditions::raw_slices_equivalent, RefactorError},
+    refactor::{
+        consolidate::{canonical_sites, DefinitionSite},
+        preconditions::raw_slices_equivalent,
+        RefactorError,
+    },
 };
 
 /// Rust std-prelude names (types, traits, variants) plus ubiquitous
@@ -141,9 +145,7 @@ pub(super) fn gate<S: ::std::hash::BuildHasher>(
         let tree = parse_source(parser.id(), &parser.grammar(), source)?;
         files.push(ParsedFile { path, tree, source });
     }
-    let consolidated: BTreeSet<String> = groups
-        .iter()
-        .filter_map(|group| group.first())
+    let consolidated: BTreeSet<String> = canonical_sites(groups)
         .map(|site| site.name.clone())
         .collect();
     Ok(check_groups(groups, &files, parser, &consolidated))
@@ -158,7 +160,7 @@ fn check_groups(
 ) -> Result<(), String> {
     let mut pending: Vec<String> = Vec::new();
     let mut methods: BTreeSet<String> = BTreeSet::new();
-    for canonical in groups.iter().filter_map(|group| group.first()) {
+    for canonical in canonical_sites(groups) {
         let Some(file) = files.iter().find(|file| *file.path == canonical.path) else {
             continue;
         };

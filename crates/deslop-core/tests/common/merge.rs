@@ -5,14 +5,19 @@
 //! `refactor_merge_refusals.rs` drives the refusal path; both need the
 //! same pipeline-to-`MergePlan` bridge and the same LSP-host `apply`.
 
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use anyhow::{anyhow, ensure, Context, Result};
 use deslop_core::{
-    ast::ByteRange,
+    ast::{ByteRange, NormalizedNode},
+    lang::LanguageParser,
     refactor::{self, merge},
     wire_generated::{MergePlan, MergeVerdict},
 };
+use deslop_test_support::lsp_position::apply_text_edits;
 use serde_json::Value;
 
 use crate::common::{
@@ -21,13 +26,53 @@ use crate::common::{
     fixture, refactor_golden as golden, refactor_pipeline_session as session,
 };
 
+/// One file of an analysed fixture: the report, the file's absolute path,
+/// bytes, whole-file root and parser — everything a plan is computed from.
+struct FixtureFile {
+    report: deslop_core::report::Report,
+    absolute: PathBuf,
+    source: Vec<u8>,
+    file_root: NormalizedNode,
+    parser: Box<dyn LanguageParser>,
+}
+
+/// Analyses the fixture rooted at `root` and resolves `file_name` in it.
+fn fixture_file(root: &Path, file_name: &str) -> Result<FixtureFile> {
+    let (session, report) = session(root)?;
+    let absolute = root.join(file_name);
+    let file_id = session
+        .file_id_for(&absolute)
+        .with_context(|| format!("{} is registered", root.display()))?;
+    let source = session
+        .source_bytes_for(file_id)
+        .context("source retrievable")?
+        .to_vec();
+    let file_root = session
+        .subtree_at_range(
+            file_id,
+            ByteRange {
+                start: 0,
+                end: source.len(),
+            },
+        )
+        .context("file root retrievable")?;
+    let parser = refactor::parser_for_path(&absolute).context("parser registered for fixture")?;
+    Ok(FixtureFile {
+        report,
+        absolute,
+        source,
+        file_root,
+        parser,
+    })
+}
+
 /// Computes one merge plan over a *synthetic* cluster built from the
 /// method bodies `anchors` locate through `span_of`.
 ///
 /// Some gate cases cannot be reached through the ranked report — a
 /// three-site default-parameter merge, or a body sprawl that the ranker
 /// never groups — so those suites hand-build the cluster instead. The
-/// route from "spans in a file" to "a `MergePlan`" is identical every
+/// route from "spans in a file" to a `MergePlan` is identical every
 /// time: resolve the file, synthesise a `nearly_identical` cluster over
 /// the spans, and hand the whole-file root to the planner. Restating it
 /// per case is how one site could silently drift onto a different
@@ -38,28 +83,43 @@ pub(crate) fn synthetic_merge_plan(
     anchors: &[&str],
     span_of: impl Fn(&str, &str) -> Result<(usize, usize)>,
 ) -> Result<MergePlan> {
-    let (session, _report) = session(root)?;
-    let absolute = root.join(file_name);
-    let file_id = session.file_id_for(&absolute).context("file id")?;
-    let source = session
-        .source_bytes_for(file_id)
-        .context("source")?
-        .to_vec();
-    let text = String::from_utf8(source.clone())?;
+    let file = fixture_file(root, file_name)?;
+    let text = String::from_utf8(file.source.clone())?;
     let occurrences = synthetic_occurrences(&text, file_name, anchors, span_of)?;
     let cluster = synthetic_report_cluster(occurrences, "nearly_identical");
-    let file_root = session
-        .subtree_at_range(
-            file_id,
-            ByteRange {
-                start: 0,
-                end: source.len(),
-            },
-        )
-        .context("file root")?;
-    let parser = refactor::parser_for_path(&absolute).context("parser")?;
-    merge::compute_merge_plan(&cluster, &source, &file_root, &absolute, parser.as_ref())
-        .map_err(|error| anyhow!("merge failed: {error}"))
+    merge::compute_merge_plan(
+        &cluster,
+        &file.source,
+        &file.file_root,
+        &file.absolute,
+        file.parser.as_ref(),
+    )
+    .map_err(|error| anyhow!("merge failed: {error}"))
+}
+
+/// Locates a statement span around `anchor`, from the preceding
+/// `start_marker` through the next complete `end_marker`.
+pub(crate) fn statement_span(
+    text: &str,
+    anchor: &str,
+    start_marker: &str,
+    end_marker: &str,
+) -> Result<(usize, usize)> {
+    let position = text.find(anchor).context("anchor present")?;
+    let start = text
+        .get(..position)
+        .and_then(|head| head.rfind(start_marker))
+        .context("body start")?;
+    let end = span_end(text, position, end_marker)?;
+    Ok((start, end))
+}
+
+/// Returns the end of the first complete `marker` at or after `position`.
+fn span_end(text: &str, position: usize, marker: &str) -> Result<usize> {
+    text.get(position..)
+        .and_then(|tail| tail.find(marker))
+        .map(|offset| position.saturating_add(offset).saturating_add(marker.len()))
+        .context("body end")
 }
 
 /// One report occurrence per anchor, located by the caller's span rule.
@@ -88,36 +148,24 @@ pub(crate) fn merge_plans(fixture_name: &str, file_name: &str) -> Result<Vec<Mer
 /// path, so a caller can choose the shape of the absolute path the
 /// plans are addressed with (plain, or canonicalised as the servers do).
 pub(crate) fn merge_plans_under(root: &Path, file_name: &str) -> Result<Vec<MergePlan>> {
-    let (session, report) = session(root)?;
-    let absolute = root.join(file_name);
-    let file_id = session
-        .file_id_for(&absolute)
-        .context("fixture file registered")?;
-    let source = session
-        .source_bytes_for(file_id)
-        .context("source retrievable")?
-        .to_vec();
-    let file_root = session
-        .subtree_at_range(
-            file_id,
-            ByteRange {
-                start: 0,
-                end: source.len(),
-            },
-        )
-        .context("file root retrievable")?;
-    let parser = refactor::parser_for_path(&absolute).context("parser registered for fixture")?;
+    let file = fixture_file(root, file_name)?;
     ensure!(
-        !report.clusters.is_empty(),
+        !file.report.clusters.is_empty(),
         "{} must produce clusters",
         root.display()
     );
-    report
+    file.report
         .clusters
         .iter()
         .map(|cluster| {
-            merge::compute_merge_plan(cluster, &source, &file_root, &absolute, parser.as_ref())
-                .map_err(|error| anyhow!("merge plan failed: {error}"))
+            merge::compute_merge_plan(
+                cluster,
+                &file.source,
+                &file.file_root,
+                &file.absolute,
+                file.parser.as_ref(),
+            )
+            .map_err(|error| anyhow!("merge plan failed: {error}"))
         })
         .collect()
 }
@@ -168,55 +216,11 @@ pub(crate) fn assert_all_refused_with(
 /// Applies a wire `WorkspaceEdit` (documentChanges form) to an ASCII
 /// buffer, mirroring an LSP host.
 pub(crate) fn apply_workspace_edit(source: &str, edit: &Value) -> Result<String> {
-    ensure!(source.is_ascii(), "fixture must stay ASCII for offset math");
     let edits = edit
         .pointer("/documentChanges/0/edits")
         .and_then(Value::as_array)
         .context("documentChanges edits array")?;
-    let mut spans: Vec<(usize, usize, String)> = edits
-        .iter()
-        .map(|entry| {
-            let range = entry.get("range").context("edit range")?;
-            let start = byte_offset(source, range.get("start").context("range start")?)?;
-            let end = byte_offset(source, range.get("end").context("range end")?)?;
-            let text = entry
-                .get("newText")
-                .and_then(Value::as_str)
-                .context("edit newText")?
-                .to_owned();
-            Ok((start, end, text))
-        })
-        .collect::<Result<_>>()?;
-    spans.sort_by_key(|span| std::cmp::Reverse(span.0));
-    let mut buffer = source.to_owned();
-    for (start, end, text) in spans {
-        ensure!(start <= end && end <= buffer.len(), "edit range in bounds");
-        buffer.replace_range(start..end, &text);
-    }
-    Ok(buffer)
-}
-
-/// The byte offset of an LSP `{line, character}` position in an ASCII
-/// buffer.
-fn byte_offset(source: &str, position: &Value) -> Result<usize> {
-    let line = position
-        .get("line")
-        .and_then(Value::as_u64)
-        .context("position line")?;
-    let character = position
-        .get("character")
-        .and_then(Value::as_u64)
-        .context("position character")?;
-    let line_start = source
-        .split_inclusive('\n')
-        .scan(0_usize, |offset, text| {
-            let start = *offset;
-            *offset = offset.saturating_add(text.len());
-            Some(start)
-        })
-        .nth(usize::try_from(line).context("line fits")?)
-        .context("line exists")?;
-    Ok(line_start.saturating_add(usize::try_from(character).context("char fits")?))
+    apply_text_edits(source, edits)
 }
 
 /// Compares a rendered buffer against the shared golden, honouring
