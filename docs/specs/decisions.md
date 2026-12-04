@@ -45,3 +45,18 @@ Ship both passes. Sibling-extension runs first because it is cheaper and produce
 > **Status: ⏳ Wholesale cutover.** The target contract is the seven-tool core analysis surface in [MCP-TOOLS]. The retired twelve-tool analysis-query surface is not a compatibility mode.
 
 The old surface grew by accretion: overlapping report slicers and duplicate path-scoped calls exposed the same analysis through incompatible shapes. The replacement is exactly `find-similar`, `duplicates`, `compare-pair`, `cluster-by-id`, `rescan`, `session`, and `schema-doc`. `duplicates` owns cluster queries, while `compare-pair` is the only route to exact-endpoint admission evidence. Cluster filters cover cluster-owned language, path, canonical extent, and configured diagnostic severity; pair classification and literal finding kind never enter that filter block. Refactor tools specified by [AUTOFIX-MERGE-MCP] and [AUTOFIX-EXTRACT-AI-MCP-TOOLS] remain orthogonal and do not create alternate report or pair-evidence paths. There is no fallback surface.
+
+### [DECISION-ALLOCATOR] `deslop-lsp` keeps mimalloc while it measurably saves memory
+
+**Decided 2026-12-04:** `deslop-lsp` uses mimalloc. The owner's rule is to remove it unless performance needs it, and the measurement says it does.
+
+**Measured on 0.52.0.** These figures were taken after a pass stopped keeping syntax trees ([PIPELINE-INCREMENTAL-ANALYSIS-TREES]), so they reflect the fixed code, not the bloat mimalloc was first added against. Setup: a 5,193-file osprey copy, nine saved edits through `scripts/reports/lsp_footprint.py`, two runs per allocator.
+
+| | Footprint after edit 9 | Peak | Live heap after each pass |
+|---|---|---|---|
+| system allocator | 1.9–2.1 GB | 2.1 GB | 712–736 MiB (one sample 1,214 MiB) |
+| mimalloc | 1.6–1.7 GB | 1.8–1.9 GB | not readable |
+
+The heap does not leak under either allocator. The system allocator keeps freed pages charged to the process, which is the gap between its live heap and its footprint ([LIVE-SCHEDULER-HEAP-RETURN]). The raw runs are in `docs/reports/lsp-footprint.md`.
+
+**Revisit rule.** Re-run the same comparison whenever a change cuts a pass's working set. Remove mimalloc, from the workspace `Cargo.toml`, `crates/deslop-lsp/Cargo.toml` and `crates/deslop-lsp/src/main.rs`, as soon as the system allocator's footprint after the edits comes within 100 MB of mimalloc's.
