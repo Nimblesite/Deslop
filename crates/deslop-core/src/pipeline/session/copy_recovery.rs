@@ -2,7 +2,6 @@
 //! shared gate corpus, one weld per worker.
 
 use crate::{
-    ast::NormalizedNode,
     cluster_filters::ParseCache,
     fingerprint::Fingerprint,
     pair::{
@@ -23,7 +22,7 @@ impl PipelineSession {
         pairs: &mut Vec<CandidatePair>,
         families: &[FusedCluster],
         fingerprints: &[Fingerprint],
-        trees: &[NormalizedNode],
+        trees: &dyn crate::ast::TreeSource,
         parse_cache: &ParseCache,
         verdicts: &VerdictPass,
     ) -> Recovery {

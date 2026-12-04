@@ -15,6 +15,12 @@ pub const DEFAULT_SIMILAR_MIN_CONTENT: f64 = 0.50;
 /// Default ceiling for negligible shared content.
 pub const DEFAULT_SHAPE_ONLY_MAX_CONTENT: f64 = 0.05;
 
+/// [LIVE-SCHEDULER-MEMORY-CEILING] Default process footprint, in MiB, above
+/// which a live session sheds its per-edit reuse state.
+pub const DEFAULT_LIVE_MEMORY_CEILING_MIB: u64 = 4096;
+/// The smallest live memory ceiling a config may name, in MiB.
+const MIN_LIVE_MEMORY_CEILING_MIB: u64 = 1;
+
 pub use crate::wire_generated::RoutingTuning;
 
 impl Default for RoutingTuning {
@@ -71,6 +77,41 @@ impl RoutingTuning {
 pub(super) struct Tuning {
     /// Category routing settings.
     pub(super) routing: RoutingTuning,
+    /// Live-session resource settings.
+    pub(super) live: LiveTuning,
+}
+
+/// [LIVE-SCHEDULER-MEMORY-CEILING] Raw `[tuning.live]` section.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(super) struct LiveTuning {
+    /// Process footprint, in MiB, above which a live session sheds its
+    /// per-edit reuse state.
+    memory_ceiling_mib: u64,
+}
+
+impl Default for LiveTuning {
+    fn default() -> Self {
+        Self {
+            memory_ceiling_mib: DEFAULT_LIVE_MEMORY_CEILING_MIB,
+        }
+    }
+}
+
+impl LiveTuning {
+    /// The configured ceiling in MiB; a ceiling no process can stay under
+    /// is refused.
+    pub(super) fn memory_ceiling_mib(self, path: &Path) -> Result<u64, CoreError> {
+        if self.memory_ceiling_mib < MIN_LIVE_MEMORY_CEILING_MIB {
+            return Err(invalid(
+                path,
+                &format!(
+                    "tuning.live.memory_ceiling_mib must be at least {MIN_LIVE_MEMORY_CEILING_MIB}"
+                ),
+            ));
+        }
+        Ok(self.memory_ceiling_mib)
+    }
 }
 
 /// A configuration error tied to the file the user can correct.

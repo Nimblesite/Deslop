@@ -75,6 +75,15 @@ similar_min_content = 0.50
 shape_only_max_content = 0.05
 ```
 
+### Live memory ceiling
+
+The editor's background server keeps the previous pass's results so the next save is cheap. `memory_ceiling_mib` caps what the server process may hold, in MiB. When the process is over the ceiling at the start of a pass, the server logs `live memory ceiling reached` with both figures, drops that kept state, and analyses the whole workspace on that pass. Saves get slower; reports do not change. The default is `4096`; zero is refused.
+
+```toml
+[tuning.live]
+memory_ceiling_mib = 4096
+```
+
 ## A complete `.deslop.toml`
 
 Patterns are globs with gitignore semantics, resolved against the scan root.

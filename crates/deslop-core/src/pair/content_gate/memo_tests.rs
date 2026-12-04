@@ -4,6 +4,7 @@ use std::{collections::HashMap, path::PathBuf};
 
 use super::*;
 use crate::{
+    ast::NormalizedNode,
     fingerprint::collect_fingerprints,
     lang::{rust_lang::PARSER, LanguageParser},
     state::FileRegistry,
@@ -171,7 +172,7 @@ fn changed_operator_stays_measured_and_refused() -> Result<(), String> {
 fn verdict_for(
     pair: &CandidatePair,
     fingerprints: &[Fingerprint],
-    trees: &[NormalizedNode],
+    trees: &dyn crate::ast::TreeSource,
     sources: &HashMap<FileId, Vec<u8>>,
     languages: &HashMap<FileId, &'static str>,
 ) -> Result<GateVerdict, String> {

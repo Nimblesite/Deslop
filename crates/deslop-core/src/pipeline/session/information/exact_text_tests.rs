@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use super::*;
 use crate::{
-    ast::ByteRange,
+    ast::{ByteRange, NormalizedNode},
     buckets::CONTENT_SUPPORT_FLOOR,
     cluster_fixtures,
     config::RoutingTuning,
@@ -80,6 +80,7 @@ fn eligible(text: &TextFixture) -> Vec<FusedCluster> {
         &text.sources,
         &text.languages,
         RoutingTuning::default().nearly_identical_min_shape,
+        &|_| None,
     )
 }
 

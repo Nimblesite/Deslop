@@ -15,8 +15,12 @@ mod live_edit_equivalence;
 mod live_edit_fallbacks;
 #[path = "live/edit_stage_cost.rs"]
 mod live_edit_stage_cost;
+#[path = "live/edit_tree_cost.rs"]
+mod live_edit_tree_cost;
 #[path = "live/file_handles.rs"]
 mod live_file_handles;
+#[path = "live/memory_ceiling.rs"]
+mod live_memory_ceiling;
 #[path = "live/rescope.rs"]
 mod live_rescope;
 #[path = "live/scope.rs"]

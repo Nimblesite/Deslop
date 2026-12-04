@@ -16,7 +16,7 @@ use std::{
 };
 
 use crate::{
-    ast::{ByteRange, NormalizedNode},
+    ast::ByteRange,
     fingerprint::Fingerprint,
     lang::{operators::is_operator_kind, shared::LITERAL_KIND},
     state::FileId,
@@ -327,11 +327,11 @@ fn position_verdict(
 /// source, or byte range cannot be resolved.
 pub(super) fn member_content<S: BuildHasher, L: BuildHasher>(
     member: &Fingerprint,
-    tree_index: &HashMap<FileId, &NormalizedNode>,
+    tree_index: &dyn crate::ast::TreeSource,
     sources: &HashMap<FileId, Vec<u8>, S>,
     languages: &HashMap<FileId, &'static str, L>,
 ) -> Option<MemberContent> {
-    let root = tree_index.get(&member.file_id)?;
+    let root = tree_index.tree(member.file_id)?;
     let source = sources.get(&member.file_id)?;
     let language = languages.get(&member.file_id).map(|id| &**id);
     let leaves = collapsed_leaves(root, member, language)?;

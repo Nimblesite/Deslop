@@ -53,10 +53,10 @@ pub(crate) struct HeaviestLiteral {
 /// The heaviest literal under `fingerprint`, `None` when the endpoint
 /// does not resolve or holds no literal. Ties keep the first in source order.
 pub(crate) fn heaviest_literal(
-    tree_index: &HashMap<FileId, &NormalizedNode>,
+    tree_index: &dyn crate::ast::TreeSource,
     fingerprint: &Fingerprint,
 ) -> Option<HeaviestLiteral> {
-    let root = tree_index.get(&fingerprint.file_id)?;
+    let root = tree_index.tree(fingerprint.file_id)?;
     let mut heaviest = None;
     for member in resolve_fingerprint_nodes(root, fingerprint)? {
         weigh_literals(member, &mut heaviest);

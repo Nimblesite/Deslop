@@ -35,7 +35,6 @@ use crate::{
         ContentEvidence,
     },
     fingerprint::{is_literal_data_subtree, is_viewless_root, visit_fingerprints, Fingerprint},
-    state::FileId,
     tokens::resolve_fingerprint_nodes,
 };
 
@@ -120,10 +119,10 @@ pub(super) struct Resolved<'tree> {
 /// Resolves `endpoint` in its tree, or `None` when its range covers no
 /// node and no sibling window.
 pub(super) fn resolve<'tree>(
-    tree_index: &HashMap<FileId, &'tree NormalizedNode>,
+    tree_index: &'tree dyn crate::ast::TreeSource,
     endpoint: &Fingerprint,
 ) -> Option<Resolved<'tree>> {
-    let root = tree_index.get(&endpoint.file_id)?;
+    let root = tree_index.tree(endpoint.file_id)?;
     let nodes = resolve_fingerprint_nodes(root, endpoint)?;
     let mut subtrees = HashMap::new();
     for node in &nodes {
@@ -452,7 +451,7 @@ impl<'corpus> OverlapMeasurer<'corpus> {
         }
         let single_emitted = self
             .tree_index
-            .get(&endpoint.file_id)
+            .tree(endpoint.file_id)
             .and_then(|root| resolve_fingerprint_nodes(root, endpoint))
             .is_some_and(|nodes| {
                 matches!(nodes.as_slice(), [node] if !is_viewless_root(None, node)
@@ -461,7 +460,7 @@ impl<'corpus> OverlapMeasurer<'corpus> {
         crate::observe::bump(&mut self.stats.endpoint_facts);
         let built = EndpointFacts {
             single_emitted,
-            heaviest_literal: heaviest_literal(&self.tree_index, endpoint),
+            heaviest_literal: heaviest_literal(self.tree_index, endpoint),
         };
         retain_endpoint(&mut self.facts, key, built)
     }
@@ -476,7 +475,7 @@ impl<'corpus> OverlapMeasurer<'corpus> {
         if let Some(cached) = self.cores.get(&key) {
             return cached.clone();
         }
-        let built = resolve(&self.tree_index, endpoint).map(Arc::new);
+        let built = resolve(self.tree_index, endpoint).map(Arc::new);
         retain_endpoint(&mut self.cores, key, built)
     }
 }

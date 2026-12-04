@@ -41,12 +41,6 @@ use crate::{
 /// The composable per-subtree fold state ([PIPELINE-SIGNATURE-FOLD]).
 mod fold;
 
-/// Builds a `FileId → &NormalizedNode` index to avoid O(files) linear scans
-/// for every fingerprint in [`build_cross_language_signatures`].
-fn build_tree_index(trees: &[NormalizedNode]) -> HashMap<FileId, &NormalizedNode> {
-    trees.iter().map(|tree| (tree.file_id, tree)).collect()
-}
-
 /// One in-progress frame of the iterative signature fold: the node being
 /// closed and its finished children's states, in order.
 struct FoldFrame<'tree> {
@@ -391,10 +385,10 @@ fn top_down_signature(
 #[must_use]
 pub fn build_cross_language_signatures<S: std::hash::BuildHasher>(
     fingerprints: &[Fingerprint],
-    trees: &[NormalizedNode],
+    trees: &dyn crate::ast::TreeSource,
     file_languages: &HashMap<FileId, &'static str, S>,
 ) -> Vec<Signature> {
-    let tree_index = build_tree_index(trees);
+    let tree_index = trees;
     fingerprints
         .iter()
         .map(|fingerprint| {
@@ -407,13 +401,13 @@ pub fn build_cross_language_signatures<S: std::hash::BuildHasher>(
 /// Builds one cross-language signature, falling back to fingerprint scope.
 pub(crate) fn cross_language_signature(
     fingerprint: &Fingerprint,
-    tree_index: &HashMap<FileId, &NormalizedNode>,
+    tree_index: &dyn crate::ast::TreeSource,
     language: Option<&str>,
 ) -> Signature {
     let Some(language) = language else {
         return fallback_signature(fingerprint);
     };
-    let Some(root) = tree_index.get(&fingerprint.file_id).copied() else {
+    let Some(root) = tree_index.tree(fingerprint.file_id) else {
         return fallback_signature(fingerprint);
     };
     let tokens = cross_language_token_stream_for_fingerprint(root, fingerprint, language);

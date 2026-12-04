@@ -7,7 +7,6 @@ use super::{
     LSH_ONLY_MIN_JACCARD, SHARED_SUBTREE_MIN_NODE_COUNT, SHARED_SUBTREE_MIN_OVERLAP,
 };
 use crate::{
-    ast::NormalizedNode,
     buckets::{CONTENT_PROMOTE_FLOOR, CONTENT_SUPPORT_FLOOR},
     cluster::scope::DeclarationScopes,
     cluster_filters::{is_embedding_role_mismatch, ParseCache},
@@ -53,7 +52,7 @@ const EXACT_CONTENT_AGREEMENT: f64 = 1.0;
 pub(crate) fn apply_pair_content_gate<L>(
     pairs: &mut Vec<CandidatePair>,
     fingerprints: &[Fingerprint],
-    trees: &[NormalizedNode],
+    trees: &dyn crate::ast::TreeSource,
     sources: &HashMap<FileId, Vec<u8>>,
     languages: &HashMap<FileId, &'static str, L>,
     cache: &ParseCache,
@@ -87,7 +86,7 @@ mod memo_tests;
 /// and the copy-recovery walk ([FUSED-CANDIDATE-BUCKET-RECOVERY]) alike.
 pub(crate) struct GateShared<'a, L: BuildHasher> {
     /// Every member's normalised tree by file.
-    tree_index: HashMap<FileId, &'a NormalizedNode>,
+    tree_index: &'a dyn crate::ast::TreeSource,
     /// The exact whole-function clones a token-only pair may not merely
     /// wrap ([FUSED-SHARED-SUBTREE-ECHO]).
     anchors: ExactClones,
@@ -108,7 +107,7 @@ impl<'a, L: BuildHasher> GateShared<'a, L> {
     pub(crate) fn new(
         pairs: &[CandidatePair],
         fingerprints: &[Fingerprint],
-        trees: &'a [NormalizedNode],
+        trees: &'a dyn crate::ast::TreeSource,
         sources: &'a HashMap<FileId, Vec<u8>>,
         languages: &'a HashMap<FileId, &'static str, L>,
         cache: &'a ParseCache,
@@ -116,7 +115,7 @@ impl<'a, L: BuildHasher> GateShared<'a, L> {
         let scopes = DeclarationScopes::new(trees, languages);
         let anchors = ExactClones::whole_functions_across_files(pairs, fingerprints, &scopes);
         Self {
-            tree_index: crate::content::tree_index_of(trees),
+            tree_index: trees,
             anchors,
             scopes,
             sources,

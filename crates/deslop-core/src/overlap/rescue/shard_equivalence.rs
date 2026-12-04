@@ -49,7 +49,7 @@ fn assert_pre_alignment_tallies(merged: &RescueTally, serial: &RescueTally) {
 pub(super) fn run_shard<S: std::hash::BuildHasher, L: std::hash::BuildHasher>(
     chunk: &mut [CandidatePair],
     fingerprints: &[Fingerprint],
-    trees: &[NormalizedNode],
+    trees: &dyn crate::ast::TreeSource,
     sources: &std::collections::HashMap<crate::state::FileId, Vec<u8>, S>,
     languages: &std::collections::HashMap<crate::state::FileId, &'static str, L>,
 ) -> (RescueTally, crate::overlap::MeasureStats) {

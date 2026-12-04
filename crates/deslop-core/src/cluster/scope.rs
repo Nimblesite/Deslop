@@ -26,7 +26,7 @@ use crate::{
 /// the normalised trees the corpus already holds.
 pub(crate) struct DeclarationScopes<'trees, L: BuildHasher> {
     /// Normalised root per file.
-    trees: HashMap<FileId, &'trees NormalizedNode>,
+    trees: &'trees dyn crate::ast::TreeSource,
     /// Language per file, for the declaration productions to look for.
     languages: &'trees HashMap<FileId, &'static str, L>,
 }
@@ -35,13 +35,10 @@ impl<'trees, L: BuildHasher> DeclarationScopes<'trees, L> {
     /// Indexes `trees` by file so each lookup is one map hit plus a
     /// descent, rather than a scan of the corpus.
     pub(crate) fn new(
-        trees: &'trees [NormalizedNode],
+        trees: &'trees dyn crate::ast::TreeSource,
         languages: &'trees HashMap<FileId, &'static str, L>,
     ) -> Self {
-        Self {
-            trees: trees.iter().map(|tree| (tree.file_id, tree)).collect(),
-            languages,
-        }
+        Self { trees, languages }
     }
 
     /// The byte range of the smallest function-like declaration that
@@ -82,7 +79,7 @@ impl<'trees, L: BuildHasher> DeclarationScopes<'trees, L> {
     /// ([PIPELINE-CLUSTER-EXACT-SCOPE-SCRAPS]).
     pub(crate) fn is_authored_node(&self, member: &Fingerprint) -> bool {
         self.trees
-            .get(&member.file_id)
+            .tree(member.file_id)
             .is_some_and(|tree| node_aligned_at(tree, member.byte_range))
     }
 
@@ -90,7 +87,7 @@ impl<'trees, L: BuildHasher> DeclarationScopes<'trees, L> {
     /// window — or `None` when its range resolves to neither
     /// ([PIPELINE-CLUSTER-EXACT-SCOPE-MATCHED]).
     pub(crate) fn top_nodes(&self, member: &Fingerprint) -> Option<Vec<&'trees NormalizedNode>> {
-        let tree = self.trees.get(&member.file_id)?;
+        let tree = self.trees.tree(member.file_id)?;
         resolve_fingerprint_nodes(tree, member)
     }
 
@@ -100,8 +97,11 @@ impl<'trees, L: BuildHasher> DeclarationScopes<'trees, L> {
     /// rather than a window over parts of several
     /// ([FUSED-SHARED-SUBTREE-ECHO]).
     pub(crate) fn aligned_function_run(&self, member: &Fingerprint) -> bool {
-        self.function_grammar(member)
-            .is_some_and(|(tree, kinds)| function_run_bounds(tree, member.byte_range, kinds))
+        let range = member.byte_range;
+        self.trees.function_run(member.file_id, range, &|| {
+            self.function_grammar(member)
+                .is_some_and(|(tree, kinds)| function_run_bounds(tree, range, kinds))
+        })
     }
 
     /// The member's normalised tree and its language's function-like
@@ -111,7 +111,7 @@ impl<'trees, L: BuildHasher> DeclarationScopes<'trees, L> {
         &self,
         member: &Fingerprint,
     ) -> Option<(&'trees NormalizedNode, &'static [&'static str])> {
-        let tree = *self.trees.get(&member.file_id)?;
+        let tree = self.trees.tree(member.file_id)?;
         let kinds = function_kinds(self.languages.get(&member.file_id)?);
         (!kinds.is_empty()).then_some((tree, kinds))
     }

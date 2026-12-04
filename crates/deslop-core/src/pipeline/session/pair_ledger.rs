@@ -209,7 +209,7 @@ impl PipelineSession {
     pub(super) fn whole_corpus_pairs(
         &self,
         signatures: &crate::lsh::SignatureIndex<'_>,
-        trees: Option<&[crate::ast::NormalizedNode]>,
+        trees: Option<&dyn crate::ast::TreeSource>,
         embedding_outcome: &crate::pipeline::embedding_pass::EmbeddingOutcome,
     ) -> Vec<crate::pair::CandidatePair> {
         let fingerprints = self.store.fingerprints();

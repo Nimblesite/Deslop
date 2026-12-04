@@ -46,6 +46,7 @@ fn informational_count_bound_keeps_every_potential_shape_pair() {
         &HashMap::new(),
         &HashMap::new(),
         crate::config::RoutingTuning::default().nearly_identical_min_shape,
+        &|_| None,
     );
     assert_eq!(eligible.len(), INFO_ELIGIBLE_COUNT);
     let retained: Vec<_> = eligible
@@ -77,6 +78,7 @@ fn informational_count_bound_keeps_unresolved_and_equal_hash_pairs() {
         &HashMap::new(),
         &HashMap::new(),
         crate::config::RoutingTuning::default().nearly_identical_min_shape,
+        &|_| None,
     );
     assert_eq!(eligible.len(), families.len());
     let retained: Vec<_> = eligible

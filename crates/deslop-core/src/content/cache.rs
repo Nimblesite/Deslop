@@ -10,7 +10,7 @@ use super::{
     frontier::member_content, has_hard_contradiction, measure_core_contents, pair_contradiction,
     pair_evidence, pair_gate_evidence, ContentEvidence, MemberContent, PairScope,
 };
-use crate::{ast::NormalizedNode, fingerprint::Fingerprint, state::FileId};
+use crate::{fingerprint::Fingerprint, state::FileId};
 
 /// Reuses the parsed content frontier of one fingerprint during a render.
 #[derive(Default)]
@@ -34,7 +34,7 @@ impl ContentMeasurer {
     pub(super) fn member<S: BuildHasher, L: BuildHasher>(
         &mut self,
         fingerprint: &Fingerprint,
-        trees: &HashMap<FileId, &NormalizedNode>,
+        trees: &dyn crate::ast::TreeSource,
         sources: &HashMap<FileId, Vec<u8>, S>,
         languages: &HashMap<FileId, &'static str, L>,
     ) -> Option<Arc<MemberContent>> {
@@ -67,7 +67,7 @@ impl ContentMeasurer {
     pub(crate) fn pair<S: BuildHasher, L: BuildHasher>(
         &mut self,
         endpoints: (&Fingerprint, &Fingerprint),
-        trees: &HashMap<FileId, &NormalizedNode>,
+        trees: &dyn crate::ast::TreeSource,
         sources: &HashMap<FileId, Vec<u8>, S>,
         languages: &HashMap<FileId, &'static str, L>,
     ) -> ContentPair {

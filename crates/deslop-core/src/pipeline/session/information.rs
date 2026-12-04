@@ -7,10 +7,9 @@ use super::{
     StageLedger,
 };
 use crate::{
-    ast::NormalizedNode,
     buckets::ClusterKind,
     cluster::{build_ranked_fused_clusters_reusing, Cluster, ClusterBuildInputs, ClusterKindJudge},
-    content::{tree_index_of, ContentMeasurer},
+    content::ContentMeasurer,
     fingerprint::Fingerprint,
     overlap::endpoint_count_bound,
     pair::FusedCluster,
@@ -34,25 +33,27 @@ const PAIR_ENDPOINTS: usize = 2;
 fn eligible_information(
     families: &[FusedCluster],
     fingerprints: &[Fingerprint],
-    trees: &[NormalizedNode],
+    trees: &dyn crate::ast::TreeSource,
     sources: &HashMap<FileId, Vec<u8>>,
     languages: &HashMap<FileId, &'static str>,
     shape_floor: f64,
+    carried: &dyn Fn(&FusedCluster) -> Option<bool>,
 ) -> Vec<FusedCluster> {
-    let tree_index = tree_index_of(trees);
     let mut content = ContentMeasurer::default();
     let eligible: Vec<_> = families
         .iter()
         .filter(|family| {
-            may_have_information_pair(
-                family,
-                fingerprints,
-                &tree_index,
-                &mut content,
-                sources,
-                languages,
-                shape_floor,
-            )
+            carried(family).unwrap_or_else(|| {
+                may_have_information_pair(
+                    family,
+                    fingerprints,
+                    trees,
+                    &mut content,
+                    sources,
+                    languages,
+                    shape_floor,
+                )
+            })
         })
         .cloned()
         .collect();
@@ -70,7 +71,7 @@ fn eligible_information(
 fn may_have_information_pair(
     family: &FusedCluster,
     fingerprints: &[Fingerprint],
-    trees: &HashMap<FileId, &NormalizedNode>,
+    trees: &dyn crate::ast::TreeSource,
     content: &mut ContentMeasurer,
     sources: &HashMap<FileId, Vec<u8>>,
     languages: &HashMap<FileId, &'static str>,
@@ -97,7 +98,7 @@ fn may_have_information_pair(
 /// authored frontiers and no semantic contradiction.
 fn same_shape_may_be_information(
     members: &[&Fingerprint],
-    trees: &HashMap<FileId, &NormalizedNode>,
+    trees: &dyn crate::ast::TreeSource,
     content: &mut ContentMeasurer,
     sources: &HashMap<FileId, Vec<u8>>,
     languages: &HashMap<FileId, &'static str>,
@@ -116,7 +117,7 @@ fn same_shape_may_be_information(
 fn same_shape_pair_is_exact(
     left: &Fingerprint,
     right: &Fingerprint,
-    trees: &HashMap<FileId, &NormalizedNode>,
+    trees: &dyn crate::ast::TreeSource,
     content: &mut ContentMeasurer,
     sources: &HashMap<FileId, Vec<u8>>,
     languages: &HashMap<FileId, &'static str>,
@@ -160,7 +161,7 @@ pub(super) struct RankedInputs<'a> {
     /// Informational candidate families.
     pub(super) information: &'a [FusedCluster],
     /// Every member's normalised tree.
-    pub(super) trees: &'a [NormalizedNode],
+    pub(super) trees: &'a dyn crate::ast::TreeSource,
 }
 
 impl PipelineSession {
@@ -189,7 +190,9 @@ impl PipelineSession {
             &self.sources,
             &self.file_languages,
             self.exclusion.routing().nearly_identical_min_shape,
+            &|family| verdicts.information(family, fingerprints),
         );
+        verdicts.information_split(information, &eligible);
         for (fused_clusters, clones) in [(clones, true), (eligible.as_slice(), false)] {
             let kinds = KindFilter { judge, clones };
             let reuse = |fused: &FusedCluster| verdicts.fold(clones, fused, fingerprints);

@@ -44,16 +44,12 @@ type SpanKey = [(FileId, usize, usize); 2];
 /// identical or nearly identical windows read, one file pair at a time.
 pub(super) fn coalesce_copied_runs(
     drafts: Vec<Unnamed>,
-    trees: &[NormalizedNode],
+    trees: &dyn crate::ast::TreeSource,
     judge: &dyn ClusterKindJudge,
 ) -> Vec<Unnamed> {
-    if trees.is_empty() {
-        return drafts;
-    }
-    let tree_by_file: HashMap<_, _> = trees.iter().map(|tree| (tree.file_id, tree)).collect();
     let runs: Vec<Unnamed> = groups(&drafts)
         .values()
-        .flat_map(|group| group_runs(group, &drafts, &tree_by_file, judge))
+        .flat_map(|group| group_runs(group, &drafts, trees, judge))
         .collect();
     drafts.into_iter().chain(runs).collect()
 }
@@ -86,7 +82,7 @@ fn is_run_kind(kind: ClusterKind) -> bool {
 fn group_runs(
     group: &[usize],
     drafts: &[Unnamed],
-    trees: &HashMap<FileId, &NormalizedNode>,
+    trees: &dyn crate::ast::TreeSource,
     judge: &dyn ClusterKindJudge,
 ) -> Vec<Unnamed> {
     let views: Vec<&Unnamed> = group
@@ -125,7 +121,7 @@ fn grow(
     views: &[&Unnamed],
     runs: &[Unnamed],
     known: &BTreeSet<SpanKey>,
-    trees: &HashMap<FileId, &NormalizedNode>,
+    trees: &dyn crate::ast::TreeSource,
     judge: &dyn ClusterKindJudge,
 ) -> Option<Unnamed> {
     let mut run = seed.clone();
@@ -149,7 +145,7 @@ fn join(
     run: &Unnamed,
     partner: &Unnamed,
     known: &BTreeSet<SpanKey>,
-    trees: &HashMap<FileId, &NormalizedNode>,
+    trees: &dyn crate::ast::TreeSource,
     judge: &dyn ClusterKindJudge,
 ) -> Option<Unnamed> {
     let union = overlapping_union(&run.members, &partner.members)?;
@@ -271,9 +267,9 @@ fn encloses_both(wide: &[Fingerprint], narrow: &[Fingerprint]) -> bool {
 fn member(
     file: FileId,
     range: ByteRange,
-    trees: &HashMap<FileId, &NormalizedNode>,
+    trees: &dyn crate::ast::TreeSource,
 ) -> Option<Fingerprint> {
-    run_fingerprint(trees.get(&file)?, range)
+    run_fingerprint(trees.tree(file)?, range)
 }
 
 /// The fingerprint the scan would have emitted for `range` of `tree`: its

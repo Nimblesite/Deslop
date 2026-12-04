@@ -98,8 +98,7 @@ const EXACT_RESULT_MEMO_MAX: usize = 16_384;
 const BOUND_RESULT_MEMO_MAX: usize = 16_384;
 
 use crate::{
-    ast::NormalizedNode, fingerprint::Fingerprint, observe::bump, pair::SHARED_SUBTREE_MIN_OVERLAP,
-    state::FileId,
+    fingerprint::Fingerprint, observe::bump, pair::SHARED_SUBTREE_MIN_OVERLAP, state::FileId,
 };
 
 /// Largest endpoint (in nodes) measured by exact tree alignment. The
@@ -135,7 +134,7 @@ pub const SHARED_SUBTREE_MIN_CREDIT_NODES: usize = 3;
 #[derive(Debug)]
 pub struct OverlapMeasurer<'corpus> {
     /// `FileId → normalised root` for the corpus under measurement.
-    tree_index: HashMap<FileId, &'corpus NormalizedNode>,
+    tree_index: &'corpus dyn crate::ast::TreeSource,
     /// Per-endpoint resolved state. `None` records an unresolvable
     /// range so it is not re-walked per pair.
     endpoints: HashMap<EndpointKey, Option<Arc<EndpointView>>>,
@@ -176,9 +175,9 @@ type PairKey = ([u8; 32], [u8; 32]);
 impl<'corpus> OverlapMeasurer<'corpus> {
     /// Builds a measurer over the corpus trees.
     #[must_use]
-    pub fn new(trees: &'corpus [NormalizedNode]) -> Self {
+    pub fn new(trees: &'corpus dyn crate::ast::TreeSource) -> Self {
         Self {
-            tree_index: trees.iter().map(|tree| (tree.file_id, tree)).collect(),
+            tree_index: trees,
             endpoints: HashMap::new(),
             cores: HashMap::new(),
             facts: HashMap::new(),
