@@ -23,8 +23,11 @@ pub fn duration_ms(duration: Duration) -> u64 {
     u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
 
+/// Bytes in one kibibyte.
+#[cfg(target_os = "linux")]
+const KIB: u64 = 1 << 10;
 /// Bytes in one mebibyte.
-const MIB: u64 = 1024 * 1024;
+const MIB: u64 = 1 << 20;
 
 /// The process's physical footprint in MiB, read in-process from the
 /// kernel's own accounting ([OBSERVE-FOOTPRINT]): macOS
@@ -58,7 +61,11 @@ fn footprint_bytes() -> Option<u64> {
             .and_then(|value| value.parse::<u64>().ok())
     };
     let resident = kibibytes("VmRSS:")?;
-    Some((resident + kibibytes("VmSwap:").unwrap_or(0)) * 1024)
+    Some(
+        resident
+            .saturating_add(kibibytes("VmSwap:").unwrap_or(0))
+            .saturating_mul(KIB),
+    )
 }
 
 /// Windows: the process's private commit (`PrivateUsage`).
