@@ -234,12 +234,11 @@ fn sorted_metric_paths(report: &Value, key: &str) -> Vec<String> {
 #[test]
 fn derived_text_and_html_carry_the_json_path_spelling() -> Result<()> {
     let (_tmp, output) = nested_corpus_reports()?;
-    let reports = RenderedReports::under(&output)?;
     let RenderedReports {
         json,
         txt: text,
         html,
-    } = reports;
+    } = RenderedReports::under(&output)?;
 
     for (label, rendered) in [("JSON", &json), ("text", &text), ("HTML", &html)] {
         for expected in [ALPHA_PATH, BETA_PATH] {

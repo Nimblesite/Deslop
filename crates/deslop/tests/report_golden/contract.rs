@@ -321,16 +321,9 @@ fn require_u64(value: &Value, name: &str, owner: &str) -> Result<u64> {
 /// percentage recomputed from the two LOC totals, per-file rows summing
 /// to the repo totals, and the fixed-flag run carrying no threshold.
 fn assert_metrics_arithmetic(golden: &Value) -> Result<()> {
-    let analysed = require_u64(
-        metric_field(golden, "analysed_loc"),
-        "analysed_loc",
-        "metrics",
-    )?;
-    let duplicated = require_u64(
-        metric_field(golden, "duplicated_loc"),
-        "duplicated_loc",
-        "metrics",
-    )?;
+    let metrics = field(golden, "metrics");
+    let analysed = require_u64(metrics, "analysed_loc", "metrics")?;
+    let duplicated = require_u64(metrics, "duplicated_loc", "metrics")?;
     assert!(
         analysed > 0,
         "five source files must analyse to LOC: {golden}"

@@ -90,11 +90,15 @@ pub(crate) struct RunOutputs {
 
 /// Renders the three output paths for an `--output <dir>/report` layout.
 pub(crate) fn outputs_under(dir: &Path) -> RunOutputs {
-    let base = dir.join(REPORT_OUTPUT_STEM);
+    outputs_at(&dir.join(REPORT_OUTPUT_STEM))
+}
+
+/// Renders the three output paths a run with `--output <prefix>` writes.
+fn outputs_at(prefix: &Path) -> RunOutputs {
     RunOutputs {
-        json: with_ext(&base, "json"),
-        txt: with_ext(&base, "txt"),
-        html: with_ext(&base, "html"),
+        json: with_ext(prefix, "json"),
+        txt: with_ext(prefix, "txt"),
+        html: with_ext(prefix, "html"),
     }
 }
 
@@ -175,7 +179,7 @@ impl RenderedReports {
     /// for suites that drive the command themselves and still assert on
     /// every derived view.
     pub(crate) fn under(output_prefix: &Path) -> Result<Self> {
-        outputs_under(output_prefix).read()
+        outputs_at(output_prefix).read()
     }
 }
 

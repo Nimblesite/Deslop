@@ -16,7 +16,8 @@ const COPY_PATH: &str = "c-copy.rs";
 const UNRELATED_PATH: &str = "a-unrelated.rs";
 const ORIGINAL_FUNCTION: &str = "render_invoice_header";
 const UNRELATED_FUNCTION: &str = "schedule_backup_window";
-const INCREMENTAL_SOURCE: &str = include_str!("../incremental_equivalence.rs");
+const INCREMENTAL_SOURCE: &str =
+    include_str!("../fixtures/screenshot-assertion-pair/incremental_equivalence.rs");
 const EDIT_FUNCTION: &str = "editing_one_file_matches_the_cold_report_of_the_post_edit_tree";
 const ADD_FUNCTION: &str = "adding_a_duplicate_file_matches_the_cold_report_of_the_grown_tree";
 const EDIT_PATH: &str = "edit.rs";
