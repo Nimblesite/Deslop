@@ -51,7 +51,7 @@ pub use kind_thresholds::KindThresholds;
 mod paths;
 mod raw;
 mod tuning;
-pub use tuning::RoutingTuning;
+pub use tuning::{RoutingTuning, DEFAULT_LIVE_MEMORY_CEILING_MIB};
 
 /// Default configuration file name searched for next to the scan root.
 pub const DEFAULT_CONFIG_FILENAME: &str = ".deslop.toml";
@@ -123,6 +123,9 @@ pub struct ExclusionConfig {
     split_by_language: bool,
     /// [CLONE-BUCKETS-THRESHOLDS] Effective validated category thresholds.
     routing: RoutingTuning,
+    /// [LIVE-SCHEDULER-MEMORY-CEILING] Process footprint, in MiB, above
+    /// which a live session sheds its per-edit reuse state.
+    live_memory_ceiling_mib: u64,
 }
 
 /// Compiled matchers for a single language overlay.
@@ -142,6 +145,13 @@ impl ExclusionConfig {
     #[must_use]
     pub const fn routing(&self) -> RoutingTuning {
         self.routing
+    }
+
+    /// [LIVE-SCHEDULER-MEMORY-CEILING] Process footprint, in MiB, above
+    /// which a live session sheds its per-edit reuse state.
+    #[must_use]
+    pub const fn live_memory_ceiling_mib(&self) -> u64 {
+        self.live_memory_ceiling_mib
     }
 
     /// An empty configuration — nothing excluded, nothing hidden. Used
@@ -164,6 +174,7 @@ impl ExclusionConfig {
             incremental: PersistedProcessing::Enabled,
             split_by_language: false,
             routing: RoutingTuning::default(),
+            live_memory_ceiling_mib: DEFAULT_LIVE_MEMORY_CEILING_MIB,
         }
     }
 
@@ -260,6 +271,7 @@ impl ExclusionConfig {
             incremental: PersistedProcessing::from_key(raw.analysis.incremental),
             split_by_language: raw.report.split_by_language,
             routing: raw.tuning.routing.validate(path)?,
+            live_memory_ceiling_mib: raw.tuning.live.memory_ceiling_mib(path)?,
         })
     }
 

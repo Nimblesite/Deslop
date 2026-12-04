@@ -4,13 +4,11 @@
 
 #![cfg(feature = "live")]
 
-use std::fs;
-
 use anyhow::{anyhow, Context, Result};
 
 use crate::common::{
     live_edits::{
-        assert_clustered_files, copy_source, inventory_source, lone_file_workspace,
+        assert_clustered_files, copies_workspace, inventory_source, lone_file_workspace,
         observed as observe, save_round, COPY_FILES, EDITED_FILE, EDIT_ROUNDS,
     },
     live_session, CapturedEvents,
@@ -43,13 +41,8 @@ fn observed<T>(pass: impl FnOnce() -> Result<T>) -> Result<(T, (u64, u64))> {
 
 #[test]
 fn an_edit_to_one_file_parses_only_the_trees_it_re_measures() -> Result<()> {
-    let workspace = tempfile::tempdir().context("tempdir")?;
+    let workspace = copies_workspace()?;
     let root = workspace.path();
-    for name in COPY_FILES {
-        let stem = name.trim_end_matches(".cs");
-        fs::write(root.join(name), copy_source(stem)).with_context(|| format!("write {name}"))?;
-    }
-    fs::write(root.join(EDITED_FILE), inventory_source(0)).context("write inventory")?;
     let workspace_files = u64::try_from(COPY_FILES.len() + 1).context("file count")?;
 
     // Interaction 1: the cold pass measures the copies, so it reads their trees.

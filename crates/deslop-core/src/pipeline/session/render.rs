@@ -54,9 +54,31 @@ impl PipelineSession {
     ) -> Result<Report, CoreError> {
         let previous = self.pair_ledger.take();
         let changes = self.store.take_changes();
-        let (report, ledger) = self.render_pass(config, last_pass_stats, previous, &changes)?;
+        // [LIVE-SCHEDULER-MEMORY-CEILING] Over the ceiling the previous
+        // ledger is dropped here, before the pass allocates anything.
+        let shed = self.over_memory_ceiling();
+        let previous = previous.filter(|_| !shed);
+        let (report, ledger) =
+            self.render_pass(config, last_pass_stats, previous, shed, &changes)?;
         self.pair_ledger = ledger;
         Ok(report)
+    }
+
+    /// [LIVE-SCHEDULER-MEMORY-CEILING] Whether this edit-taking session's
+    /// process holds more than its configured ceiling; logs both figures
+    /// when it does.
+    fn over_memory_ceiling(&self) -> bool {
+        let ceiling = self.exclusion.live_memory_ceiling_mib();
+        let over = crate::observe::footprint_mib()
+            .filter(|footprint| self.takes_edits && *footprint > ceiling);
+        if let Some(footprint) = over {
+            tracing::warn!(
+                footprint_mib = footprint,
+                ceiling_mib = ceiling,
+                "live memory ceiling reached"
+            );
+        }
+        over.is_some()
     }
 
     /// One render over the current corpus, and the pair ledger the next
@@ -66,6 +88,7 @@ impl PipelineSession {
         config: &PipelineConfig<'_>,
         last_pass_stats: CacheStats,
         previous: Option<PairLedger>,
+        shed: bool,
         changes: &StoreChanges,
     ) -> Result<(Report, Option<PairLedger>), CoreError> {
         // [PIPELINE-INCREMENTAL-ANALYSIS-REUSE] Per-language signatures
@@ -95,7 +118,7 @@ impl PipelineSession {
             pair_ledger,
             fed,
             carried,
-        } = self.build_candidate_pairs(config, &signatures, previous, changes, &trees)?;
+        } = self.build_candidate_pairs(config, &signatures, previous, shed, changes, &trees)?;
         self.store.anchors().publish(&pairs, fingerprints);
         ledger.record("candidate_pairs", fed, pairs.len(), stage_started);
         // Rescue annotates exact high-overlap candidates before ranking
@@ -291,6 +314,7 @@ impl PipelineSession {
         config: &PipelineConfig<'_>,
         signatures: &crate::lsh::SignatureIndex<'_>,
         previous: Option<PairLedger>,
+        shed: bool,
         changes: &StoreChanges,
         trees: &LazyTrees<'_>,
     ) -> Result<PairingOutcome, crate::CoreError> {
@@ -305,7 +329,9 @@ impl PipelineSession {
         // edits keeps a ledger, and only bucket-explained pairs can be
         // re-paired per bucket: embedding and cross-language pairs, and
         // every one-shot run, pair the whole corpus on the lean path.
-        if !self.takes_edits || cross_language || !embedding_outcome.pairs.is_empty() {
+        let batch =
+            shed || !self.takes_edits || cross_language || !embedding_outcome.pairs.is_empty();
+        if batch {
             let audit_trees: Option<&dyn crate::ast::TreeSource> = cross_language.then_some(trees);
             let pairs = self.whole_corpus_pairs(signatures, audit_trees, &embedding_outcome);
             return Ok(PairingOutcome {

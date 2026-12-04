@@ -270,6 +270,16 @@ A saved edit's pass may allocate a working set beside the session's resident dat
 
 Every live pass frees its working set when it ends. The macOS system allocator keeps freed large blocks in its own cache, still charged to the process, until the machine is under memory pressure; editors show that charge, so a steady session looks like a leak. `deslop-lsp` runs on mimalloc's v2 core, which purges freed pages 10 ms after they are freed. Measured on osprey (2,490 files, three saved edits, sparse gate memos in both builds): the system allocator held 2.4–2.6 GB after the edits, climbing, with passes of 3.4–4.2 s; mimalloc held 1.7–1.9 GB, peaked at 2.0 GB, and ran each pass in 3.3 s. The allocator returns freed memory; it does not shrink a pass, so it never stands in for [LIVE-SCHEDULER-HEAP-PASS-PEAK]. `scripts/reports/lsp_footprint.py` measures footprint and live heap on a real server and writes `docs/reports/lsp-footprint.md`. A live heap that climbs across edits is a leak; a footprint that stays below the pass peak is not.
 
+### [LIVE-SCHEDULER-MEMORY-CEILING] A session over its memory ceiling sheds reuse state
+
+A live session has a memory ceiling, `memory_ceiling_mib` under `[tuning.live]` in `.deslop.toml`, 4096 MiB by default. A ceiling of zero is refused at config load, by key and file. Before each pass pairs anything, the session reads the process's physical footprint ([OBSERVE-FOOTPRINT]). When the footprint is above the ceiling the session:
+
+- logs a warning, `live memory ceiling reached`, carrying `footprint_mib` and `ceiling_mib`;
+- drops what it keeps only to make the next edit cheaper: the previous pass's pairs and per-pair verdicts ([PIPELINE-INCREMENTAL-ANALYSIS-PAIRS], [PIPELINE-INCREMENTAL-ANALYSIS-VERDICTS]);
+- pairs and measures the whole corpus on that pass, as a one-shot scan does, and keeps none of it afterwards.
+
+The check runs on every pass, so a session whose footprint falls back under the ceiling keeps reuse state again from its next pass. Shedding costs time, never accuracy: the pass publishes exactly the report an unconstrained session publishes. `tests/live/memory_ceiling.rs` runs a session under the smallest ceiling beside an unconstrained one through a cold pass and three edits, and asserts the warning's figures, that each constrained edit pairs what a cold pass pairs, and that the two reports are equal after every pass.
+
 ### [LIVE-SCHEDULER-NOOP] No-op pass early-out
 
 A changeset whose every path is rejected before it can touch the corpus — an unsupported extension, an `exclude` match, an ignore-rule match ([LIVE-WATCHER]), a removal naming a file the corpus never held, or **an analysed file whose bytes on disk are identical to the bytes already ingested** — leaves the fingerprint set byte-identical. The report is therefore provably identical too, so `update_files` returns `None` and the scheduler:

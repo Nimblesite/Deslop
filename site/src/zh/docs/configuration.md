@@ -82,6 +82,15 @@ shape_only_max_content = 0.05
 
 <span id="a-complete-desloptoml"></span>
 
+### 实时内存上限
+
+编辑器的后台服务会保留上一轮分析的结果，使下一次保存的开销更小。`memory_ceiling_mib` 限定服务进程可占用的内存，单位为 MiB。若一轮分析开始时进程已超过上限，服务会记录 `live memory ceiling reached` 及两项数值，丢弃保留的状态，并在该轮重新分析整个工作区。保存会变慢，报告不会改变。默认值为 `4096`；不接受零。
+
+```toml
+[tuning.live]
+memory_ceiling_mib = 4096
+```
+
 ## 完整的 `.deslop.toml`
 
 模式为 gitignore 语义的 glob，相对扫描根目录解析。

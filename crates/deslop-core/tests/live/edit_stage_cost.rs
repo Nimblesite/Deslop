@@ -11,7 +11,7 @@ use anyhow::{anyhow, Context, Result};
 use crate::common::{
     copy_fixture,
     live_edits::{
-        assert_clustered_files, copy_source, inventory_source, lone_file_workspace,
+        assert_clustered_files, copies_workspace, inventory_source, lone_file_workspace,
         observed as observe, save_round, COPY_FILES, EDITED_FILE, EDIT_ROUNDS,
     },
     live_session, CapturedEvents,
@@ -118,13 +118,8 @@ fn observed_recovery<T>(pass: impl FnOnce() -> Result<T>) -> Result<(T, u64)> {
 
 #[test]
 fn an_edit_to_one_file_walks_only_the_copy_families_it_touches() -> Result<()> {
-    let workspace = tempfile::tempdir().context("tempdir")?;
+    let workspace = copies_workspace()?;
     let root = workspace.path();
-    for name in COPY_FILES {
-        let stem = name.trim_end_matches(".cs");
-        fs::write(root.join(name), copy_source(stem)).with_context(|| format!("write {name}"))?;
-    }
-    fs::write(root.join(EDITED_FILE), inventory_source(0)).context("write inventory")?;
     let (mut session, cold) = observed_recovery(|| live_session(root))?;
     assert!(
         cold > 0,

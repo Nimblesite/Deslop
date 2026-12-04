@@ -100,8 +100,22 @@ pub(crate) fn inventory_source(round: u8) -> String {
     )
 }
 
+/// A workspace of [`COPY_FILES`] beside round 0 of [`EDITED_FILE`]: one copy
+/// cluster and one unrelated file to edit.
+pub(crate) fn copies_workspace() -> Result<tempfile::TempDir> {
+    let workspace = tempfile::tempdir().context("tempdir")?;
+    for name in COPY_FILES {
+        let stem = name.trim_end_matches(".cs");
+        fs::write(workspace.path().join(name), copy_source(stem))
+            .with_context(|| format!("write {name}"))?;
+    }
+    fs::write(workspace.path().join(EDITED_FILE), inventory_source(0))
+        .context("write inventory")?;
+    Ok(workspace)
+}
+
 /// A class around the copied method, named after its file.
-pub(crate) fn copy_source(stem: &str) -> String {
+fn copy_source(stem: &str) -> String {
     format!(
         "namespace Books{stem}\n{{\n    public class {stem}\n    {{\n        public int Settle(int[] amounts, int limit)\n        {{\n            var total = 0;\n            foreach (var amount in amounts)\n            {{\n                if (amount > limit)\n                {{\n                    total = total + limit;\n                    continue;\n                }}\n                total = total + amount * 2;\n            }}\n            return total - limit;\n        }}\n    }}\n}}\n"
     )
