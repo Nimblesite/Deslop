@@ -162,16 +162,6 @@ impl<'a, L: BuildHasher> PairGate<'a, L> {
         verdict.admitted()
     }
 
-    /// Distinct endpoints the gate's memos hold facts for
-    /// ([FUSED-CONTENT-GATE-MEMO-SPARSE]).
-    #[cfg(test)]
-    fn memo_endpoints(&self) -> std::collections::BTreeSet<usize> {
-        self.authored_scope
-            .held()
-            .chain(self.literal_bound.held())
-            .collect()
-    }
-
     /// The frontier memo, for work-count tests ([FUSED-CONTENT-GATE-MEMO]).
     #[cfg(test)]
     fn content(&self) -> &ContentMeasurer {

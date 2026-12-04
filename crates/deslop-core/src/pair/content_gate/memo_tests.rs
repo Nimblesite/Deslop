@@ -193,6 +193,17 @@ fn verdict_for(
     ))
 }
 
+/// Distinct endpoints `gate`'s memos hold facts for
+/// ([FUSED-CONTENT-GATE-MEMO-SPARSE]).
+fn memo_endpoints(
+    gate: &PairGate<'_, std::collections::hash_map::RandomState>,
+) -> std::collections::BTreeSet<usize> {
+    gate.authored_scope
+        .held()
+        .chain(gate.literal_bound.held())
+        .collect()
+}
+
 /// Every subtree fingerprint of the corpus trees, after the three roots, so
 /// the gate runs over a corpus far wider than the pairs it judges.
 fn widened(corpus: &GateCorpus) -> Vec<Fingerprint> {
@@ -221,7 +232,7 @@ fn gate_memos_hold_only_the_endpoints_they_judged() -> Result<(), String> {
     let shared = GateShared::new(&pairs, &fingerprints, trees, sources, languages, &cache);
     let mut gate = PairGate::new(&shared);
     assert!(
-        gate.memo_endpoints().is_empty(),
+        memo_endpoints(&gate).is_empty(),
         "a fresh gate holds no facts"
     );
     let admitted: Vec<bool> = pairs
@@ -234,7 +245,7 @@ fn gate_memos_hold_only_the_endpoints_they_judged() -> Result<(), String> {
         "{} fingerprints",
         fingerprints.len()
     );
-    let held = gate.memo_endpoints();
+    let held = memo_endpoints(&gate);
     assert!(
         held.iter()
             .all(|index| [FIRST, SECOND, THIRD].contains(index)),
