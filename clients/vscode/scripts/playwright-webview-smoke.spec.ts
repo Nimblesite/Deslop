@@ -23,7 +23,6 @@ import {
 // webview V8 coverage when WEBVIEW_COVERAGE=1 (no separate rendering harness).
 import { expect, test } from "./webview-coverage-fixture";
 
-
 const PAIR_EVIDENCE_HEADING = "PAIR EVIDENCE";
 const PAIR_CONJOINED_SEPARATOR = "↔";
 const PAIR_EVIDENCE_UNAVAILABLE = "PAIR EVIDENCE UNAVAILABLE";
@@ -663,9 +662,6 @@ test.describe("VSIX webview bundles", () => {
     expect(errors, errors.join("\n")).toEqual([]);
   });
 });
-
-
-
 
 /** The first message of `kind` the webview posted to the host, once it has posted one. */
 function postedMessage(page: Page, kind: string) {
