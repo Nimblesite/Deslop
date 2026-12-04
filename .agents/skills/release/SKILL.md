@@ -44,7 +44,7 @@ Against `main`, corpus comparison included. Every confirmed regression is a rele
 
 ### 7. Verify the published release
 
-Install the **released** Marketplace VSIX, Homebrew and Scoop builds; never a dev build. Confirm `deslop --version` and the VSIX report `X.Y.Z`. Run each issue's repro against them, then close it with version, steps, inputs and observed result on the ticket.
+Run the `verify-release` skill: test every candidate issue against the **released** binaries, log version-stamped evidence on each issue, and close only the ones that pass.
 
 ## Pi agents: use, never trust
 
