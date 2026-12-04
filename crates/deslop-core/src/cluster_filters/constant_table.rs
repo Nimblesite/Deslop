@@ -9,25 +9,19 @@
 //! named constants is data: there is no shared control flow and no
 //! abstraction to hoist, so there is nothing a reader could extract.
 //!
-//! The rule is one rule, and only the *grammar* of "a top-level
-//! constant declaration" is per-language. Python was the first language
-//! it shipped for (#133); gh #362 is the same shape in Rust — two test
-//! files whose `const NAME: &str = r"…";` runs share nothing but the
-//! shape, reported as the largest single finding in the repository that
-//! hosts them, and counted in `duplicated_loc` even after the ranking
-//! policy demoted them. Neither the ≥3-file `[CLONE-NOISE-SCAFFOLDING]`
-//! hide nor the single-file `[RANK-STRUCTURAL-ONLY]` declaration-family
-//! hide covers a two-file spread, so the geometry fell through the gap
-//! between them; the answer is not to widen either suppression — both
-//! would then be free to eat a real two-file clone — but to recognise
-//! the table for what it is, in whatever language it is written.
+//! One rule; only the grammar of "a top-level constant declaration" is
+//! per-language. Neither the ≥3-file `[CLONE-NOISE-SCAFFOLDING]` hide nor
+//! the single-file `[RANK-STRUCTURAL-ONLY]` declaration-family hide covers
+//! a two-file spread, and widening either would let it eat a real two-file
+//! clone, so the table is recognised for what it is instead.
 //!
 //! Suppressed **only** when the members differ in declaration bytes and
 //! are not edited copies — members sharing most of their string values — so
 //! a copied table stays visible after one value was edited, and is split out
-//! of a larger cluster that also holds an unrelated table. Other languages compare the whole matched range. Any right-hand
-//! side that is not a plain literal — a call, a name, an attribute, an
-//! interpolated string — takes the member out of the shape.
+//! of a larger cluster that also holds an unrelated table. Other languages
+//! compare the whole matched range. Any right-hand side that is not a plain
+//! literal — a call, a name, an attribute, an interpolated string — takes
+//! the member out of the shape.
 //! F# module and namespace bindings use the same rule, with XML docs and
 //! comments treated as trivia ([ACCURACY-RECOVERY-PLAN-LITERAL-TABLE]).
 
