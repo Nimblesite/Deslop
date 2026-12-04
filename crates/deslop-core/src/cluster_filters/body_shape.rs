@@ -33,18 +33,21 @@ const REACH_KINDS: &[&str] = &[
 /// TypeScript's `property`, C#'s `name`.
 const REACH_FIELDS: &[&str] = &["function", "attribute", "field", "property", "name"];
 
-/// One element of a [`body_kind_stream`].
+/// One element of a [`body_kind_stream`]. Two variants, so the node mark
+/// lives in the slice's null-pointer niche and the token is one slice wide.
 #[derive(PartialEq, Eq)]
-#[expect(
-    variant_size_differences,
-    reason = "the borrowed identifier slice sets the token's size; widening `Kind` or \
-              `Close` to match it would cost nothing and say nothing"
-)]
 pub(super) enum ShapeToken<'src> {
-    /// A node's grammar kind id.
-    Kind(u16),
+    /// A subtree boundary.
+    Node(NodeMark),
     /// The bytes of an identifier the body reaches for.
     Symbol(&'src [u8]),
+}
+
+/// Where a subtree starts and ends in a [`ShapeToken`] stream.
+#[derive(PartialEq, Eq, Clone, Copy)]
+pub(super) enum NodeMark {
+    /// A node's grammar kind id.
+    Open(u16),
     /// Marks the end of a subtree, so the stream encodes nesting and
     /// arity, not just a flat sequence — without it `A(B, C)` and
     /// `A(B(C))` would linearise identically.
@@ -67,9 +70,9 @@ pub(crate) enum OwnedShapeToken {
 impl From<&ShapeToken<'_>> for OwnedShapeToken {
     fn from(token: &ShapeToken<'_>) -> Self {
         match token {
-            ShapeToken::Kind(kind) => Self::Kind(*kind),
+            ShapeToken::Node(NodeMark::Open(kind)) => Self::Kind(*kind),
             ShapeToken::Symbol(bytes) => Self::Symbol(bytes.to_vec()),
-            ShapeToken::Close => Self::Close,
+            ShapeToken::Node(NodeMark::Close) => Self::Close,
         }
     }
 }
@@ -82,12 +85,12 @@ enum Frame<'tree> {
     /// a leaf reached for through a [`REACH_FIELDS`] field, whose bytes
     /// join the stream after its kind.
     Enter(Node<'tree>, bool),
-    /// Emit [`ShapeToken::Close`] for the subtree just finished.
+    /// Emit [`NodeMark::Close`] for the subtree just finished.
     Exit,
 }
 
 /// Depth-first stream of `body`'s node kinds with a
-/// [`ShapeToken::Close`] marker per subtree, carrying the bytes of every
+/// [`NodeMark::Close`] marker per subtree, carrying the bytes of every
 /// collaborator the body reaches for. Grammar extras (comments) are
 /// skipped and no other source text is emitted, so two bodies compare
 /// equal exactly when they are the same construct tree calling the same
@@ -102,16 +105,16 @@ enum Frame<'tree> {
 /// suppression both — answered *no* about implementations that compute
 /// different answers, and suppressed accordingly. Framing punctuation
 /// stays out: brackets and commas are already implied by the parent
-/// kind and the [`ShapeToken::Close`] markers.
+/// kind and the [`NodeMark::Close`] markers.
 pub(super) fn body_kind_stream<'src>(body: Node<'_>, source: &'src [u8]) -> Vec<ShapeToken<'src>> {
     let mut stream = Vec::new();
     let mut stack = vec![Frame::Enter(body, false)];
     while let Some(frame) = stack.pop() {
         match frame {
-            Frame::Exit => stream.push(ShapeToken::Close),
+            Frame::Exit => stream.push(ShapeToken::Node(NodeMark::Close)),
             Frame::Enter(node, _) if node.is_extra() => {}
             Frame::Enter(node, collaborator) => {
-                stream.push(ShapeToken::Kind(node.kind_id()));
+                stream.push(ShapeToken::Node(NodeMark::Open(node.kind_id())));
                 if collaborator {
                     stream.extend(source.get(node.byte_range()).map(ShapeToken::Symbol));
                 }

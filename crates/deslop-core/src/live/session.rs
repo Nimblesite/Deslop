@@ -152,18 +152,20 @@ impl AnalysisSession {
     /// lock-step ([LSP-NON-INTERFERENCE]). Every mutation that changes
     /// `latest_report` routes through here so the snapshot the LSP reads
     /// can never drift from the session's authoritative report.
+    ///
+    /// The buffers publish first: a reader that loads the snapshot and then
+    /// the buffers (the LSP's range handlers) must never pair a new report
+    /// with the text an older one was measured against.
     fn publish_report(&mut self, report: Arc<Report>) {
         self.latest_report = Arc::clone(&report);
-        let mut guard = self
-            .report_snapshot
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        *guard = report;
-        drop(guard);
         *self
             .analysed_buffers
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Arc::new(self.buffers.clone());
+        *self
+            .report_snapshot
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = report;
     }
 
     /// Returns the exclusion handle the live watcher must filter with.
