@@ -11,7 +11,7 @@ use std::{collections::HashMap, hash::BuildHasher, sync::Arc};
 use tree_sitter::Node;
 
 use super::{
-    body_shape::{body_kind_stream, ShapeToken},
+    body_shape::{body_kind_stream, NodeMark, ShapeToken},
     contract_index::{declared_bases, enclosing_container, function_name_node},
     declaration_shell_kinds, enclosing_kind, function_kinds,
     override_marker::carries_override_marker,
@@ -177,7 +177,7 @@ fn shape_digest(stream: &[ShapeToken<'_>]) -> [u8; 32] {
     let mut hasher = blake3::Hasher::new();
     for token in stream {
         match token {
-            ShapeToken::Kind(kind) => {
+            ShapeToken::Node(NodeMark::Open(kind)) => {
                 let bytes = kind.to_le_bytes();
                 let _ = hasher.update(&bytes);
             }
@@ -186,7 +186,7 @@ fn shape_digest(stream: &[ShapeToken<'_>]) -> [u8; 32] {
                 let _ = hasher.update(&length.to_le_bytes());
                 let _ = hasher.update(bytes);
             }
-            ShapeToken::Close => {
+            ShapeToken::Node(NodeMark::Close) => {
                 let _ = hasher.update(&[0]);
             }
         }
