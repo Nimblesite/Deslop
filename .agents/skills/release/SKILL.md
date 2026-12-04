@@ -7,6 +7,10 @@ description: Drives the current branch to a live Deslop release — CI prep, PR,
 
 Run every stage in order; loop until `/release-review` is clean. Autonomous: stop only for an accuracy-quarantine STOP (AGENTS.md).
 
+🛑 **Don't stop until the release is live and verified.** Red CI, a failed review or a flaky publish is the next thing to fix, not a place to stop.
+
+🛑 **A release is ILLEGAL if** it ships a known regression, or if its `/release-review` against the previous tag was skipped, partial, or run on a different commit from the one being tagged. Never tag until a full review of the exact `main` commit comes back clean.
+
 ```
 ci-prep → submit-pr → watch CI, fix root causes → squash merge on green
    → release-review → regressions? → fix on a new branch → back to ci-prep
@@ -40,7 +44,7 @@ Against `main`, corpus comparison included. Every confirmed regression is a rele
 ### 6. Loop or tag
 
 - **Regressions:** branch off `main`, fix each by root cause with a pinning test (accuracy defects follow the quarantine), return to step 1.
-- **Clean:** from the last tag (`gh release view --json tagName -q .tagName`) bump minor for features, patch for fixes only. `git tag vX.Y.Z && git push origin vX.Y.Z`; `release.yml` publishes. Watch that run as in step 3.
+- **Clean** (a full review of the exact `main` HEAD you will tag): from the last tag (`gh release view --json tagName -q .tagName`) bump minor for features, patch for fixes only. `git tag vX.Y.Z && git push origin vX.Y.Z`; `release.yml` publishes. Watch that run as in step 3.
 
 ### 7. Verify the published release
 
