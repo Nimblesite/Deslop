@@ -67,15 +67,21 @@ pub const PRODUCER_FIELD: &str = "tool_version";
 pub const BUNDLED_MCP_FIELD: &str = "deslop_mcp";
 
 /// Absolute path of the Unix-domain socket for `root`.
+///
+/// Canonicalises `root` first so a symlink alias (e.g. macOS `/tmp` →
+/// `/private/tmp`) cannot disagree with the resolved path across the
+/// platform `sun_path` limit ([LIVE-IPC-SOCKET]).
 #[must_use]
 pub fn socket_path(root: &Path) -> PathBuf {
-    crate::paths::cache_dir(root).join(IPC_SOCKET_FILE_NAME)
+    let canonical = crate::pipeline::canonical_source_path(root);
+    crate::paths::cache_dir(&canonical).join(IPC_SOCKET_FILE_NAME)
 }
 
 /// Absolute path of the TCP endpoint discovery record for `root`.
 #[must_use]
 pub fn port_file_path(root: &Path) -> PathBuf {
-    crate::paths::cache_dir(root).join(IPC_PORT_FILE_NAME)
+    let canonical = crate::pipeline::canonical_source_path(root);
+    crate::paths::cache_dir(&canonical).join(IPC_PORT_FILE_NAME)
 }
 
 /// Absolute path of the discovery artefact this platform's IPC server
