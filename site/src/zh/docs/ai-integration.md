@@ -46,13 +46,13 @@ lang: zh
 
 `deslop-mcp` **随 VS Code 扩展 VSIX 一同发布**。安装扩展后，每个外部 MCP 客户端（Claude Code、Claude Desktop、Codex、Cursor、Continue）都应通过绝对路径引用解包后的 VSIX 二进制文件，这样智能体运行的就是扩展所发布的那个确切二进制文件——与 VSIX 版本锁定，不会发生 `PATH` 漂移。
 
-从 Marketplace 安装扩展后，二进制文件位于：
+安装扩展后，二进制文件位于：
 
 ```
-~/.vscode/extensions/nimblesite.deslop-live-<VERSION>-<platform>/bin/<platform>/deslop-mcp
+~/.vscode/extensions/nimblesite.deslop-live-<VERSION>[-<platform>]/bin/<platform>/deslop-mcp
 ```
 
-`<platform>` 为 `darwin-arm64`、`darwin-x64`、`linux-x64`、`linux-arm64` 或 `win32-x64`。`<VERSION>` 为已安装的扩展版本——每次更新 VSIX 后，都要把它改为新安装的版本号。
+从 Marketplace 安装会在扩展目录后附加 `-<platform>`（`nimblesite.deslop-live-<VERSION>-<platform>`）；通过 `--install-extension <file>.vsix` 文件安装则不带该后缀（`nimblesite.deslop-live-<VERSION>`）。`<platform>` 为 `darwin-arm64`、`darwin-x64`、`linux-x64`、`linux-arm64` 或 `win32-x64`。`<VERSION>` 为已安装的扩展版本——每次更新 VSIX 后，都要把它改为新安装的版本号。
 
 ### Claude Code
 

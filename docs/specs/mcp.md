@@ -9,8 +9,10 @@ Crate: `crates/deslop-mcp`. Transport: JSON-RPC 2.0 over stdio per MCP spec. Und
 External MCP clients — Claude Code (CLI), Claude Desktop, Codex, Cursor, Continue — run outside the VS Code host process and do not inherit the extension's bundled `PATH`. They must be configured with an **absolute path into the unpacked VSIX**:
 
 ```
-~/.vscode/extensions/nimblesite.deslop-live-<VERSION>-<platform>/bin/<platform>/deslop-mcp
+~/.vscode/extensions/nimblesite.deslop-live-<VERSION>[-<platform>]/bin/<platform>/deslop-mcp
 ```
+
+Marketplace installs include `-<platform>` on the extension directory; `--install-extension <file>.vsix` omits it.
 
 This is the same binary the VS Code extension launches for its in-process MCP host, so the agent sees identical analysis whether it talks to Copilot Chat inside VS Code or to Codex over its own stdio MCP. Per [DEPLOY-EXTERNAL-MCP-CONSUMER] this is the only supported wiring outside of the release-locked PATH forms (brew/scoop, the published fail-closed curl installer). Pointing a client at `target/release/deslop-mcp` or a `cargo install` artifact silently drifts the agent's analysis off the shipright-versioned wire contract and is forbidden by the rules in [CLAUDE.md](../../CLAUDE.md).
 

@@ -129,8 +129,10 @@ Code: `scripts/repository/install-vsix-profiles.mjs`, invoked by `_vsix-install-
 Every MCP client that runs outside the VS Code host process — Claude Code (CLI), Claude Desktop, Codex, Cursor, Continue — must reference `deslop-mcp` by an **absolute path into the unpacked VSIX**:
 
 ```
-~/.vscode/extensions/nimblesite.deslop-live-<VERSION>-<platform>/bin/<platform>/deslop-mcp
+~/.vscode/extensions/nimblesite.deslop-live-<VERSION>[-<platform>]/bin/<platform>/deslop-mcp
 ```
+
+Marketplace installs unpack with the `-<platform>` suffix (`nimblesite.deslop-live-<VERSION>-<platform>`); `--install-extension <file>.vsix` unpacks without it (`nimblesite.deslop-live-<VERSION>`).
 
 The unpacked VSIX is the canonical distribution surface per [DEPLOY-VSIX-PACKAGE]. Pointing an MCP client at any other binary breaks [DEPLOY-VERSION-CONTRACT] + [DEPLOY-PROTOCOL-VERSION]: a locally-built `target/release/deslop-mcp` would shadow the shipright-versioned bundle and silently drift the agent's analysis off the extension's wire contract. PATH-resolved deslop is supported only from release-locked installers: Homebrew and Scoop, which version the binary lock-step with the release, and the published fail-closed curl installer ([DEPLOY-DOCS-INSTALLER-FAILCLOSED]), which pins a `DESLOP_TAG` and verifies a SHA-256 before anything reaches `~/.local/bin`.
 

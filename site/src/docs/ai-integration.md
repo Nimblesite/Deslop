@@ -45,13 +45,13 @@ Every response is computed against the **live** workspace state. The editor serv
 
 `deslop-mcp` ships **inside the VS Code extension VSIX**. After you install the extension, every external MCP client (Claude Code, Claude Desktop, Codex, Cursor, Continue) should reference the unpacked VSIX binary by absolute path so the agent runs the exact binary the extension ships — version-locked to the VSIX, no `PATH` drift.
 
-Once the extension is installed from the Marketplace, the binary lives at:
+Once the extension is installed, the binary lives at:
 
 ```
-~/.vscode/extensions/nimblesite.deslop-live-<VERSION>-<platform>/bin/<platform>/deslop-mcp
+~/.vscode/extensions/nimblesite.deslop-live-<VERSION>[-<platform>]/bin/<platform>/deslop-mcp
 ```
 
-`<platform>` is `darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`, or `win32-x64`. `<VERSION>` is the installed extension version — bump it whenever you update the VSIX.
+Marketplace installs append `-<platform>` to the extension directory (`nimblesite.deslop-live-<VERSION>-<platform>`); `--install-extension <file>.vsix` omits it (`nimblesite.deslop-live-<VERSION>`). `<platform>` is `darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`, or `win32-x64`. `<VERSION>` is the installed extension version — bump it whenever you update the VSIX.
 
 ### Claude Code
 
