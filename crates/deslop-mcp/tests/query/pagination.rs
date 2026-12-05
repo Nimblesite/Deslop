@@ -287,7 +287,9 @@ fn assert_summary_continuation(mcp: &mut McpHandle) -> Result<()> {
 /// Filtering precedes cursor selection and preserves the engine's original rank.
 fn assert_filtered_summary(mcp: &mut McpHandle) -> Result<()> {
     let filtered = read_similarity_summary(mcp, FIRST_OFFSET, FILTER_PATH)?;
-    assert_summary_pair(&filtered, SECOND_ID, PAGE_LIMIT, SECOND_PATH)?;
+    // [MCP-TOOL-DUPLICATES] / #645: summary rows under path_contains surface
+    // the occurrence that matched the filter (`FILTER_PATH`).
+    assert_summary_pair(&filtered, SECOND_ID, PAGE_LIMIT, FILTER_PATH)?;
     assert_eq!(
         filtered.get("total_clusters"),
         Some(&json!(OCCURRENCE_BUDGET))

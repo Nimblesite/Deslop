@@ -20,6 +20,7 @@ mod cluster_by_id;
 mod duplicates;
 mod duplicates_filters;
 mod find_similar;
+mod ipc_startup;
 mod path_safety;
 mod protocol;
 mod reload;

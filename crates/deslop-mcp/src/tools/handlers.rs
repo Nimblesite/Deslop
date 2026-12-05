@@ -100,10 +100,12 @@ pub(super) fn call_compare_pair(
 }
 
 /// Returns the large schema markdown outside report pages.
-pub(super) fn call_schema_doc(backend: &dyn McpBackend) -> Result<Value, JsonRpcError> {
-    let report = backend.report_get().map_err(backend_to_rpc)?;
+///
+/// Served directly from the compiled [`deslop_core::report::SCHEMA_DOC`]
+/// so agents can learn response shapes without a running `deslop-lsp`.
+pub(super) fn call_schema_doc() -> Result<Value, JsonRpcError> {
     to_value(&SchemaDocPayload {
-        schema_doc: report.schema_doc.clone(),
+        schema_doc: deslop_core::report::SCHEMA_DOC.to_owned(),
     })
 }
 

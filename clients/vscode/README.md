@@ -25,8 +25,10 @@ Deslop finds copied and near-copied code across your workspace and ranks it wors
 Claude Code, Claude Desktop, Codex, Cursor and Continue need the absolute path to the `deslop-mcp` binary bundled with this extension:
 
 ```
-~/.vscode/extensions/nimblesite.deslop-live-<VERSION>-<platform>/bin/<platform>/deslop-mcp
+~/.vscode/extensions/nimblesite.deslop-live-<VERSION>[-<platform>]/bin/<platform>/deslop-mcp
 ```
+
+Marketplace installs include `-<platform>` on the extension folder; `--install-extension <file>.vsix` omits it.
 
 ```bash
 claude mcp add deslop -s user -- \

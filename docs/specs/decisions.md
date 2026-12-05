@@ -57,6 +57,6 @@ The old surface grew by accretion: overlapping report slicers and duplicate path
 | system allocator | 1.9–2.1 GB | 2.1 GB | 712–736 MiB (one sample 1,214 MiB) |
 | mimalloc | 1.6–1.7 GB | 1.8–1.9 GB | not readable |
 
-The heap does not leak under either allocator. The system allocator keeps freed pages charged to the process, which is the gap between its live heap and its footprint ([LIVE-SCHEDULER-HEAP-RETURN]). The raw runs are in `docs/reports/lsp-footprint.md`.
+The heap does not leak under either allocator. The system allocator keeps freed pages charged to the process, which is the gap between its live heap and its footprint ([LIVE-SCHEDULER-HEAP-RETURN]). Enabling mimalloc's `override` feature (`features = ["v2", "override"]`) also routes C `tree-sitter` `malloc`/`free` through mimalloc on macOS and Linux, reclaiming the 209–368 MB of empty `MALLOC_SMALL` regions macOS `DefaultMallocZone` otherwise held per process. The raw runs are in `docs/reports/lsp-footprint.md`.
 
 **Revisit rule.** Re-run the same comparison whenever a change cuts a pass's working set. Remove mimalloc, from the workspace `Cargo.toml`, `crates/deslop-lsp/Cargo.toml` and `crates/deslop-lsp/src/main.rs`, as soon as the system allocator's footprint after the edits comes within 100 MB of mimalloc's.

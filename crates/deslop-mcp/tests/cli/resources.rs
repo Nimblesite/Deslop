@@ -7,7 +7,7 @@ use common::{
     mcp_calls::{call_tool, structured_tool_result},
     mcp_child::{spawn_and_init, McpChild},
     mcp_wire::{CLUSTERS_POINTER, REPORT_URI, SCHEMA_DOC_FIELD, SCHEMA_DOC_TOOL},
-    tool_by_name, value_array, value_get,
+    mcp_without_lsp, tool_by_name, value_array, value_get, McpHandle,
 };
 
 use crate::common;
@@ -26,13 +26,44 @@ const SCHEMA_TEST_PAGE_LIMIT: u64 = 2;
 /// report schema document).
 const SCHEMA_DOC_MIN_CHARS: usize = 1_000;
 
-/// The text body a `resources/read` of `uri` serves.
-fn resource_text(child: &mut McpChild, uri: &str) -> Result<String> {
-    let response = child.request(RESOURCES_READ_METHOD, &json!({ "uri": uri }))?;
-    value_get(&response, CONTENT_TEXT_POINTER)?
+/// Extracts the text body from a `resources/read` JSON-RPC response.
+fn extract_resource_text(response: &Value, uri: &str) -> Result<String> {
+    value_get(response, CONTENT_TEXT_POINTER)?
         .as_str()
         .map(str::to_owned)
         .ok_or_else(|| anyhow!("{uri} resource must serve a text body: {response}"))
+}
+
+/// Extracts `schema_doc` markdown text from a structured `schema-doc` payload.
+fn extract_schema_doc(payload: &Value) -> Result<String> {
+    value_get(payload, "/schema_doc")?
+        .as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| anyhow!("schema-doc payload must include schema_doc text"))
+}
+
+/// The text body a `resources/read` of `uri` serves.
+fn resource_text(child: &mut McpChild, uri: &str) -> Result<String> {
+    let response = child.request(RESOURCES_READ_METHOD, &json!({ "uri": uri }))?;
+    extract_resource_text(&response, uri)
+}
+
+/// Calls `schema-doc` on an `McpHandle` and returns its markdown text.
+fn offline_schema_doc(mcp: &mut McpHandle) -> Result<String> {
+    let response = mcp.request(
+        "tools/call",
+        &json!({ "name": SCHEMA_DOC_TOOL, "arguments": {} }),
+    )?;
+    let result = response
+        .get("result")
+        .ok_or_else(|| anyhow!("schema-doc failed: {response}"))?;
+    extract_schema_doc(&structured_tool_result(result)?)
+}
+
+/// Reads a resource URI on an `McpHandle` and returns its text body.
+fn offline_resource_text(mcp: &mut McpHandle, uri: &str) -> Result<String> {
+    let response = mcp.request(RESOURCES_READ_METHOD, &json!({ "uri": uri }))?;
+    extract_resource_text(&response, uri)
 }
 
 #[test]
@@ -173,5 +204,37 @@ fn issue_110_duplicates_pages_omit_schema_doc_and_schema_doc_tool_serves_it() ->
         "schema-doc tool and deslop://schema resource must serve the same markdown"
     );
     let _ = child.finish();
+    Ok(())
+}
+
+#[test]
+fn schema_doc_and_schema_resource_answer_without_a_running_lsp() -> Result<()> {
+    // [MCP-RESOURCES] / #643: schema markdown is static and must not
+    // require a live deslop-lsp session.
+    let (_workspace, mut offline) = mcp_without_lsp()?;
+    let offline_tool = offline_schema_doc(&mut offline)?;
+    let offline_resource = offline_resource_text(&mut offline, SCHEMA_URI)?;
+    assert!(
+        offline_tool.len() > SCHEMA_DOC_MIN_CHARS,
+        "offline schema-doc must return the full markdown, got {} chars",
+        offline_tool.len()
+    );
+    assert_eq!(
+        offline_tool, offline_resource,
+        "offline schema-doc and deslop://schema must match"
+    );
+    let report_err = offline.request(RESOURCES_READ_METHOD, &json!({ "uri": REPORT_URI }))?;
+    assert!(
+        report_err.get("error").is_some(),
+        "deslop://report must still fail when no LSP is running: {report_err}"
+    );
+    let mut live = spawn_and_init()?;
+    let live_payload = structured_tool_result(&call_tool(&mut live, SCHEMA_DOC_TOOL, &json!({}))?)?;
+    let live_tool = extract_schema_doc(&live_payload)?;
+    assert_eq!(
+        offline_tool, live_tool,
+        "offline schema-doc must match the live server's schema-doc"
+    );
+    let _ = live.finish();
     Ok(())
 }

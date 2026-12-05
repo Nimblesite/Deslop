@@ -73,16 +73,13 @@ pub fn read_resource(backend: &dyn McpBackend, uri: &str) -> Result<Value, JsonR
                 }]
             }))
         }
-        SCHEMA_URI => {
-            let report = backend.report_get().map_err(backend_to_rpc)?;
-            Ok(json!({
-                "contents": [{
-                    (RESOURCE_URI_FIELD): SCHEMA_URI,
-                    (MIME_TYPE_FIELD): SCHEMA_MIME,
-                    "text": report.schema_doc.clone(),
-                }]
-            }))
-        }
+        SCHEMA_URI => Ok(json!({
+            "contents": [{
+                (RESOURCE_URI_FIELD): SCHEMA_URI,
+                (MIME_TYPE_FIELD): SCHEMA_MIME,
+                "text": deslop_core::report::SCHEMA_DOC,
+            }]
+        })),
         other => Err(jsonrpc_error(
             ErrorCode::InvalidParams,
             format!("unknown resource uri {other:?}"),

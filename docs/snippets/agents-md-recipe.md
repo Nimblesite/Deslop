@@ -12,15 +12,15 @@ The MCP rules below assume your client can actually call `deslop-mcp`. Configure
 
 **The binary you wire up is the one bundled inside the installed VSIX**, not a `cargo install` build. Building Deslop from source produces `target/release/deslop-mcp` for testing only — it is deliberately not installed onto `PATH`. Point your MCP client at the unpacked VSIX path so the agent talks to the exact binary the extension ships and stays version-locked to it.
 
-After `code --install-extension deslop-live-X.Y.Z-<target>.vsix`, the binary lives at:
+After installing the extension (from the Marketplace or via `code --install-extension deslop-live-X.Y.Z-<target>.vsix`), the binary lives at:
 
 ```
-~/.vscode/extensions/nimblesite.deslop-live-<VERSION>-<platform>/bin/<platform>/deslop-mcp
+~/.vscode/extensions/nimblesite.deslop-live-<VERSION>[-<platform>]/bin/<platform>/deslop-mcp
 ```
 
-`<platform>` is `darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`, or `win32-x64`. `<VERSION>` is the installed extension version — update it when you update the VSIX.
+Marketplace installs include the `-<platform>` suffix on the extension folder; `--install-extension <file>.vsix` omits it (`nimblesite.deslop-live-<VERSION>`). `<platform>` is `darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`, or `win32-x64`. `<VERSION>` is the installed extension version — update it when you update the VSIX.
 
-- **Claude Code:** `claude mcp add deslop -s user -- ~/.vscode/extensions/nimblesite.deslop-live-<VERSION>-<platform>/bin/<platform>/deslop-mcp --root .`
+- **Claude Code:** `claude mcp add deslop -s user -- ~/.vscode/extensions/nimblesite.deslop-live-<VERSION>[-<platform>]/bin/<platform>/deslop-mcp --root .`
 - **Codex (`~/.codex/config.toml`):**
   ```toml
   [mcp_servers.deslop]
@@ -48,7 +48,7 @@ This project runs **Deslop Live** — an MCP server (`deslop-mcp`) that exposes 
 
 Call `session {}` once and verify the absolute repository root. Start with `duplicates {"detail":"summary","limit":5}`. Omitted `kinds` inherits `.deslop.toml`'s `[total] include`, defaulting to `identical` and `nearly_identical`. Use `kinds:["identical"]` for exact copies; overrides affect only that call. Inspect `filters.kinds` and keep repository metrics separate from filtered cluster counts.
 
-If MCP is unavailable, stale, incompatible, or otherwise unreliable, first parse an existing `.deslop/deslop-report.json` or the project's custom JSON output. `.deslop/cache/live-report.json` is also a usable snapshot, but may predate incremental edits. Check the report's version and current source ranges before editing. If no usable report exists, run the versioned VSIX-bundled CLI from the repository root: `"/absolute/path/to/.vscode/extensions/nimblesite.deslop-live-<VERSION>-<platform>/bin/<platform>/deslop" . --notext --nohtml --no-color`. On Windows use the same bundle's `deslop.exe` with PowerShell's `&` operator. Read the resulting `.deslop/deslop-report.json`. Caching is on by default; keep the same root and config, do not use `--no-incremental`, and respect `[analysis] incremental = false` if configured.
+If MCP is unavailable, stale, incompatible, or otherwise unreliable, first parse an existing `.deslop/deslop-report.json` or the project's custom JSON output. `.deslop/cache/live-report.json` is also a usable snapshot, but may predate incremental edits. Check the report's version and current source ranges before editing. If no usable report exists, run the versioned VSIX-bundled CLI from the repository root: `"/absolute/path/to/.vscode/extensions/nimblesite.deslop-live-<VERSION>[-<platform>]/bin/<platform>/deslop" . --notext --nohtml --no-color`. On Windows use the same bundle's `deslop.exe` with PowerShell's `&` operator. Read the resulting `.deslop/deslop-report.json`. Caching is on by default; keep the same root and config, do not use `--no-incremental`, and respect `[analysis] incremental = false` if configured.
 
 A disk report cannot search an unwritten snippet. Read existing occurrences before authoring and use a fresh cached scan to verify changes. Failed tools and stale snapshots never prove that no duplicate exists. Complete instructions: https://deslop.live/docs/for-ai/.
 

@@ -31,7 +31,7 @@ Deslop is one engine shipped as three programs. They read the same `.deslop.toml
 
 | Program | What it does | When you use it |
 | --- | --- | --- |
-| `deslop-lsp` | The engine inside the editor. It analyses the workspace, keeps the result in memory and updates it on every file change. | Never directly. The editor starts it. |
+| `deslop-lsp` | The engine inside the editor. It analyses the workspace, keeps the result in memory and updates it on every file change. | Started automatically by the editor; in headless sessions without an editor, run `tail -f /dev/null \| deslop-lsp <repo> &` (see [AI Agents](/docs/ai-integration/#running-headless-without-an-editor)). |
 | `deslop-mcp` | The MCP server. It has no engine of its own; every tool call is a request to the running `deslop-lsp` for the same folder. | First choice while the editor is open on the repository. |
 | `deslop` | The command-line tool. It analyses the folder you give it, writes reports and exits. | When the MCP server is unavailable or misbehaving, in CI, and for HTML or JSON reports on disk. |
 
@@ -103,7 +103,7 @@ Every MCP answer comes from the editor's live analysis, which updates as files c
 | `compare-pair` | Get the engine's evidence for two specific occurrences. Clusters carry no pair measurements. |
 | `rescan` | Force a refresh, optionally limited to `paths` you just changed, when the analysis looks behind your edits. |
 | `session` | Check the workspace `root`, settings and cache state. Never call `set-embedding-model` unless the user explicitly asks for that model. |
-| `schema-doc` | Get the meaning of every field. Call it once per session. |
+| `schema-doc` | Get the meaning of every field. Call it once per session (works even when `deslop-lsp` is not running). |
 
 </div>
 

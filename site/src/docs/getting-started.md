@@ -68,10 +68,6 @@ curl -fsSL https://raw.githubusercontent.com/Nimblesite/Deslop/main/scripts/depl
 
 To install without `sudo`, run `export DESLOP_INSTALL_DIR=~/.local/bin` first and make sure that folder is on your `PATH`. To install a specific version, run `export DESLOP_TAG=vX.Y.Z` first.
 
-### Direct download
-
-Grab the per-platform archive from the [Releases page](/releases/) or the [latest GitHub release](https://github.com/Nimblesite/Deslop/releases/latest), then drop the binaries on your `PATH`.
-
 ## Run the CLI
 
 ```bash

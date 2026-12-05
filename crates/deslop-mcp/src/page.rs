@@ -73,7 +73,7 @@ pub fn build_page(
         .iter()
         .map(|cluster| occurrence_count(cluster))
         .sum();
-    let clusters = selected_page(&matched, shape);
+    let clusters = selected_page(&matched, shape, filters.path_contains.as_deref());
     let page = page_info(
         shape.pagination.offset,
         shape.pagination.limit,
@@ -103,7 +103,11 @@ pub fn build_page(
 }
 
 /// Selects, projects, and budgets the requested page.
-fn selected_page(matched: &[&ReportCluster], shape: PageShape) -> Vec<DuplicateCluster> {
+fn selected_page(
+    matched: &[&ReportCluster],
+    shape: PageShape,
+    path_contains: Option<&str>,
+) -> Vec<DuplicateCluster> {
     let start = shape.pagination.offset.min(matched.len());
     let end = start
         .saturating_add(shape.pagination.limit)
@@ -112,7 +116,7 @@ fn selected_page(matched: &[&ReportCluster], shape: PageShape) -> Vec<DuplicateC
     match shape.detail {
         Detail::Summary => selected
             .iter()
-            .map(|cluster| DuplicateCluster::Summary(cluster_summary(cluster)))
+            .map(|cluster| DuplicateCluster::Summary(cluster_summary(cluster, path_contains)))
             .collect(),
         Detail::Full => budgeted_full_rows(selected, shape.max_occurrences),
     }
@@ -159,7 +163,19 @@ fn page_metrics(report: &Report, include_per_file: bool) -> RepoMetrics {
 }
 
 /// Builds a compact cluster row: identity, rank, kind, and mass.
-fn cluster_summary(cluster: &ReportCluster) -> ClusterSummary {
+///
+/// When `path_contains` is active, `first_occurrence` surfaces the first
+/// occurrence matching that filter rather than an earlier sibling outside it.
+fn cluster_summary(cluster: &ReportCluster, path_contains: Option<&str>) -> ClusterSummary {
+    let representative = path_contains
+        .filter(|needle| !needle.is_empty())
+        .and_then(|needle| {
+            cluster
+                .occurrences
+                .iter()
+                .find(|item| item.path.to_string_lossy().contains(needle))
+        })
+        .or_else(|| cluster.occurrences.first());
     ClusterSummary {
         id: cluster.id.clone(),
         rank: cluster.rank,
@@ -169,7 +185,7 @@ fn cluster_summary(cluster: &ReportCluster) -> ClusterSummary {
         size_nodes: cluster.canonical_node_count,
         occurrence_count: cluster.occurrence_count,
         language: canonical_language(cluster).to_owned(),
-        first_occurrence: cluster.occurrences.first().map(occurrence_summary),
+        first_occurrence: representative.map(occurrence_summary),
     }
 }
 

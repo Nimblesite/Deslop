@@ -6,12 +6,20 @@
 //! [`PlannedEdit`]s onto LSP positions. No AST walking, no code
 //! emission here ([AUTOFIX-EXTRACT-CODE-ACTION] layering rule).
 
-use std::{collections::HashMap, path::Path};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
 
 use deslop_core::{
     live::report_for_range_in,
-    refactor::{self, ExtractMethodPlan},
-    report::Report,
+    refactor::{
+        self,
+        consolidate::{compute_consolidation_plan, ConsolidationOutcome},
+        ExtractMethodPlan,
+    },
+    report::{Report, ReportCluster},
+    OpenBuffers,
 };
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOrCommand, MessageType, Range, TextEdit, Uri,
@@ -35,25 +43,39 @@ pub const MERGE_ACTION_TITLE: &str = "Merge duplicates into one parameterised he
 pub const CONSOLIDATE_ACTION_TITLE: &str =
     "Consolidate identical duplicates into one canonical definition";
 
-/// Builds the `refactor.extract` actions for every eligible cluster
-/// intersecting `range` — one complete, atomically-applicable
-/// `WorkspaceEdit` per action, never a partial edit
-/// ([AUTOFIX-EXTRACT-CODE-ACTION]).
+/// Inputs needed to compute `textDocument/codeAction` offers for one range.
+#[derive(Debug)]
+pub struct CodeActionInput<'a> {
+    /// Lock-free snapshot of the current report.
+    pub report: &'a Report,
+    /// Workspace root for resolving relative occurrence paths.
+    pub workspace_root: &'a Path,
+    /// Lock-free snapshot of the buffers the report analysed.
+    pub buffers: &'a OpenBuffers,
+    /// Absolute path of the requested document.
+    pub path: &'a Path,
+    /// LSP URI of the requested document.
+    pub uri: &'a Uri,
+    /// Analysed UTF-8 source bytes of the requested document.
+    pub source: &'a [u8],
+    /// Requested editor selection range.
+    pub range: Range,
+}
+
+/// Builds the `refactor.extract` and `refactor.rewrite` actions for every
+/// eligible cluster intersecting `input.range` — one complete,
+/// atomically-applicable `WorkspaceEdit` per extract action, and rewrite
+/// offers only when preconditions admit a mechanical plan
+/// ([AUTOFIX-EXTRACT-CODE-ACTION], [AUTOFIX-CONSOLIDATE-SURFACE]).
 #[must_use]
-pub fn build_for_range(
-    report: &Report,
-    path: &Path,
-    uri: &Uri,
-    source: &[u8],
-    range: Range,
-) -> Vec<CodeActionOrCommand> {
-    let Ok(text) = std::str::from_utf8(source) else {
+pub fn build_for_range(input: &CodeActionInput<'_>) -> Vec<CodeActionOrCommand> {
+    let Ok(text) = std::str::from_utf8(input.source) else {
         return Vec::new();
     };
-    let start_byte = byte_for_position(text, range.start);
-    let end_byte = byte_for_position(text, range.end);
+    let start_byte = byte_for_position(text, input.range.start);
+    let end_byte = byte_for_position(text, input.range.end);
     let mut actions = Vec::new();
-    for cluster in &report_for_range_in(report, path, start_byte, end_byte) {
+    for cluster in &report_for_range_in(input.report, input.path, start_byte, end_byte) {
         let Some(parser) = cluster
             .occurrences
             .first()
@@ -61,15 +83,58 @@ pub fn build_for_range(
         else {
             continue;
         };
-        if let Some(plan) = plan_for_cluster(cluster, source, parser.as_ref()) {
-            actions.push(action_for_plan(uri, text, &plan));
+        if let Some(plan) = plan_for_cluster(cluster, input.source, parser.as_ref()) {
+            actions.push(action_for_plan(input.uri, text, &plan));
         } else if refactor::preconditions::eligible_ranges(cluster).is_some() {
             actions.push(rewrite_offer(cluster, MERGE_ACTION_TITLE));
-        } else if refactor::preconditions::consolidation_candidate(cluster) {
+        } else if can_consolidate(
+            cluster,
+            input.workspace_root,
+            input.buffers,
+            parser.as_ref(),
+        ) {
             actions.push(rewrite_offer(cluster, CONSOLIDATE_ACTION_TITLE));
         }
     }
     actions
+}
+
+/// True only when the consolidation planner admits a mechanical edit for
+/// `cluster`, preventing impossible offers from appearing in the editor menu
+/// ([AUTOFIX-CONSOLIDATE-SURFACE]).
+fn can_consolidate(
+    cluster: &ReportCluster,
+    workspace_root: &Path,
+    buffers: &OpenBuffers,
+    parser: &dyn deslop_core::lang::LanguageParser,
+) -> bool {
+    if !refactor::preconditions::consolidation_candidate(cluster) {
+        return false;
+    }
+    let Some(sources) = consolidation_sources(cluster, workspace_root, buffers) else {
+        return false;
+    };
+    matches!(
+        compute_consolidation_plan(cluster, &sources, parser),
+        Ok(ConsolidationOutcome::Mechanical(_))
+    )
+}
+
+/// Reads the analysed bytes for every visible occurrence file in `cluster`.
+fn consolidation_sources(
+    cluster: &ReportCluster,
+    workspace_root: &Path,
+    buffers: &OpenBuffers,
+) -> Option<HashMap<PathBuf, Vec<u8>>> {
+    let mut sources = HashMap::new();
+    for occurrence in cluster.occurrences.iter().filter(|entry| !entry.hidden) {
+        if sources.contains_key(&occurrence.path) {
+            continue;
+        }
+        let source = buffers.read(&workspace_root.join(&occurrence.path)).ok()?;
+        let _inserted = sources.insert(occurrence.path.clone(), source.bytes);
+    }
+    Some(sources)
 }
 
 /// The lazily-resolved `refactor.rewrite` offer shared by the merge

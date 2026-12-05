@@ -19,7 +19,7 @@ MCP is the agent's tool protocol. LSP connects the editor to its language server
 Open the repository with the Deslop extension enabled. Point the external agent at `deslop-mcp` inside that installed extension. On macOS and Linux the layout is:
 
 ```text
-~/.vscode/extensions/nimblesite.deslop-live-<VERSION>-<platform>/bin/<platform>/deslop-mcp
+~/.vscode/extensions/nimblesite.deslop-live-<VERSION>[-<platform>]/bin/<platform>/deslop-mcp
 ```
 
 Some installations omit the platform suffix on the extension directory. Use the actual directory. Windows uses `deslop-mcp.exe`. Set an absolute executable path and an absolute repository root in your client's MCP configuration. The [setup guide](https://deslop.live/docs/ai-integration/) has client-specific examples.
