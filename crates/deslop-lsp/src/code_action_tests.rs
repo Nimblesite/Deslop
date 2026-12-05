@@ -95,7 +95,7 @@ fn occurrence(path: &Path, span: (usize, usize)) -> ReportOccurrence {
 /// report covering its duplicated spans ([AUTOFIX-EXTRACT-TESTING]).
 struct Fixture {
     /// Kept alive so the written document stays on disk for the test.
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
     path: PathBuf,
     uri: Uri,
     source: String,
@@ -110,7 +110,16 @@ impl Fixture {
 
     /// Actions offered for `range` against a substitute path and buffer.
     fn actions_for(&self, path: &Path, source: &[u8], range: Range) -> Vec<CodeActionOrCommand> {
-        build_for_range(&self.report, path, &self.uri, source, range)
+        let buffers = deslop_core::OpenBuffers::default();
+        build_for_range(&CodeActionInput {
+            report: &self.report,
+            workspace_root: self.dir.path(),
+            buffers: &buffers,
+            path,
+            uri: &self.uri,
+            source,
+            range,
+        })
     }
 }
 
@@ -131,7 +140,7 @@ fn clustered_fixture(
     let uri = crate::backend::path_to_uri(&path).ok_or_else(|| anyhow!("absolute fixture path"))?;
     let report = report_with_cluster(&path, spans_of(&source)?);
     Ok(Fixture {
-        _dir: dir,
+        dir,
         path,
         uri,
         source,

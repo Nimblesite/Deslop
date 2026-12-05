@@ -197,16 +197,17 @@ impl LspBackend {
         // [AUTOFIX-EXTRACT-CODE-ACTION] [LIVE-OPEN-BUFFERS] The action is
         // computed against the text that report analysed: the open buffer
         // when the editor holds one, otherwise the file on disk.
-        let source = read_analysed_buffers(&self.analysed_buffers)
-            .read(&path)
-            .ok()?;
-        let actions = code_action::build_for_range(
-            &report,
-            &path,
-            &params.text_document.uri,
-            &source.bytes,
-            params.range,
-        );
+        let buffers = read_analysed_buffers(&self.analysed_buffers);
+        let source = buffers.read(&path).ok()?;
+        let actions = code_action::build_for_range(&code_action::CodeActionInput {
+            report: &report,
+            workspace_root: &self.workspace_root,
+            buffers: &buffers,
+            path: &path,
+            uri: &params.text_document.uri,
+            source: &source.bytes,
+            range: params.range,
+        });
         (!actions.is_empty()).then_some(actions)
     }
 

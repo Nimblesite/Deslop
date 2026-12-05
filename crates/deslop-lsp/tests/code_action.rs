@@ -429,3 +429,52 @@ fn drifted_fixture_resolve_disables_with_reason() -> Result<()> {
     );
     Ok(())
 }
+
+/// [AUTOFIX-CONSOLIDATE-SURFACE] / #350: a cross-file duplicate whose
+/// canonical definition is private cannot be consolidated mechanically; the
+/// action must not be offered when preconditions already guarantee refusal.
+#[test]
+fn private_cross_file_duplicate_does_not_offer_consolidate_action() -> Result<()> {
+    let mut session = FixtureSession::open("rust-consolidate")?;
+    let pub_actions = session.wait_for_actions("pricing_b.rs", (2, 5))?;
+    ensure!(
+        pub_actions
+            .iter()
+            .any(|action| action.pointer("/title").and_then(Value::as_str)
+                == Some(CONSOLIDATE_OFFER_TITLE)),
+        "control: public cross-file duplicate must offer consolidate action: {pub_actions:?}"
+    );
+    for file in ["pricing_a.rs", "pricing_b.rs"] {
+        let path = session.workspace.path().join(file);
+        let private = fs::read_to_string(&path)?.replace("pub fn ", "fn ");
+        fs::write(&path, private)?;
+    }
+    let _refreshed = session.call(
+        "workspace/executeCommand",
+        &json!({ "command": "deslop.lsp.refreshReport" }),
+    )?;
+    let report = session.call("deslop/reportGet", &json!({}))?;
+    let clusters = report
+        .pointer("/result/clusters")
+        .and_then(Value::as_array)
+        .context("report must carry clusters")?;
+    ensure!(
+        !clusters.is_empty(),
+        "private duplicate must still be reported as a cluster: {report}"
+    );
+    let params = session.code_action_params("pricing_b.rs", (2, 5))?;
+    let response = session.call("textDocument/codeAction", &params)?;
+    let offered = response
+        .pointer("/result")
+        .and_then(Value::as_array)
+        .is_some_and(|items| {
+            items.iter().any(|action| {
+                action.pointer("/title").and_then(Value::as_str) == Some(CONSOLIDATE_OFFER_TITLE)
+            })
+        });
+    ensure!(
+        !offered,
+        "private canonical duplicate must not offer consolidate action: {response}"
+    );
+    Ok(())
+}
