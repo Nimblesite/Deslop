@@ -196,6 +196,56 @@ fn duplicates_filters_by_path_contains() -> Result<()> {
 }
 
 #[test]
+fn duplicates_summary_path_contains_shows_matching_first_occurrence() -> Result<()> {
+    // [MCP-TOOL-DUPLICATES] / #645: summary rows under path_contains must
+    // surface the occurrence that matched the filter, not an earlier sibling
+    // outside the requested path.
+    let (mut child, beta_page) = init_and_tool_payload(
+        DUPLICATES_TOOL,
+        &json!({
+            (OFFSET_PARAM): 0,
+            (LIMIT_PARAM): QUERY_PAGE_LIMIT,
+            (DETAIL_FIELD): DETAIL_SUMMARY,
+            "path_contains": "Beta",
+        }),
+    )?;
+    assert_summary_first_occurrences_contain(&beta_page, "Beta")?;
+    let alpha_page = structured_tool_result(&call_tool(
+        &mut child,
+        DUPLICATES_TOOL,
+        &json!({
+            (OFFSET_PARAM): 0,
+            (LIMIT_PARAM): QUERY_PAGE_LIMIT,
+            (DETAIL_FIELD): DETAIL_SUMMARY,
+            "path_contains": "Alpha",
+        }),
+    )?)?;
+    assert_summary_first_occurrences_contain(&alpha_page, "Alpha")?;
+    let _ = child.finish();
+    Ok(())
+}
+
+/// Asserts a non-empty summary page has every `first_occurrence.path` matching `needle`.
+fn assert_summary_first_occurrences_contain(page: &Value, needle: &str) -> Result<()> {
+    let clusters = value_array(page, CLUSTERS_POINTER)?;
+    assert!(
+        !clusters.is_empty(),
+        "path_contains={needle} must match at least one cluster"
+    );
+    for cluster in &clusters {
+        let path = cluster
+            .pointer("/first_occurrence/path")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        assert!(
+            path.contains(needle),
+            "summary first_occurrence must match path_contains={needle:?}, got {path:?}: {cluster}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn duplicates_filters_by_min_size() -> Result<()> {
     let (child, page) = init_and_tool_payload(
         DUPLICATES_TOOL,
