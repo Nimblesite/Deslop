@@ -103,7 +103,7 @@ Every MCP answer comes from the editor's live analysis, which updates as files c
 | `compare-pair` | Get the engine's evidence for two specific occurrences. Clusters carry no pair measurements. |
 | `rescan` | Force a refresh, optionally limited to `paths` you just changed, when the analysis looks behind your edits. |
 | `session` | Check the workspace `root`, settings and cache state. Never call `set-embedding-model` unless the user explicitly asks for that model. |
-| `schema-doc` | Get the meaning of every field. Call it once per session. |
+| `schema-doc` | Get the meaning of every field. Call it once per session (works even when `deslop-lsp` is not running). |
 
 </div>
 
