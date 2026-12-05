@@ -15,9 +15,11 @@ import { repoRoot } from "../lib/repo-root.mjs";
 
 const workflow = readFileSync(resolve(repoRoot, ".github/workflows/release.yml"), "utf8");
 
-// VS Code appends the target triple to the extension directory for any VSIX
-// published with `--target`, so the documented directory must carry it too.
+// Marketplace installs append `-<platform>` to the extension directory while
+// `--install-extension <file>.vsix` omits it (#468/#469). Every generic
+// template path must therefore use `nimblesite.deslop-live-<VERSION>[-<platform>]`.
 const EXTENSION_DIRECTORY = "nimblesite.deslop-live-<VERSION>";
+const GENERIC_PLATFORM_SUFFIX = "-<platform>";
 const SKIPPED_DIRECTORIES = new Set(["node_modules", "target", ".git", "dist", "out", "_site", ".deslop-cache"]);
 const TEXT_EXTENSIONS = [".md", ".ts", ".mjs", ".json", ".njk", ".yml", ".rs", ".toml"];
 // [DEPLOY-EXTERNAL-MCP-CONSUMER] Words that put a paragraph about a config every
@@ -36,26 +38,32 @@ const tests = [
 
 runContractSuite(tests, "deployment docs contract");
 
-// The premise of the second test. If the release workflow ever stops publishing
-// per-target VSIXes, VS Code would drop the suffix and the un-suffixed path in
-// the docs would become correct — so assert the premise rather than leaving the
-// second test asserting something that quietly ceased to be true.
+// Both install premises (#469): the release workflow publishes per-target
+// VSIXes (Marketplace appends `-<platform>`), and `_vsix-install-code` installs
+// from a `.vsix` file (VS Code omits `-<platform>`).
 function releaseWorkflowPublishesPlatformSpecificVsixArtifacts() {
   if (!workflow.includes("--target ${{ matrix.vsix_target }}")) {
     throw new Error(
       "release workflow no longer packages per-target VSIXes; the documented extension directory suffix must be revisited",
     );
   }
+  const makefile = readFileSync(resolve(repoRoot, "Makefile"), "utf8");
+  if (!makefile.includes("_vsix-install-code:") || !makefile.includes("clients/vscode/deslop-live-*.vsix")) {
+    throw new Error(
+      "Makefile _vsix-install-code no longer installs from a local .vsix file; the optional-suffix contract must be revisited",
+    );
+  }
 }
 
-// A platform-specific VSIX unpacks to `<publisher>.<name>-<version>-<target>`,
-// so a documented path that goes straight from the version to `/bin` resolves to
-// nothing on every platform — which is exactly what shipped.
+// Marketplace installs unpack to `<dir>-<platform>` while file installs
+// (`--install-extension <file>.vsix`) unpack to `<dir>` without the suffix
+// (#468/#469). A generic template must therefore carry `[-<platform>]` rather
+// than unconditionally omitting or unconditionally requiring `-<platform>`.
 function documentedExtensionDirectoryCarriesItsPlatformTarget() {
-  const offenders = filesUnder(repoRoot).flatMap(unsuffixedReferences);
+  const offenders = filesUnder(repoRoot).flatMap(misstatedExtensionDirectoryReferences);
   if (offenders.length > 0) {
     throw new Error(
-      `the installed extension directory is ${EXTENSION_DIRECTORY}-<platform>; these paths omit the target and resolve to nothing:\n  ${offenders.join("\n  ")}`,
+      `generic VSIX paths must use ${EXTENSION_DIRECTORY}[-<platform>] (Marketplace appends -<platform>, file installs omit it):\n  ${offenders.join("\n  ")}`,
     );
   }
 }
@@ -132,13 +140,16 @@ function requireInOrder(text, needles, message) {
   }
 }
 
-function unsuffixedReferences(file) {
+function misstatedExtensionDirectoryReferences(file) {
   const text = readFileSync(file, "utf8");
   const references = [];
   for (let at = text.indexOf(EXTENSION_DIRECTORY); at >= 0; at = text.indexOf(EXTENSION_DIRECTORY, at + 1)) {
     const following = text.slice(at + EXTENSION_DIRECTORY.length);
-    if (following.startsWith("/") || following.startsWith("\\")) {
-      references.push(`${relative(repoRoot, file)}: …${EXTENSION_DIRECTORY}${following.slice(0, 24)}`);
+    const barePath = following.startsWith("/") || following.startsWith("\\");
+    const mandatoryGenericSuffix =
+      following.startsWith(`${GENERIC_PLATFORM_SUFFIX}/`) || following.startsWith(`${GENERIC_PLATFORM_SUFFIX}\\`);
+    if (barePath || mandatoryGenericSuffix) {
+      references.push(`${relative(repoRoot, file)}: …${EXTENSION_DIRECTORY}${following.slice(0, 28)}`);
     }
   }
   return references;
