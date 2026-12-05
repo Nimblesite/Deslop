@@ -69,10 +69,6 @@ curl -fsSL https://raw.githubusercontent.com/Nimblesite/Deslop/main/scripts/depl
 
 不想用 `sudo`？先运行 `export DESLOP_INSTALL_DIR=~/.local/bin`，并确保该目录在 `PATH` 中。要安装指定版本，先运行 `export DESLOP_TAG=vX.Y.Z`。
 
-### 直接下载
-
-从[发布页](/zh/releases/)或[最新的 GitHub release](https://github.com/Nimblesite/Deslop/releases/latest) 获取对应平台的归档文件，并将二进制文件放入你的 `PATH`。
-
 ## 运行 CLI
 
 ```bash
