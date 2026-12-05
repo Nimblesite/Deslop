@@ -738,6 +738,8 @@ jobs:
           node scripts/deployment/test-verifiers.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/release/test-release-publish-contract.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test clients/vscode/scripts/vscode-test-user-data-dir.test.mjs
 
       # [OUTPUT-SCHEMA-PATH-SEPARATOR] Every filter below names a suite whose
       # assertions compare a rendered path against the `/` spelling the output
