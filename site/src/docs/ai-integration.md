@@ -41,6 +41,8 @@ Every response is computed against the **live** workspace state. The editor serv
 
 ## Wire `deslop-mcp` into your client — point at the VSIX-bundled binary
 
+> **`deslop-mcp` requires a running `deslop-lsp` for the same `--root`.** It has no analysis engine of its own — every analysis tool delegates over local IPC to `deslop-lsp` (only `schema-doc` and `deslop://schema` answer without one). Opening the repository in VS Code starts `deslop-lsp` automatically; for terminal or headless sessions without an editor, see [Running headless without an editor](#running-headless-without-an-editor) below.
+
 `deslop-mcp` ships **inside the VS Code extension VSIX**. After you install the extension, every external MCP client (Claude Code, Claude Desktop, Codex, Cursor, Continue) should reference the unpacked VSIX binary by absolute path so the agent runs the exact binary the extension ships — version-locked to the VSIX, no `PATH` drift.
 
 Once the extension is installed from the Marketplace, the binary lives at:
@@ -107,6 +109,17 @@ Two things to know:
 
 - **There is no `deslop mcp` subcommand.** The `deslop` CLI runs one-shot and CI audits only; MCP is served by the **separate `deslop-mcp` binary**.
 - **Building from source does not put anything on `$PATH`.** Only the release-locked installers do: `brew`, `scoop`, and the published curl installer, which pins a release and verifies its checksum. A `cargo build` is pinned to nothing.
+
+### Running headless without an editor
+
+If no editor is open on the repository (for example, a terminal Claude Code session or a headless agent host), nothing has started `deslop-lsp` yet and analysis tool calls will return `LSP is not running`. Start `deslop-lsp <repo>` against the same root as `deslop-mcp --root <repo>` with its standard input held open so it stays alive until you stop it (no LSP client handshake is required):
+
+```bash
+# macOS / Linux — holds stdin open while deslop-lsp serves IPC for deslop-mcp
+tail -f /dev/null | deslop-lsp /absolute/path/to/your/repo &
+```
+
+When you only need a one-shot report in CI rather than live MCP queries, run `deslop /path/to/your/repo` directly instead of keeping a background language server running.
 
 ## The agent loop
 

@@ -13,18 +13,25 @@
 
 #![cfg(unix)]
 
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    path::PathBuf,
+    process::{Command, Stdio},
+};
 
 use anyhow::{anyhow, ensure, Result};
 use common::{
-    array_field, assert_production_embedding_models, call_tool, copied_fixture, fixture_with_lsp,
-    initialized_mcp, live_mcp_after_state_file, lsp_child::lsp_workspace_with_socket,
-    overwrite_beta_with_unique_class, spawn_lsp_and_wait_for_socket, structured_content, u64_field,
-    wait_for_state_then_init_mcp, McpHandle, MODELS_FIELD, NAME_FIELD,
+    array_field, assert_production_embedding_models, call_tool, copied_fixture, error_and_message,
+    fixture_with_lsp, initialized_mcp, live_mcp_after_state_file,
+    lsp_child::{lsp_workspace_with_socket, wait_for_path},
+    overwrite_beta_with_unique_class, request_duplicates_summary, spawn_lsp_and_wait_for_socket,
+    structured_content, u64_field, wait_for_state_then_init_mcp, ChildKillOnDrop, McpHandle,
+    MODELS_FIELD, NAME_FIELD, SOCKET_TIMEOUT,
 };
 use deslop_test_support::find_similar_fixture::{
     COPY_OF_SETTLE, LEDGER_FILE as LEDGER, LEDGER_SOURCE,
 };
+use deslop_test_support::workspace_bin;
 use serde_json::{json, Value};
 
 use crate::common;
@@ -384,4 +391,41 @@ fn cluster_touches_beta(cluster: &Value) -> bool {
                     .is_some_and(|path| path.ends_with("Beta.cs"))
             })
         })
+}
+
+/// [MCP-IPC-CLIENT] / #642: without a running `deslop-lsp`, `duplicates`
+/// returns `LSP is not running` (-32004). Starting `deslop-lsp <root>`
+/// headless with stdin held open (no editor `initialize` handshake) binds the
+/// IPC socket so the same `deslop-mcp` answers `duplicates` with real clusters.
+#[test]
+fn headless_lsp_with_open_stdin_serves_mcp_without_editor_handshake() -> Result<()> {
+    let workspace = copied_fixture()?;
+    let mut mcp = initialized_mcp(workspace.path())?;
+    let offline = request_duplicates_summary(&mut mcp, RESCAN_PAGE_LIMIT)?;
+    let (error, message) = error_and_message(&offline)?;
+    ensure!(
+        error.get("code").and_then(Value::as_i64) == Some(-32_004),
+        "expected -32004 without deslop-lsp: {offline}"
+    );
+    ensure!(
+        message.contains("LSP is not running"),
+        "expected LSP-not-running message: {message}"
+    );
+    let headless_lsp = Command::new(workspace_bin("deslop-lsp"))
+        .arg(workspace.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let _guard = ChildKillOnDrop(headless_lsp);
+    let endpoint = deslop_core::live::transport::endpoint_path(workspace.path());
+    wait_for_path(&endpoint, SOCKET_TIMEOUT)?;
+    let live = request_duplicates_summary(&mut mcp, RESCAN_PAGE_LIMIT)?;
+    let payload = structured_content(&live, REPORT_GET_TOOL)?;
+    let total = u64_field(&payload, "total_clusters")?;
+    ensure!(
+        total > 0,
+        "headless deslop-lsp must serve real clusters to deslop-mcp: {live}"
+    );
+    Ok(())
 }

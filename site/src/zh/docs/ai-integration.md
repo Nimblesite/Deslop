@@ -42,6 +42,8 @@ lang: zh
 
 ## 将 `deslop-mcp` 接入你的客户端——指向 VSIX 捆绑的二进制文件
 
+> **`deslop-mcp` 需要针对同一 `--root` 运行的 `deslop-lsp`。** 它本身没有分析引擎——每个分析工具都通过本地 IPC 委托给 `deslop-lsp`（仅 `schema-doc` 与 `deslop://schema` 可在无引擎时响应）。在 VS Code 中打开仓库会自动启动 `deslop-lsp`；如果在无编辑器的终端或无头会话中使用，请参见下文的「无编辑器时以无头模式运行」一节。
+
 `deslop-mcp` **随 VS Code 扩展 VSIX 一同发布**。安装扩展后，每个外部 MCP 客户端（Claude Code、Claude Desktop、Codex、Cursor、Continue）都应通过绝对路径引用解包后的 VSIX 二进制文件，这样智能体运行的就是扩展所发布的那个确切二进制文件——与 VSIX 版本锁定，不会发生 `PATH` 漂移。
 
 从 Marketplace 安装扩展后，二进制文件位于：
@@ -108,6 +110,17 @@ claude mcp add deslop -s user -- deslop-mcp --root .
 
 - **不存在 `deslop mcp` 子命令。** `deslop` CLI 只用于一次性运行和 CI 审计；MCP 由**独立的 `deslop-mcp` 二进制文件**提供。
 - **从源码构建不会把任何东西放到 `$PATH` 上。** 只有锁定发布版本的安装方式会这么做：`brew`、`scoop`，以及官方发布的 curl 安装脚本（它固定一个发布版本并校验其校验和）。`cargo build` 不固定任何版本。
+
+### 无编辑器时以无头模式运行
+
+如果仓库没有在编辑器中打开（例如终端中的 Claude Code 会话或无头智能体环境），则尚未启动 `deslop-lsp`，分析工具调用会返回 `LSP is not running`。请针对与 `deslop-mcp --root <repo>` 相同的根目录启动 `deslop-lsp <repo>`，并保持其标准输入打开以维持常驻（无需 LSP 客户端握手）：
+
+```bash
+# macOS / Linux — 保持 stdin 打开，使 deslop-lsp 持续为 deslop-mcp 提供 IPC 服务
+tail -f /dev/null | deslop-lsp /absolute/path/to/your/repo &
+```
+
+如果在 CI 中只需要一次性报告而不需要实时 MCP 查询，直接运行 `deslop /path/to/your/repo` 即可，无需在后台保持语言服务器运行。
 
 ## 智能体循环
 
