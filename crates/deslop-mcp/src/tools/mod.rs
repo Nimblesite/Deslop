@@ -202,7 +202,7 @@ fn dispatch_inner(
         "cluster-by-id" => call_cluster_by_id(backend, arguments),
         "rescan" => call_rescan(backend, arguments),
         "session" => call_session(backend, arguments),
-        "schema-doc" => call_schema_doc(backend),
+        "schema-doc" => call_schema_doc(),
         "merge-plan" => call_merge_plan(backend, arguments),
         other => Err(jsonrpc_error(
             crate::protocol::ErrorCode::MethodNotFound,
