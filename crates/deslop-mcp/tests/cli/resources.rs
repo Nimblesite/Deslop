@@ -26,13 +26,26 @@ const SCHEMA_TEST_PAGE_LIMIT: u64 = 2;
 /// report schema document).
 const SCHEMA_DOC_MIN_CHARS: usize = 1_000;
 
-/// The text body a `resources/read` of `uri` serves.
-fn resource_text(child: &mut McpChild, uri: &str) -> Result<String> {
-    let response = child.request(RESOURCES_READ_METHOD, &json!({ "uri": uri }))?;
-    value_get(&response, CONTENT_TEXT_POINTER)?
+/// Extracts the text body from a `resources/read` JSON-RPC response.
+fn extract_resource_text(response: &Value, uri: &str) -> Result<String> {
+    value_get(response, CONTENT_TEXT_POINTER)?
         .as_str()
         .map(str::to_owned)
         .ok_or_else(|| anyhow!("{uri} resource must serve a text body: {response}"))
+}
+
+/// Extracts `schema_doc` markdown text from a structured `schema-doc` payload.
+fn extract_schema_doc(payload: &Value) -> Result<String> {
+    value_get(payload, "/schema_doc")?
+        .as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| anyhow!("schema-doc payload must include schema_doc text"))
+}
+
+/// The text body a `resources/read` of `uri` serves.
+fn resource_text(child: &mut McpChild, uri: &str) -> Result<String> {
+    let response = child.request(RESOURCES_READ_METHOD, &json!({ "uri": uri }))?;
+    extract_resource_text(&response, uri)
 }
 
 /// Calls `schema-doc` on an `McpHandle` and returns its markdown text.
@@ -44,20 +57,13 @@ fn offline_schema_doc(mcp: &mut McpHandle) -> Result<String> {
     let result = response
         .get("result")
         .ok_or_else(|| anyhow!("schema-doc failed: {response}"))?;
-    let payload = structured_tool_result(result)?;
-    value_get(&payload, "/schema_doc")?
-        .as_str()
-        .map(str::to_owned)
-        .ok_or_else(|| anyhow!("schema-doc payload must include schema_doc text"))
+    extract_schema_doc(&structured_tool_result(result)?)
 }
 
 /// Reads a resource URI on an `McpHandle` and returns its text body.
 fn offline_resource_text(mcp: &mut McpHandle, uri: &str) -> Result<String> {
     let response = mcp.request(RESOURCES_READ_METHOD, &json!({ "uri": uri }))?;
-    value_get(&response, CONTENT_TEXT_POINTER)?
-        .as_str()
-        .map(str::to_owned)
-        .ok_or_else(|| anyhow!("{uri} resource must serve a text body: {response}"))
+    extract_resource_text(&response, uri)
 }
 
 #[test]
@@ -224,10 +230,7 @@ fn schema_doc_and_schema_resource_answer_without_a_running_lsp() -> Result<()> {
     );
     let mut live = spawn_and_init()?;
     let live_payload = structured_tool_result(&call_tool(&mut live, SCHEMA_DOC_TOOL, &json!({}))?)?;
-    let live_tool = value_get(&live_payload, "/schema_doc")?
-        .as_str()
-        .map(str::to_owned)
-        .ok_or_else(|| anyhow!("live schema-doc payload must include schema_doc text"))?;
+    let live_tool = extract_schema_doc(&live_payload)?;
     assert_eq!(
         offline_tool, live_tool,
         "offline schema-doc must match the live server's schema-doc"

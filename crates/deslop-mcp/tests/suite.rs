@@ -20,9 +20,6 @@ mod c_language;
 #[path = "languages/osprey.rs"]
 mod osprey_language;
 
-#[path = "transport/ipc_startup.rs"]
-mod transport_ipc_startup;
-
 #[path = "transport/workspace_paths.rs"]
 mod transport_workspace_paths;
 
