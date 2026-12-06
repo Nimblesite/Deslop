@@ -2,6 +2,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/deslop-index",
     "crates/deslop-core",
     "crates/deslop",
     "crates/deslop-lsp",
@@ -17,6 +18,7 @@ license = "MIT"
 repository = "https://github.com/Nimblesite/Deslop"
 
 [workspace.dependencies]
+deslop-index = { path = "crates/deslop-index" }
 anyhow = "=1.0.104"
 thiserror = "=2.0.20"
 clap = { version = "=4.6.7", features = ["derive"] }
@@ -30,7 +32,6 @@ predicates = "=3.1.4"
 tempfile = "=3.27.0"
 # [TEST-MEMORY-BINARY] Counting global allocator for the heap-bound test target.
 peak_alloc = "=0.3.0"
-mimalloc = { version = "=0.1.52", features = ["v2", "override"] }
 tree-sitter = "=0.26.12"
 tree-sitter-c-sharp = "=0.23.5"
 tree-sitter-rust = "=0.24.2"
@@ -47,6 +48,7 @@ tree-sitter-osprey = { git = "https://github.com/Nimblesite/osprey", rev = "093f
 tree-sitter-osprey-ml = { git = "https://github.com/Nimblesite/osprey", rev = "093f04242c7d8b2f56d8d5051dd813b9e9d280f3" }
 ignore = "=0.4.33"
 blake3 = "=1.8.7"
+rayon = "=1.12.0"
 humantime = "=2.4.0"
 sha2 = "=0.11.0"
 sysinfo = { version = "=0.39.6", default-features = false, features = ["system"] }
@@ -140,6 +142,7 @@ variant_size_differences = "deny"
 
 # Typos in lint names must fail, or a misspelt deny silently does nothing.
 unknown_lints = "deny"
+unexpected_cfgs = { level = "deny", check-cfg = ['cfg(kani)'] }
 missing_docs = "deny"
 missing_debug_implementations = "deny"
 unused_imports = "deny"

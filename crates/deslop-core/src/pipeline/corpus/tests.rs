@@ -268,3 +268,65 @@ fn cold_corpus_is_identical_for_any_worker_count() -> Result<(), String> {
     }
     Ok(())
 }
+
+/// A test-only parser whose `parse_and_normalize` panics on non-empty input,
+/// pinning that a panicking sharded parse worker returns `CoreError::ParseFailed`
+/// rather than unwinding through the persistent pool into the LSP host.
+#[derive(Debug)]
+struct PanickingParser;
+
+impl crate::lang::LanguageParser for PanickingParser {
+    fn spec(&self) -> &'static crate::lang::LanguageSpec {
+        crate::lang::python::PARSER.spec()
+    }
+
+    fn parse_and_normalize(
+        &self,
+        source: &[u8],
+        _file_id: crate::state::FileId,
+    ) -> Result<crate::ast::NormalizedNode, crate::CoreError> {
+        assert!(source.is_empty(), "deliberate parse worker panic");
+        Err(crate::CoreError::ParseFailed { language: "python" })
+    }
+}
+
+#[test]
+fn panicking_parse_worker_returns_parse_failed_instead_of_unwinding() -> Result<(), String> {
+    let tmp = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let mut registry = FileRegistry::new();
+    let mut files = Vec::new();
+    for index in 0..2 {
+        let path = tmp.path().join(format!("panic_{index}.py"));
+        std::fs::write(&path, b"def f(x):\n    return x + 1\n")
+            .map_err(|error| error.to_string())?;
+        let file_id = registry.register(path.clone());
+        files.push(crate::discover::DiscoveredFile {
+            path,
+            file_id,
+            extension: "py".to_owned(),
+            language: "python",
+        });
+    }
+    let parsers: Vec<Box<dyn crate::lang::LanguageParser>> = vec![Box::new(PanickingParser)];
+    let config = PipelineConfig {
+        root: tmp.path().to_path_buf(),
+        min_nodes: PARITY_MIN_NODES,
+        config_path: None,
+        embedding: crate::pipeline::config::EmbeddingSettings {
+            mode: crate::embedding::EmbeddingMode::Off,
+            provider: None,
+            batch_yield: None,
+            progress: None,
+        },
+        incremental: false,
+    };
+    let outcome = fingerprint_corpus_with_workers(&files, &parsers, &config, 2);
+    assert!(
+        matches!(
+            outcome,
+            Err(crate::CoreError::ParseFailed { language: "python" })
+        ),
+        "panicking parse worker must map to CoreError::ParseFailed, got {outcome:?}"
+    );
+    Ok(())
+}

@@ -85,16 +85,16 @@ pub(crate) fn split_noise_verbatim_families<S: BuildHasher + Sync>(
     sources: &HashMap<FileId, Vec<u8>>,
     file_languages: &HashMap<FileId, &'static str, S>,
     cache: &ParseCache,
-) -> Vec<FusedCluster> {
+) -> Result<Vec<FusedCluster>, crate::CoreError> {
     let inputs = SplitInputs {
         fused_clusters,
         fingerprints,
         sources,
         file_languages,
     };
-    let slots = decide_every_cluster(&inputs, cache);
+    let slots = decide_every_cluster(&inputs, cache)?;
     cache.log_noise_totals("noise_verbatim_split");
-    slots.into_iter().flatten().flatten().collect()
+    Ok(slots.into_iter().flatten().flatten().collect())
 }
 
 /// One replacement run per input cluster, held at that cluster's input
@@ -103,7 +103,7 @@ pub(crate) fn split_noise_verbatim_families<S: BuildHasher + Sync>(
 fn decide_every_cluster<S: BuildHasher + Sync>(
     inputs: &SplitInputs<'_, S>,
     cache: &ParseCache,
-) -> Vec<Option<Vec<FusedCluster>>> {
+) -> Result<Vec<Option<Vec<FusedCluster>>>, crate::CoreError> {
     let order = file_locality_order(inputs.fused_clusters, inputs.fingerprints);
     // One slot per input cluster; a split writes its families as a
     // run, an untouched cluster writes itself, both in input position.
@@ -112,9 +112,9 @@ fn decide_every_cluster<S: BuildHasher + Sync>(
     if noise_workers(order.len()) <= 1 {
         split_serially(&order, inputs, cache, &mut slots);
     } else {
-        split_across_workers(&order, inputs, cache, &mut slots);
+        split_across_workers(&order, inputs, cache, &mut slots)?;
     }
-    slots
+    Ok(slots)
 }
 
 /// The corpus every cluster's decision reads, gathered so a worker
@@ -189,19 +189,20 @@ fn split_across_workers<S: BuildHasher + Sync>(
     inputs: &SplitInputs<'_, S>,
     cache: &ParseCache,
     slots: &mut [Option<Vec<FusedCluster>>],
-) {
+) -> Result<(), crate::CoreError> {
     let progress = Progress::new(order.len());
     let (claimed, _states) = crate::shard::map_chunks(
         order.chunks(NOISE_CHUNK_CLUSTERS),
         noise_workers(order.len()),
         || (),
         |(), chunk| decide_chunk(chunk, inputs, cache, &progress),
-    );
+    )?;
     for (position, replacement) in claimed.into_iter().flatten() {
         if let Some(slot) = slots.get_mut(position) {
             *slot = Some(replacement);
         }
     }
+    Ok(())
 }
 
 /// Decides one claimed chunk against the worker's own cache.

@@ -134,11 +134,15 @@ pub struct ClusterBuildInputs<'a, L: BuildHasher> {
 /// [`crate::pair::cluster_by_transitive_closure`]. Each `FusedCluster`
 /// references fingerprint indices; this materialises the full [`Cluster`]
 /// so ranking and rendering need not know how the cluster was discovered.
-#[must_use]
+///
+/// # Errors
+///
+/// Returns [`crate::CoreError::WorkerPool`] if the persistent worker pool
+/// cannot be created.
 pub fn build_ranked_fused_clusters<L: BuildHasher + Sync>(
     inputs: &ClusterBuildInputs<'_, L>,
-) -> Vec<Cluster> {
-    build_ranked_fused_clusters_reusing(inputs, &|_| None).clusters
+) -> Result<Vec<Cluster>, crate::CoreError> {
+    Ok(build_ranked_fused_clusters_reusing(inputs, &|_| None)?.clusters)
 }
 
 /// [PIPELINE-INCREMENTAL-ANALYSIS-CLUSTERS] One fused cluster's fold:
@@ -166,9 +170,9 @@ pub(crate) struct RankedBuild {
 pub(crate) fn build_ranked_fused_clusters_reusing<L: BuildHasher + Sync>(
     inputs: &ClusterBuildInputs<'_, L>,
     reuse: FoldReuse<'_>,
-) -> RankedBuild {
+) -> Result<RankedBuild, crate::CoreError> {
     let scopes = DeclarationScopes::new(inputs.trees, inputs.file_languages);
-    let (folds, folded) = folds_of(inputs, &scopes, reuse);
+    let (folds, folded) = folds_of(inputs, &scopes, reuse)?;
     let drafts = inputs
         .fused_clusters
         .iter()
@@ -192,11 +196,11 @@ pub(crate) fn build_ranked_fused_clusters_reusing<L: BuildHasher + Sync>(
         inputs.fused_clusters.len(),
         dropped_below_min_members,
     );
-    RankedBuild {
+    Ok(RankedBuild {
         clusters: collapsed,
         folds,
         folded,
-    }
+    })
 }
 
 /// Every fused cluster's fold, reused where `reuse` has one, and how many
@@ -210,7 +214,7 @@ fn folds_of<L: BuildHasher + Sync>(
     inputs: &ClusterBuildInputs<'_, L>,
     scopes: &DeclarationScopes<'_, impl BuildHasher + Sync>,
     reuse: FoldReuse<'_>,
-) -> (Vec<Folded>, usize) {
+) -> Result<(Vec<Folded>, usize), crate::CoreError> {
     let workers = crate::shard::worker_count(inputs.fused_clusters.len(), FOLD_SHARD_MIN_CLUSTERS);
     let (chunks, _states) = crate::shard::map_chunks(
         inputs.fused_clusters.chunks(FOLD_CHUNK_CLUSTERS),
@@ -227,10 +231,10 @@ fn folds_of<L: BuildHasher + Sync>(
                 })
                 .collect::<Vec<(Folded, bool)>>()
         },
-    );
+    )?;
     let rows: Vec<(Folded, bool)> = chunks.into_iter().flatten().collect();
     let folded = rows.iter().filter(|(_, fresh)| *fresh).count();
-    (rows.into_iter().map(|(groups, _)| groups).collect(), folded)
+    Ok((rows.into_iter().map(|(groups, _)| groups).collect(), folded))
 }
 
 /// Emits the structured GH#45 ranked-cluster distribution summary.

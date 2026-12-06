@@ -99,6 +99,18 @@ pub(super) fn eligible_pair(nodes: usize) -> CandidatePair {
     }
 }
 
+/// Runs the sharded entry point over `pairs` and maps pool errors to `String`.
+fn run_sharded(
+    pairs: &mut [CandidatePair],
+    fingerprints: &[Fingerprint],
+    trees: &[NormalizedNode],
+    sources: &std::collections::HashMap<FileId, Vec<u8>>,
+    languages: &std::collections::HashMap<FileId, &'static str>,
+) -> Result<(), String> {
+    apply_shared_subtree_rescue(pairs, fingerprints, &trees, sources, languages, CORE_FLOOR)
+        .map_err(|error| error.to_string())
+}
+
 /// Twice [`MIN_SHARD_WORK`] pairs must measure identically whether
 /// the population runs through the (thread-pooling) entry point or
 /// one `run_shard` over the whole list — the serial reference a
@@ -137,14 +149,7 @@ fn sharded_rescue_matches_serial_outcomes() -> Result<(), String> {
 
     // The threaded entry point — whichever core count routes it.
     let mut sharded = fixture();
-    apply_shared_subtree_rescue(
-        &mut sharded,
-        &fingerprints,
-        &trees,
-        &sources,
-        &languages,
-        CORE_FLOOR,
-    );
+    run_sharded(&mut sharded, &fingerprints, &trees, &sources, &languages)?;
 
     // The serial reference: one measurer, one tally, every pair.
     let mut serial = fixture();

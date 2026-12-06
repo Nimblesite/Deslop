@@ -143,11 +143,11 @@ pub(crate) fn recover_copy_pairs_reusing<W: CopyWeld + Send>(
     fingerprints: &[Fingerprint],
     open: &(impl Fn() -> W + Sync),
     reuse: RecoveryReuse<'_>,
-) -> Recovery {
+) -> Result<Recovery, crate::CoreError> {
     log_recovery_workload(families, fingerprints);
     pairs.sort_unstable_by_key(|pair| (pair.left, pair.right));
     let probed = Probed::default();
-    let walks = recovered_pairs(families, fingerprints, open, pairs, &probed, reuse);
+    let walks = recovered_pairs(families, fingerprints, open, pairs, &probed, reuse)?;
     let walked = walks.iter().filter(|walk| walk.walked).count();
     let by_family: Vec<(usize, Vec<CandidatePair>)> = walks
         .into_iter()
@@ -165,7 +165,7 @@ pub(crate) fn recover_copy_pairs_reusing<W: CopyWeld + Send>(
             .iter()
             .flat_map(|(_, pairs)| pairs.iter().copied()),
     );
-    Recovery { by_family, walked }
+    Ok(Recovery { by_family, walked })
 }
 
 /// A shape family with its index.
@@ -194,7 +194,7 @@ fn recovered_pairs<W: CopyWeld + Send>(
     existing: &[CandidatePair],
     probed: &Probed,
     reuse: RecoveryReuse<'_>,
-) -> Vec<FamilyWalk> {
+) -> Result<Vec<FamilyWalk>, crate::CoreError> {
     let (large, small): (Vec<IndexedFamily<'_>>, Vec<IndexedFamily<'_>>) = families
         .iter()
         .enumerate()
@@ -210,19 +210,27 @@ fn recovered_pairs<W: CopyWeld + Send>(
                 .iter()
                 .map(|&(index, family)| {
                     walk_or_reuse(index, family, reuse, || {
-                        family_pairs(family, fingerprints, weld, existing, probed)
+                        Ok(family_pairs(family, fingerprints, weld, existing, probed))
                     })
                 })
-                .collect::<Vec<FamilyWalk>>()
+                .collect::<Result<Vec<FamilyWalk>, crate::CoreError>>()
         },
-    );
+    )?;
     let pool = WeldPool::new(open);
-    let large_walks = large.iter().map(|&(index, family)| {
-        walk_or_reuse(index, family, reuse, || {
-            large_family_pairs(family, fingerprints, &pool, existing, probed)
+    let small_walks = chunks
+        .into_iter()
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .flatten();
+    let large_walks: Vec<FamilyWalk> = large
+        .iter()
+        .map(|&(index, family)| {
+            walk_or_reuse(index, family, reuse, || {
+                large_family_pairs(family, fingerprints, &pool, existing, probed)
+            })
         })
-    });
-    chunks.into_iter().flatten().chain(large_walks).collect()
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(small_walks.chain(large_walks).collect())
 }
 
 /// `family`'s reused pairs, or its pairs walked by `walk`.
@@ -230,19 +238,19 @@ fn walk_or_reuse(
     family: usize,
     members: &FusedCluster,
     reuse: RecoveryReuse<'_>,
-    walk: impl FnOnce() -> Vec<CandidatePair>,
-) -> FamilyWalk {
+    walk: impl FnOnce() -> Result<Vec<CandidatePair>, crate::CoreError>,
+) -> Result<FamilyWalk, crate::CoreError> {
     match reuse(members) {
-        Some(pairs) => FamilyWalk {
+        Some(pairs) => Ok(FamilyWalk {
             family,
             pairs,
             walked: false,
-        },
-        None => FamilyWalk {
+        }),
+        None => Ok(FamilyWalk {
             family,
-            pairs: walk(),
+            pairs: walk()?,
             walked: true,
-        },
+        }),
     }
 }
 
@@ -263,7 +271,7 @@ fn large_family_pairs<W: CopyWeld + Send>(
     pool: &WeldPool<'_, W>,
     existing: &[CandidatePair],
     probed: &Probed,
-) -> Vec<CandidatePair> {
+) -> Result<Vec<CandidatePair>, crate::CoreError> {
     let groups = recovery_hash_groups(family, fingerprints);
     let small: Vec<(usize, &[usize])> = groups
         .iter()
@@ -272,7 +280,7 @@ fn large_family_pairs<W: CopyWeld + Send>(
         .map(|(index, members)| (index, members.as_slice()))
         .collect();
     let mut by_group: Vec<Vec<CandidatePair>> = vec![Vec::new(); groups.len()];
-    for (index, pairs) in small_group_pairs(&small, pool, existing, probed) {
+    for (index, pairs) in small_group_pairs(&small, pool, existing, probed)? {
         if let Some(slot) = by_group.get_mut(index) {
             *slot = pairs;
         }
@@ -282,11 +290,11 @@ fn large_family_pairs<W: CopyWeld + Send>(
             let workers =
                 crate::shard::worker_count(members.len(), PARALLEL_GROUP_MIN_MEMBERS_PER_WORKER);
             if let Some(slot) = by_group.get_mut(index) {
-                *slot = parallel_group_pairs(members, pool, workers, existing, probed);
+                *slot = parallel_group_pairs(members, pool, workers, existing, probed)?;
             }
         }
     }
-    by_group.into_iter().flatten().collect()
+    Ok(by_group.into_iter().flatten().collect())
 }
 
 /// The welded pairs of each small hash group, keyed by the group's
@@ -296,7 +304,7 @@ fn small_group_pairs<W: CopyWeld + Send>(
     pool: &WeldPool<'_, W>,
     existing: &[CandidatePair],
     probed: &Probed,
-) -> Vec<(usize, Vec<CandidatePair>)> {
+) -> Result<Vec<(usize, Vec<CandidatePair>)>, crate::CoreError> {
     let workers = crate::shard::worker_count(groups.len(), RECOVERY_SHARD_MIN_FAMILIES);
     let (chunks, welds) = crate::shard::map_chunks(
         groups.chunks(RECOVERY_CHUNK_FAMILIES),
@@ -310,9 +318,9 @@ fn small_group_pairs<W: CopyWeld + Send>(
                 })
                 .collect::<Vec<(usize, Vec<CandidatePair>)>>()
         },
-    );
+    )?;
     pool.release(welds);
-    chunks.into_iter().flatten().collect()
+    Ok(chunks.into_iter().flatten().collect())
 }
 
 /// Only equal hashes can add structural edges, so a family is walked one

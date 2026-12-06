@@ -1,0 +1,88 @@
+{
+  "_doc": "Single source of truth for Deslop's formal verification ratchet. Ratchet only — never remove a theorem or Kani harness, never shrink a harness domain_bound, never lower a count, never raise a max_rss_mb ceiling, and never introduce sorry/admit or non-core axioms. Enforced by scripts/repository/formal-verification-ratchet.mjs in make lint and make kani.",
+  "pins": {
+    "lean": "leanprover/lean4:v4.25.0",
+    "kani": "0.68.0"
+  },
+  "allowed_lean_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "min_lean_theorems": 16,
+  "lean_theorems": [
+    "countP_le_length",
+    "countP_append",
+    "exists_of_countP_pos",
+    "pigeonhole_prefix",
+    "nodup_length_le_of_subset",
+    "prefix_filter_ordered_asym",
+    "prefix_filter_ordered",
+    "mostly_shared_min_common",
+    "jaccard_implies_min_overlap",
+    "anchor_weight_bound",
+    "consistent_rename_half_identity",
+    "consistent_rename_has_varying_match",
+    "union_find_connectivity_exact",
+    "reach_trans",
+    "reach_symm",
+    "posting_tail_shortcut_sound"
+  ],
+  "min_kani_harnesses": 9,
+  "kani_harnesses": [
+    {
+      "name": "disjoint_sets_exact_equivalence_closure",
+      "domain": "4 nodes x <=4 unions, exact 4x4 closure",
+      "domain_bound": 4,
+      "max_rss_mb": 3072
+    },
+    {
+      "name": "disjoint_sets_union_preserves_prior_connectivity",
+      "domain": "4 nodes x 2 unions + left-root contract",
+      "domain_bound": 4,
+      "max_rss_mb": 3072
+    },
+    {
+      "name": "posting_tail_shortcut_is_sound",
+      "domain": "4 nodes x 4 interleaved push|union|recheck steps",
+      "domain_bound": 4,
+      "max_rss_mb": 4096
+    },
+    {
+      "name": "map_chunks_preserves_order",
+      "domain": "3 workers x 0..=2 chunks over 4 positions",
+      "domain_bound": 4,
+      "max_rss_mb": 2048
+    },
+    {
+      "name": "mostly_shared_min_bound_and_symmetry",
+      "domain": "2 sets x 6-element universe (masks < 64)",
+      "domain_bound": 64,
+      "max_rss_mb": 512
+    },
+    {
+      "name": "prefix_len_for_copy_share_sound",
+      "domain": "set_len <= 64",
+      "domain_bound": 64,
+      "max_rss_mb": 512
+    },
+    {
+      "name": "copy_families_index_is_exact",
+      "domain": "3 sets x 6-element universe (masks < 64; 23^4=279,841 exhaustive in tests)",
+      "domain_bound": 64,
+      "max_rss_mb": 4096
+    },
+    {
+      "name": "sets_are_copies_index_is_exact",
+      "domain": "3 sets x 6-element universe (masks < 64)",
+      "domain_bound": 64,
+      "max_rss_mb": 2048
+    },
+    {
+      "name": "some_pair_copied_across_groups_is_exact",
+      "domain": "3 sets x 6-element universe (masks < 64) x 3 groups",
+      "domain_bound": 64,
+      "max_rss_mb": 4096
+    }
+  ]
+}

@@ -137,46 +137,50 @@ pub(super) fn parallel_file_work(
     );
     let incremental = config.incremental;
     let min_nodes_config = config.min_nodes;
-    let mut shards: Vec<Vec<Option<FileWork>>> = Vec::with_capacity(workers);
-    let joined = std::thread::scope(|scope| {
-        let mut handles = Vec::with_capacity(workers);
-        for chunk in ordered.chunks(shard_size) {
-            let cache_path = cache_base;
-            handles.push(scope.spawn(move || {
-                let mut shard_files: Vec<Option<FileWork>> = Vec::with_capacity(chunk.len());
-                // The cold path has no cache and no live-blob
-                // retention, so this shard state stays empty.
-                let mut state = PassState::default();
-                for discovered in chunk {
-                    // A failed shard fails the build; its counters die
-                    // with it.
-                    shard_files.push(process_or_skip(
+    let (results, _states) = crate::shard::map_chunks(
+        ordered.chunks(shard_size),
+        workers,
+        || (),
+        |(), chunk| {
+            let mut shard_files: Vec<Option<FileWork>> = Vec::with_capacity(chunk.len());
+            // The cold path has no cache and no live-blob
+            // retention, so this shard state stays empty.
+            let mut state = PassState::default();
+            for discovered in chunk {
+                // A panicked parse worker must fail the build with CoreError::ParseFailed
+                // carrying the actual language instead of unwinding into the LSP host.
+                let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    process_or_skip(
                         discovered,
                         parsers,
-                        cache_path,
+                        cache_base,
                         incremental,
                         min_nodes_config,
                         min_nodes_usize,
                         &mut state,
-                    )?);
-                }
-                Ok((shard_files, state))
-            }));
-        }
-        for handle in handles {
-            // A panicked parse worker must fail the build, never
-            // silently drop its files.
-            let (shard_files, state) = handle.join().map_err(|_| CoreError::ParseFailed {
-                language: "unknown",
-            })??;
-            shards.push(shard_files);
-            state_out.build.absorb(&state.build);
-            state_out.skipped.extend(state.skipped);
-            add_cache_stats(&mut state_out.cache_stats, &state.cache_stats);
-        }
-        Ok(())
-    });
-    joined?;
+                    )
+                }));
+                let work = match caught {
+                    Ok(outcome) => outcome?,
+                    Err(_) => {
+                        return Err(CoreError::ParseFailed {
+                            language: discovered.language,
+                        });
+                    }
+                };
+                shard_files.push(work);
+            }
+            Ok((shard_files, state))
+        },
+    )?;
+    let mut shards: Vec<Vec<Option<FileWork>>> = Vec::with_capacity(results.len());
+    for result in results {
+        let (shard_files, state) = result?;
+        shards.push(shard_files);
+        state_out.build.absorb(&state.build);
+        state_out.skipped.extend(state.skipped);
+        add_cache_stats(&mut state_out.cache_stats, &state.cache_stats);
+    }
     // Exact capacity for the flat fingerprint vector from the counted
     // records; signatures are per-file segments and need no reserve.
     // The ordered merge moves each file's products in, one shard at a

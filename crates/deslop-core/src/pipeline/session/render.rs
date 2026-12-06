@@ -40,6 +40,14 @@ mod stage_ledger;
 use lazy_trees::LazyTrees;
 use stage_ledger::StageLedger;
 
+/// The post-split outputs handed into cluster materialisation: clone
+/// clusters, shape families (as fingerprints), and informational candidates.
+type Partitioned = (
+    Vec<crate::pair::FusedCluster>,
+    Vec<Vec<crate::fingerprint::Fingerprint>>,
+    Vec<crate::pair::FusedCluster>,
+);
+
 impl PipelineSession {
     /// Runs clustering + ranking + rendering over the current
     /// in-memory corpus. Returns a freshly rendered [`Report`].
@@ -137,7 +145,7 @@ impl PipelineSession {
             &self.file_languages,
             usize::try_from(self.min_nodes).unwrap_or(usize::MAX),
         );
-        let measured = self.rescue_carrying(&mut pairs, &trees, &rescue_context, &mut verdicts);
+        let measured = self.rescue_carrying(&mut pairs, &trees, &rescue_context, &mut verdicts)?;
         ledger.record(
             "shared_subtree_rescue",
             measured,
@@ -153,14 +161,14 @@ impl PipelineSession {
             rescue_context,
         );
         let (fused_clusters, shape_families, informational_candidates) =
-            self.partition_and_split(pairs, &trees, &parse_cache, &mut ledger, &mut verdicts);
+            self.partition_and_split(pairs, &trees, &parse_cache, &mut ledger, &mut verdicts)?;
         let ranked = information::RankedInputs {
             fingerprints,
             clones: &fused_clusters,
             information: &informational_candidates,
             trees: &trees,
         };
-        let clusters = self.ranked_clusters(&ranked, &judge, &mut ledger, &mut verdicts);
+        let clusters = self.ranked_clusters(&ranked, &judge, &mut ledger, &mut verdicts)?;
         verdicts.function_runs_answered(trees.function_runs());
         let pair_ledger = pair_ledger.map(|ledger| ledger.with_verdicts(verdicts.finish()));
         // A file the corpus build parsed that no longer parses would leave a
@@ -174,6 +182,7 @@ impl PipelineSession {
             trees_parsed = trees.parsed(),
             trees_available = trees.files(),
             footprint_mib = crate::observe::footprint_mib(),
+            threads_spawned = crate::state::threads_spawned(),
             "render complete"
         );
         ledger.log_summary();
@@ -204,7 +213,7 @@ impl PipelineSession {
             boilerplate_ranges: &self.boilerplate_ranges,
             diff: self.diff_scope.as_ref(),
             parse_cache: &parse_cache,
-        });
+        })?;
         Ok((report, pair_ledger))
     }
 
@@ -219,11 +228,7 @@ impl PipelineSession {
         parse_cache: &ParseCache,
         ledger: &mut StageLedger,
         verdicts: &mut VerdictPass,
-    ) -> (
-        Vec<crate::pair::FusedCluster>,
-        Vec<Vec<crate::fingerprint::Fingerprint>>,
-        Vec<crate::pair::FusedCluster>,
-    ) {
+    ) -> Result<Partitioned, CoreError> {
         let fingerprints = self.store.fingerprints();
         // [CLONE-NOISE-VERBATIM-SUBGROUP-FAMILY] The shape family: every
         // member the saturated candidates connect *before* the content
@@ -239,7 +244,7 @@ impl PipelineSession {
             trees,
             parse_cache,
             verdicts,
-        );
+        )?;
         let walked = recovery.walked;
         verdicts.families_recovered(&shape_families, recovery);
         verdicts.recovered(
@@ -253,7 +258,7 @@ impl PipelineSession {
             stage_started,
         );
         let stage_started = Instant::now();
-        let judged = self.gate_carrying(&mut pairs, trees, parse_cache, verdicts);
+        let judged = self.gate_carrying(&mut pairs, trees, parse_cache, verdicts)?;
         ledger.record("pair_content_gate", judged, pairs.len(), stage_started);
         let rescue_output = pairs.len();
         let stage_started = Instant::now();
@@ -295,7 +300,7 @@ impl PipelineSession {
             &self.sources,
             &self.file_languages,
             parse_cache,
-        );
+        )?;
         ledger.record(
             "noise_verbatim_split",
             noise_input,
@@ -304,7 +309,7 @@ impl PipelineSession {
         );
         let (clones, families) =
             attach_shape_families(fused_clusters, &shape_families, fingerprints);
-        (clones, families, shape_families)
+        Ok((clones, families, shape_families))
     }
 
     /// The LSH/pair construction half of the render: builds the candidate

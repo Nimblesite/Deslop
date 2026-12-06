@@ -25,7 +25,7 @@ fn convicted_low_structure_noise_stays_out_of_ranked_report() -> Result<()> {
     let mut fixture = ReportFixture::new(scan_root, "python");
 
     let clusters = threshold_false_positive_clusters(&mut fixture);
-    let report = fixture.render(&clusters);
+    let report = fixture.render(&clusters)?;
     let visible_clusters = crate::common::clusters::visible_clusters(&report);
 
     assert_eq!(

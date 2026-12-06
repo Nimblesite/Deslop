@@ -115,6 +115,13 @@ impl Corpus {
             &self.languages,
             &ParseCache::new(),
         )
+        .unwrap_or_else(|error| {
+            assert!(
+                error.to_string().is_empty(),
+                "split_noise_verbatim_families failed: {error}"
+            );
+            Vec::new()
+        })
     }
 }
 

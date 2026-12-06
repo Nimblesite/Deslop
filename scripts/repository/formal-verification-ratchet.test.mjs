@@ -1,0 +1,167 @@
+// [FORMAL-VERIFICATION-RATCHET] Self-test for formal-verification-ratchet.mjs.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { repoRoot } from "../lib/repo-root.mjs";
+import {
+  auditLeanAxiomOutput,
+  checkHarnessRss,
+  checkMonotonicUpgrade,
+  checkRatchet,
+  loadMergeBaseRatchet,
+  parsePeakRssMb,
+} from "./formal-verification-ratchet.mjs";
+
+function stageCopy() {
+  const dir = mkdtempSync(join(tmpdir(), "deslop-fv-ratchet-"));
+  for (const rel of [
+    ".github/formal-verification-ratchet.json",
+    ".github/workflows/ci.yml",
+    ".devcontainer/devcontainer.json",
+    "proofs/lean-toolchain",
+    "proofs/RecoveryIndex.lean",
+    "proofs/CheckAxioms.lean",
+    "crates/deslop-index/src",
+  ]) {
+    cpSync(join(repoRoot, rel), join(dir, rel), { recursive: true });
+  }
+  return dir;
+}
+
+test("[FORMAL-VERIFICATION-RATCHET] real repository passes ratchet", () => {
+  const result = checkRatchet(repoRoot);
+  assert.deepEqual(result.failures, []);
+  assert.ok(result.leanCount >= 16);
+  assert.ok(result.kaniCount >= 9);
+});
+
+test("[FORMAL-VERIFICATION-RATCHET] rejects sorry in Lean proof and missing Kani harness", () => {
+  const dir = stageCopy();
+  try {
+    const leanPath = join(dir, "proofs/RecoveryIndex.lean");
+    writeFileSync(leanPath, `${readFileSync(leanPath, "utf8")}\ntheorem bad : True := by sorry\n`);
+    const kaniPath = join(dir, "crates/deslop-index/src/shard_order.rs");
+    writeFileSync(kaniPath, readFileSync(kaniPath, "utf8").replace("map_chunks_preserves_order", "renamed_away"));
+    const result = checkRatchet(dir, { checkMergeBase: false });
+    assert.ok(result.failures.some((msg) => msg.includes("sorry/admit")));
+    assert.ok(result.failures.some((msg) => msg.includes("map_chunks_preserves_order")));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("[FORMAL-VERIFICATION-RATCHET] rejects sorryAx or custom axiom in axiom audit output", () => {
+  const output = [
+    "'DeslopProofs.good' depends on axioms: [propext, Quot.sound]",
+    "'DeslopProofs.gutted' depends on axioms: [propext, sorryAx]",
+  ].join("\n");
+  const failures = auditLeanAxiomOutput(output, ["good", "gutted"], ["propext", "Classical.choice", "Quot.sound"]);
+  assert.ok(failures.some((msg) => msg.includes("sorryAx")));
+});
+
+test("[FORMAL-VERIFICATION-RATCHET] rejects drifted Lean pin or unpinned elan pipe", () => {
+  const dir = stageCopy();
+  try {
+    writeFileSync(join(dir, "proofs/lean-toolchain"), "leanprover/lean4:v4.0.0\n");
+    const ciPath = join(dir, ".github/workflows/ci.yml");
+    writeFileSync(ciPath, `${readFileSync(ciPath, "utf8")}\ncurl https://example/elan-init.sh | sh\n`);
+    const result = checkRatchet(dir, { checkMergeBase: false });
+    assert.ok(result.failures.some((msg) => msg.includes("lean-toolchain")));
+    assert.ok(result.failures.some((msg) => msg.includes("elan-init.sh")));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("[FORMAL-VERIFICATION-RATCHET] fails when no merge-base ref resolves; distinguishes absent vs found at resolved base", () => {
+  const missingRef = checkRatchet(repoRoot, { baseRefs: ["refs/heads/does-not-exist-99999"] });
+  assert.ok(missingRef.failures.some((msg) => msg.includes("Cannot resolve git merge-base")));
+
+  const dir = mkdtempSync(join(tmpdir(), "deslop-fv-git-"));
+  try {
+    const git = (...args) =>
+      execFileSync("git", args, {
+        cwd: dir,
+        env: {
+          ...process.env,
+          GIT_AUTHOR_NAME: "Test",
+          GIT_AUTHOR_EMAIL: "test@example.com",
+          GIT_COMMITTER_NAME: "Test",
+          GIT_COMMITTER_EMAIL: "test@example.com",
+        },
+        stdio: "ignore",
+      });
+    git("init", "-b", "main");
+    writeFileSync(join(dir, "README.md"), "base\n");
+    git("add", "README.md");
+    git("commit", "-m", "base without ratchet");
+    assert.equal(loadMergeBaseRatchet(dir, ["main"]).status, "absent");
+
+    cpSync(join(repoRoot, ".github/formal-verification-ratchet.json"), join(dir, ".github/formal-verification-ratchet.json"), { recursive: true });
+    git("add", ".github/formal-verification-ratchet.json");
+    git("commit", "-m", "add ratchet");
+    const found = loadMergeBaseRatchet(dir, ["main"]);
+    assert.equal(found.status, "found");
+    assert.ok(found.ratchet.min_lean_theorems >= 16);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("[FORMAL-VERIFICATION-RATCHET] rejects string kani entries and runner budget overflow", () => {
+  const dir = stageCopy();
+  try {
+    const jsonPath = join(dir, ".github/formal-verification-ratchet.json");
+    const data = JSON.parse(readFileSync(jsonPath, "utf8"));
+    data.kani_harnesses[0] = "legacy_string_entry";
+    data.kani_harnesses[1].max_rss_mb = 7000;
+    data.kani_harnesses[2].max_rss_mb = 7000;
+    writeFileSync(jsonPath, JSON.stringify(data, null, 2));
+    const result = checkRatchet(dir, { checkMergeBase: false });
+    assert.ok(result.failures.some((msg) => msg.includes("Invalid kani_harnesses entry")));
+    assert.ok(result.failures.some((msg) => msg.includes("runner budget")));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("[FORMAL-VERIFICATION-RATCHET] monotonic merge-base check rejects drops, widened axioms, pin regressions, and weakened RSS caps", () => {
+  const base = {
+    pins: { lean: "leanprover/lean4:v4.25.0", kani: "0.68.0" },
+    allowed_lean_axioms: ["propext", "Classical.choice", "Quot.sound"],
+    min_lean_theorems: 16,
+    lean_theorems: ["a", "b"],
+    min_kani_harnesses: 9,
+    kani_harnesses: [{ name: "h1", domain: "d1", domain_bound: 64, max_rss_mb: 512 }],
+  };
+  const regressed = {
+    pins: { lean: "leanprover/lean4:v4.24.0", kani: "0.67.0" },
+    allowed_lean_axioms: ["propext", "Classical.choice", "Quot.sound", "customAx"],
+    min_lean_theorems: 15,
+    lean_theorems: ["a"],
+    min_kani_harnesses: 8,
+    kani_harnesses: [{ name: "h1", domain: "d1", domain_bound: 32, max_rss_mb: 1024 }],
+  };
+  const failures = checkMonotonicUpgrade(base, regressed);
+  assert.ok(failures.some((msg) => msg.includes("min_lean_theorems")));
+  assert.ok(failures.some((msg) => msg.includes("Lean theorem removed")));
+  assert.ok(failures.some((msg) => msg.includes("allowed_lean_axioms widened")));
+  assert.ok(failures.some((msg) => msg.includes("Lean pin regressed")));
+  assert.ok(failures.some((msg) => msg.includes("Kani pin regressed")));
+  assert.ok(failures.some((msg) => msg.includes("max_rss_mb")));
+  assert.ok(failures.some((msg) => msg.includes("domain_bound shrank")));
+});
+
+test("[FORMAL-VERIFICATION-RATCHET] parses macOS/Linux peak RSS and rejects null/over-cap RSS", () => {
+  assert.equal(parsePeakRssMb("  536870912  maximum resident set size\n"), 512);
+  assert.equal(parsePeakRssMb("  Maximum resident set size (kbytes): 262144\n"), 256);
+  assert.equal(parsePeakRssMb("no rss line"), null);
+  const entry = { name: "h1", max_rss_mb: 512 };
+  assert.ok(checkHarnessRss(entry, null)?.includes("failed to parse peak RSS"));
+  assert.ok(checkHarnessRss(entry, 600)?.includes("exceeded cap"));
+  assert.equal(checkHarnessRss(entry, 512), null);
+});

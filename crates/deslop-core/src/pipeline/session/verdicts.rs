@@ -530,13 +530,13 @@ impl PipelineSession {
         trees: &dyn crate::ast::TreeSource,
         context: &RescueContext<'_, RandomState, RandomState>,
         pass: &mut VerdictPass,
-    ) -> usize {
+    ) -> Result<usize, crate::CoreError> {
         let fingerprints = self.store.fingerprints();
         let measured = pass.settle_rescue(pairs, fingerprints);
-        apply_shared_subtree_rescue_in(pairs, measured, context, fingerprints, trees);
+        apply_shared_subtree_rescue_in(pairs, measured, context, fingerprints, trees)?;
         pairs.sort_unstable_by_key(|pair| (pair.left, pair.right));
         pass.rescued(pairs);
-        measured
+        Ok(measured)
     }
 
     /// [PIPELINE-INCREMENTAL-ANALYSIS-VERDICTS] The content gate over
@@ -548,7 +548,7 @@ impl PipelineSession {
         trees: &dyn crate::ast::TreeSource,
         parse_cache: &ParseCache,
         pass: &mut VerdictPass,
-    ) -> usize {
+    ) -> Result<usize, crate::CoreError> {
         let fingerprints = self.store.fingerprints();
         pass.handing(pairs);
         let carried = |pair: &CandidatePair| pass.gate(pair, fingerprints);
@@ -562,8 +562,8 @@ impl PipelineSession {
             languages,
             parse_cache,
             &carried,
-        );
+        )?;
         pass.judged(pairs);
-        judged
+        Ok(judged)
     }
 }

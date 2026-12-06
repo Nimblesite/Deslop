@@ -15,11 +15,12 @@
 
 use std::collections::BTreeSet;
 
+use deslop_index::copy_families::some_pair_copied_across_groups;
 use tree_sitter::Node;
 
 use super::{
-    data_rows::mostly_shared, enclosing_kind, language_cluster_shapes, node_search::KindSearch,
-    parse_for, python::python_function_name_starts_with, trimmed_snippet_range, Snippet,
+    enclosing_kind, language_cluster_shapes, node_search::KindSearch, parse_for,
+    python::python_function_name_starts_with, trimmed_snippet_range, Snippet,
 };
 use crate::{
     ast::{named_children, ByteRange},
@@ -154,12 +155,18 @@ fn named_leaves<'src>(node: Node<'_>, source: &'src [u8]) -> BTreeSet<&'src [u8]
 }
 
 /// True when two members in different files share most of their names: a
-/// test family copied into another module, not two families.
+/// test family copied into another module, not two families
+/// ([CLONE-NOISE-DATA-ROWS-COPY-SPLIT]).
 fn copied_across_files(variants: &[Variant<'_>]) -> bool {
-    variants.iter().enumerate().any(|(index, left)| {
-        variants
-            .iter()
-            .skip(index.saturating_add(1))
-            .any(|right| left.file_id != right.file_id && mostly_shared(&left.names, &right.names))
-    })
+    let sets: Vec<&BTreeSet<&[u8]>> = variants.iter().map(|variant| &variant.names).collect();
+    let outcome = some_pair_copied_across_groups(&sets, |index| {
+        variants.get(index).map(|variant| variant.file_id)
+    });
+    tracing::debug!(
+        variants = variants.len(),
+        comparisons = outcome.comparisons,
+        matched = outcome.matched,
+        "python_parametric copied_across_files"
+    );
+    outcome.matched
 }

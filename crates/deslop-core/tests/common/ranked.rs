@@ -27,6 +27,13 @@ pub(crate) fn materialise(
         file_paths: &HashMap::new(),
         kinds: &UniformKind(FIXTURE_KIND),
     })
+    .unwrap_or_else(|error| {
+        assert!(
+            error.to_string().is_empty(),
+            "build_ranked_fused_clusters failed: {error}"
+        );
+        Vec::new()
+    })
 }
 
 /// One cluster's member byte ranges, in published order — the view a

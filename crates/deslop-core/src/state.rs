@@ -10,7 +10,10 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     num::NonZeroUsize,
     path::{Path, PathBuf},
-    sync::{Mutex, OnceLock, PoisonError},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Mutex, OnceLock, PoisonError,
+    },
 };
 
 #[cfg(test)]
@@ -188,6 +191,16 @@ pub(crate) fn indexed_subtree_paths<Value>(
 /// machine reports.
 static WORKER_BUDGET: OnceLock<NonZeroUsize> = OnceLock::new();
 
+/// [PIPELINE-SHARD-PERSISTENT-POOL] Process-wide persistent worker pool
+/// shared by every sharded stage so repeated batches never spawn OS threads.
+static WORKER_POOL: OnceLock<Result<rayon::ThreadPool, rayon::ThreadPoolBuildError>> =
+    OnceLock::new();
+
+/// [PIPELINE-SHARD-PERSISTENT-POOL] Monotonic count of OS worker threads
+/// started for [`WORKER_POOL`], logged on render completion and pinned by
+/// deterministic tests.
+static POOL_THREADS_SPAWNED: AtomicUsize = AtomicUsize::new(0);
+
 /// Records the process-wide [CLI-ARG-JOBS] worker budget. First write
 /// wins; the budget models a startup flag, not a runtime toggle.
 pub fn set_worker_budget(workers: NonZeroUsize) {
@@ -202,6 +215,30 @@ pub fn worker_budget() -> usize {
         || std::thread::available_parallelism().map_or(1, NonZeroUsize::get),
         NonZeroUsize::get,
     )
+}
+
+/// [PIPELINE-SHARD-PERSISTENT-POOL] Returns the process-wide persistent
+/// worker pool, creating its `worker_budget()` OS threads at most once.
+pub(crate) fn worker_pool() -> Result<&'static rayon::ThreadPool, crate::CoreError> {
+    WORKER_POOL
+        .get_or_init(|| {
+            rayon::ThreadPoolBuilder::new()
+                .num_threads(worker_budget())
+                .thread_name(|index| format!("deslop-worker-{index}"))
+                .start_handler(|_| {
+                    let _previous = POOL_THREADS_SPAWNED.fetch_add(1, Ordering::Relaxed);
+                })
+                .build()
+        })
+        .as_ref()
+        .map_err(|source| crate::CoreError::WorkerPool { source })
+}
+
+/// [PIPELINE-SHARD-PERSISTENT-POOL] Total OS worker threads started by the
+/// persistent pool across the lifetime of this process.
+#[must_use]
+pub fn threads_spawned() -> usize {
+    POOL_THREADS_SPAWNED.load(Ordering::Relaxed)
 }
 
 /// [LIVE-SCHEDULER-HEAP-STEADY] Every node-kind name the process has

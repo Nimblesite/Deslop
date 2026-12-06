@@ -23,7 +23,6 @@ profiling = ["dep:fxprof-processed-profile", "dep:pprof"]
 [dependencies]
 deslop-core = { path = "../deslop-core", features = ["live"] }
 lspkit-server.workspace = true
-mimalloc.workspace = true
 lsp-types.workspace = true
 tokio.workspace = true
 serde = { workspace = true }

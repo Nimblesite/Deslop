@@ -172,7 +172,7 @@ impl PipelineSession {
         judge: &dyn ClusterKindJudge,
         ledger: &mut StageLedger,
         verdicts: &mut VerdictPass,
-    ) -> Vec<Cluster> {
+    ) -> Result<Vec<Cluster>, crate::CoreError> {
         let RankedInputs {
             fingerprints,
             clones,
@@ -207,13 +207,13 @@ impl PipelineSession {
                     kinds: &kinds,
                 },
                 &reuse,
-            );
+            )?;
             folded = folded.saturating_add(build.folded);
             verdicts.folded(clones, fused_clusters, build.folds);
             findings.extend(build.clusters);
         }
         ledger.record("ranked_build", folded, findings.len(), started);
-        findings
+        Ok(findings)
     }
 
     /// Stable relative paths are shared by clone and informational identities.

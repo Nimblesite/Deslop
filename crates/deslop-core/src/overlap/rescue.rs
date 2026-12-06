@@ -173,6 +173,11 @@ const RESCUE_CHUNK_PAIRS: usize = 512;
 /// shape alone must not admit a pair whose shared code is not a copy,
 /// and `min_nodes` — the scan's own floor — is the least that core may
 /// carry.
+///
+/// # Errors
+///
+/// Returns [`crate::CoreError::WorkerPool`] if the persistent worker pool
+/// cannot be created.
 pub fn apply_shared_subtree_rescue<S: BuildHasher + Sync, L: BuildHasher + Sync>(
     pairs: &mut [CandidatePair],
     fingerprints: &[Fingerprint],
@@ -180,13 +185,13 @@ pub fn apply_shared_subtree_rescue<S: BuildHasher + Sync, L: BuildHasher + Sync>
     sources: &HashMap<FileId, Vec<u8>, S>,
     languages: &HashMap<FileId, &'static str, L>,
     min_nodes: usize,
-) {
+) -> Result<(), crate::CoreError> {
     // Content agreement needs every member's tree and the echo rule
     // needs every exact function pair, both resolved once for the whole
     // pass; each measurement then reads through this context.
     let context = RescueContext::new(pairs, fingerprints, trees, sources, languages, min_nodes);
     let fresh = pairs.len();
-    apply_shared_subtree_rescue_in(pairs, fresh, &context, fingerprints, trees);
+    apply_shared_subtree_rescue_in(pairs, fresh, &context, fingerprints, trees)
 }
 
 /// [PIPELINE-INCREMENTAL-ANALYSIS-VERDICTS] [`apply_shared_subtree_rescue`]
@@ -199,7 +204,7 @@ pub(crate) fn apply_shared_subtree_rescue_in<S: BuildHasher + Sync, L: BuildHash
     context: &RescueContext<'_, S, L>,
     fingerprints: &[Fingerprint],
     trees: &dyn crate::ast::TreeSource,
-) {
+) -> Result<(), crate::CoreError> {
     let pairs = pairs.get_mut(..fresh).unwrap_or_default();
     let workers = crate::shard::worker_count(pairs.len(), MIN_SHARD_WORK);
     if workers <= 1 {
@@ -218,7 +223,7 @@ pub(crate) fn apply_shared_subtree_rescue_in<S: BuildHasher + Sync, L: BuildHash
             );
         }
         tally.report_total(measurer.stats());
-        return;
+        return Ok(());
     }
     // [PERF-FLUTTER-TODO-RESCUE] Many small chunks handed out on
     // demand, not one contiguous block per worker: a measurement's
@@ -240,8 +245,9 @@ pub(crate) fn apply_shared_subtree_rescue_in<S: BuildHasher + Sync, L: BuildHash
         |(tally, measurer, contents), chunk| {
             measure_chunk(chunk, fingerprints, context, measurer, contents, tally);
         },
-    );
+    )?;
     report_shards(&shards);
+    Ok(())
 }
 
 /// Measures one claimed chunk onto the worker's own tally and measurer.

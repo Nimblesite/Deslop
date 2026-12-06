@@ -10,7 +10,14 @@
 
 use std::collections::BTreeSet;
 
+use deslop_index::copy_families::{
+    edited_copy_families_indexed, sets_are_copies_indexed, some_pair_copied_indexed,
+    MIN_FAMILY_ROWS,
+};
 use tree_sitter::Node;
+
+/// Fewest sibling rows that form a data-row run.
+const MIN_RUN_ROWS: usize = 2;
 
 use super::{
     calls::is_statement_shape, node_intersects_range, node_search::node_enclosed_by_range,
@@ -18,20 +25,10 @@ use super::{
 };
 use crate::ast::{named_children, ByteRange};
 
-/// The fewest rows that make a run.
-const MIN_ROWS: usize = 2;
-/// The fewest strings a member must hold before sharing them shows a copy.
-const MIN_COPY_STRINGS: usize = 4;
-/// Two members are copies when this share of the smaller one's strings, as a
-/// fraction, also appears in the larger.
-const COPY_SHARE_NUMERATOR: usize = 3;
-/// See [`COPY_SHARE_NUMERATOR`].
-const COPY_SHARE_DENOMINATOR: usize = 4;
-
 /// Returns true when every member is a run of data rows, the members are not
 /// all the same bytes, and they are not all copies of one another.
 pub(super) fn is_data_row_cluster(snippets: &[Snippet<'_>]) -> bool {
-    snippets.len() >= MIN_ROWS
+    snippets.len() >= MIN_FAMILY_ROWS
         && snippets.iter().all(covers_data_rows)
         && raw_snippet_texts_differ(snippets)
         && !members_are_copies(snippets)
@@ -41,60 +38,44 @@ pub(super) fn is_data_row_cluster(snippets: &[Snippet<'_>]) -> bool {
 /// copied and then edited, which the exact-bytes escape hatch cannot see.
 pub(super) fn members_are_copies(snippets: &[Snippet<'_>]) -> bool {
     let payloads: Vec<BTreeSet<&[u8]>> = snippets.iter().map(member_payloads).collect();
-    sets_are_copies(&payloads)
-}
-
-/// True when every pair of these per-member sets (strings, keywords, field
-/// names) mostly overlaps: the members are one thing copied and edited.
-fn sets_are_copies(sets: &[BTreeSet<&[u8]>]) -> bool {
-    sets.iter().enumerate().all(|(index, left)| {
-        sets.iter()
-            .skip(index.saturating_add(1))
-            .all(|right| mostly_shared(left, right))
-    })
+    let outcome = sets_are_copies_indexed(&payloads);
+    tracing::debug!(
+        members = payloads.len(),
+        comparisons = outcome.comparisons,
+        matched = outcome.matched,
+        "data_rows members_are_copies"
+    );
+    outcome.matched
 }
 
 /// True when some pair of these per-member sets mostly overlaps: the cluster
-/// holds one thing copied and edited, whatever else shares it.
+/// holds one thing copied and edited, whatever else shares it
+/// ([CLONE-NOISE-DATA-ROWS-COPY-SPLIT]).
 pub(super) fn some_pair_copied(sets: &[BTreeSet<&[u8]>]) -> bool {
-    sets.iter().enumerate().any(|(index, left)| {
-        sets.iter()
-            .skip(index.saturating_add(1))
-            .any(|right| mostly_shared(left, right))
-    })
+    let outcome = some_pair_copied_indexed(sets);
+    tracing::debug!(
+        members = sets.len(),
+        comparisons = outcome.comparisons,
+        matched = outcome.matched,
+        "data_rows some_pair_copied"
+    );
+    outcome.matched
 }
 
 /// Groups members into families of edited copies, as positions in `snippets`.
 /// A family has at least two members. One unrelated member shares a cluster
 /// with a copy without being part of it, so the copy is split out, not kept
-/// whole ([CLONE-NOISE-DATA-ROWS]).
+/// whole ([CLONE-NOISE-DATA-ROWS], [CLONE-NOISE-DATA-ROWS-COPY-SPLIT]).
 pub(super) fn edited_copy_families(snippets: &[Snippet<'_>]) -> Vec<Vec<usize>> {
     let payloads: Vec<BTreeSet<&[u8]>> = snippets.iter().map(member_payloads).collect();
-    let mut families: Vec<Vec<usize>> = Vec::new();
-    for (position, payload) in payloads.iter().enumerate() {
-        let (mut joined, rest): (Vec<_>, Vec<_>) = families.into_iter().partition(|family| {
-            family
-                .iter()
-                .filter_map(|member| payloads.get(*member))
-                .any(|other| mostly_shared(payload, other))
-        });
-        let mut family: Vec<usize> = joined.drain(..).flatten().collect();
-        family.push(position);
-        families = rest;
-        families.push(family);
-    }
-    families.retain(|family| family.len() >= MIN_ROWS);
-    families
-}
-
-/// True when the smaller member's strings are mostly in the larger: a table
-/// grown or trimmed after copying shares little of the larger one's strings.
-pub(super) fn mostly_shared(left: &BTreeSet<&[u8]>, right: &BTreeSet<&[u8]>) -> bool {
-    let smaller = left.len().min(right.len());
-    let shared = left.intersection(right).count();
-    smaller >= MIN_COPY_STRINGS
-        && shared.saturating_mul(COPY_SHARE_DENOMINATOR)
-            >= smaller.saturating_mul(COPY_SHARE_NUMERATOR)
+    let outcome = edited_copy_families_indexed(&payloads);
+    tracing::debug!(
+        members = payloads.len(),
+        families = outcome.families.len(),
+        comparisons = outcome.comparisons,
+        "edited copy families split"
+    );
+    outcome.families
 }
 
 /// The string literals inside one member's range.
@@ -140,7 +121,7 @@ fn is_data_row_run(parent: Node<'_>, range: ByteRange, source: &[u8]) -> bool {
         .filter(|child| node_intersects_range(*child, range) && !is_trivia(*child))
         .map(unwrap_row)
         .collect();
-    let is_run = rows.len() >= MIN_ROWS
+    let is_run = rows.len() >= MIN_RUN_ROWS
         && rows.iter().all(|row| node_enclosed_by_range(*row, range))
         && !rows
             .iter()

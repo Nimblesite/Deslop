@@ -152,6 +152,13 @@ fn recovered<W: CopyWeld + Send>(
         &Probed::default(),
         &|_| None,
     )
+    .unwrap_or_else(|error| {
+        assert!(
+            error.to_string().is_empty(),
+            "recovered_pairs failed: {error}"
+        );
+        Vec::new()
+    })
     .into_iter()
     .flat_map(|walk| walk.pairs)
     .collect()
@@ -376,9 +383,9 @@ fn components_of(
     pairs: &[CandidatePair],
     existing: &[CandidatePair],
 ) -> BTreeSet<Vec<usize>> {
-    let mut sets = super::parallel::DisjointSets::new(members.len());
+    let mut sets = deslop_index::DisjointSets::new(members.len());
     for pair in pairs.iter().chain(existing) {
-        sets.union(pair.left, pair.right);
+        let _merged = sets.union(pair.left, pair.right);
     }
     let mut groups: std::collections::BTreeMap<usize, Vec<usize>> =
         std::collections::BTreeMap::new();
@@ -411,7 +418,14 @@ fn the_parallel_walk_connects_what_the_sequential_walk_connects() {
         PARITY_WORKERS,
         &existing,
         &Probed::default(),
-    );
+    )
+    .unwrap_or_else(|error| {
+        assert!(
+            error.to_string().is_empty(),
+            "parallel_group_pairs failed: {error}"
+        );
+        Vec::new()
+    });
     assert!(
         !sequential.is_empty(),
         "the fixture must weld something or the parity proves nothing"
@@ -427,4 +441,44 @@ fn the_parallel_walk_connects_what_the_sequential_walk_connects() {
             .all(|pair| parity_welds(pair.left, pair.right)),
         "every emitted pair must be a weld"
     );
+}
+
+/// Members per probe batch; the fixture spans three batches.
+const ROOT_ORDER_BATCH: usize = super::parallel::PROBE_BATCH_MEMBERS;
+/// The one member of the third batch; it welds every component.
+const ROOT_ORDER_BRIDGE: usize = 2 * ROOT_ORDER_BATCH;
+
+/// Batch 1 forms the even and odd components. In batch 2 only even members
+/// weld, so only the even component is touched. `ROOT_ORDER_BRIDGE` then welds
+/// every component; under right-root or rank union, `(0, BRIDGE)` moves past
+/// `(1, BRIDGE)` and the odd singletons.
+fn root_order_welds(left: usize, right: usize) -> Option<CandidatePair> {
+    let welded = match right {
+        ROOT_ORDER_BRIDGE => true,
+        _ if right < ROOT_ORDER_BATCH => left % 2 == right % 2,
+        _ => left.is_multiple_of(2) && right.is_multiple_of(2),
+    };
+    welded.then(|| candidate((left, right)))
+}
+
+/// [REVIEW-DSU-ROOT-ORDER] Pins 0.52.1's `settle_batch` component ordering:
+/// merging batch members with existing components keeps the existing component
+/// root (left-root union), preserving exact component and emitted pair order.
+#[test]
+fn settle_batch_preserves_left_root_component_order() -> Result<(), crate::CoreError> {
+    let members: Vec<usize> = (0..=ROOT_ORDER_BRIDGE).collect();
+    let open = || root_order_welds;
+    let pool = WeldPool::new(&open);
+    let pairs = parallel_group_pairs(&members, &pool, PARITY_WORKERS, &[], &Probed::default())?;
+    let first_batch = (2..ROOT_ORDER_BATCH).map(|member| (member % 2, member));
+    let second_batch = (ROOT_ORDER_BATCH..ROOT_ORDER_BRIDGE)
+        .step_by(2)
+        .map(|even| (0, even));
+    let bridge = [0, 1]
+        .into_iter()
+        .chain((ROOT_ORDER_BATCH + 1..ROOT_ORDER_BRIDGE).step_by(2))
+        .map(|component_head| (component_head, ROOT_ORDER_BRIDGE));
+    let expected: Vec<(usize, usize)> = first_batch.chain(second_batch).chain(bridge).collect();
+    assert_eq!(keys(&pairs), expected);
+    Ok(())
 }

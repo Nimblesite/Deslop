@@ -25,7 +25,7 @@ impl PipelineSession {
         trees: &dyn crate::ast::TreeSource,
         parse_cache: &ParseCache,
         verdicts: &VerdictPass,
-    ) -> Recovery {
+    ) -> Result<Recovery, crate::CoreError> {
         let shared = GateShared::new(
             pairs,
             fingerprints,

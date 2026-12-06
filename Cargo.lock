@@ -439,6 +439,7 @@ dependencies = [
  "async-trait",
  "blake3",
  "deslop-core",
+ "deslop-index",
  "deslop-test-support",
  "getrandom 0.4.3",
  "ignore",
@@ -447,6 +448,7 @@ dependencies = [
  "nix 0.31.4",
  "notify",
  "peak_alloc",
+ "rayon",
  "serde",
  "serde_json",
  "tempfile",
@@ -472,6 +474,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "deslop-index"
+version = "0.0.0-dev"
+
+[[package]]
 name = "deslop-lsp"
 version = "0.0.0-dev"
 dependencies = [
@@ -483,7 +489,6 @@ dependencies = [
  "fxprof-processed-profile",
  "lsp-types",
  "lspkit-server",
- "mimalloc",
  "peak_alloc",
  "pprof",
  "rustix",
@@ -1097,15 +1102,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "libmimalloc-sys"
-version = "0.1.49"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6a45a52f43e1c16f667ccfe4dd8c85b7f7c204fd5e3bf46c5b0db9a5c3c0b8e9"
-dependencies = [
- "cc",
-]
-
-[[package]]
 name = "libproc"
 version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1220,15 +1216,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6b0ca1155a9ecc25aa12e8313a119f32edf0255fea2f44839c4ac0a12b2ac157"
 dependencies = [
  "libc",
-]
-
-[[package]]
-name = "mimalloc"
-version = "0.1.52"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2d4139bb28d14ad1facf21d5eb8825051b326e172d216b39f6d31df53cc97862"
-dependencies = [
- "libmimalloc-sys",
 ]
 
 [[package]]

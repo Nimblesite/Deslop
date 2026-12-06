@@ -9,12 +9,6 @@ use std::{env, process::ExitCode};
 use anyhow::Result;
 use deslop_lsp::app::LspStartup;
 
-/// [LIVE-SCHEDULER-HEAP-RETURN] mimalloc purges freed pages back to the OS
-/// shortly after each pass, so a long-running server's footprint follows its
-/// live heap instead of holding every pass's peak.
-#[global_allocator]
-static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
-
 fn main() -> ExitCode {
     deslop_lsp::app::run_process(env::args(), std::io::stdout(), run_stdio_process)
 }

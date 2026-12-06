@@ -31,6 +31,9 @@ coordination/
 logs/
 nohup.out
 
+# Lean 4 proof build output
+proofs/.lake/
+
 # Coverage artifacts
 coverage/
 *.profraw

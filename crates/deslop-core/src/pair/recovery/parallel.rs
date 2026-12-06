@@ -13,6 +13,8 @@
 
 use std::sync::{Mutex, PoisonError};
 
+use deslop_index::DisjointSets;
+
 use super::{candidate_exists, CopyWeld, Probed};
 use crate::pair::CandidatePair;
 
@@ -20,7 +22,7 @@ use crate::pair::CandidatePair;
 /// Settling a batch probes its members against one another on one
 /// thread, so a batch stays small enough that this never dominates the
 /// parallel probing before it.
-const PROBE_BATCH_MEMBERS: usize = 16;
+pub(super) const PROBE_BATCH_MEMBERS: usize = 16;
 /// Probes per claimed chunk inside a batch.
 const PROBE_CHUNK_TASKS: usize = 32;
 
@@ -61,47 +63,6 @@ impl<'a, W> WeldPool<'a, W> {
     }
 }
 
-/// Disjoint sets over `0..n`, used to settle one batch.
-pub(super) struct DisjointSets {
-    /// Parent of each node; a root is its own parent.
-    parent: Vec<usize>,
-}
-
-impl DisjointSets {
-    /// `count` singleton sets.
-    pub(super) fn new(count: usize) -> Self {
-        Self {
-            parent: (0..count).collect(),
-        }
-    }
-
-    /// The root of `node`'s set, compressing the path behind it.
-    pub(super) fn find(&mut self, node: usize) -> usize {
-        let mut root = node;
-        while let Some(&parent) = self.parent.get(root).filter(|&&parent| parent != root) {
-            root = parent;
-        }
-        let mut current = node;
-        while let Some(parent) = self.parent.get_mut(current) {
-            if *parent == root {
-                break;
-            }
-            current = std::mem::replace(parent, root);
-        }
-        root
-    }
-
-    /// Merges the sets of `left` and `right`.
-    pub(super) fn union(&mut self, left: usize, right: usize) {
-        let (left, right) = (self.find(left), self.find(right));
-        if left != right {
-            if let Some(parent) = self.parent.get_mut(right) {
-                *parent = left;
-            }
-        }
-    }
-}
-
 /// The first weld of `member` into `component`, skipping pairs that are
 /// already candidates — the search the serial and sharded paths share.
 pub(super) fn first_weld(
@@ -130,7 +91,7 @@ fn probe_batch<W: CopyWeld + Send>(
     workers: usize,
     existing: &[CandidatePair],
     probed: &Probed,
-) -> Vec<Option<CandidatePair>> {
+) -> Result<Vec<Option<CandidatePair>>, crate::CoreError> {
     let tasks: Vec<(usize, usize)> = batch
         .iter()
         .flat_map(|&member| (0..components.len()).map(move |index| (member, index)))
@@ -149,9 +110,9 @@ fn probe_batch<W: CopyWeld + Send>(
                 })
                 .collect::<Vec<Option<CandidatePair>>>()
         },
-    );
+    )?;
     pool.release(welds);
-    results.into_iter().flatten().collect()
+    Ok(results.into_iter().flatten().collect())
 }
 
 /// Settles one probed batch in member order: a member joins every
@@ -177,7 +138,7 @@ fn settle_batch(
                 .flatten()
             {
                 pairs.push(pair);
-                sets.union(index, node);
+                let _merged = sets.union(index, node);
             }
         }
         for (earlier_position, &earlier) in batch.iter().enumerate().take(position) {
@@ -190,7 +151,7 @@ fn settle_batch(
             probed.count();
             if let Some(pair) = weld.weld(earlier, member) {
                 pairs.push(pair);
-                sets.union(earlier_node, node);
+                let _merged = sets.union(earlier_node, node);
             }
         }
     }
@@ -224,16 +185,16 @@ pub(super) fn parallel_group_pairs<W: CopyWeld + Send>(
     workers: usize,
     existing: &[CandidatePair],
     probed: &Probed,
-) -> Vec<CandidatePair> {
+) -> Result<Vec<CandidatePair>, crate::CoreError> {
     let mut components: Vec<Vec<usize>> = Vec::new();
     let mut pairs = Vec::new();
     let mut weld = pool.lease();
     for batch in members.chunks(PROBE_BATCH_MEMBERS) {
-        let results = probe_batch(batch, &components, pool, workers, existing, probed);
+        let results = probe_batch(batch, &components, pool, workers, existing, probed)?;
         components = settle_batch(
             batch, components, &results, &mut weld, existing, probed, &mut pairs,
         );
     }
     pool.release([weld]);
-    pairs
+    Ok(pairs)
 }

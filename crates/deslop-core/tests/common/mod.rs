@@ -447,7 +447,7 @@ impl ReportFixture {
     }
 
     /// Renders `clusters` through the production report pipeline.
-    pub(crate) fn render(&self, clusters: &[Cluster]) -> deslop_core::Report {
+    pub(crate) fn render(&self, clusters: &[Cluster]) -> Result<deslop_core::Report> {
         let exclusion = ExclusionConfig::empty();
         let parse_cache = ParseCache::new();
         let parsers = deslop_core::pipeline::default_parsers();
@@ -479,6 +479,7 @@ impl ReportFixture {
             diff: None,
             parse_cache: &parse_cache,
         })
+        .map_err(|error| anyhow!("render_report failed: {error}"))
     }
 }
 

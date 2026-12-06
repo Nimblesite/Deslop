@@ -57,7 +57,8 @@ pub(crate) fn apply_pair_content_gate<L>(
     languages: &HashMap<FileId, &'static str, L>,
     cache: &ParseCache,
     carried: &(dyn Fn(&CandidatePair) -> Option<bool> + Sync),
-) where
+) -> Result<(), crate::CoreError>
+where
     L: BuildHasher + Sync,
 {
     let shared = GateShared::new(pairs, fingerprints, trees, sources, languages, cache);
@@ -73,8 +74,9 @@ pub(crate) fn apply_pair_content_gate<L>(
                 .copied()
                 .collect::<Vec<CandidatePair>>()
         },
-    );
+    )?;
     *pairs = kept.into_iter().flatten().collect();
+    Ok(())
 }
 
 #[cfg(test)]
@@ -427,7 +429,7 @@ mod tests {
             1,
             "the fixture must begin with one candidate edge"
         );
-        apply_pair_content_gate(
+        let outcome = apply_pair_content_gate(
             &mut pairs,
             &fingerprints,
             &[],
@@ -435,6 +437,10 @@ mod tests {
             &languages,
             &ParseCache::new(),
             &|_| None,
+        );
+        assert!(
+            outcome.is_ok(),
+            "apply_pair_content_gate failed: {outcome:?}"
         );
         pairs.len()
     }
