@@ -59,6 +59,25 @@ A hash group of thousands of members that weld to almost nothing — a generated
 
 `pair/recovery.rs` implements the partition and the walk and reports the number of same-hash pairs in reach; `recovery_probes_only_equal_hash_members_of_a_mixed_shape_family`, `recovery_welds_the_copies_behind_a_single_hash_star_centre`, `recovery_walks_a_copied_bucket_in_linear_verdicts` and `the_walk_connects_everything_the_greedy_grouping_connected` pin the requirements.
 
+#### [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND] Sound witness-tied index for large recovery groups
+
+Large same-hash recovery groups (`>= PARALLEL_GROUP_MEMBERS`, 256 members) index each member by keys that every content-gate-admissible partner is mathematically required to share, then walk only those indexed candidates in exact component and member order so the content gate still decides every edge and emits the identical `Vec<CandidatePair>` as the sequential walk. Unrelated generated table rows (such as Flutter icon tables) share no index key and trigger zero gate probes instead of `O(n^2)` pairwise probes, while every true copy (exact, near-copy literal, multi-line document, renamed, or cross-length) is guaranteed to collide on at least one key.
+
+##### For AI
+
+Implemented in `crates/deslop-index/src/gate_math.rs`, `crates/deslop-index/src/recovery_index.rs`, `crates/deslop-core/src/pair/content_gate.rs`, and `crates/deslop-core/src/pair/recovery.rs`.
+
+- **Preconditions pinned at compile/test time:** recovery pairs come from `structural_pair` with `STRUCTURAL_COPY_EVIDENCE.1 < EMBEDDING_SUPPORT_FLOOR` (compile-time `const _: () = assert!`) and `verified_async_core == false` (unit test), and equal Merkle hash, so `NotRequired` and `async_core_satisfies_content` are unreachable; only `ExactFrontier` and `Measured` (`floor = CONTENT_SUPPORT_FLOOR = 0.70`) can admit a recovery pair. Unresolved frontiers leave the index without probing.
+- **One gate verdict:** `gate_verdict` serves both `apply_pair_content_gate` and recovery through a single `GateLookup` trait; no gate math is duplicated (`agreement_ratio`, `anchor_weight`, `evidence_weight`, `shingle_overlap`, `strip_common_affixes` live in `crates/deslop-index/src/gate_math.rs`).
+- **Sound key routes (zero quadratic fallbacks):**
+  1. `ExactFrontier(hash(keys))` covers exact frontier identity.
+  2. Cross-length pairs (only when a group has `> 1` distinct frontier length `P`): `EmptyAuthored` (when both have 0 authored keys) and two-table `P`/`F` frequency-ordered `CrossLengthAuthored(leaf)` (`jaccard_implies_min_overlap`, `prefix_filter_ordered_asym`).
+  3. Aligned `positional_agreement >= 0.70`: `d = max_disagreements(P_authored, 0.70)` using `agreement_ratio`; let `V_A` be varying non-multiline authored positions. When `|V_A| >= d + 1`, the `d + 1` rarest positions in `V_A` must hit on `PosKey(pos, key)` or two-table `P`/`F` `PosLiteralShingle(pos, shingle)` (for `len >= 8` literals; single-line short literals are never masked, giving 0 collisions on icon tables). When `|V_A| <= d`, `ConstantOrDocMajority(P)` applies (partitioned by `CarriedExact`/`CarriedShingle` when `carries_endpoint` holds).
+  4. Aligned `rename_consistency >= 0.70` (`anchors >= 10`, impossible when `P_authored < 10`): when `C_const >= 10`, `ConstantAnchorMajority(P)`; when `C_const < 10`, at least one of the `P_authored - 9` rarest varying positions must hit `PosKey`, `RepeatId(p1, p2)`, or `EchoPair(id_pos, lit_pos)`.
+  5. Aligned `consistent_rename == true` (`identity >= renamed` and `corroborated > 0`): when `v_id > const_ids`, half-identity pigeonhole (`consistent_rename_half_identity`) guarantees a `PosKey` match in `v_id - ceil((v_id - const_ids)/2) + 1` rarest varying identifier slots; when `v_id <= const_ids` (and `C_const < 10`, so `v_id <= 9`), corroboration is witnessed by `RepeatId`, `EchoPair`, or `SiblingBoundary(p1, p2, len_diff, side, byte)` (`transformation_sibling_len_diff`, `transformation_sibling_nonempty_affix`).
+- **Exact walk & deletion of legacy parallel walk:** hit posting buckets are merged in ascending candidate order via a k-way min-heap with `PostingBucket::uniform_root` `O(1)` drop-on-weld, emitting the exact `Vec<CandidatePair>` of `connected_hash_pairs`. `WeldPool`, `probe_batch`, `settle_batch`, and `PROBE_*` are deleted; large groups run on the Step 1 persistent pool while keeping `PARALLEL_GROUP_MEMBERS = 256`.
+- **Formal proofs:** Lean 4 theorems in `proofs/RecoveryIndex.lean`, Kani harnesses in `crates/deslop-index/src/gate_math.rs` and `crates/deslop-index/src/recovery_index.rs`, and scaling/LSP tests in `crates/deslop/tests/copy_recovery_scaling.rs`.
+
 ### [FUSED-SCOPE] `fused` is a pair quantity
 
 **`fused` never refers to the whole cluster. It exists at the level of the pair only.** A cluster-wide fused is impossible by construction: averaging one across the member pairs is the mean that mispriced proven copies, and summing ratios in `[0,1]` is meaningless.

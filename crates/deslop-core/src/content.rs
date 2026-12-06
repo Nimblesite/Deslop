@@ -8,6 +8,7 @@ mod call_targets;
 mod core_frontier;
 mod frontier;
 pub(crate) mod literal_bound;
+pub(crate) mod recovery_keys;
 mod rename;
 
 pub(crate) use cache::{ContentMeasurer, ContentPair};
@@ -374,8 +375,5 @@ fn pair_contradiction<S: BuildHasher>(
 
 /// Returns a share, treating an empty evidence population as consistent.
 fn vacuous_share(numerator: usize, denominator: usize) -> f64 {
-    if denominator == 0 {
-        return 1.0;
-    }
-    member_count(numerator) / member_count(denominator)
+    deslop_index::gate_math::agreement_ratio(numerator, denominator)
 }

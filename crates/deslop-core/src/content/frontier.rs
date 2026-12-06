@@ -156,10 +156,7 @@ pub(super) fn key_set_jaccard(left: &[LeafKey], right: &[LeafKey]) -> f64 {
         .count();
     let intersection = left.intersection(&right).count().saturating_sub(free);
     let union = left.union(&right).count().saturating_sub(free);
-    if union == 0 {
-        return 1.0;
-    }
-    member_count(intersection) / member_count(union)
+    deslop_index::gate_math::agreement_ratio(intersection, union)
 }
 
 /// Whether two members' frontiers align position-for-position: equal
@@ -296,10 +293,7 @@ pub(super) fn positional_agreement(
             None => (matched, measured),
         },
     );
-    if measured == 0 {
-        return 1.0;
-    }
-    member_count(matched) / member_count(measured)
+    deslop_index::gate_math::agreement_ratio(matched, measured)
 }
 
 /// One aligned position's verdict: `Some(agrees)` when it is measured,
@@ -372,7 +366,5 @@ fn truncated_hash(bytes: &[u8]) -> u64 {
     u64::from_le_bytes(prefix)
 }
 
-/// Lossless small-count conversion for agreement divisors.
-pub(super) fn member_count(count: usize) -> f64 {
-    f64::from(u32::try_from(count).unwrap_or(u32::MAX))
-}
+/// Lossless small-count conversion shared from `deslop_index::gate_math`.
+pub(super) use deslop_index::gate_math::count_f64 as member_count;

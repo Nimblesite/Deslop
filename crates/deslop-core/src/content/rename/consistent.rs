@@ -144,27 +144,9 @@ fn substitution_cores<S: BuildHasher>(
     cores
 }
 
-/// The two byte strings with their longest common prefix and longest
-/// common suffix removed: what the substitution actually replaced.
+/// Delegates to the formally verified `deslop_index::gate_math::strip_common_affixes`
+/// so the rename gate and recovery index share one exact definition.
 fn strip_common_affixes(left: &[u8], right: &[u8]) -> (Vec<u8>, Vec<u8>) {
-    let prefix = left
-        .iter()
-        .zip(right)
-        .take_while(|(from, to)| from == to)
-        .count();
-    let suffix = left
-        .iter()
-        .rev()
-        .zip(right.iter().rev())
-        .take_while(|(from, to)| from == to)
-        .count()
-        .min(left.len().saturating_sub(prefix))
-        .min(right.len().saturating_sub(prefix));
-    let core = |bytes: &[u8]| {
-        bytes
-            .get(prefix..bytes.len().saturating_sub(suffix))
-            .unwrap_or_default()
-            .to_vec()
-    };
-    (core(left), core(right))
+    let (left_core, right_core) = deslop_index::gate_math::strip_common_affixes(left, right);
+    (left_core.to_vec(), right_core.to_vec())
 }

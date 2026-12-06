@@ -22,3 +22,7 @@ if any theorem depends on `sorryAx` or any non-core axiom.
 #print axioms DeslopProofs.reach_trans
 #print axioms DeslopProofs.reach_symm
 #print axioms DeslopProofs.posting_tail_shortcut_sound
+#print axioms DeslopProofs.varying_non_doc_pigeonhole
+#print axioms DeslopProofs.rename_anchors_varying_pigeonhole
+#print axioms DeslopProofs.transformation_sibling_len_diff
+#print axioms DeslopProofs.transformation_sibling_nonempty_affix

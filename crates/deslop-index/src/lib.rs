@@ -8,8 +8,10 @@
 pub mod copy_families;
 pub mod disjoint_sets;
 mod fnv;
+pub mod gate_math;
 mod inline_vec;
 pub mod posting_bucket;
+pub mod recovery_index;
 pub mod shard_order;
 
 pub use disjoint_sets::DisjointSets;

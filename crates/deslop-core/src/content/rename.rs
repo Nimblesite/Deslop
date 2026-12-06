@@ -23,7 +23,7 @@ use std::{
 use literal_echo::{affirming_literal_count, literal_echoes, LiteralEchoes};
 
 use super::{
-    frontier::{frontiers_aligned, member_count, population, MemberContent, Population},
+    frontier::{frontiers_aligned, population, MemberContent, Population},
     vacuous_share,
 };
 use crate::{buckets::CONTENT_SUPPORT_FLOOR, content::PairScope, state::FileId};
@@ -39,20 +39,6 @@ mod literal_echo;
 /// A literal echo of the substitution counts toward this bar (#409): the
 /// echo is a second independent position witnessing the same mapping.
 const RENAME_CORROBORATION_MIN_OCCURRENCES: usize = 2;
-
-/// Half-saturation anchor mass for rename evidence: [`anchor_weight`]
-/// scales the rename proof by `anchors / (anchors + this)`, where
-/// anchors are every position whose byte-level evidence affirms the
-/// copy — preserved literals, echoed literals, identity identifiers,
-/// and substitutions corroborated by repetition. Replaces the deleted
-/// `RENAME_EVIDENCE_MIN_LITERALS = 4` cliff, which zeroed every
-/// sub-floor pair and priced a maximal one-literal Type-2 rename at
-/// `0.0588` (`deslop/tests/type2_rename_anchor_floor.rs`):
-/// scarce anchors now weaken the proof smoothly instead of erasing it,
-/// while a forwarding scaffold's echoed subject substitution (its name
-/// twice plus its collaborator, mass 3, weight 3/7) stays below every
-/// routing floor.
-const RENAME_EVIDENCE_HALF_MASS: f64 = 4.0;
 
 /// The contradiction-free rename test ([FUSED-CONTENT-GATE-RENAME]).
 mod consistent;
@@ -414,58 +400,11 @@ pub(super) fn substituted_pairs(identifiers: &[(u64, u64)]) -> Vec<(u64, u64)> {
         .collect()
 }
 
-/// Smooth evidence-mass weight for rename proof:
-/// `anchors / (anchors + RENAME_EVIDENCE_HALF_MASS)`. Zero anchors weigh
-/// vacuous evidence to zero and accumulating independent anchors
-/// approach full weight; a cliff here is what manufactured the
-/// quarantined false negative.
-fn anchor_weight(anchors: usize) -> f64 {
-    let mass = member_count(anchors);
-    mass / (mass + RENAME_EVIDENCE_HALF_MASS)
-}
-
-/// The mass discount actually applied to one pair's rename proof, and
-/// gh #410's answer: **a rename the measurement has certified carries
-/// no doubt for the mass term to price.**
-///
-/// [`anchor_weight`] is an asymptote — it reaches `1.0` only in the
-/// limit — so multiplying it into the proof put a ceiling on the whole
-/// rename axis. With [`crate::buckets::RENAME_CONSISTENCY_DISCOUNT`]
-/// stacked on top, `fused >= 0.85` needed 68 affirming positions:
-/// unreachable at any body length a human writes, so the top agent band
-/// meant "byte-identical" instead of "do not write this copy", and a
-/// maximal Type-2 rename of real logic rendered `0.729`
-/// (`deslop/tests/fused_golden_bands.rs`). Two discounts were stacked
-/// to produce that, and only one of them was designed to.
-///
-/// `consistency` is the pooled coverage. At exactly `1.0` every aligned
-/// literal is preserved or echoes a bijection-explained substitution,
-/// and every *constrained* identifier position is either byte-identical
-/// or a bijection-explained substitution corroborated by repetition:
-/// the bijection is total, contradiction-free and literal-preserving,
-/// and nothing in the pair disputes it. The
-/// remaining doubt the mass term prices is coincidence — and that doubt
-/// is discharged by mass, which is the same quantity. So the
-/// certification is granted only where the mass term **already vouches
-/// for the pair on its own**, at [`CONTENT_SUPPORT_FLOOR`]: certifying
-/// never strengthens a pair the anchor discount would have refused, it
-/// only stops charging a proven rename for evidence it is not missing.
-/// Below that bar — and for every pair carrying a single contradiction
-/// — the smooth discount applies unchanged, so an anchor-poor
-/// forwarding scaffold (its subject name twice plus one collaborator,
-/// mass 3, weight 3/7) stays exactly where
-/// `[FUSED-CONTENT-GATE]` left it.
-///
-/// The result is monotone: completing a rename can only raise
-/// `consistency` and add anchors, so certification can only switch on
-/// (`rename_literal_monotonicity.rs`). Byte agreement and certified
-/// rename evidence remain separate axes ([FUSED-CONTENT-GATE]).
+/// Delegates to the formally verified `deslop_index::gate_math::evidence_weight`
+/// so the content gate and recovery index share one exact definition
+/// ([FUSED-CONTENT-GATE], [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND]).
 fn evidence_weight(consistency: f64, anchors: usize) -> f64 {
-    let weight = anchor_weight(anchors);
-    if consistency >= 1.0 && weight >= CONTENT_SUPPORT_FLOOR {
-        return 1.0;
-    }
-    weight
+    deslop_index::gate_math::evidence_weight(consistency, anchors, CONTENT_SUPPORT_FLOOR)
 }
 
 /// Occurrence count per aligned key pair — the corroboration ledger for

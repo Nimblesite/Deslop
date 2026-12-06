@@ -295,4 +295,91 @@ theorem posting_tail_shortcut_sound {α : Type} (R : α → α → Prop)
     Reach R x u :=
   reach_trans hxt (reach_symm hsym hut)
 
+/-- [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND]
+Varying non-multiline pigeonhole: if `xs` has length `≥ d + 1` and at most `d`
+elements fail predicate `agrees`, then at least one element of `xs.take (d + 1)`
+satisfies `agrees`. -/
+theorem varying_non_doc_pigeonhole {α : Type} (agrees : α → Bool) (xs : List α) (d : Nat)
+    (hlen : d + 1 ≤ xs.length)
+    (hdis : xs.countP (fun x => !agrees x) ≤ d) :
+    ∃ x ∈ xs.take (d + 1), agrees x = true := by
+  have hpart : ∀ ys : List α, ys.countP agrees + ys.countP (fun x => !agrees x) = ys.length := by
+    intro ys
+    induction ys with
+    | nil => simp
+    | cons y ys ih =>
+      simp only [List.countP_cons, List.length_cons]
+      cases agrees y <;> simp <;> omega
+  have htake_len : (xs.take (d + 1)).length = d + 1 := by
+    rw [List.length_take]
+    omega
+  have hsplit : xs = xs.take (d + 1) ++ xs.drop (d + 1) := (List.take_append_drop (d + 1) xs).symm
+  have hdis_take : (xs.take (d + 1)).countP (fun x => !agrees x) ≤ d := by
+    have hsum : xs.countP (fun x => !agrees x) =
+        (xs.take (d + 1)).countP (fun x => !agrees x) +
+        (xs.drop (d + 1)).countP (fun x => !agrees x) := by
+      conv => lhs; rw [hsplit]
+      exact countP_append _ _ _
+    omega
+  have htake_part := hpart (xs.take (d + 1))
+  have hpos : 1 ≤ (xs.take (d + 1)).countP agrees := by omega
+  exact exists_of_countP_pos agrees _ hpos
+
+/-- [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND]
+Rename-anchor pigeonhole over varying positions: across `c + v` authored
+positions where at most `c` constants contribute anchors and `A` total anchors
+are required (`c < A ≤ c + v`), at least `A - c` varying positions must be
+anchors, so `xs.take (c + v - A + 1)` contains a varying anchor. -/
+theorem rename_anchors_varying_pigeonhole {α : Type} (is_anchor : α → Bool)
+    (xs : List α) (c need : Nat)
+    (hconst_lt : c < need)
+    (hneed_le : need ≤ c + xs.length)
+    (hanchors : need ≤ c + xs.countP is_anchor) :
+    ∃ x ∈ xs.take (c + xs.length - need + 1), is_anchor x = true := by
+  have hk_pos : 0 < need - c := by omega
+  have hcount : need - c ≤ xs.countP is_anchor := by omega
+  have hlen_eq : xs.length - (need - c) + 1 = c + xs.length - need + 1 := by omega
+  rw [← hlen_eq]
+  exact pigeonhole_prefix is_anchor xs (need - c) hk_pos hcount
+
+/-- [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND]
+Transformation-sibling length invariant: when two substituted identifier pairs
+`(a1, b1)` and `(a2, b2)` reduce to the same core `(cf, ct)` after stripping
+their common prefixes and suffixes, `a1.length + b2.length = a2.length + b1.length`
+(equivalently `|a1| - |a2| = |b1| - |b2|`). -/
+theorem transformation_sibling_len_diff {α : Type}
+    (p1 s1 p2 s2 cf ct a1 b1 a2 b2 : List α)
+    (ha1 : a1 = p1 ++ cf ++ s1) (hb1 : b1 = p1 ++ ct ++ s1)
+    (ha2 : a2 = p2 ++ cf ++ s2) (hb2 : b2 = p2 ++ ct ++ s2) :
+    a1.length + b2.length = a2.length + b1.length := by
+  subst ha1; subst hb1; subst ha2; subst hb2
+  simp only [List.length_append]
+  omega
+
+/-- [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND]
+Transformation-sibling non-empty affix lemma: two distinct substituted pairs
+`(a1, b1) ≠ (a2, b2)` sharing the same stripped core `(cf, ct)` cannot have all
+four affixes empty, so at least one boundary byte (`first` or `last`) agrees
+between `a1`/`b1` or `a2`/`b2`. -/
+theorem transformation_sibling_nonempty_affix {α : Type}
+    (p1 s1 p2 s2 cf ct a1 b1 a2 b2 : List α)
+    (ha1 : a1 = p1 ++ cf ++ s1) (hb1 : b1 = p1 ++ ct ++ s1)
+    (ha2 : a2 = p2 ++ cf ++ s2) (hb2 : b2 = p2 ++ ct ++ s2)
+    (hdistinct : a1 ≠ a2 ∨ b1 ≠ b2) :
+    p1 ≠ [] ∨ s1 ≠ [] ∨ p2 ≠ [] ∨ s2 ≠ [] := by
+  by_contra h
+  have hp1 : p1 = [] := by
+    by_contra hne; exact h (Or.inl hne)
+  have hs1 : s1 = [] := by
+    by_contra hne; exact h (Or.inr (Or.inl hne))
+  have hp2 : p2 = [] := by
+    by_contra hne; exact h (Or.inr (Or.inr (Or.inl hne)))
+  have hs2 : s2 = [] := by
+    by_contra hne; exact h (Or.inr (Or.inr (Or.inr hne)))
+  subst hp1; subst hs1; subst hp2; subst hs2
+  simp only [List.nil_append, List.append_nil] at ha1 hb1 ha2 hb2
+  cases hdistinct with
+  | inl hne => exact hne (ha1.trans ha2.symm)
+  | inr hne => exact hne (hb1.trans hb2.symm)
+
 end DeslopProofs

@@ -17,7 +17,9 @@
 
 use std::{collections::HashMap, hash::BuildHasher};
 
-use super::frontier::{member_count, LiteralText};
+pub(crate) use deslop_index::gate_math::{shingles, NEWLINE, SHINGLE_BYTES};
+
+use super::frontier::LiteralText;
 use crate::{
     ast::{ByteRange, NormalizedNode},
     buckets::CONTENT_SUPPORT_FLOOR,
@@ -32,12 +34,6 @@ use crate::{
 const MAJORITY_DENOMINATOR: usize = 2;
 /// The literal node itself, counted beside its fragments.
 const LITERAL_NODE: usize = 1;
-/// Bytes per shingle when two literals' texts are compared: one `u64`.
-/// Long enough that indentation and punctuation alone do not make two
-/// texts alike.
-const SHINGLE_BYTES: usize = size_of::<u64>();
-/// The byte that makes a literal an embedded document: it spans lines.
-const NEWLINE: u8 = b'\n';
 
 /// An endpoint's heaviest authored literal, and the endpoint it sits in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -145,6 +141,17 @@ pub(crate) fn carried_text_differs<S: BuildHasher>(
     carried_texts(left, right, sources).is_some_and(|(left, right)| !near_copies(left, right))
 }
 
+/// Raw source bytes of a carried endpoint, or `None` when not carried or unreadable.
+pub(super) fn carried_endpoint_text<S: BuildHasher>(
+    literal: HeaviestLiteral,
+    sources: &HashMap<FileId, Vec<u8>, S>,
+) -> Option<&[u8]> {
+    literal
+        .carries_endpoint
+        .then(|| endpoint_text(literal, sources))
+        .flatten()
+}
+
 /// Raw source bytes of one carried endpoint.
 fn endpoint_text<S: BuildHasher>(
     literal: HeaviestLiteral,
@@ -174,39 +181,10 @@ fn near_copies(left: &[u8], right: &[u8]) -> bool {
     left == right || shingles_clear_floor(&shingles(left), &shingles(right))
 }
 
-/// A text's distinct byte shingles, sorted: each window read as one
-/// integer, so nothing is hashed and nothing collides. A text shorter
-/// than one shingle has none, so it is a near-copy only of an equal text.
-pub(crate) fn shingles(text: &[u8]) -> Vec<u64> {
-    let mut distinct: Vec<u64> = text
-        .windows(SHINGLE_BYTES)
-        .filter_map(|window| window.try_into().ok().map(u64::from_le_bytes))
-        .collect();
-    distinct.sort_unstable();
-    distinct.dedup();
-    distinct
-}
-
 /// Whether two shingle sets overlap enough for their texts to be
 /// near-copies ([FUSED-CONTENT-GATE]).
 pub(crate) fn shingles_clear_floor(left: &[u64], right: &[u64]) -> bool {
-    shingle_overlap(left, right) >= CONTENT_SUPPORT_FLOOR
-}
-
-/// Jaccard overlap of two sorted, distinct shingle sets.
-fn shingle_overlap(left: &[u64], right: &[u64]) -> f64 {
-    let shared = left
-        .iter()
-        .filter(|shingle| right.binary_search(shingle).is_ok())
-        .count();
-    let union = left
-        .len()
-        .saturating_add(right.len())
-        .saturating_sub(shared);
-    if union == 0 {
-        return 0.0;
-    }
-    member_count(shared) / member_count(union)
+    deslop_index::gate_math::shingles_clear_floor(left, right, CONTENT_SUPPORT_FLOOR)
 }
 
 #[cfg(test)]
@@ -216,7 +194,7 @@ mod tests {
     use super::{carried_text_differs, near_copies, shingles, HeaviestLiteral};
 
     fn shingle_overlap(left: &[u8], right: &[u8]) -> f64 {
-        super::shingle_overlap(&shingles(left), &shingles(right))
+        deslop_index::gate_math::shingle_overlap(&shingles(left), &shingles(right))
     }
 
     use crate::{
@@ -314,5 +292,95 @@ mod tests {
         assert!(near_copies(SHORT, SHORT));
         assert!(!near_copies(SHORT, OTHER_SHORT));
         assert!(shingle_overlap(SHORT, OTHER_SHORT).abs() < f64::EPSILON);
+    }
+
+    // [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND] Proves the recovery
+    // index's literal key rules directly against the real `literal_text`
+    // function across `{a, b, \n}` strings (including the 2/4-byte `a\n` vs
+    // `b\n` Documents edge and cross-newline NearCopies).
+    #[test]
+    fn literal_text_non_different_implies_index_key_overlap_or_newline() {
+        use super::{literal_text, LiteralText, NEWLINE};
+        use crate::buckets::CONTENT_SUPPORT_FLOOR;
+        use deslop_index::gate_math::prefix_len_for_jaccard;
+
+        // Explicit short-newline document edge: 2-byte and 4-byte strings with '\n'.
+        assert_eq!(literal_text(b"a\n", b"b\n"), LiteralText::Documents);
+        assert_eq!(literal_text(b"`a\n`", b"`b\n`"), LiteralText::Documents);
+
+        let alphabet = [b'a', b'b', NEWLINE];
+        let mut samples: Vec<Vec<u8>> = vec![Vec::new()];
+        let mut frontier: Vec<Vec<u8>> = vec![Vec::new()];
+        for _len in 1..=5 {
+            let mut next = Vec::new();
+            for prefix in &frontier {
+                for &byte in &alphabet {
+                    let mut word = prefix.clone();
+                    word.push(byte);
+                    next.push(word);
+                }
+            }
+            samples.extend(next.iter().cloned());
+            frontier = next;
+        }
+        // Add 8..=12 byte boundary strings (single-line, newline-bearing, near-copies).
+        for extra in [
+            b"aaaaaaaa".as_slice(),
+            b"aaaaaaab",
+            b"aaaaaaa\n",
+            b"aaaaaaaaa",
+            b"aaaaaaaab",
+            b"aaaaaaaa\n",
+            b"abcdefghijk",
+            b"abcdefghijx",
+            b"abcdefghijk\n",
+            b"abcdefghijl\n",
+            b"bbbaaaaaaaa",
+            b"bbbaaaaaaab",
+        ] {
+            samples.push(extra.to_vec());
+        }
+
+        let sh_cache: Vec<Vec<u64>> = samples.iter().map(|s| shingles(s)).collect();
+        let pref_cache: Vec<Vec<u64>> = sh_cache
+            .iter()
+            .map(|sh| {
+                let keep = prefix_len_for_jaccard(sh.len(), CONTENT_SUPPORT_FLOOR);
+                sh.iter().take(keep).copied().collect()
+            })
+            .collect();
+
+        let mut saw_near_copy = false;
+        let mut saw_documents = false;
+        let mut saw_different = false;
+        for (i, left) in samples.iter().enumerate() {
+            for (j, right) in samples.iter().enumerate() {
+                let verdict = literal_text(left, right);
+                match verdict {
+                    LiteralText::NearCopies => saw_near_copy = true,
+                    LiteralText::Documents => saw_documents = true,
+                    LiteralText::Different => {
+                        saw_different = true;
+                        continue;
+                    }
+                }
+                let left_nl = left.contains(&NEWLINE);
+                let right_nl = right.contains(&NEWLINE);
+                if left_nl && right_nl {
+                    // Both multiline -> excluded from non_doc_varying (Documents/unusable).
+                    continue;
+                }
+                let exact_match = left == right;
+                let shingle_prefix_hit = pref_cache
+                    .get(i)
+                    .zip(pref_cache.get(j))
+                    .is_some_and(|(lp, rp)| lp.iter().any(|sh| rp.binary_search(sh).is_ok()));
+                assert!(
+                    exact_match || shingle_prefix_hit,
+                    "real literal_text({left:?}, {right:?}) = {verdict:?} missed index keys"
+                );
+            }
+        }
+        assert!(saw_near_copy && saw_documents && saw_different);
     }
 }

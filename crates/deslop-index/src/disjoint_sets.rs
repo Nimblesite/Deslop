@@ -9,7 +9,7 @@ const INLINE_PARENTS: usize = 4;
 /// Pre-initialized identity parent links for `count <= INLINE_PARENTS` (zero loop).
 const IDENTITY_PARENTS: [usize; INLINE_PARENTS] = [0, 1, 2, 3];
 
-/// Disjoint sets over `0..count` with full path compression and left-root union.
+/// Disjoint sets over `0..count` with single-pass path halving and left-root union.
 #[derive(Debug, Clone)]
 pub struct DisjointSets {
     /// Parent of each node; a root is its own parent.
