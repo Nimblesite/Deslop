@@ -16,11 +16,17 @@ const ITEMS: usize = 512;
 /// Items per chunk for the ordering pins.
 const CHUNK: usize = 8;
 
-/// Results come back in chunk order across concurrent workers — the property
-/// the merge relies on to keep the report a stable byte stream
-/// ([PIPELINE-DETERMINISM]); arbitrary completion permutations are pinned by
+/// Deterministic work iterations on the first chunk so later chunks finish
+/// first without sleeps or blocking barriers (which could deadlock on a
+/// 1-thread pool).
+const SLOW_CHUNK_WORK: usize = 50_000;
+
+/// Results come back in chunk order even when the cheap chunks finish
+/// long before the expensive ones — the property the merge relies on to
+/// keep the report a stable byte stream ([PIPELINE-DETERMINISM]). The
+/// reassembly functions alone are pinned by
 /// [`worker_states_follow_spawn_order_not_finish_order`] and Kani
-/// `map_chunks_preserves_order`.
+/// `map_chunks_preserves_order`; this test drives the real hand-out.
 #[test]
 fn results_arrive_in_input_order_not_completion_order() -> Result<(), crate::CoreError> {
     let items: Vec<usize> = (0..ITEMS).collect();
@@ -28,7 +34,13 @@ fn results_arrive_in_input_order_not_completion_order() -> Result<(), crate::Cor
         items.chunks(CHUNK),
         TEST_WORKERS,
         || (),
-        |(), chunk| chunk.to_vec(),
+        |(), chunk| {
+            if chunk.first() == Some(&0) {
+                let spun = (0..SLOW_CHUNK_WORK).fold(0_usize, usize::wrapping_add);
+                let _ = std::hint::black_box(spun);
+            }
+            chunk.to_vec()
+        },
     )?;
     let flattened: Vec<usize> = folded.into_iter().flatten().collect();
     assert_eq!(

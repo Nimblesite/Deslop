@@ -226,17 +226,17 @@ pub fn intern_kind(raw: &str) -> &'static str {
 }
 
 thread_local! {
-    static KIND_INTERNER: std::cell::RefCell<std::collections::HashSet<&'static str>> =
-        std::cell::RefCell::new(std::collections::HashSet::new());
+    static KIND_INTERNER: std::cell::RefCell<Vec<&'static str>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// Returns the canonical `&'static str` for `raw`, asking the
 /// process-wide table once per kind this thread has not seen.
-fn intern(entries: &mut std::collections::HashSet<&'static str>, raw: &str) -> &'static str {
-    if let Some(&existing) = entries.get(raw) {
+fn intern(entries: &mut Vec<&'static str>, raw: &str) -> &'static str {
+    if let Some(existing) = entries.iter().find(|stored| **stored == raw) {
         return existing;
     }
     let shared = crate::state::kind_name(raw);
-    let _inserted = entries.insert(shared);
+    entries.push(shared);
     shared
 }
