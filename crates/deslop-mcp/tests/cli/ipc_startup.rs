@@ -15,7 +15,7 @@ use anyhow::{ensure, Result};
 use common::{
     array_field, copied_fixture, error_and_message, initialized_mcp, lsp_child::wait_for_path,
     request_duplicates_summary, spawn_lsp_and_wait_for_socket, structured_content, u64_field,
-    ChildKillOnDrop, McpHandle, SOCKET_TIMEOUT,
+    ChildKillOnDrop, McpHandle, LIVE_REPORT_STATE_FILE, SOCKET_TIMEOUT,
 };
 use deslop_test_support::workspace_bin;
 use serde_json::Value;
@@ -85,6 +85,10 @@ fn headless_lsp_with_open_stdin_serves_mcp_without_editor_handshake() -> Result<
     let _guard = ChildKillOnDrop(headless_lsp);
     let endpoint = deslop_core::live::transport::endpoint_path(workspace.path());
     wait_for_path(&endpoint, SOCKET_TIMEOUT)?;
+    wait_for_path(
+        &workspace.path().join(LIVE_REPORT_STATE_FILE),
+        SOCKET_TIMEOUT,
+    )?;
     let live = request_duplicates_summary(&mut mcp, PAGE_LIMIT)?;
     let payload = structured_content(&live, REPORT_GET_TOOL)?;
     let total = u64_field(&payload, "total_clusters")?;

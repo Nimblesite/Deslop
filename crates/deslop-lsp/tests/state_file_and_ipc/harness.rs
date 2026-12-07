@@ -45,7 +45,7 @@ pub(super) fn socket_path_for(workspace: &Path) -> PathBuf {
 }
 
 /// Spawns the LSP over a fresh copy of `fixture`, drives the
-/// `initialize`+`initialized` handshake, and blocks until the IPC socket binds.
+/// `initialize`+`initialized` handshake, and waits for the IPC socket and first report.
 /// Returns the owned workspace and process guard (both MUST stay bound — dropping
 /// either tears the workspace or the LSP down mid-test), the child's stdin/stdout
 /// (kept alive so the LSP's stdio transport stays open), and the bound socket path
@@ -65,6 +65,7 @@ pub(super) fn fixture_socket_ready(
     let _init = handshake(&mut stdin, &mut stdout)?;
     let socket_path = socket_path_for(workspace.path());
     wait_for_file(&socket_path, ANALYSIS_TIMEOUT)?;
+    wait_for_file(&workspace.path().join(STATE_FILE), ANALYSIS_TIMEOUT)?;
     Ok((workspace, guard, stdin, stdout, socket_path))
 }
 
