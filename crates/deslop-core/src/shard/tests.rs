@@ -1,8 +1,6 @@
 //! [PERF-FLUTTER-TODO-PAIRS] — what the dynamic hand-out must preserve:
 //! input order, worker spawn order, exactly-once processing, and a loud panic.
 
-use deslop_index::shard_order::{order_chunk_results, order_worker_outcomes};
-
 use super::map_chunks;
 
 /// Workers used by the ordering pins — more than one, so the hand-out
@@ -25,8 +23,8 @@ const SLOW_CHUNK_WORK: usize = 50_000;
 /// long before the expensive ones — the property the merge relies on to
 /// keep the report a stable byte stream ([PIPELINE-DETERMINISM]). The
 /// reassembly functions alone are pinned by
-/// [`worker_states_follow_spawn_order_not_finish_order`] and Kani
-/// `map_chunks_preserves_order`; this test drives the real hand-out.
+/// `deslop_index::shard_order::tests::reassembly_restores_spawn_and_input_order`
+/// and Kani `map_chunks_preserves_order`; this test drives the real hand-out.
 #[test]
 fn results_arrive_in_input_order_not_completion_order() -> Result<(), crate::CoreError> {
     let items: Vec<usize> = (0..ITEMS).collect();
@@ -128,26 +126,6 @@ fn a_panicked_worker_poisons_the_whole_run() {
         "a panicked worker's payload must propagate — a swallowed join \
          would report a partial scan as complete"
     );
-}
-
-/// Worker outcomes completing in reverse or scrambled order still assemble
-/// worker states in spawn order and chunk results in input order
-/// ([PIPELINE-DETERMINISM]).
-#[test]
-fn worker_states_follow_spawn_order_not_finish_order() {
-    let scrambled = vec![
-        (2_usize, vec![(3_usize, 30_usize)], "worker-2"),
-        (
-            0_usize,
-            vec![(1_usize, 10_usize), (0_usize, 0_usize)],
-            "worker-0",
-        ),
-        (1_usize, vec![(2_usize, 20_usize)], "worker-1"),
-    ];
-    let (claimed, states) = order_worker_outcomes(scrambled);
-    let ordered = order_chunk_results(claimed);
-    assert_eq!(states, vec!["worker-0", "worker-1", "worker-2"]);
-    assert_eq!(ordered, vec![0, 10, 20, 30]);
 }
 
 /// Rounds run to prove repeated `map_chunks` calls never spawn fresh OS threads.

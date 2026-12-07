@@ -1,10 +1,5 @@
 //! Shared two-table (`P` + `F`) rarest-first prefix index and O(1)-merge flat
 //! slot-ordered family builder ([CLONE-NOISE-DATA-ROWS-COPY-SPLIT]).
-//!
-//! One [`TwoTableIndex`] serves both [`super::edited_copy_families_sorted`]
-//! and [`super::some_pair_copied_sorted`]: each seen member is stored in
-//! `prefix_postings` (`P`) under its own rarest `n - ceil(3n/4) + 1` elements
-//! and in `full_postings` (`F`) under all its elements.
 
 use std::{hash::Hash, ops::ControlFlow};
 
@@ -19,9 +14,9 @@ use crate::{
 };
 
 /// Sentinel value marking the end of a family linked list or an empty slot.
-const NONE_IDX: u32 = u32::MAX;
-/// Inline capacity for flat `u32` family indices (`8 * 4 + 8 = 40` bytes).
-const INLINE_U32_CAP: usize = 8;
+const NONE_IDX: usize = usize::MAX;
+/// Inline capacity for flat `usize` family indices (`8 * 8 + 8 = 72` bytes).
+const INLINE_SLOT_CAP: usize = 8;
 /// Inline capacity for `(slot, root)` sort buffers (`4 * 16 + 8 = 72` bytes).
 const INLINE_SLOT_PAIR_CAP: usize = 4;
 
@@ -67,8 +62,7 @@ impl<'a, T: Ord + Hash + Copy> TwoTableIndex<'a, T> {
         }
     }
 
-    /// Probes `prefix -> F` (`|v| >= |p|`) and `all -> P` (`|v| < |p|`),
-    /// invoking `visit` on each candidate bucket until `ControlFlow::Break`.
+    /// Probes `prefix -> F` (`|v| >= |p|`) and `all -> P` (`|v| < |p|`).
     fn probe_both<F>(&mut self, set: &'a [T], prefix: &[T], mut visit: F) -> ControlFlow<()>
     where
         F: FnMut(&mut PostingBucket, &mut usize) -> ControlFlow<()>,
@@ -87,152 +81,161 @@ impl<'a, T: Ord + Hash + Copy> TwoTableIndex<'a, T> {
     }
 }
 
-/// Allocates a flat `u32` inline-first buffer filled with `fill` of length `count`.
-fn flat_u32(count: usize, fill: u32) -> InlineVec<u32, INLINE_U32_CAP> {
-    if count <= INLINE_U32_CAP {
-        InlineVec::from_array([fill; INLINE_U32_CAP], count)
+/// Allocates a flat `usize` inline-first buffer filled with `fill` of length `count`.
+fn flat_usize(count: usize, fill: usize) -> InlineVec<usize, INLINE_SLOT_CAP> {
+    if count <= INLINE_SLOT_CAP {
+        InlineVec::from_array([fill; INLINE_SLOT_CAP], count)
     } else {
-        flat_u32_heap(count, fill)
+        flat_usize_heap(count, fill)
     }
 }
 
-/// Heap fallback for [`flat_u32`] when `count > INLINE_U32_CAP`.
+/// Heap fallback for [`flat_usize`] when `count > INLINE_SLOT_CAP`.
 #[cfg(not(kani))]
-fn flat_u32_heap(count: usize, fill: u32) -> InlineVec<u32, INLINE_U32_CAP> {
+fn flat_usize_heap(count: usize, fill: usize) -> InlineVec<usize, INLINE_SLOT_CAP> {
     InlineVec::from_vec(vec![fill; count])
 }
 
-/// Under Kani, exceeding [`INLINE_U32_CAP`] fails verification.
+/// Under Kani, exceeding [`INLINE_SLOT_CAP`] fails verification.
 #[cfg(kani)]
-fn flat_u32_heap(_count: usize, fill: u32) -> InlineVec<u32, INLINE_U32_CAP> {
-    InlineVec::overflow_in_kani([fill; INLINE_U32_CAP])
+fn flat_usize_heap(_count: usize, fill: usize) -> InlineVec<usize, INLINE_SLOT_CAP> {
+    InlineVec::overflow_in_kani([fill; INLINE_SLOT_CAP])
 }
 
-/// Flat O(1)-merge slot-ordered family store: each active slot holds a singly-linked
-/// list of member positions so family merges splice in O(1) with zero per-family `Vec`s.
+/// Running singly-linked chain `(head, tail, len)` while splicing slots.
+struct Chain {
+    /// First member in the chain, or `NONE_IDX` when empty.
+    head: usize,
+    /// Last member in the chain, or `NONE_IDX` when empty.
+    tail: usize,
+    /// Number of members in the chain.
+    len: usize,
+}
+
+impl Chain {
+    /// Empty chain sentinel.
+    const fn empty() -> Self {
+        Self {
+            head: NONE_IDX,
+            tail: NONE_IDX,
+            len: 0,
+        }
+    }
+
+    /// Appends subchain `(sub_head, sub_tail, sub_len)` onto this chain.
+    fn append(&mut self, sub_head: usize, sub_tail: usize, sub_len: usize, nexts: &mut [usize]) {
+        if self.head == NONE_IDX {
+            self.head = sub_head;
+        } else if let Some(link) = nexts.get_mut(self.tail) {
+            *link = sub_head;
+        }
+        self.tail = sub_tail;
+        self.len = self.len.saturating_add(sub_len);
+    }
+}
+
+/// Flat O(1)-merge slot-ordered family store using `usize` indices
+/// ([REVIEW-SLOT-U32-SENTINEL]).
 struct FamilySlots {
     /// Next member in the same family, or [`NONE_IDX`] at the tail.
-    next_member: InlineVec<u32, INLINE_U32_CAP>,
+    next_member: InlineVec<usize, INLINE_SLOT_CAP>,
     /// Head member of each active slot, or [`NONE_IDX`] once consumed by a merge.
-    slot_head: InlineVec<u32, INLINE_U32_CAP>,
+    slot_head: InlineVec<usize, INLINE_SLOT_CAP>,
     /// Tail member of each active slot.
-    slot_tail: InlineVec<u32, INLINE_U32_CAP>,
+    slot_tail: InlineVec<usize, INLINE_SLOT_CAP>,
     /// Member count of each active slot.
-    slot_len: InlineVec<u32, INLINE_U32_CAP>,
+    slot_len: InlineVec<usize, INLINE_SLOT_CAP>,
     /// Active slot index currently owned by each union-find root.
-    root_slot: InlineVec<u32, INLINE_U32_CAP>,
+    root_slot: InlineVec<usize, INLINE_SLOT_CAP>,
 }
 
 impl FamilySlots {
     /// Creates an empty slot store sized for `count` members.
     fn new(count: usize) -> Self {
         Self {
-            next_member: flat_u32(count, NONE_IDX),
-            slot_head: InlineVec::from_array([NONE_IDX; INLINE_U32_CAP], 0),
-            slot_tail: InlineVec::from_array([NONE_IDX; INLINE_U32_CAP], 0),
-            slot_len: InlineVec::from_array([0_u32; INLINE_U32_CAP], 0),
-            root_slot: flat_u32(count, 0),
+            next_member: flat_usize(count, NONE_IDX),
+            slot_head: InlineVec::from_array([NONE_IDX; INLINE_SLOT_CAP], 0),
+            slot_tail: InlineVec::from_array([NONE_IDX; INLINE_SLOT_CAP], 0),
+            slot_len: InlineVec::from_array([0_usize; INLINE_SLOT_CAP], 0),
+            root_slot: flat_usize(count, 0),
         }
+    }
+
+    /// Collects `(active_slot, root)` sorted ascending by active slot.
+    fn sorted_slots(
+        &self,
+        joined_roots: &[usize],
+    ) -> InlineVec<(usize, usize), INLINE_SLOT_PAIR_CAP> {
+        let mut slots = InlineVec::from_array([(0_usize, 0_usize); INLINE_SLOT_PAIR_CAP], 0);
+        for &root in joined_roots {
+            if let Some(&slot) = self.root_slot.as_slice().get(root) {
+                slots.push((slot, root));
+            }
+        }
+        sort_small_or_std(slots.as_mut_slice(), |(l, _), (r, _)| l.cmp(r));
+        slots
+    }
+
+    /// Detaches `slot`'s chain and appends it onto `chain`.
+    fn consume_slot(&mut self, slot: usize, chain: &mut Chain) {
+        let Some(&head) = self
+            .slot_head
+            .as_slice()
+            .get(slot)
+            .filter(|&&h| h != NONE_IDX)
+        else {
+            return;
+        };
+        let Some(&tail) = self.slot_tail.as_slice().get(slot) else {
+            return;
+        };
+        let len = self.slot_len.as_slice().get(slot).copied().unwrap_or(0);
+        if let Some(entry) = self.slot_head.as_mut_slice().get_mut(slot) {
+            *entry = NONE_IDX;
+        }
+        chain.append(head, tail, len, self.next_member.as_mut_slice());
     }
 
     /// Merges `joined_roots` in their current active-slot order, appends
     /// `position`, and places the merged family at the end of the slot list.
     fn merge_into_end(&mut self, position: usize, joined_roots: &[usize], dsu: &mut DisjointSets) {
-        let mut slots = InlineVec::from_array([(0_usize, 0_usize); INLINE_SLOT_PAIR_CAP], 0);
-        for &root in joined_roots {
-            if let Some(slot) = self
-                .root_slot
-                .as_slice()
-                .get(root)
-                .and_then(|&val| usize::try_from(val).ok())
-            {
-                slots.push((slot, root));
-            }
-        }
-        sort_small_or_std(slots.as_mut_slice(), |(left, _), (right, _)| {
-            left.cmp(right)
-        });
-
-        let pos_u32 = u32::try_from(position).unwrap_or(NONE_IDX);
-        let (mut head, mut tail, mut len) = (NONE_IDX, NONE_IDX, 0_u32);
+        let slots = self.sorted_slots(joined_roots);
+        let mut chain = Chain::empty();
         for &(slot, root) in slots.as_slice() {
-            let slot_h = self
-                .slot_head
-                .as_slice()
-                .get(slot)
-                .copied()
-                .unwrap_or(NONE_IDX);
-            if slot_h != NONE_IDX {
-                let slot_t = self
-                    .slot_tail
-                    .as_slice()
-                    .get(slot)
-                    .copied()
-                    .unwrap_or(NONE_IDX);
-                let slot_n = self.slot_len.as_slice().get(slot).copied().unwrap_or(0);
-                if let Some(entry) = self.slot_head.as_mut_slice().get_mut(slot) {
-                    *entry = NONE_IDX;
-                }
-                if head == NONE_IDX {
-                    head = slot_h;
-                } else if let Some(link) = usize::try_from(tail)
-                    .ok()
-                    .and_then(|idx| self.next_member.as_mut_slice().get_mut(idx))
-                {
-                    *link = slot_h;
-                }
-                tail = slot_t;
-                len = len.saturating_add(slot_n);
-            }
+            self.consume_slot(slot, &mut chain);
             let _merged = dsu.union(root, position);
         }
-        if head == NONE_IDX {
-            head = pos_u32;
-        } else if let Some(link) = usize::try_from(tail)
-            .ok()
-            .and_then(|idx| self.next_member.as_mut_slice().get_mut(idx))
-        {
-            *link = pos_u32;
-        }
-        tail = pos_u32;
-        len = len.saturating_add(1);
-
-        let new_slot = u32::try_from(self.slot_head.len()).unwrap_or(NONE_IDX);
-        self.slot_head.push(head);
-        self.slot_tail.push(tail);
-        self.slot_len.push(len);
-        let final_root = dsu.find(position);
-        if let Some(slot) = self.root_slot.as_mut_slice().get_mut(final_root) {
+        chain.append(position, position, 1, self.next_member.as_mut_slice());
+        let new_slot = self.slot_head.len();
+        self.slot_head.push(chain.head);
+        self.slot_tail.push(chain.tail);
+        self.slot_len.push(chain.len);
+        if let Some(slot) = self.root_slot.as_mut_slice().get_mut(dsu.find(position)) {
             *slot = new_slot;
         }
     }
 
+    /// Walks one surviving slot's linked list into a member `Vec`.
+    fn collect_chain(&self, head: usize, count: usize) -> Vec<usize> {
+        let nexts = self.next_member.as_slice();
+        let mut family = Vec::with_capacity(count);
+        let mut cursor = Some(head).filter(|&idx| idx != NONE_IDX);
+        while let Some(idx) = cursor {
+            family.push(idx);
+            cursor = nexts.get(idx).copied().filter(|&next| next != NONE_IDX);
+        }
+        family
+    }
+
     /// Materialises every surviving family of size `>= MIN_FAMILY_ROWS` in slot order.
     fn into_families(self) -> Vec<Vec<usize>> {
-        let heads = self.slot_head.as_slice();
-        let lens = self.slot_len.as_slice();
-        let nexts = self.next_member.as_slice();
-        let mut families = Vec::new();
-        for (slot, &head) in heads.iter().enumerate() {
-            let count = lens
-                .get(slot)
-                .and_then(|&val| usize::try_from(val).ok())
-                .unwrap_or(0);
-            if head == NONE_IDX || count < MIN_FAMILY_ROWS {
-                continue;
-            }
-            let mut family = Vec::with_capacity(count);
-            let mut cursor = head;
-            while cursor != NONE_IDX {
-                let Ok(member) = usize::try_from(cursor) else {
-                    break;
-                };
-                family.push(member);
-                cursor = nexts.get(member).copied().unwrap_or(NONE_IDX);
-            }
-            families.push(family);
-        }
-        families
+        self.slot_head
+            .as_slice()
+            .iter()
+            .zip(self.slot_len.as_slice())
+            .filter(|&(&head, &count)| head != NONE_IDX && count >= MIN_FAMILY_ROWS)
+            .map(|(&head, &count)| self.collect_chain(head, count))
+            .collect()
     }
 }
 
@@ -288,21 +291,7 @@ pub(super) fn find_any_copied_pair<T: Ord + Hash + Copy, G: Eq>(
             continue;
         }
         let prefix = rarest_prefix(&row, frequencies);
-        let mut tested = SmallSet::default();
-        let found = index
-            .probe_both(row.all, &prefix, |bucket, comparisons| {
-                scan_for_any_match(
-                    position,
-                    row.all,
-                    bucket,
-                    sets,
-                    group_of,
-                    &mut tested,
-                    comparisons,
-                )
-            })
-            .is_break();
-        if found {
+        if probe_any_match(&mut index, position, row.all, &prefix, sets, group_of) {
             return PairCopyOutcome {
                 matched: true,
                 comparisons: index.comparisons,
@@ -316,6 +305,31 @@ pub(super) fn find_any_copied_pair<T: Ord + Hash + Copy, G: Eq>(
     }
 }
 
+/// Probes both tables for any single allowed edited-copy match for `set`.
+fn probe_any_match<'a, T: Ord + Hash + Copy, G: Eq>(
+    index: &mut TwoTableIndex<'a, T>,
+    position: usize,
+    set: &'a [T],
+    prefix: &[T],
+    sets: &[&[T]],
+    group_of: Option<&dyn Fn(usize) -> G>,
+) -> bool {
+    let mut tested = SmallSet::default();
+    index
+        .probe_both(set, prefix, |bucket, comparisons| {
+            scan_for_any_match(
+                position,
+                set,
+                bucket,
+                sets,
+                group_of,
+                &mut tested,
+                comparisons,
+            )
+        })
+        .is_break()
+}
+
 /// Scans one bucket for any allowed match, breaking on the first hit.
 fn scan_for_any_match<T: Ord, G: Eq>(
     position: usize,
@@ -326,19 +340,19 @@ fn scan_for_any_match<T: Ord, G: Eq>(
     tested: &mut SmallSet<usize>,
     comparisons: &mut usize,
 ) -> ControlFlow<()> {
-    for &candidate in bucket.members() {
+    let matched = bucket.members().iter().copied().any(|candidate| {
         if !pair_allowed(candidate, position, group_of) || !tested.insert(candidate) {
-            continue;
+            return false;
         }
         *comparisons = comparisons.saturating_add(1);
-        if sets
-            .get(candidate)
+        sets.get(candidate)
             .is_some_and(|other| mostly_shared_sorted(set, other))
-        {
-            return ControlFlow::Break(());
-        }
+    });
+    if matched {
+        ControlFlow::Break(())
+    } else {
+        ControlFlow::Continue(())
     }
-    ControlFlow::Continue(())
 }
 
 /// Mutable state carried across buckets when collecting joined family roots.
@@ -346,7 +360,7 @@ struct RootProbeState<'a> {
     /// Union-find connectivity.
     dsu: &'a mut DisjointSets,
     /// Newly joined family roots in discovery order.
-    joined: InlineVec<usize, INLINE_U32_CAP>,
+    joined: InlineVec<usize, INLINE_SLOT_CAP>,
     /// Deduplication set for `joined`.
     joined_set: SmallSet<usize>,
     /// Candidates already tested for this arriving member.
@@ -360,10 +374,10 @@ fn probe_joined_roots<'a, T: Ord + Hash + Copy>(
     prefix: &[T],
     sets: &[&[T]],
     dsu: &mut DisjointSets,
-) -> InlineVec<usize, INLINE_U32_CAP> {
+) -> InlineVec<usize, INLINE_SLOT_CAP> {
     let mut state = RootProbeState {
         dsu,
-        joined: InlineVec::from_array([0_usize; INLINE_U32_CAP], 0),
+        joined: InlineVec::from_array([0_usize; INLINE_SLOT_CAP], 0),
         joined_set: SmallSet::default(),
         tested: SmallSet::default(),
     };
@@ -372,6 +386,30 @@ fn probe_joined_roots<'a, T: Ord + Hash + Copy>(
         ControlFlow::Continue(())
     });
     state.joined
+}
+
+/// Tests one bucket candidate against `set`, returning its root if newly joined.
+fn probe_bucket_candidate<T: Ord>(
+    candidate: usize,
+    set: &[T],
+    sets: &[&[T]],
+    state: &mut RootProbeState<'_>,
+    comparisons: &mut usize,
+) -> Option<usize> {
+    let root = state.dsu.find(candidate);
+    if state.joined_set.contains(&root) || !state.tested.insert(candidate) {
+        return None;
+    }
+    *comparisons = comparisons.saturating_add(1);
+    let matches = sets
+        .get(candidate)
+        .is_some_and(|other| mostly_shared_sorted(set, other));
+    if matches {
+        let _new = state.joined_set.insert(root);
+        state.joined.push(root);
+        return Some(root);
+    }
+    None
 }
 
 /// Scans one bucket, skipping uniform roots already joined and restoring
@@ -387,25 +425,10 @@ fn scan_bucket_roots<T: Ord>(
     if uniform.is_some_and(|root| state.joined_set.contains(&root)) {
         return;
     }
-    let mut broke_early = false;
-    for &candidate in bucket.members() {
-        let root = state.dsu.find(candidate);
-        if state.joined_set.contains(&root) || !state.tested.insert(candidate) {
-            continue;
-        }
-        *comparisons = comparisons.saturating_add(1);
-        if sets
-            .get(candidate)
-            .is_some_and(|other| mostly_shared_sorted(set, other))
-        {
-            let _new = state.joined_set.insert(root);
-            state.joined.push(root);
-            if uniform == Some(root) {
-                broke_early = true;
-                break;
-            }
-        }
-    }
+    let broke_early = bucket.members().iter().copied().any(|candidate| {
+        probe_bucket_candidate(candidate, set, sets, state, comparisons) == uniform
+            && uniform.is_some()
+    });
     if !broke_early && uniform.is_none() {
         let _recovered = bucket.recheck_uniform_root(state.dsu);
     }

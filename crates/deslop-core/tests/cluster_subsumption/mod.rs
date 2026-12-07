@@ -89,7 +89,7 @@ type WeightedView = (usize, View);
 
 /// Ranks and subsumes `views`, one fused cluster each, over whatever
 /// files their occurrences name; view `n` carries digest `n + 1`.
-fn published_across(views: &[View]) -> Vec<Cluster> {
+fn published_across(views: &[View]) -> Result<Vec<Cluster>, deslop_core::CoreError> {
     let weighted: Vec<WeightedView> = views
         .iter()
         .map(|view| (MEMBER_NODES, view.clone()))
@@ -100,10 +100,10 @@ fn published_across(views: &[View]) -> Vec<Cluster> {
 /// [`published_across`] with each view's node count chosen by the test,
 /// so mass — not id — decides the rank order. Every result is held to
 /// the report contract, and to being identical when built again.
-fn published_weighted(views: &[WeightedView]) -> Vec<Cluster> {
-    let clusters = ranked(views);
+fn published_weighted(views: &[WeightedView]) -> Result<Vec<Cluster>, deslop_core::CoreError> {
+    let clusters = ranked(views)?;
     assert_report_contract(views, &clusters);
-    let again = ranked(views);
+    let again = ranked(views)?;
     assert_eq!(
         ids(&again),
         ids(&clusters),
@@ -114,16 +114,19 @@ fn published_weighted(views: &[WeightedView]) -> Vec<Cluster> {
         occurrences(&clusters),
         "[PIPELINE-DETERMINISM] the same views publish the same occurrences"
     );
-    clusters
+    Ok(clusters)
 }
 
 /// Ranks and subsumes `views` once, one fused cluster each.
-fn ranked(views: &[WeightedView]) -> Vec<Cluster> {
+fn ranked(views: &[WeightedView]) -> Result<Vec<Cluster>, deslop_core::CoreError> {
     ranked_with_sources(views, &HashMap::new())
 }
 
 /// Runs a view set with source bytes available to the straddle decision.
-fn ranked_with_sources(views: &[WeightedView], sources: &HashMap<FileId, Vec<u8>>) -> Vec<Cluster> {
+fn ranked_with_sources(
+    views: &[WeightedView],
+    sources: &HashMap<FileId, Vec<u8>>,
+) -> Result<Vec<Cluster>, deslop_core::CoreError> {
     let members: Vec<Fingerprint> = views
         .iter()
         .zip(1_usize..)
@@ -358,13 +361,16 @@ fn assert_every_unpublished_view_is_accounted_for(views: &[WeightedView], publis
 /// every cluster names the same two files. That isolates the region
 /// predicate: the file-coverage guard cannot be what decides the
 /// outcome, because neither view names a file the other omits.
-fn published(left: [(usize, usize); 2], right: [(usize, usize); 2]) -> Vec<Cluster> {
+fn published(
+    left: [(usize, usize); 2],
+    right: [(usize, usize); 2],
+) -> Result<Vec<Cluster>, deslop_core::CoreError> {
     published_views(&[left, right])
 }
 
 /// [`published`] for any number of same-shape views over the same two
 /// files; view `n` carries digest `n + 1`.
-fn published_views(views: &[[(usize, usize); 2]]) -> Vec<Cluster> {
+fn published_views(views: &[[(usize, usize); 2]]) -> Result<Vec<Cluster>, deslop_core::CoreError> {
     let (_registry, alpha, beta) = alpha_beta_registry();
     let over_both: Vec<View> = views
         .iter()

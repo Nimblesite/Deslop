@@ -17,7 +17,7 @@
 
 use std::{collections::HashMap, hash::BuildHasher};
 
-pub(crate) use deslop_index::gate_math::{shingles, NEWLINE, SHINGLE_BYTES};
+pub(crate) use deslop_index::gate_math::shingles;
 
 use super::frontier::LiteralText;
 use crate::{
@@ -165,20 +165,14 @@ fn endpoint_text<S: BuildHasher>(
 /// How two differing literal texts compare in positional agreement:
 /// near-copies, two embedded documents (both span lines), or different.
 pub(super) fn literal_text(left: &[u8], right: &[u8]) -> LiteralText {
-    if near_copies(left, right) {
-        LiteralText::NearCopies
-    } else if [left, right].iter().all(|text| text.contains(&NEWLINE)) {
-        LiteralText::Documents
-    } else {
-        LiteralText::Different
-    }
+    deslop_index::gate_math::literal_text(left, right, CONTENT_SUPPORT_FLOOR)
 }
 
 /// Whether two literal texts are near-copies: the same bytes, or enough
 /// shared shingles to clear the pair-content floor every other content
 /// measure uses ([FUSED-CONTENT-GATE]).
 fn near_copies(left: &[u8], right: &[u8]) -> bool {
-    left == right || shingles_clear_floor(&shingles(left), &shingles(right))
+    deslop_index::gate_math::near_copies(left, right, CONTENT_SUPPORT_FLOOR)
 }
 
 /// Whether two shingle sets overlap enough for their texts to be
@@ -300,9 +294,9 @@ mod tests {
     // `b\n` Documents edge and cross-newline NearCopies).
     #[test]
     fn literal_text_non_different_implies_index_key_overlap_or_newline() {
-        use super::{literal_text, LiteralText, NEWLINE};
+        use super::{literal_text, LiteralText};
         use crate::buckets::CONTENT_SUPPORT_FLOOR;
-        use deslop_index::gate_math::prefix_len_for_jaccard;
+        use deslop_index::gate_math::{prefix_len_for_jaccard, NEWLINE};
 
         // Explicit short-newline document edge: 2-byte and 4-byte strings with '\n'.
         assert_eq!(literal_text(b"a\n", b"b\n"), LiteralText::Documents);

@@ -17,7 +17,7 @@ pub(crate) fn materialise(
     fingerprints: &[Fingerprint],
     fused_clusters: &[FusedCluster],
     sources: &HashMap<FileId, Vec<u8>>,
-) -> Vec<Cluster> {
+) -> Result<Vec<Cluster>, deslop_core::CoreError> {
     build_ranked_fused_clusters(&ClusterBuildInputs {
         fingerprints,
         fused_clusters,
@@ -26,13 +26,6 @@ pub(crate) fn materialise(
         file_languages: &HashMap::new(),
         file_paths: &HashMap::new(),
         kinds: &UniformKind(FIXTURE_KIND),
-    })
-    .unwrap_or_else(|error| {
-        assert!(
-            error.to_string().is_empty(),
-            "build_ranked_fused_clusters failed: {error}"
-        );
-        Vec::new()
     })
 }
 

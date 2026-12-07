@@ -245,16 +245,8 @@ fn identity_counts(keys: impl Iterator<Item = u64>) -> BTreeMap<u64, usize> {
     counts
 }
 
-/// How two differing literal texts at one position compare.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum LiteralText {
-    /// Near-copies of each other ([`super::literal_bound::near_copies`]).
-    NearCopies,
-    /// Two different multi-line texts: embedded documents.
-    Documents,
-    /// Any other difference.
-    Different,
-}
+/// How two differing literal texts at one position compare (shared with `deslop-index`).
+pub(super) use deslop_index::gate_math::LiteralText;
 
 /// Positional agreement between two shape-aligned members' frontiers:
 /// the share of measured positions whose raw bytes match.

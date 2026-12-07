@@ -28,7 +28,7 @@ use crate::{
 /// bucket: below it, within-file pairing is cheap enough not to matter.
 const LARGE_BUCKET_LOG_FLOOR: usize = 1000;
 /// Equal Merkle hashes supply complete structural evidence and no embedding evidence.
-const STRUCTURAL_COPY_EVIDENCE: (f64, f64) = (1.0, 0.0);
+pub(crate) const STRUCTURAL_COPY_EVIDENCE: (f64, f64) = (1.0, 0.0);
 
 /// [PIPELINE-INCREMENTAL-ANALYSIS-PAIRS] The source bit of a pair the structural (Merkle)
 /// buckets emitted. Bits `0..BANDS` are the LSH bands.

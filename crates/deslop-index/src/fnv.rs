@@ -107,14 +107,11 @@ impl<K: Eq + Hash, V> SmallMap<K, V> {
     /// Looks up `key` by reference.
     pub(crate) fn get(&self, key: &K) -> Option<&V> {
         match self {
-            Self::Small(entries) => {
-                for (stored, value) in entries.as_slice().iter().flatten() {
-                    if stored == key {
-                        return Some(value);
-                    }
-                }
-                None
-            }
+            Self::Small(entries) => entries
+                .as_slice()
+                .iter()
+                .flatten()
+                .find_map(|(stored, value)| (stored == key).then_some(value)),
             #[cfg(not(kani))]
             Self::Large(map) => map.get(key),
         }
@@ -123,14 +120,11 @@ impl<K: Eq + Hash, V> SmallMap<K, V> {
     /// Looks up `key` mutably.
     pub(crate) fn get_mut(&mut self, key: &K) -> Option<&mut V> {
         match self {
-            Self::Small(entries) => {
-                for (stored, value) in entries.as_mut_slice().iter_mut().flatten() {
-                    if stored == key {
-                        return Some(value);
-                    }
-                }
-                None
-            }
+            Self::Small(entries) => entries
+                .as_mut_slice()
+                .iter_mut()
+                .flatten()
+                .find_map(|(stored, value)| (stored == key).then_some(value)),
             #[cfg(not(kani))]
             Self::Large(map) => map.get_mut(key),
         }
@@ -140,11 +134,14 @@ impl<K: Eq + Hash, V> SmallMap<K, V> {
     pub(crate) fn insert(&mut self, key: K, value: V) {
         match self {
             Self::Small(entries) => {
-                for (stored, existing) in entries.as_mut_slice().iter_mut().flatten() {
-                    if *stored == key {
-                        *existing = value;
-                        return;
-                    }
+                if let Some((_, existing)) = entries
+                    .as_mut_slice()
+                    .iter_mut()
+                    .flatten()
+                    .find(|(stored, _)| *stored == key)
+                {
+                    *existing = value;
+                    return;
                 }
                 if entries.len() < SMALL_MAP_MAX {
                     entries.push(Some((key, value)));
@@ -167,11 +164,14 @@ impl<K: Eq + Hash, V> SmallMap<K, V> {
     {
         match self {
             Self::Small(entries) => {
-                for (stored, value) in entries.as_mut_slice().iter_mut().flatten() {
-                    if *stored == key {
-                        update(value);
-                        return;
-                    }
+                if let Some((_, value)) = entries
+                    .as_mut_slice()
+                    .iter_mut()
+                    .flatten()
+                    .find(|(stored, _)| *stored == key)
+                {
+                    update(value);
+                    return;
                 }
                 let mut value = V::default();
                 update(&mut value);
@@ -204,9 +204,8 @@ impl<K: Eq + Hash, V> SmallMap<K, V> {
     /// Delegates overflow under Kani to [`InlineVec::push`]'s single Kani check.
     #[cfg(kani)]
     fn spill_and_insert(&mut self, key: K, value: V) {
-        if let Self::Small(entries) = self {
-            entries.push(Some((key, value)));
-        }
+        let Self::Small(entries) = self;
+        entries.push(Some((key, value)));
     }
 }
 

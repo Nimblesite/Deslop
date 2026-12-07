@@ -7,21 +7,25 @@
 //! k-way min-heap in global ascending candidate order, dropping any uniform
 //! bucket whose component has already welded in `O(1)`, so the emitted
 //! `Vec<P>` matches the sequential `connected_hash_pairs` / `first_weld` walk
-//! bit-for-bit at a fraction of the probes.
+//! bit-for-bit.
 
-use std::{
-    cmp::Reverse,
-    collections::{BinaryHeap, HashMap},
-    hash::BuildHasherDefault,
-};
+use std::{cmp::Reverse, collections::BinaryHeap};
+#[cfg(not(kani))]
+use std::{collections::HashMap, hash::BuildHasherDefault};
 
 #[cfg(not(kani))]
 use crate::fnv::FnvHasher;
-use crate::{fnv::SmallMap, DisjointSets, PostingBucket};
+#[cfg(kani)]
+use crate::fnv::SmallMap;
+use crate::{
+    fnv::{sort_small_or_std, SmallSet},
+    DisjointSets, PostingBucket,
+};
 
 pub mod keys;
 #[cfg(kani)]
 mod proofs;
+mod summary;
 #[cfg(test)]
 mod tests;
 
@@ -39,15 +43,34 @@ pub struct IndexedWalkOutcome<P> {
     pub probed: usize,
 }
 
-/// Exact posting-table backing map (uses `SmallMap` under Kani and `FnvMap`
-/// in production for large recovery groups).
+/// Exact posting-table backing map (`SmallMap` under Kani, `FnvMap` in production).
 #[cfg(not(kani))]
 type KeyTable = HashMap<RecoveryKey, PostingBucket, BuildHasherDefault<FnvHasher>>;
 #[cfg(kani)]
 type KeyTable = SmallMap<RecoveryKey, PostingBucket>;
 
-/// Two-table posting store (`symmetric` keys + `prefix`/`full` keys for
-/// mixed-multiline positional agreement).
+/// Which table owns a hit posting bucket (used for post-probe uniform-root refresh).
+#[derive(Clone, Copy)]
+enum TableKind {
+    /// Symmetric posting table.
+    Symmetric,
+    /// Prefix posting table (`P`).
+    Prefix,
+    /// Full posting table (`F`).
+    Full,
+}
+
+/// Immutable posting-bucket view used during one member's k-way merge probe.
+struct HitBucket<'a> {
+    /// Table that owns this bucket.
+    table: TableKind,
+    /// Key under which this bucket is stored.
+    key: RecoveryKey,
+    /// Borrowed posting bucket (members are strictly ascending).
+    bucket: &'a PostingBucket,
+}
+
+/// Two-table posting store (`symmetric` keys + `prefix`/`full` keys).
 #[derive(Default)]
 struct RecoveryTables {
     /// Symmetric keys: arriving member probes and inserts into the same table.
@@ -72,39 +95,51 @@ impl RecoveryTables {
         }
     }
 
-    /// Collects mutable references to every non-empty bucket hit by `keys`,
-    /// deduplicating keys per table so no bucket is visited twice.
-    fn collect_hits<'a>(&'a mut self, keys: &MemberKeys) -> Vec<BucketRef<'a>> {
+    /// Collects immutable references to every non-empty bucket hit by `keys`.
+    fn collect_hits(&self, keys: &MemberKeys) -> Vec<HitBucket<'_>> {
         let mut hits = Vec::new();
-        for &key in &keys.symmetric {
-            if let Some(bucket) = get_bucket(&mut self.symmetric, &key) {
-                if !bucket.members().is_empty() {
-                    hits.push(BucketRef { bucket });
-                }
-            }
-        }
-        for &key in &keys.prefix {
-            if let Some(bucket) = get_bucket(&mut self.full, &key) {
-                if !bucket.members().is_empty() {
-                    hits.push(BucketRef { bucket });
-                }
-            }
-        }
-        for &key in &keys.full {
-            if let Some(bucket) = get_bucket(&mut self.prefix, &key) {
-                if !bucket.members().is_empty() {
-                    hits.push(BucketRef { bucket });
-                }
-            }
-        }
+        push_table_hits(
+            &self.symmetric,
+            TableKind::Symmetric,
+            &keys.symmetric,
+            &mut hits,
+        );
+        push_table_hits(&self.full, TableKind::Full, &keys.prefix, &mut hits);
+        push_table_hits(&self.prefix, TableKind::Prefix, &keys.full, &mut hits);
         hits
+    }
+
+    /// Refreshes cached `uniform_root` on every non-dropped non-uniform bucket.
+    fn recheck_buckets(&mut self, to_recheck: &[(TableKind, RecoveryKey)], dsu: &mut DisjointSets) {
+        for &(table, key) in to_recheck {
+            let map = match table {
+                TableKind::Symmetric => &mut self.symmetric,
+                TableKind::Prefix => &mut self.prefix,
+                TableKind::Full => &mut self.full,
+            };
+            if let Some(bucket) = map.get_mut(&key) {
+                let _restored = bucket.recheck_uniform_root(dsu);
+            }
+        }
     }
 }
 
-/// Borrowed posting bucket participating in one member's k-way merge probe.
-struct BucketRef<'a> {
-    /// Underlying posting bucket (members are strictly ascending).
-    bucket: &'a mut PostingBucket,
+/// Appends every non-empty bucket matching `keys` in `table` to `hits`.
+fn push_table_hits<'a>(
+    table: &'a KeyTable,
+    kind: TableKind,
+    keys: &[RecoveryKey],
+    hits: &mut Vec<HitBucket<'a>>,
+) {
+    for &key in keys {
+        if let Some(bucket) = table.get(&key).filter(|b| !b.members().is_empty()) {
+            hits.push(HitBucket {
+                table: kind,
+                key,
+                bucket,
+            });
+        }
+    }
 }
 
 /// Inserts `pos` into `table[key]`.
@@ -119,26 +154,9 @@ fn insert_bucket(table: &mut KeyTable, key: RecoveryKey, pos: usize, dsu: &mut D
     table.update_or_default(key, |bucket| bucket.push(pos, dsu));
 }
 
-/// Looks up `table[key]` mutably.
-#[cfg(not(kani))]
-fn get_bucket<'a>(table: &'a mut KeyTable, key: &RecoveryKey) -> Option<&'a mut PostingBucket> {
-    table.get_mut(key)
-}
-
-/// Looks up `table[key]` mutably under Kani.
-#[cfg(kani)]
-fn get_bucket<'a>(table: &'a mut KeyTable, key: &RecoveryKey) -> Option<&'a mut PostingBucket> {
-    table.get_mut(key)
-}
-
 /// Walks a recovery group of `member_keys` (indexed `0..n`) in exact
 /// `connected_hash_pairs` order, emitting identical pairs to sequential
 /// `first_weld` while probing only key-sharing candidates.
-///
-/// - `existing_edge(earlier_pos, current_pos)` returns `true` when the pair is
-///   already a candidate and must be skipped without calling `weld`.
-/// - `weld(earlier_pos, current_pos)` asks the content gate whether the pair
-///   welds and returns `Some(pair)` when admitted.
 pub fn walk_indexed_group<P>(
     member_keys: &[MemberKeys],
     mut existing_edge: impl FnMut(usize, usize) -> bool,
@@ -156,22 +174,30 @@ pub fn walk_indexed_group<P>(
             comp_order.add_singleton(position);
             continue;
         }
-        let mut hits = tables.collect_hits(keys);
-        let mut joined = probe_hits_in_ascending_order(
-            position,
-            &mut hits,
-            &mut dsu,
-            &comp_order,
-            &mut existing_edge,
-            &mut weld,
-            &mut probed,
-        );
-        crate::fnv::sort_small_or_std(&mut joined, |(left, _, _), (right, _, _)| left.cmp(right));
-        let mut joined_slots = Vec::with_capacity(joined.len());
-        for (slot, root, pair) in joined {
-            pairs.push(pair);
-            joined_slots.push((slot, root));
-        }
+        let mut outcome = {
+            let hits = tables.collect_hits(keys);
+            probe_hits_in_ascending_order(
+                position,
+                &hits,
+                &mut dsu,
+                &comp_order,
+                &mut existing_edge,
+                &mut weld,
+                &mut probed,
+            )
+        };
+        tables.recheck_buckets(&outcome.recheck, &mut dsu);
+        sort_small_or_std(&mut outcome.joined, |(left, _, _), (right, _, _)| {
+            left.cmp(right)
+        });
+        let joined_slots: Vec<(usize, usize)> = outcome
+            .joined
+            .into_iter()
+            .map(|(slot, root, pair)| {
+                pairs.push(pair);
+                (slot, root)
+            })
+            .collect();
         comp_order.merge_joined(position, &joined_slots, &mut dsu);
         tables.insert(position, keys, &mut dsu);
     }
@@ -180,8 +206,7 @@ pub fn walk_indexed_group<P>(
 }
 
 /// Tracks the exact `components: Vec<Vec<usize>>` slot index of every active
-/// union-find root so emitted pairs follow `connected_hash_pairs`'s exact
-/// component order (merge into first joined slot, drop the rest).
+/// union-find root so emitted pairs follow `connected_hash_pairs`'s exact order.
 struct ComponentSlots {
     /// Current active slot index (`0..active_count`) for each DSU root.
     root_slot: Vec<usize>,
@@ -213,15 +238,9 @@ impl ComponentSlots {
     }
 
     /// Replays `join_components`: merges all `joined` `(slot, root)` entries
-    /// (already sorted ascending by `slot`) into the first slot and removes
-    /// the remaining slots from `slot_roots`, keeping relative order intact.
-    fn merge_joined(
-        &mut self,
-        position: usize,
-        joined: &[(usize, usize)],
-        dsu: &mut DisjointSets,
-    ) {
-        let Some(&(_, first_root)) = joined.first() else {
+    /// (already sorted ascending by `slot`) into the first slot.
+    fn merge_joined(&mut self, position: usize, joined: &[(usize, usize)], dsu: &mut DisjointSets) {
+        let Some(&(first_slot, first_root)) = joined.first() else {
             self.add_singleton(position);
             return;
         };
@@ -229,10 +248,8 @@ impl ComponentSlots {
             let _merged = dsu.union(first_root, root);
         }
         let _merged = dsu.union(first_root, position);
-        let surviving_root = dsu.find(first_root);
-        let first_slot = joined.first().map_or(0, |&(slot, _)| slot);
         if let Some(entry) = self.slot_roots.get_mut(first_slot) {
-            *entry = surviving_root;
+            *entry = dsu.find(first_root);
         }
         for &(slot, _) in joined.iter().skip(1).rev() {
             if slot < self.slot_roots.len() {
@@ -247,96 +264,143 @@ impl ComponentSlots {
     }
 }
 
+/// Min-heap state for one member's k-way candidate merge.
+struct MergeProbe<'a> {
+    /// Hit posting buckets.
+    hits: &'a [HitBucket<'a>],
+    /// Initial `uniform_root` cached per bucket.
+    uniform_roots: Vec<Option<usize>>,
+    /// Buckets dropped in `O(1)` after their single component welded.
+    dropped: Vec<bool>,
+    /// Min-heap of `(candidate_member, bucket_idx, elem_idx)`.
+    heap: BinaryHeap<Reverse<(usize, usize, usize)>>,
+    /// Component roots already welded to the arriving member.
+    welded_roots: SmallSet<usize>,
+    /// Last candidate visited (for cross-bucket deduplication).
+    last_candidate: Option<usize>,
+}
+
+impl<'a> MergeProbe<'a> {
+    /// Seeds the min-heap with the first member of each hit bucket.
+    fn new(hits: &'a [HitBucket<'a>], dsu: &mut DisjointSets) -> Self {
+        let uniform_roots: Vec<Option<usize>> = hits
+            .iter()
+            .map(|hit| hit.bucket.uniform_root(dsu))
+            .collect();
+        let mut heap = BinaryHeap::with_capacity(hits.len());
+        for (bucket_idx, hit) in hits.iter().enumerate() {
+            if let Some(&first) = hit.bucket.members().first() {
+                heap.push(Reverse((first, bucket_idx, 0)));
+            }
+        }
+        Self {
+            hits,
+            uniform_roots,
+            dropped: vec![false; hits.len()],
+            heap,
+            welded_roots: SmallSet::default(),
+            last_candidate: None,
+        }
+    }
+
+    /// Pushes the next element from `bucket_idx` into the heap if present.
+    fn advance(&mut self, bucket_idx: usize, elem_idx: usize) {
+        let next_idx = elem_idx.saturating_add(1);
+        if let Some(&next_member) = self
+            .hits
+            .get(bucket_idx)
+            .and_then(|hit| hit.bucket.members().get(next_idx))
+        {
+            self.heap.push(Reverse((next_member, bucket_idx, next_idx)));
+        }
+    }
+
+    /// Marks `bucket_idx` as dropped so it is neither advanced nor rechecked.
+    fn drop_bucket(&mut self, bucket_idx: usize) {
+        if let Some(flag) = self.dropped.get_mut(bucket_idx) {
+            *flag = true;
+        }
+    }
+
+    /// Returns `(table, key)` for every non-dropped, non-uniform bucket.
+    fn buckets_to_recheck(&self) -> Vec<(TableKind, RecoveryKey)> {
+        self.hits
+            .iter()
+            .enumerate()
+            .filter(|&(idx, _)| {
+                !self.dropped.get(idx).copied().unwrap_or(false)
+                    && self.uniform_roots.get(idx).copied().flatten().is_none()
+            })
+            .map(|(_, hit)| (hit.table, hit.key))
+            .collect()
+    }
+}
+
+/// Output of probing one member's hit posting buckets.
+struct ProbeResult<P> {
+    /// Welded `(component_slot, root, pair)` tuples.
+    joined: Vec<(usize, usize, P)>,
+    /// Non-dropped, non-uniform buckets whose cached uniform root should be refreshed.
+    recheck: Vec<(TableKind, RecoveryKey)>,
+}
+
 /// K-way min-heap merge over hit posting buckets, visiting distinct candidates
-/// in strictly ascending order and dropping uniform buckets in `O(1)` once
-/// their single component has welded.
+/// in strictly ascending order and dropping uniform buckets in `O(1)`.
 fn probe_hits_in_ascending_order<P>(
     position: usize,
-    hits: &mut [BucketRef<'_>],
+    hits: &[HitBucket<'_>],
     dsu: &mut DisjointSets,
     comp_order: &ComponentSlots,
     existing_edge: &mut impl FnMut(usize, usize) -> bool,
     weld: &mut impl FnMut(usize, usize) -> Option<P>,
     probed: &mut usize,
-) -> Vec<(usize, usize, P)> {
-    let mut uniform_roots: Vec<Option<usize>> = hits
-        .iter()
-        .map(|hit| hit.bucket.uniform_root(dsu))
-        .collect();
-    let mut dropped = vec![false; hits.len()];
-    let mut heap: BinaryHeap<Reverse<(usize, usize, usize)>> = BinaryHeap::with_capacity(hits.len());
-    for (bucket_idx, hit) in hits.iter().enumerate() {
-        if let Some(&first) = hit.bucket.members().first() {
-            heap.push(Reverse((first, bucket_idx, 0)));
-        }
-    }
-
-    let mut welded_roots = crate::fnv::SmallSet::default();
-    let mut joined: Vec<(usize, usize, P)> = Vec::new();
-    let mut last_candidate: Option<usize> = None;
-
-    while let Some(Reverse((candidate, bucket_idx, elem_idx))) = heap.pop() {
-        let bucket_uniform = uniform_roots.get(bucket_idx).copied().flatten();
-        if bucket_uniform.is_some_and(|root| welded_roots.contains(&root)) {
-            if let Some(flag) = dropped.get_mut(bucket_idx) {
-                *flag = true;
-            }
+) -> ProbeResult<P> {
+    let mut state = MergeProbe::new(hits, dsu);
+    let mut joined = Vec::new();
+    while let Some(Reverse((candidate, bucket_idx, elem_idx))) = state.heap.pop() {
+        let uniform = state.uniform_roots.get(bucket_idx).copied().flatten();
+        if uniform.is_some_and(|root| state.welded_roots.contains(&root)) {
+            state.drop_bucket(bucket_idx);
             continue;
         }
-        let next_idx = elem_idx.saturating_add(1);
-        let push_next = |heap: &mut BinaryHeap<Reverse<(usize, usize, usize)>>,
-                         hits: &[BucketRef<'_>]| {
-            if let Some(&next_member) = hits
-                .get(bucket_idx)
-                .and_then(|hit| hit.bucket.members().get(next_idx))
-            {
-                heap.push(Reverse((next_member, bucket_idx, next_idx)));
-            }
-        };
-
-        if last_candidate == Some(candidate) {
-            push_next(&mut heap, hits);
+        if state.last_candidate == Some(candidate) {
+            state.advance(bucket_idx, elem_idx);
             continue;
         }
-        last_candidate = Some(candidate);
-
+        state.last_candidate = Some(candidate);
         let root = dsu.find(candidate);
-        if welded_roots.contains(&root) {
-            if bucket_uniform == Some(root) {
-                if let Some(flag) = dropped.get_mut(bucket_idx) {
-                    *flag = true;
-                }
-            } else {
-                push_next(&mut heap, hits);
-            }
+        if state.welded_roots.contains(&root) {
+            advance_or_drop(&mut state, bucket_idx, elem_idx, uniform, root);
             continue;
         }
-
         if !existing_edge(candidate, position) {
             *probed = probed.saturating_add(1);
             if let Some(pair) = weld(candidate, position) {
-                let _inserted = welded_roots.insert(root);
+                let _inserted = state.welded_roots.insert(root);
                 joined.push((comp_order.slot_of(root), root, pair));
-                if bucket_uniform == Some(root) {
-                    if let Some(flag) = dropped.get_mut(bucket_idx) {
-                        *flag = true;
-                    }
+                if uniform == Some(root) {
+                    state.drop_bucket(bucket_idx);
                     continue;
                 }
             }
         }
-        push_next(&mut heap, hits);
+        state.advance(bucket_idx, elem_idx);
     }
+    let recheck = state.buckets_to_recheck();
+    ProbeResult { joined, recheck }
+}
 
-    for (bucket_idx, hit) in hits.iter_mut().enumerate() {
-        let was_dropped = dropped.get(bucket_idx).copied().unwrap_or(false);
-        let was_uniform = uniform_roots
-            .get_mut(bucket_idx)
-            .and_then(|slot| *slot)
-            .is_some();
-        if !was_dropped && !was_uniform {
-            let _restored = hit.bucket.recheck_uniform_root(dsu);
-        }
+/// Drops a uniform bucket matching `root` in `O(1)`, otherwise advances it.
+fn advance_or_drop(
+    state: &mut MergeProbe<'_>,
+    bucket_idx: usize,
+    elem_idx: usize,
+    uniform: Option<usize>,
+    root: usize,
+) {
+    if uniform == Some(root) {
+        state.drop_bucket(bucket_idx);
+    } else {
+        state.advance(bucket_idx, elem_idx);
     }
-    joined
 }

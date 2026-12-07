@@ -67,10 +67,8 @@ pub(crate) fn extract_recovery_member_keys<S: BuildHasher + Sync, L: BuildHasher
         },
     )?;
     let owned: Vec<OwnedMember> = chunks.into_iter().flatten().collect();
-    let summaries: Vec<MemberSummary<'_>> = owned
-        .iter()
-        .map(|item| to_summary(item, sources))
-        .collect();
+    let summaries: Vec<MemberSummary<'_>> =
+        owned.iter().map(|item| to_summary(item, sources)).collect();
     let group = GroupSummary::build(&summaries);
     let (key_chunks, _states) = crate::shard::map_chunks(
         summaries.chunks(KEY_CHUNK_MEMBERS),
@@ -110,15 +108,14 @@ fn resolve_owned_member<S: BuildHasher, L: BuildHasher>(
             }
             leaf_bytes(&content, pos, sources)
                 .filter(|bytes| bytes.len() >= SHINGLE_BYTES)
-                .map(shingles)
-                .unwrap_or_default()
+                .map_or_default(shingles)
         })
         .collect();
     let carried_text = heaviest_literal(trees, fingerprint)
         .and_then(|literal| carried_endpoint_text(literal, sources));
     let carries_endpoint = carried_text.is_some();
     let carried_text_hash = carried_text.map(hash_bytes_u64);
-    let carried_shingles = carried_text.map(shingles).unwrap_or_default();
+    let carried_shingles = carried_text.map_or_default(shingles);
     OwnedMember {
         content: Some(content),
         leaf_shingles,
@@ -154,10 +151,7 @@ fn to_summary<'a, S: BuildHasher>(
             .map(|(pos, key)| {
                 let bytes = leaf_bytes(content, pos, sources).unwrap_or_default();
                 let kind = to_leaf_kind(key.population);
-                let leaf_shingles = owned
-                    .leaf_shingles
-                    .get(pos)
-                    .map_or(&[][..], Vec::as_slice);
+                let leaf_shingles = owned.leaf_shingles.get(pos).map_or(&[][..], Vec::as_slice);
                 LeafSummary {
                     kind,
                     key: key.key,

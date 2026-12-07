@@ -367,19 +367,21 @@ theorem transformation_sibling_nonempty_affix {α : Type}
     (ha2 : a2 = p2 ++ cf ++ s2) (hb2 : b2 = p2 ++ ct ++ s2)
     (hdistinct : a1 ≠ a2 ∨ b1 ≠ b2) :
     p1 ≠ [] ∨ s1 ≠ [] ∨ p2 ≠ [] ∨ s2 ≠ [] := by
-  by_contra h
-  have hp1 : p1 = [] := by
-    by_contra hne; exact h (Or.inl hne)
-  have hs1 : s1 = [] := by
-    by_contra hne; exact h (Or.inr (Or.inl hne))
-  have hp2 : p2 = [] := by
-    by_contra hne; exact h (Or.inr (Or.inr (Or.inl hne)))
-  have hs2 : s2 = [] := by
-    by_contra hne; exact h (Or.inr (Or.inr (Or.inr hne)))
-  subst hp1; subst hs1; subst hp2; subst hs2
-  simp only [List.nil_append, List.append_nil] at ha1 hb1 ha2 hb2
-  cases hdistinct with
-  | inl hne => exact hne (ha1.trans ha2.symm)
-  | inr hne => exact hne (hb1.trans hb2.symm)
+  cases p1 with
+  | cons _ _ => exact Or.inl List.noConfusion
+  | nil =>
+    cases s1 with
+    | cons _ _ => exact Or.inr (Or.inl List.noConfusion)
+    | nil =>
+      cases p2 with
+      | cons _ _ => exact Or.inr (Or.inr (Or.inl List.noConfusion))
+      | nil =>
+        cases s2 with
+        | cons _ _ => exact Or.inr (Or.inr (Or.inr List.noConfusion))
+        | nil =>
+          simp only [List.nil_append, List.append_nil] at ha1 hb1 ha2 hb2
+          cases hdistinct with
+          | inl hne => exact False.elim (hne (ha1.trans ha2.symm))
+          | inr hne => exact False.elim (hne (hb1.trans hb2.symm))
 
 end DeslopProofs

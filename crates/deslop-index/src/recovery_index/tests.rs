@@ -71,7 +71,12 @@ fn keys_intersect(left: &MemberKeys, right: &MemberKeys) -> bool {
 }
 
 /// Helper building one non-multiline leaf summary.
-fn leaf<'a>(kind: LeafKind, key: u64, bytes: &'a [u8], shingle_slice: &'a [u64]) -> LeafSummary<'a> {
+fn leaf<'a>(
+    kind: LeafKind,
+    key: u64,
+    bytes: &'a [u8],
+    shingle_slice: &'a [u64],
+) -> LeafSummary<'a> {
     LeafSummary {
         kind,
         key,
@@ -83,7 +88,7 @@ fn leaf<'a>(kind: LeafKind, key: u64, bytes: &'a [u8], shingle_slice: &'a [u64])
 }
 
 /// Helper building one uncarried resolved member summary.
-fn member<'a>(leaves: Vec<LeafSummary<'a>>) -> MemberSummary<'a> {
+fn member(leaves: Vec<LeafSummary<'_>>) -> MemberSummary<'_> {
     MemberSummary {
         leaves: Some(leaves),
         carries_endpoint: false,
@@ -109,7 +114,7 @@ fn indexed_walk_matches_brute_force_exact_pair_order_on_diverse_graphs() {
         let mut existing = vec![vec![false; count]; count];
         let mut unresolved = vec![false; count];
         for (idx, flag) in unresolved.iter_mut().enumerate() {
-            *flag = idx > 0 && next_u64(&mut seed) % 11 == 0;
+            *flag = idx > 0 && next_u64(&mut seed).is_multiple_of(11);
         }
         let mut member_keys = vec![MemberKeys::default(); count];
         for (idx, keys) in member_keys.iter_mut().enumerate() {
@@ -122,8 +127,8 @@ fn indexed_walk_matches_brute_force_exact_pair_order_on_diverse_graphs() {
                 {
                     continue;
                 }
-                let w = next_u64(&mut seed) % 4 == 0;
-                let e = next_u64(&mut seed) % 7 == 0;
+                let w = next_u64(&mut seed).is_multiple_of(4);
+                let e = next_u64(&mut seed).is_multiple_of(7);
                 if let Some(row) = adj.get_mut(i).and_then(|r| r.get_mut(j)) {
                     *row = w;
                 }
@@ -131,26 +136,24 @@ fn indexed_walk_matches_brute_force_exact_pair_order_on_diverse_graphs() {
                     *row = e;
                 }
                 // Sound key witness whenever `w` is true, plus extra decoy collisions.
-                if w || next_u64(&mut seed) % 6 == 0 {
+                if w || next_u64(&mut seed).is_multiple_of(6) {
                     let key = RecoveryKey::PosKey {
                         pos: u32::try_from(i).unwrap_or(0),
                         digest: u64::try_from(j).unwrap_or(0),
                     };
                     let mode = next_u64(&mut seed) % 3;
-                    if let (Some(ki), Some(kj)) = (member_keys.get_mut(i), member_keys.get_mut(j)) {
+                    if let Some(ki) = member_keys.get_mut(i) {
                         match mode {
-                            0 => {
-                                ki.symmetric.push(key);
-                                kj.symmetric.push(key);
-                            }
-                            1 => {
-                                ki.prefix.push(key);
-                                kj.full.push(key);
-                            }
-                            _ => {
-                                ki.full.push(key);
-                                kj.prefix.push(key);
-                            }
+                            0 => ki.symmetric.push(key),
+                            1 => ki.prefix.push(key),
+                            _ => ki.full.push(key),
+                        }
+                    }
+                    if let Some(kj) = member_keys.get_mut(j) {
+                        match mode {
+                            0 => kj.symmetric.push(key),
+                            1 => kj.full.push(key),
+                            _ => kj.prefix.push(key),
                         }
                     }
                 }
@@ -228,9 +231,8 @@ fn icon_table_23199_rows_zero_probes_unrelated_and_exact_planted_copies() {
         ])
     };
 
-    let unrelated: Vec<MemberSummary<'_>> = (0..ICON_TABLE_ROWS)
-        .map(|row| make_row(row, row))
-        .collect();
+    let unrelated: Vec<MemberSummary<'_>> =
+        (0..ICON_TABLE_ROWS).map(|row| make_row(row, row)).collect();
     let group = GroupSummary::build(&unrelated);
     let keys: Vec<MemberKeys> = unrelated
         .iter()
@@ -241,7 +243,7 @@ fn icon_table_23199_rows_zero_probes_unrelated_and_exact_planted_copies() {
         outcome.probed, 0,
         "23,199 distinct icon rows must trigger exactly zero probes"
     );
-    assert!(outcome.pairs.is_empty());
+    assert_eq!(outcome.pairs, Vec::<(usize, usize)>::new());
 
     // 2. Plant one exact copy (100 <-> 15_000) and one edited copy sharing name (500 <-> 20_000).
     let mut planted = unrelated;
@@ -256,10 +258,14 @@ fn icon_table_23199_rows_zero_probes_unrelated_and_exact_planted_copies() {
         .iter()
         .map(|m| extract_member_keys(m, &group, SUPPORT_FLOOR))
         .collect();
-    let outcome = walk_indexed_group(&keys, |_, _| false, |left, right| {
-        let is_planted = (left == 100 && right == 15_000) || (left == 500 && right == 20_000);
-        is_planted.then_some((left, right))
-    });
+    let outcome = walk_indexed_group(
+        &keys,
+        |_, _| false,
+        |left, right| {
+            let is_planted = (left == 100 && right == 15_000) || (left == 500 && right == 20_000);
+            is_planted.then_some((left, right))
+        },
+    );
     assert_eq!(outcome.pairs, vec![(100, 15_000), (500, 20_000)]);
     assert_eq!(outcome.probed, 2);
 }
@@ -275,7 +281,11 @@ fn mixed_multiline_near_copy_hits_even_when_partner_falls_back_to_majority() {
     let b_lit1 = b"abcdefghijk\n";
     let a_shingles = shingles(a_lit1);
     let b_shingles = shingles(b_lit1);
-    assert!(shingles_clear_floor(&a_shingles, &b_shingles, SUPPORT_FLOOR));
+    assert!(shingles_clear_floor(
+        &a_shingles,
+        &b_shingles,
+        SUPPORT_FLOOR
+    ));
 
     let const_leaves = || {
         vec![
@@ -317,9 +327,13 @@ fn carried_and_uncarried_majority_partition_is_exact() {
     };
     let s1 = shingles(b"SELECT id, name FROM accounts WHERE active = 1");
     let s2 = shingles(b"SELECT id, name FROM accounts WHERE active = 2");
-    let s3 = shingles(b"DELETE FROM sessions WHERE expired_at < NOW()");
+    let s3 = shingles(b"DELETE TABLE token_log UNTIL expired_at < NOW()");
     assert!(shingles_clear_floor(&s1, &s2, SUPPORT_FLOOR));
     assert!(!shingles_clear_floor(&s1, &s3, SUPPORT_FLOOR));
+    assert!(
+        crate::gate_math::shingle_overlap(&s1, &s3) < f64::EPSILON,
+        "unrelated carried fixture texts must share zero 8-byte shingles"
+    );
 
     let members = [
         MemberSummary {
@@ -384,7 +398,7 @@ fn small_rename_corroboration_catches_repeat_echo_and_transformation_siblings() 
             .map(|id| leaf(LeafKind::Identifier, id, b"keep", &[]))
             .collect::<Vec<_>>()
     };
-    let make = |id0: (u64, &[u8]), id1: (u64, &[u8]), lit: (u64, &[u8])| {
+    let make = |id0: (u64, &'static [u8]), id1: (u64, &'static [u8]), lit: (u64, &'static [u8])| {
         let mut leaves = const_ids();
         leaves.push(leaf(LeafKind::Identifier, id0.0, id0.1, &[]));
         leaves.push(leaf(LeafKind::Identifier, id1.0, id1.1, &[]));
@@ -397,13 +411,17 @@ fn small_rename_corroboration_catches_repeat_echo_and_transformation_siblings() 
             (11, b"STREAM_TLSv1_1"),
             (12, b"\"a\""),
         ),
+        make((20, b"CURL_TLSv1_0"), (21, b"CURL_TLSv1_1"), (22, b"\"b\"")),
         make(
-            (20, b"CURL_TLSv1_0"),
-            (21, b"CURL_TLSv1_1"),
-            (22, b"\"b\""),
+            (30, b"OrderService"),
+            (31, b"other1"),
+            (32, b"\"OrderService\""),
         ),
-        make((30, b"OrderService"), (31, b"other1"), (32, b"\"OrderService\"")),
-        make((40, b"UserService"), (41, b"other2"), (42, b"\"UserService\"")),
+        make(
+            (40, b"UserService"),
+            (41, b"other2"),
+            (42, b"\"UserService\""),
+        ),
     ];
     let group = GroupSummary::build(&members);
     let [m0, m1, m2, m3] = &members;

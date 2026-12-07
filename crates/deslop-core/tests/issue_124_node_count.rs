@@ -16,7 +16,8 @@ const LARGE_NODES: usize = 814;
 const SMALL_NODES: usize = 182;
 
 #[test]
-fn rank_mass_orders_by_extent_times_additional_occurrences() -> Result<(), &'static str> {
+fn rank_mass_orders_by_extent_times_additional_occurrences(
+) -> Result<(), Box<dyn std::error::Error>> {
     let mut registry = FileRegistry::new();
     let [large_left, large_right, small_left, small_right]: [FileId; 4] =
         std::array::from_fn(|index| registry.register(format!("file-{index}.rs").into()));
@@ -38,7 +39,7 @@ fn rank_mass_orders_by_extent_times_additional_occurrences() -> Result<(), &'sta
             shape_family: None,
         },
     ];
-    let clusters = materialise(&fingerprints, &fused, &HashMap::new());
+    let clusters = materialise(&fingerprints, &fused, &HashMap::new())?;
     assert_eq!(clusters.len(), 2);
     let larger = clusters.first().ok_or("larger cluster must rank first")?;
     let smaller = clusters.get(1).ok_or("smaller cluster must rank second")?;

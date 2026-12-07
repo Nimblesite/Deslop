@@ -125,36 +125,41 @@ mod kani_proofs {
     use super::PostingBucket;
     use crate::DisjointSets;
 
+    /// Executes one symbolic `push | union | recheck` step on `(dsu, bucket)`.
+    fn posting_step(dsu: &mut DisjointSets, bucket: &mut PostingBucket) {
+        let op: u8 = kani::any();
+        kani::assume(op < 3);
+        match op {
+            0 => {
+                let member: usize = kani::any();
+                kani::assume(member < 4);
+                bucket.push(member, dsu);
+            }
+            1 => {
+                let left: usize = kani::any();
+                let right: usize = kani::any();
+                kani::assume(left < 4 && right < 4);
+                let _merged = dsu.union(left, right);
+            }
+            _ => {
+                let _rechecked = bucket.recheck_uniform_root(dsu);
+            }
+        }
+    }
+
     /// [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND]
     /// Over 4 arbitrary interleaved `push | union | recheck` steps, whenever
     /// `PostingBucket::uniform_root` returns `Some(root)`, every member in the
     /// bucket shares `root` in `dsu` — covering `restore -> push -> union`.
     #[kani::proof]
-    #[kani::unwind(5)]
+    #[kani::unwind(4)]
     fn posting_tail_shortcut_is_sound() {
         let mut dsu = DisjointSets::new(4);
         let mut bucket = PostingBucket::new();
-
-        for _ in 0..4 {
-            let op: u8 = kani::any();
-            kani::assume(op < 3);
-            match op {
-                0 => {
-                    let member: usize = kani::any();
-                    kani::assume(member < 4);
-                    bucket.push(member, &mut dsu);
-                }
-                1 => {
-                    let left: usize = kani::any();
-                    let right: usize = kani::any();
-                    kani::assume(left < 4 && right < 4);
-                    let _merged = dsu.union(left, right);
-                }
-                _ => {
-                    let _rechecked = bucket.recheck_uniform_root(&mut dsu);
-                }
-            }
-        }
+        posting_step(&mut dsu, &mut bucket);
+        posting_step(&mut dsu, &mut bucket);
+        posting_step(&mut dsu, &mut bucket);
+        posting_step(&mut dsu, &mut bucket);
 
         if let Some(root) = bucket.uniform_root(&mut dsu) {
             if !bucket.members().is_empty() {

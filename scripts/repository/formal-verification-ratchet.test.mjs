@@ -13,6 +13,7 @@ import {
   checkMonotonicUpgrade,
   checkRatchet,
   loadMergeBaseRatchet,
+  parseLeanStatementHashes,
   parsePeakRssMb,
 } from "./formal-verification-ratchet.mjs";
 
@@ -22,6 +23,7 @@ function stageCopy() {
     ".github/formal-verification-ratchet.json",
     ".github/workflows/ci.yml",
     ".devcontainer/devcontainer.json",
+    "Makefile",
     "proofs/lean-toolchain",
     "proofs/RecoveryIndex.lean",
     "proofs/CheckAxioms.lean",
@@ -54,24 +56,40 @@ test("[FORMAL-VERIFICATION-RATCHET] rejects sorry in Lean proof and missing Kani
   }
 });
 
-test("[FORMAL-VERIFICATION-RATCHET] rejects sorryAx or custom axiom in axiom audit output", () => {
+test("[FORMAL-VERIFICATION-RATCHET] rejects sorryAx, custom axiom, or statement hash drift in axiom audit output", () => {
   const output = [
+    "@DeslopProofs.good : ∀ n : Nat, n = n",
     "'DeslopProofs.good' depends on axioms: [propext, Quot.sound]",
+    "@DeslopProofs.gutted : True",
     "'DeslopProofs.gutted' depends on axioms: [propext, sorryAx]",
   ].join("\n");
-  const failures = auditLeanAxiomOutput(output, ["good", "gutted"], ["propext", "Classical.choice", "Quot.sound"]);
+  const hashes = parseLeanStatementHashes(output);
+  assert.ok(hashes.good && hashes.gutted);
+  const failures = auditLeanAxiomOutput(
+    output,
+    ["good", "gutted"],
+    ["propext", "Classical.choice", "Quot.sound"],
+    { good: "0".repeat(64), gutted: hashes.gutted },
+  );
   assert.ok(failures.some((msg) => msg.includes("sorryAx")));
+  assert.ok(failures.some((msg) => msg.includes("statement hash changed")));
 });
 
-test("[FORMAL-VERIFICATION-RATCHET] rejects drifted Lean pin or unpinned elan pipe", () => {
+test("[FORMAL-VERIFICATION-RATCHET] rejects drifted Lean pin, Makefile Kani pin, unpinned elan pipe, or Kani file hash drift", () => {
   const dir = stageCopy();
   try {
     writeFileSync(join(dir, "proofs/lean-toolchain"), "leanprover/lean4:v4.0.0\n");
     const ciPath = join(dir, ".github/workflows/ci.yml");
     writeFileSync(ciPath, `${readFileSync(ciPath, "utf8")}\ncurl https://example/elan-init.sh | sh\n`);
+    const mkPath = join(dir, "Makefile");
+    writeFileSync(mkPath, readFileSync(mkPath, "utf8").replace(/kani-verifier --version [0-9.]+/g, "kani-verifier"));
+    const kaniPath = join(dir, "crates/deslop-index/src/shard_order.rs");
+    writeFileSync(kaniPath, `${readFileSync(kaniPath, "utf8")}\n// tampered harness file\n`);
     const result = checkRatchet(dir, { checkMergeBase: false });
     assert.ok(result.failures.some((msg) => msg.includes("lean-toolchain")));
     assert.ok(result.failures.some((msg) => msg.includes("elan-init.sh")));
+    assert.ok(result.failures.some((msg) => msg.includes("Makefile missing Kani pin")));
+    assert.ok(result.failures.some((msg) => msg.includes("kani_file_hashes")));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -129,12 +147,13 @@ test("[FORMAL-VERIFICATION-RATCHET] rejects string kani entries and runner budge
   }
 });
 
-test("[FORMAL-VERIFICATION-RATCHET] monotonic merge-base check rejects drops, widened axioms, pin regressions, and weakened RSS caps", () => {
+test("[FORMAL-VERIFICATION-RATCHET] monotonic merge-base check rejects drops, widened axioms, pin regressions, statement drift, and weakened RSS caps", () => {
   const base = {
     pins: { lean: "leanprover/lean4:v4.25.0", kani: "0.68.0" },
     allowed_lean_axioms: ["propext", "Classical.choice", "Quot.sound"],
     min_lean_theorems: 16,
     lean_theorems: ["a", "b"],
+    lean_statement_hashes: { a: "aaa", b: "bbb" },
     min_kani_harnesses: 9,
     kani_harnesses: [{ name: "h1", domain: "d1", domain_bound: 64, max_rss_mb: 512 }],
   };
@@ -143,12 +162,14 @@ test("[FORMAL-VERIFICATION-RATCHET] monotonic merge-base check rejects drops, wi
     allowed_lean_axioms: ["propext", "Classical.choice", "Quot.sound", "customAx"],
     min_lean_theorems: 15,
     lean_theorems: ["a"],
+    lean_statement_hashes: { a: "changed" },
     min_kani_harnesses: 8,
     kani_harnesses: [{ name: "h1", domain: "d1", domain_bound: 32, max_rss_mb: 1024 }],
   };
   const failures = checkMonotonicUpgrade(base, regressed);
   assert.ok(failures.some((msg) => msg.includes("min_lean_theorems")));
   assert.ok(failures.some((msg) => msg.includes("Lean theorem removed")));
+  assert.ok(failures.some((msg) => msg.includes("statement hash changed vs merge-base")));
   assert.ok(failures.some((msg) => msg.includes("allowed_lean_axioms widened")));
   assert.ok(failures.some((msg) => msg.includes("Lean pin regressed")));
   assert.ok(failures.some((msg) => msg.includes("Kani pin regressed")));

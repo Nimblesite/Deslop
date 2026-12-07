@@ -257,29 +257,22 @@ fn common_core_certifies_all<T: Ord + Copy>(unique: &[&[T]]) -> bool {
 
 /// Intersects sorted `core` with sorted `right` in place with zero allocation.
 fn intersect_core_in_place<T: Ord + Copy>(core: &mut Vec<T>, right: &[T]) {
-    let len = core.len();
-    let (mut read_idx, mut right_idx, mut write_idx) = (0_usize, 0_usize, 0_usize);
-    while read_idx < len {
-        let Some(&left_item) = core.get(read_idx) else {
-            break;
-        };
-        let Some(&right_item) = right.get(right_idx) else {
-            break;
-        };
+    let (mut read, mut other, mut write) = (0_usize, 0_usize, 0_usize);
+    while let (Some(&left_item), Some(&right_item)) = (core.get(read), right.get(other)) {
         match left_item.cmp(&right_item) {
-            Ordering::Less => read_idx = read_idx.saturating_add(1),
-            Ordering::Greater => right_idx = right_idx.saturating_add(1),
+            Ordering::Less => read = read.saturating_add(1),
+            Ordering::Greater => other = other.saturating_add(1),
             Ordering::Equal => {
-                if let Some(dst) = core.get_mut(write_idx) {
+                if let Some(dst) = core.get_mut(write) {
                     *dst = left_item;
                 }
-                write_idx = write_idx.saturating_add(1);
-                read_idx = read_idx.saturating_add(1);
-                right_idx = right_idx.saturating_add(1);
+                write = write.saturating_add(1);
+                read = read.saturating_add(1);
+                other = other.saturating_add(1);
             }
         }
     }
-    core.truncate(write_idx);
+    core.truncate(write);
 }
 
 /// O(N) pigeonhole rejection for `sets_are_copies`: let `smallest` be a shortest

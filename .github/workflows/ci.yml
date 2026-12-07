@@ -79,7 +79,7 @@ jobs:
           else
             echo "code=false" >> "$GITHUB_OUTPUT"
           fi
-          if printf '%s\n' "$changed" | grep -qE '^(crates/deslop-index/|proofs/|Cargo\.lock$|rust-toolchain\.toml$|\.github/workflows/ci\.yml$|\.github/formal-verification-ratchet\.json$|scripts/repository/formal-verification-ratchet\.mjs$)'; then
+          if printf '%s\n' "$changed" | grep -qE '^(crates/deslop-index/|proofs/|Cargo\.toml$|Cargo\.lock$|rust-toolchain\.toml$|\.github/workflows/ci\.yml$|\.github/formal-verification-ratchet\.json$|scripts/repository/formal-verification-ratchet\.mjs$)'; then
             echo "fv=true" >> "$GITHUB_OUTPUT"
           else
             echo "fv=false" >> "$GITHUB_OUTPUT"

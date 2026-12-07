@@ -119,39 +119,52 @@ fn index_is_sound_for_every_admitted_pair() {
     assert!(keys_intersect(&left_keys, &right_keys));
 }
 
-/// Reference brute-force walk for 4-member Kani equivalence proof.
+/// Reference brute-force walk for 4-member Kani equivalence proof (allocation-free
+/// bitmask representation of `components: Vec<Vec<usize>>` matching `connected_hash_pairs`).
 fn brute_force_4(
     adj_mask: u8,
     exist_mask: u8,
     pair_bit: fn(usize, usize) -> u8,
 ) -> Vec<(usize, usize)> {
-    let mut components: Vec<Vec<usize>> = Vec::new();
+    let mut comp_masks = [0_u8; WALK_MEMBERS];
+    let mut comp_count = 0_usize;
     let mut pairs = Vec::new();
     for member in 0..WALK_MEMBERS {
-        let mut joined = Vec::new();
-        for (slot, component) in components.iter().enumerate() {
-            if let Some(&other) = component.iter().find(|&&other| {
+        let mut joined = [0_usize; WALK_MEMBERS];
+        let mut joined_len = 0_usize;
+        for slot in 0..comp_count {
+            let mask = comp_masks.get(slot).copied().unwrap_or(0);
+            for other in 0..member {
                 let bit = pair_bit(other, member);
-                (exist_mask & bit) == 0 && (adj_mask & bit) != 0
-            }) {
-                pairs.push((other, member));
-                joined.push(slot);
+                if (mask & (1_u8 << other)) != 0 && (exist_mask & bit) == 0 && (adj_mask & bit) != 0
+                {
+                    pairs.push((other, member));
+                    if let Some(out) = joined.get_mut(joined_len) {
+                        *out = slot;
+                        joined_len += 1;
+                    }
+                    break;
+                }
             }
         }
-        let Some((&first, rest)) = joined.split_first() else {
-            components.push(vec![member]);
+        if joined_len == 0 {
+            if let Some(slot) = comp_masks.get_mut(comp_count) {
+                *slot = 1_u8 << member;
+                comp_count += 1;
+            }
             continue;
-        };
-        let mut merged = vec![member];
-        for &index in rest.iter().rev() {
-            if index < components.len() {
-                merged.append(&mut components.remove(index));
+        }
+        let first = joined[0];
+        let mut merged_mask = 1_u8 << member;
+        for idx in (1..joined_len).rev() {
+            let rm = joined[idx];
+            merged_mask |= comp_masks.get(rm).copied().unwrap_or(0);
+            for shift in rm..comp_count.saturating_sub(1) {
+                comp_masks[shift] = comp_masks[shift + 1];
             }
+            comp_count = comp_count.saturating_sub(1);
         }
-        if let Some(target) = components.get_mut(first) {
-            target.append(&mut merged);
-            target.sort_unstable();
-        }
+        comp_masks[first] |= merged_mask;
     }
     pairs
 }

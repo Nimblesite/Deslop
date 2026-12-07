@@ -52,8 +52,10 @@ impl DisjointSets {
         let mut current = node;
         while let Some(&parent) = parents.get(current).filter(|&&parent| parent != current) {
             if let Some(&grandparent) = parents.get(parent) {
-                if let Some(slot) = parents.get_mut(current) {
-                    *slot = grandparent;
+                if grandparent != parent {
+                    if let Some(slot) = parents.get_mut(current) {
+                        *slot = grandparent;
+                    }
                 }
                 current = grandparent;
             } else {
@@ -142,47 +144,82 @@ mod kani_proofs {
 
     /// Exact reflexive-symmetric-transitive closure over 4 nodes for verifying
     /// `DisjointSets` neither under-connects nor over-connects.
-    fn closure_4x4(edges: &[(usize, usize)]) -> [[bool; 4]; 4] {
-        let mut reach = [[false; 4]; 4];
-        for i in 0..4 {
-            reach[i][i] = true;
-        }
-        for &(u, v) in edges {
-            reach[u][v] = true;
-            reach[v][u] = true;
-        }
-        for k in 0..4 {
-            for i in 0..4 {
-                for j in 0..4 {
-                    if reach[i][k] && reach[k][j] {
-                        reach[i][j] = true;
-                    }
+    fn closure_4x4(edges: &[(usize, usize); 4], count: usize) -> [[bool; 4]; 4] {
+        let mut reach = [
+            [true, false, false, false],
+            [false, true, false, false],
+            [false, false, true, false],
+            [false, false, false, true],
+        ];
+        macro_rules! add_edge {
+            ($slot:expr) => {
+                if $slot < count {
+                    let (u, v) = edges[$slot];
+                    reach[u][v] = true;
+                    reach[v][u] = true;
                 }
-            }
+            };
         }
+        add_edge!(0);
+        add_edge!(1);
+        add_edge!(2);
+        add_edge!(3);
+        macro_rules! step_k {
+            ($k:expr) => {
+                macro_rules! step_i {
+                    ($i:expr) => {
+                        if reach[$i][$k] {
+                            reach[$i][0] |= reach[$k][0];
+                            reach[$i][1] |= reach[$k][1];
+                            reach[$i][2] |= reach[$k][2];
+                            reach[$i][3] |= reach[$k][3];
+                        }
+                    };
+                }
+                step_i!(0);
+                step_i!(1);
+                step_i!(2);
+                step_i!(3);
+            };
+        }
+        step_k!(0);
+        step_k!(1);
+        step_k!(2);
+        step_k!(3);
         reach
+    }
+
+    /// Applies one symbolic union on `dsu` when `slot < count`.
+    fn apply_step(
+        dsu: &mut DisjointSets,
+        edges: &mut [(usize, usize); 4],
+        slot: usize,
+        count: usize,
+    ) {
+        if slot < count {
+            let left: usize = kani::any();
+            let right: usize = kani::any();
+            kani::assume(left < 4 && right < 4);
+            edges[slot] = (left, right);
+            let _merged = dsu.union(left, right);
+        }
     }
 
     /// After up to 4 arbitrary unions over 4 nodes, `DisjointSets::connected`
     /// matches the exact 4x4 reflexive-symmetric-transitive closure — proving
     /// neither missed merges nor over-merging.
     #[kani::proof]
-    #[kani::unwind(5)]
+    #[kani::unwind(3)]
     fn disjoint_sets_exact_equivalence_closure() {
         let mut dsu = DisjointSets::new(4);
         let mut edges = [(0_usize, 0_usize); 4];
         let count: usize = kani::any();
         kani::assume(count <= 4);
-        for slot in 0..4 {
-            if slot < count {
-                let left: usize = kani::any();
-                let right: usize = kani::any();
-                kani::assume(left < 4 && right < 4);
-                edges[slot] = (left, right);
-                let _merged = dsu.union(left, right);
-            }
-        }
-        let reach = closure_4x4(&edges[..count]);
+        apply_step(&mut dsu, &mut edges, 0, count);
+        apply_step(&mut dsu, &mut edges, 1, count);
+        apply_step(&mut dsu, &mut edges, 2, count);
+        apply_step(&mut dsu, &mut edges, 3, count);
+        let reach = closure_4x4(&edges, count);
         let left_q: usize = kani::any();
         let right_q: usize = kani::any();
         kani::assume(left_q < 4 && right_q < 4);
@@ -192,7 +229,7 @@ mod kani_proofs {
     /// Merging any pair never disconnects a previously connected pair, and
     /// `union(a, b)` leaves `a`'s root as the representative.
     #[kani::proof]
-    #[kani::unwind(5)]
+    #[kani::unwind(3)]
     fn disjoint_sets_union_preserves_prior_connectivity() {
         let mut dsu = DisjointSets::new(4);
         let a: usize = kani::any();

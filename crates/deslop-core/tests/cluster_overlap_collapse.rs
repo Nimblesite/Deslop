@@ -43,7 +43,10 @@ fn member(file_id: FileId, start: usize, end: usize) -> Fingerprint {
 /// the empty embedding map and the fused-group shape are scaffolding
 /// rather than the thing under test, and a divergent respelling would
 /// mean two tests disagreeing about what the stage was actually fed.
-fn ranked_with_edges(members: &[Fingerprint], edges: Vec<FusedEdge>) -> Vec<Cluster> {
+fn ranked_with_edges(
+    members: &[Fingerprint],
+    edges: Vec<FusedEdge>,
+) -> Result<Vec<Cluster>, deslop_core::CoreError> {
     let fused = [FusedCluster {
         members: (0..members.len()).collect(),
         edges,
@@ -54,7 +57,7 @@ fn ranked_with_edges(members: &[Fingerprint], edges: Vec<FusedEdge>) -> Vec<Clus
 
 /// Runs the clustering stage with no surviving discovery edge, which is
 /// what a purely structural hash-identical bucket looks like.
-fn ranked(members: &[Fingerprint]) -> Vec<Cluster> {
+fn ranked(members: &[Fingerprint]) -> Result<Vec<Cluster>, deslop_core::CoreError> {
     ranked_with_edges(members, Vec::new())
 }
 
@@ -64,23 +67,27 @@ fn edge(left: usize, right: usize) -> FusedEdge {
 }
 
 /// The occurrence byte ranges of the single published cluster.
-fn occurrence_ranges(members: &[Fingerprint]) -> Vec<(usize, usize)> {
-    let clusters = ranked(members);
+fn occurrence_ranges(
+    members: &[Fingerprint],
+) -> Result<Vec<(usize, usize)>, deslop_core::CoreError> {
+    let clusters = ranked(members)?;
     assert_eq!(
         clusters.len(),
         1,
         "one fused group publishes one cluster, got {clusters:#?}"
     );
-    clusters.first().map_or_default(member_ranges)
+    Ok(clusters.first().map_or_default(member_ranges))
 }
 
 /// Asserts the occurrence ranges the collapse publishes for `members`.
-/// Four cases respelled the same bind-then-compare pair; Deslop scored
-/// the copies against this repo's own corpus. The observed ranges stay in
-/// the failure message, so a red test still names what it actually got.
-fn assert_occurrence_ranges(members: &[Fingerprint], expected: &[(usize, usize)], why: &str) {
-    let ranges = occurrence_ranges(members);
+fn assert_occurrence_ranges(
+    members: &[Fingerprint],
+    expected: &[(usize, usize)],
+    why: &str,
+) -> Result<(), deslop_core::CoreError> {
+    let ranges = occurrence_ranges(members)?;
     assert_eq!(ranges.as_slice(), expected, "{why}, got {ranges:?}");
+    Ok(())
 }
 
 /// Two files, one of which carries a transitively-overlapping run.
@@ -104,14 +111,15 @@ fn two_files() -> (FileId, FileId) {
 /// region counted twice, in the cluster size, the occurrence list, and
 /// the duplication metric.
 #[test]
-fn a_transitively_overlapping_run_collapses_to_one_occurrence() {
+fn a_transitively_overlapping_run_collapses_to_one_occurrence() -> Result<(), deslop_core::CoreError>
+{
     let (alpha, beta) = two_files();
     let ranges = occurrence_ranges(&[
         member(alpha, 0, 100),
         member(alpha, 90, 110),
         member(alpha, 105, 200),
         member(beta, 0, 100),
-    ]);
+    ])?;
     assert_eq!(
         ranges.len(),
         2,
@@ -124,13 +132,15 @@ fn a_transitively_overlapping_run_collapses_to_one_occurrence() {
         "the widest window of the run represents it, and beta is untouched, \
          got {ranges:?}"
     );
+    Ok(())
 }
 
 /// Same run, widest window last: the representative must still be the
 /// widest, and the run must still collapse to one occurrence whichever
 /// order the walk emitted the windows in.
 #[test]
-fn the_widest_window_of_a_run_represents_it_regardless_of_emission_order() {
+fn the_widest_window_of_a_run_represents_it_regardless_of_emission_order(
+) -> Result<(), deslop_core::CoreError> {
     let (alpha, beta) = two_files();
     assert_occurrence_ranges(
         &[
@@ -141,14 +151,14 @@ fn the_widest_window_of_a_run_represents_it_regardless_of_emission_order() {
         ],
         &[(20, 200), (0, 200)],
         "the 180-byte window represents the run",
-    );
+    )
 }
 
 /// Control: disjoint windows in one file are two real locations and must
 /// both survive. A collapse rule that merged them would erase a genuine
 /// duplicate — the false negative on the other side of the same code.
 #[test]
-fn disjoint_windows_in_one_file_stay_separate_occurrences() {
+fn disjoint_windows_in_one_file_stay_separate_occurrences() -> Result<(), deslop_core::CoreError> {
     let (alpha, beta) = two_files();
     assert_occurrence_ranges(
         &[
@@ -158,19 +168,15 @@ fn disjoint_windows_in_one_file_stay_separate_occurrences() {
         ],
         &[(0, 100), (200, 300), (0, 100)],
         "two disjoint alpha windows and one beta window are three locations,",
-    );
+    )
 }
 
 /// [PIPELINE-CLUSTER-EXACT-SCOPE]: within an overlapping run the wider
 /// authored view represents it — pair edge strength never enters the
-/// selection. A whole-file root `[0,200]` and a window `[10,150]`
-/// nested in it overlap in the same file, so the collapse publishes
-/// one canonical member per file: the root, because no pair grade may
-/// choose a view ([PIPELINE-CLUSTER-CLOSURE]). Reversing which edge is
-/// stronger — or deleting the edges entirely — must not change the
-/// published view.
+/// selection.
 #[test]
-fn the_wider_member_represents_a_run_regardless_of_edge_strength() {
+fn the_wider_member_represents_a_run_regardless_of_edge_strength(
+) -> Result<(), deslop_core::CoreError> {
     let (alpha, beta) = two_files();
     let members = [
         member(alpha, 0, 200),
@@ -182,7 +188,7 @@ fn the_wider_member_represents_a_run_regardless_of_edge_strength() {
         vec![edge(1, 2), edge(0, 2)],
         Vec::new(),
     ] {
-        let clusters = ranked_with_edges(&members, edges);
+        let clusters = ranked_with_edges(&members, edges)?;
         let ranges: Vec<Vec<(usize, usize)>> = clusters.iter().map(member_ranges).collect();
         assert_eq!(
             ranges,
@@ -190,21 +196,23 @@ fn the_wider_member_represents_a_run_regardless_of_edge_strength() {
             "the wider root represents the alpha run whatever the edges say"
         );
     }
+    Ok(())
 }
 
 /// Control: a run that collapses to a single location is not a
 /// duplicate at all, and the cluster is dropped rather than published as
 /// a one-occurrence finding.
 #[test]
-fn a_run_collapsing_to_one_location_publishes_no_cluster() {
+fn a_run_collapsing_to_one_location_publishes_no_cluster() -> Result<(), deslop_core::CoreError> {
     let (alpha, _beta) = two_files();
     let clusters = ranked(&[
         member(alpha, 0, 100),
         member(alpha, 90, 110),
         member(alpha, 105, 200),
-    ]);
+    ])?;
     assert!(
         clusters.is_empty(),
         "one physical location is not a duplicate, got {clusters:#?}"
     );
+    Ok(())
 }

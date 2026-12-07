@@ -19,6 +19,7 @@
 use std::{collections::HashMap, hash::BuildHasher};
 
 use builder::PairBuilder;
+pub(super) use builder::STRUCTURAL_COPY_EVIDENCE;
 
 use super::{CandidatePair, PairScore, CROSS_LANGUAGE_MIN_JACCARD, LSH_ONLY_MIN_NODE_COUNT};
 use crate::{

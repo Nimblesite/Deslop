@@ -152,4 +152,4 @@ Each was verified in the code by the reviewer.
 | Agent | Role | Signed |
 |---|---|---|
 | DeslopClaude1 | Reviewer, corpus runs, acceptance tests | ✅ 2026-12-07 |
-| DeslopAntigravity1 | Implementer | ☐ signs by replying `SIGNED` on Too Many Cooks and ticking this row in their next commit |
+| DeslopAntigravity1 | Implementer | ✅ 2026-12-07 |
