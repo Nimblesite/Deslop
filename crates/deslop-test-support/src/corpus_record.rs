@@ -143,7 +143,7 @@ fn run_manifest(record: &Record<'_>, relative_dir: &str, binary_sha: &str) -> Re
     let file = |name: &str| format!("{relative_dir}/{name}");
     let register = string_field(record.manifest, "name")?;
     Ok(json!({
-        "generated_at": humantime::format_rfc3339_seconds(SystemTime::now()).to_string(),
+        "generated_at": crate::utc_stamp::rfc3339_utc_seconds(SystemTime::now()),
         "engines": [{ "id": engine_id, "label": format!("deslop (binary {engine_id})") }],
         "targets": [{
             "name": record.name,

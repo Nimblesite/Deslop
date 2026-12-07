@@ -7,7 +7,15 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::{render::highlight::highlight_snippet, report_location::format_occurrence};
+use crate::{render::highlight::highlight_snippet, report_render::LineIndex};
+
+/// The original UTF-8 text and the index for all locations in that file.
+struct IndexedSource {
+    /// File contents used for snippets.
+    text: String,
+    /// Maps a byte offset to its displayed position.
+    lines: LineIndex,
+}
 
 /// Reads source files lazily and caches them so a cluster with many
 /// occurrences in the same file does only one disk read.
@@ -16,7 +24,7 @@ pub(super) struct SnippetLoader<'a> {
     /// reads entirely.
     scan_root: Option<&'a Path>,
     /// Cache keyed by relative path.
-    cache: HashMap<PathBuf, Option<String>>,
+    cache: HashMap<PathBuf, Option<IndexedSource>>,
 }
 
 impl<'a> SnippetLoader<'a> {
@@ -37,43 +45,38 @@ impl<'a> SnippetLoader<'a> {
         relative: &Path,
         start: usize,
         end: usize,
-    ) -> Option<(String, usize)> {
+    ) -> Option<(&str, usize)> {
         let source = self.source(relative)?;
-        let safe_end = end.min(source.len());
+        let safe_end = end.min(source.text.len());
         let safe_start = start.min(safe_end);
-        let slice = source.get(safe_start..safe_end)?;
-        let line = line_for_offset(source, safe_start);
-        Some((slice.to_owned(), line))
+        let slice = source.text.get(safe_start..safe_end)?;
+        Some((slice, source.lines.line_for_offset(safe_start)))
     }
 
     /// Resolves and caches the full source text for `relative`. Returns
     /// `None` when the source cannot be read as UTF-8 (binary blobs are
     /// not displayed inline).
-    fn source(&mut self, relative: &Path) -> Option<&str> {
+    fn source(&mut self, relative: &Path) -> Option<&IndexedSource> {
         let cached = self.cache.entry(relative.to_path_buf()).or_insert_with(|| {
             let root = self.scan_root?;
             let absolute = root.join(relative);
-            fs::read_to_string(&absolute).ok()
+            let text = fs::read_to_string(absolute).ok()?;
+            let lines = LineIndex::new(text.as_bytes());
+            Some(IndexedSource { text, lines })
         });
-        cached.as_deref()
+        cached.as_ref()
     }
 
     /// Formats the occurrence location from cached source when present.
     pub(super) fn location(&mut self, relative: &Path, start: usize) -> String {
-        let source = self.source(relative).map(str::as_bytes);
-        format_occurrence(relative, start, source)
+        match self.source(relative) {
+            Some(source) => {
+                let (line, column) = source.lines.position(start);
+                format!("{}:{line}:{column}", relative.display())
+            }
+            None => format!("{}:line unavailable", relative.display()),
+        }
     }
-}
-
-/// Returns the 1-indexed line number that contains `offset` in `source`.
-fn line_for_offset(source: &str, offset: usize) -> usize {
-    let safe = offset.min(source.len());
-    let prefix = source.get(..safe).unwrap_or("");
-    prefix
-        .bytes()
-        .filter(|b| *b == b'\n')
-        .count()
-        .saturating_add(1)
 }
 
 /// Soft cap on inline snippet height. A 320-line clone is real but

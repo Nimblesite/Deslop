@@ -47,7 +47,6 @@ tree-sitter-osprey = { git = "https://github.com/Nimblesite/osprey", rev = "093f
 tree-sitter-osprey-ml = { git = "https://github.com/Nimblesite/osprey", rev = "093f04242c7d8b2f56d8d5051dd813b9e9d280f3" }
 ignore = "=0.4.33"
 blake3 = "=1.8.7"
-humantime = "=2.4.0"
 sha2 = "=0.11.0"
 sysinfo = { version = "=0.39.6", default-features = false, features = ["system"] }
 getrandom = "=0.4.3"

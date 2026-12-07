@@ -234,14 +234,9 @@ impl LiveApi for LiveService {
         if since == current_gen {
             return None;
         }
-        let history = self.previous_reports.lock().await;
-        let prev = history
-            .get(&since)
-            .map(|report| (since, report.as_ref().clone()));
-        drop(history);
+        let prev = self.previous_reports.lock().await.get(&since).cloned();
         let mut delta = ReportDelta::between(
-            prev.as_ref()
-                .map(|(generation, report)| (*generation, report)),
+            prev.as_deref().map(|report| (since, report)),
             current_gen,
             current_report.as_ref(),
         );
