@@ -31,20 +31,6 @@ fn config(
     }
 }
 
-/// What a session is opened for, which decides what it keeps after
-/// its first render.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum SessionRole {
-    /// Renders once and is dropped
-    /// ([PERF-FLUTTER-TODO-MEMORY-SIGNATURES]).
-    RendersOnce,
-    /// May render again, without keeping a pair ledger.
-    Reads,
-    /// Takes edits and keeps a pair ledger
-    /// ([PIPELINE-INCREMENTAL-ANALYSIS-PAIRS]).
-    TakesEdits,
-}
-
 impl PipelineSession {
     /// Runs the first full analysis against `root` and returns the
     /// session plus the initial [`Report`]. The session is then ready
@@ -67,23 +53,6 @@ impl PipelineSession {
         Self::initialise_with_diff(root, min_nodes, incremental, config_path, embedding, None)
     }
 
-    /// [PERF-FLUTTER-TODO-MEMORY-SIGNATURES] The report of a session that
-    /// renders once and is dropped: the batch run. Its signatures are
-    /// freed as soon as pairing has read them, which no session that
-    /// outlives its first render may do.
-    ///
-    /// # Errors
-    ///
-    /// Everything [`Self::initialise_with_diff`] produces.
-    pub fn report_once(
-        config: PipelineConfig<'_>,
-        diff: Option<&crate::diff_scope::ParsedDiff>,
-    ) -> Result<Report, CoreError> {
-        let role = SessionRole::RendersOnce;
-        Self::initialise_from_sources(config, diff, &OpenBuffers::default(), role)
-            .map(|(_session, report)| report)
-    }
-
     /// [`Self::initialise`] for a session that will take edits through
     /// [`Self::update_files`]: it keeps the pairs each render discovers so
     /// an edit re-pairs only what it touched
@@ -100,7 +69,7 @@ impl PipelineSession {
         embedding: EmbeddingSettings<'_>,
     ) -> Result<(Self, Report), CoreError> {
         let config = config(root, min_nodes, config_path, embedding, incremental);
-        Self::initialise_from_sources(config, None, &OpenBuffers::default(), SessionRole::TakesEdits)
+        Self::initialise_from_sources(config, None, &OpenBuffers::default(), true)
     }
 
     /// [`Self::initialise`] with an optional parsed unified diff
@@ -122,7 +91,7 @@ impl PipelineSession {
         diff: Option<&crate::diff_scope::ParsedDiff>,
     ) -> Result<(Self, Report), CoreError> {
         let config = config(root, min_nodes, config_path, embedding, incremental);
-        Self::initialise_from_sources(config, diff, &OpenBuffers::default(), SessionRole::Reads)
+        Self::initialise_from_sources(config, diff, &OpenBuffers::default(), false)
     }
 
     /// Builds one report from a stable editor-buffer snapshot, before
@@ -132,7 +101,7 @@ impl PipelineSession {
         config: PipelineConfig<'_>,
         buffers: &OpenBuffers,
     ) -> Result<(Self, Report), CoreError> {
-        Self::initialise_from_sources(config, None, buffers, SessionRole::TakesEdits)
+        Self::initialise_from_sources(config, None, buffers, true)
     }
 
     /// Shared cold pass; editor sources are installed before any report is rendered.
@@ -140,7 +109,7 @@ impl PipelineSession {
         config: PipelineConfig<'_>,
         diff: Option<&crate::diff_scope::ParsedDiff>,
         buffers: &OpenBuffers,
-        role: SessionRole,
+        takes_edits: bool,
     ) -> Result<(Self, Report), CoreError> {
         let PipelineConfig {
             root,
@@ -222,8 +191,7 @@ impl PipelineSession {
             registry,
             store,
             pair_ledger: None,
-            takes_edits: role == SessionRole::TakesEdits,
-            renders_once: role == SessionRole::RendersOnce,
+            takes_edits,
             sources: corpus.sources,
             live_paths,
             file_languages,

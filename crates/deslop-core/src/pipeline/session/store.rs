@@ -225,14 +225,6 @@ impl CorpusStore {
         )
     }
 
-    /// Hands the whole signature population to the caller, leaving the
-    /// store without one ([PERF-FLUTTER-TODO-MEMORY-SIGNATURES]). Only a
-    /// session that renders once may ask: nothing can pair from this
-    /// store again.
-    pub(super) fn release_signatures(&mut self) -> Vec<Vec<Signature>> {
-        std::mem::take(&mut self.signatures)
-    }
-
     /// Drops `count` signatures at flat `offset` — a contiguous run
     /// inside one segment, because a file's records never straddle
     /// segments.
