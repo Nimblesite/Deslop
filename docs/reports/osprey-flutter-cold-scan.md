@@ -8,3 +8,13 @@
 | Candidate prototype | `46f2a9639607db398c2f7934a9b2fa903114b555d51f0a306a98d787b7a1b2ce` | 554.49 | 1075.62 | 41.63 | 2,389,852,160 |
 
 Both scans finished. Their JSON reports match byte for byte (201,986,926 bytes, SHA-256 `c166045baa33b13055cf3db04b689b4347168c90a7dd513b5f1945bd8c7b7cd2`). These measurements compare prototypes assembled before the release branch split. They establish report equivalence on this checkout. The candidate took longer in this run.
+
+## Scoped release branch
+
+The release-profile CLI built during the generated-table test was run on the same archive with the same four-worker budget. Informational logs were enabled for this run. Binary SHA-256: `0a090db8e2b9eded1c8457bac4db9c00dbe8b2eec9375568402080cab3315506`.
+
+| Wall seconds | User CPU seconds | System CPU seconds | Maximum RSS bytes | Peak physical footprint bytes |
+|---:|---:|---:|---:|---:|
+| 659.24 | 999.64 | 56.15 | 2,220,621,824 | 3,272,659,000 |
+
+Its report matches both earlier reports byte for byte (SHA-256 `c166045baa33b13055cf3db04b689b4347168c90a7dd513b5f1945bd8c7b7cd2`). The scan completed; its wall time exceeded ten minutes.
