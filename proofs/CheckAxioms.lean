@@ -50,3 +50,7 @@ if any theorem statement weakens, depends on `sorryAx`, or uses a non-core axiom
 #print axioms DeslopProofs.transformation_sibling_len_diff
 #check @DeslopProofs.transformation_sibling_nonempty_affix
 #print axioms DeslopProofs.transformation_sibling_nonempty_affix
+#check @DeslopProofs.class_split_opposite_bit_iff
+#print axioms DeslopProofs.class_split_opposite_bit_iff
+#check @DeslopProofs.class_split_width_covers_rank
+#print axioms DeslopProofs.class_split_width_covers_rank

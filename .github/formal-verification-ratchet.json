@@ -1,5 +1,5 @@
 {
-  "_doc": "Single source of truth for Deslop's formal verification ratchet. Ratchet only — never remove a theorem or Kani harness, never shrink a harness domain_bound, never lower a count, never raise a max_rss_mb ceiling, and never introduce sorry/admit or non-core axioms. Enforced by scripts/repository/formal-verification-ratchet.mjs in make lint and make kani.",
+  "_doc": "Single source of truth for Deslop's formal verification ratchet. Ratchet only \u2014 never remove a theorem or Kani harness, never shrink a harness domain_bound, never lower a count, never raise a max_rss_mb ceiling, and never introduce sorry/admit or non-core axioms. Enforced by scripts/repository/formal-verification-ratchet.mjs in make lint and make kani.",
   "pins": {
     "lean": "leanprover/lean4:v4.25.0",
     "kani": "0.68.0"
@@ -9,7 +9,7 @@
     "Classical.choice",
     "Quot.sound"
   ],
-  "min_lean_theorems": 21,
+  "min_lean_theorems": 23,
   "lean_theorems": [
     "countP_le_length",
     "countP_append",
@@ -31,7 +31,9 @@
     "varying_non_doc_pigeonhole",
     "rename_anchors_varying_pigeonhole",
     "transformation_sibling_len_diff",
-    "transformation_sibling_nonempty_affix"
+    "transformation_sibling_nonempty_affix",
+    "class_split_opposite_bit_iff",
+    "class_split_width_covers_rank"
   ],
   "lean_statement_hashes": {
     "countP_le_length": "d77ea50dd67981afabe9d12b0e12757ba84e38923b3ecb62578c474069d21998",
@@ -54,7 +56,9 @@
     "varying_non_doc_pigeonhole": "ffa0ee597f631598a7e07898d1d068b2218c8854294bf0b956c00227c15ddef1",
     "rename_anchors_varying_pigeonhole": "b56f3cc4c81d8bbc7c84661cdff0799048e1c1063ed9d60055922f5562af361b",
     "transformation_sibling_len_diff": "2354196dc3feaf3e8be5c27e1c0dbe2c6e137e3ba8436db4b36cc312ce61befd",
-    "transformation_sibling_nonempty_affix": "4af9ef39418e59793f9fea07811633c84cf6901e253fc66af11d1ea3c70aa45c"
+    "transformation_sibling_nonempty_affix": "4af9ef39418e59793f9fea07811633c84cf6901e253fc66af11d1ea3c70aa45c",
+    "class_split_opposite_bit_iff": "c41a0b6661b42e1081b8f547b61fe9ac8c18b69f4230278ce2657813fbc15f2f",
+    "class_split_width_covers_rank": "ab0c4b869887eea29a2bda3a0ea7f23ec75f5869fffd7f2d516cdff19e72ca5e"
   },
   "min_kani_harnesses": 9,
   "kani_harnesses": [

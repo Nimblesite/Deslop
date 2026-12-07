@@ -395,4 +395,46 @@ theorem transformation_sibling_nonempty_affix {α : Type}
           | inl hne => exact False.elim (hne (ha1.trans ha2.symm))
           | inr hne => exact False.elim (hne (hb1.trans hb2.symm))
 
+/-- [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-CLASS-SPLIT] At any posting width
+that can represent both class ranks, the split probes a shared anchor exactly
+when the ranks differ. This includes zero bits and widths above a machine word. -/
+theorem class_split_opposite_bit_iff (left right width : Nat)
+    (leftFits : left < 2 ^ width) (rightFits : right < 2 ^ width) :
+    (∃ bit < width, left.testBit bit ≠ right.testBit bit) ↔ left ≠ right := by
+  constructor
+  · rintro ⟨bit, _, differs⟩ rfl
+    exact differs rfl
+  · intro different
+    apply Classical.byContradiction
+    intro absent
+    apply different
+    apply Nat.eq_of_testBit_eq
+    intro bit
+    by_cases inside : bit < width
+    · exact Classical.byContradiction (fun unequal => absent ⟨bit, inside, unequal⟩)
+    · have limit : 2 ^ width ≤ 2 ^ bit := Nat.pow_le_pow_right (by decide) (by omega)
+      rw [Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le leftFits limit),
+          Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le rightFits limit)]
+
+/-- [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-CLASS-SPLIT] The bit length of
+the largest rank suffices for every rank, including a singleton class (zero
+posting bits). This is the width computed by subtracting leading zeros. -/
+theorem class_split_width_covers_rank (largest rank : Nat) (inRange : rank ≤ largest) :
+    rank < 2 ^ (if largest = 0 then 0 else largest.log2 + 1) := by
+  suffices bound : largest < 2 ^ (if largest = 0 then 0 else largest.log2 + 1) from
+    Nat.lt_of_le_of_lt inRange bound
+  clear inRange rank
+  induction largest using Nat.strongRecOn with
+  | ind n ih =>
+    by_cases small : n < 2
+    · have cases : n = 0 ∨ n = 1 := by omega
+      rcases cases with rfl | rfl <;> decide
+    · have halfPos : n / 2 ≠ 0 := by omega
+      have smaller : n / 2 < n := by omega
+      have bounded := ih (n / 2) smaller
+      simp only [if_neg halfPos] at bounded
+      have nonzero : n ≠ 0 := by omega
+      rw [if_neg nonzero, Nat.log2_def n, if_pos (by omega), Nat.pow_succ]
+      omega
+
 end DeslopProofs

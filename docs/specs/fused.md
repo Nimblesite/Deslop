@@ -99,6 +99,8 @@ Members of one frontier length are grouped into classes by their identifier keys
 
 Implemented in `crates/deslop-index/src/recovery_index/id_classes.rs` (`IdClasses::build`, `IdClasses::file_anchors`, `RecoveryKey::ClassSplit`). Soundness: `rename_mapping` raises `corroborated` only at a substituted position (`pair.0 != pair.1`), and `is_consistent` requires `corroborated > 0`; the class vector holds the same `LeafKey.key` values that comparison reads, compared exactly, and the route runs only when `!has_mixed_pop_at_id`, so equal class vectors mean no substituted identifier position. Measured on the vendored Flutter sources (3,415 files): the 23,199-member `Offset` row-window group falls from every pair probed (1,995,525 probes for its first 2,000 members, run abandoned) to 1,150,528 probes in total with 17,684 pairs recovered.
 
+The Lean theorem `class_split_width_covers_rank` proves the bit length of the largest rank covers every assigned rank, including a single class with zero bits. The theorem `class_split_opposite_bit_iff` proves that for every width covering both ranks, a differing bit exists exactly when the ranks differ. The Kani harness `class_split_sound_and_separates_same_class` checks the Rust key emission on bounded rows.
+
 ### [FUSED-SCOPE] `fused` is a pair quantity
 
 **`fused` never refers to the whole cluster. It exists at the level of the pair only.** A cluster-wide fused is impossible by construction: averaging one across the member pairs is the mean that mispriced proven copies, and summing ratios in `[0,1]` is meaningless.
