@@ -99,7 +99,7 @@ async fn delta_replay_borrows_the_historical_snapshot() -> Result<()> {
     let session = service.session();
     let generation = session.lock().await.generation();
     let mut snapshot = service.report_get().await;
-    assert!(!snapshot.clusters.is_empty());
+    assert_eq!(snapshot.files_analysed, super::RESIDENT_FILES.len() + 1);
     Arc::make_mut(&mut snapshot).schema_doc = "x".repeat(SCHEMA_BYTES);
     service.remember_snapshot(generation, snapshot).await;
     write(workspace.root(), super::EDITED_FILE, super::EDITED)?;
@@ -121,5 +121,6 @@ async fn delta_replay_borrows_the_historical_snapshot() -> Result<()> {
         borrowed < DELTA_HEAP_BUDGET,
         "delta replay allocated {borrowed} bytes"
     );
+    drop(workspace);
     Ok(())
 }
