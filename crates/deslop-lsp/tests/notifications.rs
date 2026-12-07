@@ -149,7 +149,7 @@ fn analysis_pass_surfaces_a_window_log_message() -> Result<()> {
 /// dedup guard must not silently swallow the second save.
 #[test]
 fn report_changed_fires_for_each_external_save_of_the_same_path() -> Result<()> {
-    let live = LiveFixture::open_with_clusters(CSHARP_FIXTURE)?;
+    let mut live = LiveFixture::open_with_clusters(CSHARP_FIXTURE)?;
 
     // First external save: rewrite Beta.cs to break the duplication.
     let first = live.save_awaiting_change(BETA_FILE, unrelated_csharp())?;
@@ -176,7 +176,7 @@ fn report_changed_fires_for_each_external_save_of_the_same_path() -> Result<()> 
 /// no LSP notification must still push `deslop/reportChanged`.
 #[test]
 fn report_changed_fires_for_external_save_of_dart_file() -> Result<()> {
-    let live = LiveFixture::open_with_clusters(DART_FIXTURE)?;
+    let mut live = LiveFixture::open_with_clusters(DART_FIXTURE)?;
 
     // Pure external save: rewrite beta.dart on disk to break the clone
     // pair. No didChangeWatchedFiles is sent — only the filesystem

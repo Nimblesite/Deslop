@@ -77,38 +77,13 @@ pub(super) fn in_process_lsp(workspace_root: &std::path::Path) -> Result<(Sessio
     })?)
 }
 
-pub(super) async fn initialize_in_process(
-    service: &mut Session,
-    socket: &mut ClientSocket,
-) -> Result<Value> {
+pub(super) async fn initialize_in_process(service: &mut Session) -> Result<Value> {
     let request = Message::request(
         RequestId::Number(INITIALIZE_ID),
         "initialize",
         json!({ "capabilities": {} }),
     );
-    let result = response_result(call_service(service, request).await)?;
-    let _handled = service
-        .call(Message::notification("initialized", json!({})))
-        .await;
-    loop {
-        let frame = socket
-            .next()
-            .await
-            .ok_or_else(|| anyhow!("client disconnected during startup"))?;
-        if frame.method.as_deref() == Some(deslop_lsp::notifications::ANALYSIS_STATE) {
-            match frame
-                .params
-                .as_ref()
-                .and_then(|state| state.get("state"))
-                .and_then(Value::as_str)
-            {
-                Some("idle") => return Ok(result),
-                Some("errored") => return Err(anyhow!("analysis failed: {:?}", frame.params)),
-                _ => {}
-            }
-        }
-        respond_to_client_request(socket, frame);
-    }
+    response_result(call_service(service, request).await)
 }
 
 pub(super) async fn execute_in_process(
@@ -172,6 +147,7 @@ pub(super) fn response_error(response: Option<Message>) -> Result<Error> {
 
 pub(super) fn client_request_frame(request: &Message) -> Value {
     json!({
+        "id": request.id,
         "method": request.method,
         "params": request.params.clone().unwrap_or(Value::Null),
     })
@@ -230,9 +206,20 @@ pub(super) fn respond_to_show_document(stdin: &mut ChildStdin, frame: &Value) ->
     Ok(())
 }
 
+/// Notifications share the client channel with requests such as showDocument.
+/// Preserve all frames for report assertions, and count only real requests
+/// (which JSON-RPC requires to carry an id) when checking command side effects.
+pub(super) fn requests_in(frames: &[Value]) -> usize {
+    frames
+        .iter()
+        .filter(|frame| frame.get("id").is_some_and(|id| !id.is_null()))
+        .count()
+}
+
 pub(super) fn only_show_request(requests: &[Value]) -> Result<&Value> {
     requests
-        .first()
+        .iter()
+        .find(|frame| frame.get("method") == Some(&json!("window/showDocument")))
         .ok_or_else(|| anyhow!("expected one showDocument request"))
 }
 

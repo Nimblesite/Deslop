@@ -58,19 +58,21 @@ impl LiveFixture {
 
     /// Saves `file` inside the workspace with `text` and returns the
     /// `deslop/reportChanged` the watcher must push for it.
-    pub fn save_awaiting_change(&self, file: &str, text: &str) -> Result<serde_json::Value> {
+    pub fn save_awaiting_change(&mut self, file: &str, text: &str) -> Result<serde_json::Value> {
+        let previous = self.generation()?;
         fs::write(self.path(file), text)?;
-        recv_method(&self.frames, REPORT_CHANGED, CHANGE_TIMEOUT)
+        changed_frame_after(&self.frames, previous)
     }
 
     /// Writes `text` to `file`, tells the server through
     /// `workspace/didChangeWatchedFiles` as a client does, and waits for the
     /// resulting `deslop/reportChanged`.
     pub fn save_notifying_change(&mut self, file: &str, text: &str) -> Result<serde_json::Value> {
+        let previous = self.generation()?;
         let path = self.path(file);
         fs::write(&path, text)?;
         write_frame(&mut self.stdin, &watched_file_changed(&path)?)?;
-        recv_method(&self.frames, REPORT_CHANGED, CHANGE_TIMEOUT)
+        changed_frame_after(&self.frames, previous)
     }
 
     /// The current published generation without requesting a scan.
@@ -235,6 +237,11 @@ pub(crate) fn generation(stdin: &mut ChildStdin, frames: &Receiver<FrameResult>)
 /// `previous`, within [`REPORT_TIMEOUT`]; re-announcements of the current
 /// generation (buffer acknowledgements) are skipped.
 pub(crate) fn changed_after(frames: &Receiver<FrameResult>, previous: u64) -> Result<u64> {
+    json_u64(&changed_frame_after(frames, previous)?, NOTIFIED_GENERATION)
+}
+
+/// Returns the edit's frame even if the initial report notification was still in transit.
+fn changed_frame_after(frames: &Receiver<FrameResult>, previous: u64) -> Result<serde_json::Value> {
     let deadline = Instant::now()
         .checked_add(REPORT_TIMEOUT)
         .ok_or_else(|| anyhow!("deadline overflow"))?;
@@ -243,7 +250,7 @@ pub(crate) fn changed_after(frames: &Receiver<FrameResult>, previous: u64) -> Re
         let frame = recv_method(frames, REPORT_CHANGED, remaining)?;
         let next = json_u64(&frame, NOTIFIED_GENERATION)?;
         if next > previous {
-            return Ok(next);
+            return Ok(frame);
         }
     }
 }
