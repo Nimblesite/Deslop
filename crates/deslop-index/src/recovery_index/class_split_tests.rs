@@ -150,3 +150,69 @@ fn rows_with_distinct_identifiers_keep_symmetric_anchors() {
     assert_eq!(split, 0, "no class repeats, so no anchor is split");
     assert!(keys.iter().all(|member| !member.symmetric.is_empty()));
 }
+
+/// File a common anchor for every class, with one dominant class to activate splitting.
+fn class_postings(classes: usize, columns: usize) -> Result<Vec<MemberKeys>, &'static str> {
+    const DOMINANT_WEIGHT: usize = 4;
+    let ids = std::iter::repeat_n(0, classes.saturating_mul(DOMINANT_WEIGHT)).chain(0..classes);
+    let members: Vec<_> = ids
+        .map(|id| class_member(id, columns))
+        .collect::<Result<_, _>>()?;
+    let indices: Vec<_> = (0..members.len()).rev().collect();
+    let positions: Vec<_> = (0..columns).collect();
+    let index = super::id_classes::IdClasses::build(&positions, &indices, &members);
+    members
+        .iter()
+        .rev()
+        .take(classes)
+        .map(|member| {
+            let mut keys = MemberKeys::default();
+            let anchor = RecoveryKey::PosKey {
+                pos: 0,
+                digest: LITERAL_BASE,
+            };
+            let leaves = member.leaves.as_deref().ok_or("fixture needs a frontier")?;
+            index.file_anchors(leaves, &positions, vec![anchor], &mut keys);
+            Ok(keys)
+        })
+        .collect()
+}
+
+/// A frontier that differs only in its final identifier column.
+fn class_member(id: usize, columns: usize) -> Result<MemberSummary<'static>, &'static str> {
+    let mut member = row([DOMINANT_ID; ID_COLUMNS], LITERAL_BASE);
+    let leaves = member.leaves.as_mut().ok_or("fixture needs a frontier")?;
+    leaves.truncate(1);
+    let first = leaves.first().ok_or("fixture needs an identifier")?.clone();
+    leaves.resize(columns, first);
+    leaves.last_mut().ok_or("fixture needs a column")?.key =
+        u64::try_from(id).map_err(|_| "class id exceeds u64")?;
+    Ok(member)
+}
+
+/// Real key emission on both sides of bit-width and inline-storage boundaries.
+#[test]
+fn opposite_postings_match_exactly_the_other_classes_across_bit_widths() -> Result<(), &'static str>
+{
+    const CLASS_COUNTS: [usize; 8] = [1, 2, 3, 4, 7, 8, 9, 17];
+    const COLUMN_COUNTS: [usize; 3] = [1, 8, 9];
+    for classes in CLASS_COUNTS {
+        for columns in COLUMN_COUNTS {
+            let keys = class_postings(classes, columns)?;
+            for (left, one) in keys.iter().enumerate() {
+                assert!(
+                    one.symmetric.is_empty(),
+                    "expected split for {classes} classes"
+                );
+                for (right, other) in keys.iter().enumerate() {
+                    assert_eq!(
+                        meet(one, other),
+                        left != right,
+                        "{classes} classes, {columns} identifiers, ranks {left}/{right}"
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}
