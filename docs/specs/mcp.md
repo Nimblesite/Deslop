@@ -231,9 +231,11 @@ Deslop serves two fixed resources. `resources/templates/list` returns `{ "resour
 
 Every read tool issues exactly one JSON-RPC request over the LSP's IPC endpoint. The MCP holds **no on-disk cache** and **no in-memory `Report` cache** — caching layers are exactly what create the staleness window the IPC architecture exists to eliminate. Per-call cost is one local IPC round-trip (Unix socket, or TCP loopback per [LIVE-IPC-TCP]; sub-millisecond either way), bounded entirely by the LSP's `LiveService` lock contention. If the socket is missing or the LSP exits mid-call, every read returns `LspNotRunning`; the MCP does **not** fall back to a second pipeline. CI / one-shot audits are the `deslop` CLI's job, not the MCP's.
 
+During first analysis without a usable seed, report tools return `-32005` and callers can retry on the existing connection after `reportChanged`. The unavailable-server recovery instructions apply only when the endpoint is absent ([LIVE-COLD-START]).
+
 ### [MCP-IPC-TRANSPORT] A failed IPC exchange is a transport error
 
-An exchange with the LSP that fails in transit — the connection breaks, a frame is not JSON, the reply has no `result`, or the LSP answers with a JSON-RPC `error` envelope — is reported as `BackendError::IpcTransport`, rendered `ipc transport failure: <detail>`. It is distinct from an LSP that is not running ([MCP-IPC-CLIENT]) and from a reply written by another build ([MCP-IPC-WIRE-MISMATCH]).
+An exchange with the LSP that fails in transit — the connection breaks, a frame is not JSON, the reply has no `result`, or the LSP answers with an unrecognised JSON-RPC error — is reported as `BackendError::IpcTransport`, rendered `ipc transport failure: <detail>`. It is distinct from an LSP that is not running ([MCP-IPC-CLIENT]) and from a reply written by another build ([MCP-IPC-WIRE-MISMATCH]).
 
 ### [MCP-IPC-WIRE-MISMATCH] A reply from another build is refused by name
 

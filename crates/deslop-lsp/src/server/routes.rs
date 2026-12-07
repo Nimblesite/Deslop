@@ -49,10 +49,38 @@ macro_rules! route {
             let backend = Arc::clone(&backend);
             async move {
                 let $held: &LspBackend = &backend;
-                answer(cancel, async $body).await
+                answer(cancel, async {
+                    await_report($held, $method).await?;
+                    (async $body).await
+                }).await
             }
         });
     }};
+}
+
+/// LSP report requests can wait for their first valid result; additive reads
+/// must return immediately and never hold up the editor ([LIVE-COLD-START]).
+async fn await_report(backend: &LspBackend, method: &str) -> LspResult<()> {
+    if matches!(
+        method,
+        Initialize::METHOD | custom::CPU_REPORT | custom::LIST_MODELS
+    ) {
+        return Ok(());
+    }
+    let service = backend.service();
+    if reads_snapshot(method) {
+        return service
+            .first_report_status()
+            .ok_or_else(|| {
+                crate::jsonrpc::Error::new(
+                    deslop_core::wire_generated::ErrorCode::AnalysisInProgress as i32,
+                    crate::jsonrpc::FIRST_ANALYSIS_IN_PROGRESS,
+                )
+            })?
+            .map_err(internal_error);
+    }
+    let outcome = service.wait_first_report().await;
+    outcome.map_err(internal_error)
 }
 
 /// Requests answered from the published report snapshot. They never wait

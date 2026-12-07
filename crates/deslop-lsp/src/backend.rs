@@ -118,14 +118,14 @@ impl LspBackend {
         // [LIVE-CONFIG-STARTUP] Before the session reads the config, so an
         // edit during the cold scan is replayed once the watcher attaches.
         let config_baseline = ConfigBaseline::capture(&workspace_root, None);
-        let (mut session, seeded_from_cache) = crate::cache_seed::open_session(
+        let (mut session, seeded_from_cache) = deslop_core::live::AnalysisSession::open_for_refresh(
             workspace_root,
             min_nodes,
             true,
             None,
             Arc::clone(&provider),
             resolved_mode,
-        )?;
+        );
         session.set_embedding_progress_reporter(Some(progress_reporter(&client)));
         // Capture the root and the lock-free report-snapshot handle
         // before moving the session into the Arc — the additive editor
@@ -136,7 +136,10 @@ impl LspBackend {
         let analysed_buffers = session.analysed_buffers_handle();
         let exclusion = session.exclusion_handle();
         let session = Arc::new(Mutex::new(session));
-        let service = Arc::new(LiveService::new(Arc::clone(&session)));
+        let service = Arc::new(LiveService::with_first_report(
+            Arc::clone(&session),
+            seeded_from_cache,
+        ));
         let (watcher, scheduler) = crate::file_watch::start(
             &root,
             &config_baseline,
@@ -155,26 +158,20 @@ impl LspBackend {
         )
         .inspect_err(|error| tracing::warn!(%error, "ipc_socket_start_failed"));
         let ipc_startup_error = ipc.as_ref().err().map(ToString::to_string);
-        // A seeded session serves a cached report while a background cold
-        // pass runs; a fresh session has already finished its blocking
-        // scan. `initialized()` reads this to report the right startup
-        // state to the editor ([VSIX reactivity]).
-        let startup_state = crate::cache_seed::new_startup_state(seeded_from_cache);
-        if seeded_from_cache {
-            crate::cache_seed::spawn_refresh(crate::cache_seed::RefreshTask {
-                session: Arc::clone(&session),
-                service: Arc::clone(&service),
-                client: client.clone(),
-                root: root.clone(),
-                min_nodes,
-                incremental: true,
-                config_path: None,
-                provider,
-                mode: resolved_mode,
-                report_changed,
-                startup_state: Arc::clone(&startup_state),
-            });
-        }
+        let startup_state = crate::cache_seed::new_startup_state(true);
+        crate::cache_seed::spawn_refresh(crate::cache_seed::RefreshTask {
+            session: Arc::clone(&session),
+            service: Arc::clone(&service),
+            client: client.clone(),
+            root: root.clone(),
+            min_nodes,
+            incremental: true,
+            config_path: None,
+            provider,
+            mode: resolved_mode,
+            report_changed,
+            startup_state: Arc::clone(&startup_state),
+        });
         Ok(Self {
             client,
             service,

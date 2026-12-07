@@ -462,6 +462,7 @@ union ErrorCode {
   UnsupportedLanguage
   PathOutsideRoot
   BackendError
+  AnalysisInProgress
 }
 
 # JSON-RPC 2.0 error object. `data` carries an arbitrary structured

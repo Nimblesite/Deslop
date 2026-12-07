@@ -98,6 +98,12 @@ fn decode_response(line: &str, method: &str, endpoint: &Path) -> Result<Value, B
         .map_err(|err| BackendError::IpcTransport(format!("ipc response not valid JSON: {err}")))?;
     wire::refuse_foreign_envelope(method, endpoint, &response)?;
     if let Some(error) = response.get("error") {
+        let pending = deslop_core::wire_generated::ErrorCode::AnalysisInProgress as i32;
+        if error.get("code").and_then(Value::as_i64) == Some(i64::from(pending)) {
+            if let Some(message) = error.get("message").and_then(Value::as_str) {
+                return Err(BackendError::AnalysisInProgress(message.to_owned()));
+            }
+        }
         return Err(BackendError::IpcTransport(format!(
             "ipc rpc error: {error}"
         )));
