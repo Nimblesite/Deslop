@@ -22,6 +22,9 @@ use crate::{
     DisjointSets, PostingBucket,
 };
 
+#[cfg(test)]
+mod class_split_tests;
+mod id_classes;
 pub mod keys;
 #[cfg(kani)]
 mod proofs;

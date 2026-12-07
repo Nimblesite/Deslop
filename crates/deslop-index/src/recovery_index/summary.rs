@@ -1,6 +1,7 @@
 //! Group-wide frontier column summaries for [`crate::recovery_index`]
 //! ([FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND]).
 
+use super::id_classes::IdClasses;
 use crate::fnv::{sort_small_or_std, SmallMap, SmallSet};
 
 /// FNV-1a 64-bit offset basis for deterministic leaf/frontier hashing.
@@ -131,6 +132,9 @@ pub(super) struct LengthStats {
     /// Exact column-equality class id (`1:1` with `varying_ids_by_rarity`): two
     /// slots share a class iff every member has equal identifier keys at both.
     pub(super) varying_id_class: Vec<usize>,
+    /// Identifier-vector classes over `varying_ids_by_rarity`
+    /// ([FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-CLASS-SPLIT]).
+    pub(super) id_classes: IdClasses,
     /// Varying literal positions (any member carries a literal there).
     pub(super) varying_lits: Vec<usize>,
     /// True when any member has a multi-line literal at a varying slot.
@@ -382,7 +386,9 @@ impl LengthAcc {
             self.has_mixed_pop_at_id,
         );
         let lit_shingle_freq = count_position_shingles(&self.varying_lits, indices, members);
+        let id_classes = IdClasses::build(&varying_ids_by_rarity, indices, members);
         LengthStats {
+            id_classes,
             const_authored: self.const_authored,
             const_identifiers: self.const_identifiers,
             const_literals: self.const_literals,

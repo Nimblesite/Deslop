@@ -89,6 +89,16 @@ Implemented in `crates/deslop-index/src/gate_math.rs`, `crates/deslop-index/src/
   - Kani (`crates/deslop-index/src/gate_math/proofs.rs`, `crates/deslop-index/src/recovery_index/proofs.rs`): `max_disagreements_is_exact`, `min_anchor_count_for_floor_exact`, `literal_keys_sound_for_real_literal_text`, `prefix_shingle_count_sound`, `candidate_exists_matches_linear_scan`, `transformation_sibling_boundary_sound`, `index_is_sound_for_every_admitted_pair`, `indexed_walk_matches_brute_force_components`.
 - **Exact walk & deletion of legacy parallel walk:** hit posting buckets are merged in ascending candidate order via a k-way min-heap with `PostingBucket::uniform_root` `O(1)` drop-on-weld, emitting the exact `Vec<CandidatePair>` of `connected_hash_pairs`. `WeldPool`, `probe_batch`, `settle_batch`, and `PROBE_*` are deleted; each large group extracts its witness keys in parallel on the Step 1 persistent pool while large families/groups step sequentially to avoid nested pool dispatch, keeping `PARALLEL_GROUP_MEMBERS = 256`.
 
+#### [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-CLASS-SPLIT] Rows that name the same things never meet through a rename key
+
+The rename route admits a pair only when at least one identifier was substituted and that substitution is corroborated. Two rows whose identifiers agree at every position have no substitution, so the rename route can never admit them. A generated table whose rows all call the same constructor (`Offset(x, y)` repeated tens of thousands of times) is the common case: every row shared the half-identity key on the constructor name, and every pair was probed and refused.
+
+Members of one frontier length are grouped into classes by their identifier keys at the varying identifier columns. Each half-identity key is split by the bits of the class rank: a member files the key under `prefix` where its bit is clear and under `full` where it is set. Members of different classes differ in one bit and meet there; members of one class do not meet through a half-identity key. Every other route keeps its own keys, so a pair another route would admit is still probed. The split applies when same-class pairs are at least a quarter of all pairs; below that the keys stay symmetric.
+
+##### For AI
+
+Implemented in `crates/deslop-index/src/recovery_index/id_classes.rs` (`IdClasses::build`, `IdClasses::file_anchors`, `RecoveryKey::ClassSplit`). Soundness: `rename_mapping` raises `corroborated` only at a substituted position (`pair.0 != pair.1`), and `is_consistent` requires `corroborated > 0`; the class vector holds the same `LeafKey.key` values that comparison reads, compared exactly, and the route runs only when `!has_mixed_pop_at_id`, so equal class vectors mean no substituted identifier position. Measured on the vendored Flutter sources (3,415 files): the 23,199-member `Offset` row-window group falls from every pair probed (1,995,525 probes for its first 2,000 members, run abandoned) to 1,150,528 probes in total with 17,684 pairs recovered.
+
 ### [FUSED-SCOPE] `fused` is a pair quantity
 
 **`fused` never refers to the whole cluster. It exists at the level of the pair only.** A cluster-wide fused is impossible by construction: averaging one across the member pairs is the mean that mispriced proven copies, and summing ratios in `[0,1]` is meaningless.

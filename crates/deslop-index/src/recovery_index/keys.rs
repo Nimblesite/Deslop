@@ -72,6 +72,15 @@ pub enum RecoveryKey {
         /// Boundary byte value.
         byte: u8,
     },
+    /// A half-identity anchor split by one bit of the member's
+    /// identifier-vector class rank
+    /// ([FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-CLASS-SPLIT]).
+    ClassSplit {
+        /// Bit index of the class rank.
+        bit: u32,
+        /// Digest of the split anchor key.
+        anchor: u64,
+    },
     /// Low-cardinality half-identity anchor `(pos, digest)` conjoined with a
     /// corroboration witness over non-equivalent varying identifier slots.
     HalfIdCorroborated {
@@ -247,7 +256,11 @@ fn emit_consistent_rename_keys(
         return;
     }
     if !stats.has_mixed_pop_at_id && v_id > stats.const_identifiers {
-        emit_half_identity_keys(leaves, stats, v_id, &mut out.symmetric);
+        let mut anchors = Vec::new();
+        emit_half_identity_keys(leaves, stats, v_id, &mut anchors);
+        stats
+            .id_classes
+            .file_anchors(leaves, &stats.varying_ids_by_rarity, anchors, out);
         return;
     }
     let small_cap = min_anchors.map_or(MAX_PAIRWISE_FALLBACK_IDS, |n| n.saturating_sub(1));
