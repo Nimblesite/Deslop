@@ -82,10 +82,10 @@ Where a worst case stays quadratic, the spec for that stage states it and pins i
 What a filter reads about a member is fixed by the file and the member's byte range, so:
 
 - a child walk bounded by a range seeks to the range inside tree-sitter (`ast::named_children_touching`) and never lists every child of a wide parent;
-- what a filter reads from the whole file is read once per parsed tree and looked up by byte range: a member's string literals are a binary search in the file's own list, which is dropped with the tree;
+- what a filter reads from the whole file is read once per file and looked up by byte range: a member's string literals are a binary search in the file's own list. The list outlives the tree it was read from, and a cluster holds one tree per file for all of its members. A table whose files outgrow the tree budget evicts each tree while its rows are still being read; a list dropped with the tree was rebuilt by a whole-file walk for every row, and at half the budget the Flutter scan never left the noise split;
 - a verdict that depends only on the member's range is remembered per range, under a cap, in the report's `ParseCache`.
 
-None of this changes an answer. `the_seeking_walk_agrees_for_every_range_of_a_dart_class` checks the seek against the full walk for every byte range on every node, and the scan's report on the icon tables is byte-identical before and after.
+None of this changes an answer. `the_seeking_walk_agrees_for_every_range_of_a_dart_class` checks the seek against the full walk for every byte range on every node, and the scan's report on the icon tables is byte-identical before and after. `string_spans_stay_remembered_after_their_tree_is_evicted` and `a_file_is_walked_for_its_strings_once_without_a_resident_tree` count the walks.
 
 ### [DECISION-INDEX-EXACT] An index may skip only the pairs the full check would reject
 

@@ -6,10 +6,14 @@
 //! minutes long in the first place. These assertions pin the residency
 //! rules that keep the working set both bounded and useful.
 
-use std::path::PathBuf;
+use std::{cell::Cell, path::PathBuf, sync::Arc};
 
 use super::{Lookup, TreeStore, PARSE_TREE_SOURCE_BUDGET_BYTES};
-use crate::state::{FileId, FileRegistry};
+use crate::{
+    ast::ByteRange,
+    cluster_filters::snippets::ParseCache,
+    state::{FileId, FileRegistry},
+};
 
 /// A file large enough that three of them cannot share the budget.
 const LARGE_FILE_BYTES: usize = PARSE_TREE_SOURCE_BUDGET_BYTES / 2;
@@ -146,4 +150,61 @@ fn a_file_with_no_tree_is_remembered_as_a_hit() {
         matches!(recalled, Lookup::Remembered(None)),
         "the stored verdict was `no tree`, and that is what must come back"
     );
+}
+
+/// One literal's span, as a filter would record it.
+const LITERAL_SPAN: ByteRange = ByteRange { start: 4, end: 9 };
+
+/// [DECISION-MEMBER-WALK] A file's string spans outlive its tree. A
+/// table whose files outgrow the budget evicts each tree while its rows
+/// are still being read; spans lost with the tree were recomputed by a
+/// whole-file walk for every row.
+#[test]
+fn string_spans_stay_remembered_after_their_tree_is_evicted() {
+    let ids = files(3);
+    let (Some(&first), Some(&second), Some(&third)) = (ids.first(), ids.get(1), ids.get(2)) else {
+        return;
+    };
+    let mut store = TreeStore::default();
+    store.insert(first, LARGE_FILE_BYTES, None);
+    store.remember_strings(first, Arc::from(vec![LITERAL_SPAN]));
+    store.insert(second, LARGE_FILE_BYTES, None);
+    store.insert(third, LARGE_FILE_BYTES, None);
+
+    assert!(
+        !holds(&mut store, first),
+        "three large files cannot share the budget, so the oldest tree is gone"
+    );
+    let remembered = store.strings(first);
+    assert_eq!(
+        remembered.as_deref(),
+        Some([LITERAL_SPAN].as_slice()),
+        "the evicted file's spans must still read back exactly as stored"
+    );
+    assert_eq!(store.strings(second), None, "nothing was stored for this file");
+}
+
+/// [DECISION-MEMBER-WALK] The cache walks a file for its strings
+/// once, even when the file's tree is not resident: the count of walks
+/// is what kept a wide table from finishing.
+#[test]
+fn a_file_is_walked_for_its_strings_once_without_a_resident_tree() {
+    let ids = files(1);
+    let Some(&file) = ids.first() else {
+        return;
+    };
+    let cache = ParseCache::new();
+    let walks = Cell::new(0_usize);
+    let walk = || {
+        walks.set(walks.get().saturating_add(1));
+        vec![LITERAL_SPAN]
+    };
+    let first = cache.file_strings(file, walk);
+    let second = cache.file_strings(file, walk);
+    let third = cache.file_strings(file, walk);
+
+    assert_eq!(walks.get(), 1, "three requests for one file walk it once");
+    assert_eq!(&*first, [LITERAL_SPAN].as_slice());
+    assert_eq!(&*second, [LITERAL_SPAN].as_slice());
+    assert_eq!(&*third, [LITERAL_SPAN].as_slice());
 }

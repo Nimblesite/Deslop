@@ -401,11 +401,19 @@ pub(crate) fn collect_snippets<'a>(
     language: &'static str,
     cache: &'a ParseCache,
 ) -> Option<Vec<Snippet<'a>>> {
+    // [DECISION-MEMBER-WALK] One tree per file per cluster: a member
+    // reuses the tree an earlier member of this cluster already holds,
+    // so a cluster whose files outgrow the cache budget parses each file
+    // once here instead of once per member.
+    let mut held: HashMap<FileId, Option<Arc<tree_sitter::Tree>>> = HashMap::new();
     members
         .iter()
         .map(|member| {
             let source = sources.get(&member.file_id)?;
-            let tree = cache.tree_for(member.file_id, language, source);
+            let tree = held
+                .entry(member.file_id)
+                .or_insert_with(|| cache.tree_for(member.file_id, language, source))
+                .clone();
             Some(Snippet {
                 language,
                 source: source.as_slice(),

@@ -40,6 +40,14 @@ pub(super) struct TreeStore {
     bytes: usize,
     /// Monotonic use counter; the largest stamp is the most recent.
     clock: u64,
+    /// Each file's outermost string literals in source order, once a
+    /// filter has asked for them ([DECISION-MEMBER-WALK]).
+    ///
+    /// [DECISION-MEMBER-WALK] Kept apart from the trees and never
+    /// evicted with them: a span list is 16 bytes a literal, and losing
+    /// it with the tree made a table wider than the budget walk the
+    /// whole file again for every row.
+    strings: HashMap<FileId, Arc<[ByteRange]>>,
 }
 
 /// One cached CST with what eviction needs to know about it.
@@ -51,10 +59,6 @@ struct TreeEntry {
     bytes: usize,
     /// Value of the store's clock when this entry was last used.
     last_used: u64,
-    /// The file's outermost string literals in source order, once a filter
-    /// has asked for them ([DECISION-MEMBER-WALK]). Evicted with the
-    /// tree they were read from, so they cost nothing the budget does not see.
-    strings: Option<Arc<[ByteRange]>>,
 }
 
 /// What the store knows about one file. Three states, not two: a file
@@ -98,7 +102,6 @@ impl TreeStore {
                 tree,
                 bytes,
                 last_used,
-                strings: None,
             },
         );
         self.bytes = self
@@ -120,17 +123,15 @@ impl TreeStore {
         }
     }
 
-    /// The string spans remembered for `file_id`, if its tree is resident
-    /// and a filter has asked before.
+    /// The string spans remembered for `file_id`, if a filter has asked
+    /// before.
     pub(super) fn strings(&self, file_id: FileId) -> Option<Arc<[ByteRange]>> {
-        self.parsed.get(&file_id)?.strings.clone()
+        self.strings.get(&file_id).cloned()
     }
 
-    /// Remembers `file_id`'s string spans for as long as its tree stays.
+    /// Remembers `file_id`'s string spans, whether or not its tree stays.
     pub(super) fn remember_strings(&mut self, file_id: FileId, strings: Arc<[ByteRange]>) {
-        if let Some(entry) = self.parsed.get_mut(&file_id) {
-            entry.strings = Some(strings);
-        }
+        let _previous = self.strings.insert(file_id, strings);
     }
 
     /// The next use stamp.
