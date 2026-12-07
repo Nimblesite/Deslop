@@ -1,9 +1,6 @@
 //! Handler functions for the canonical MCP tools.
 
-use std::{
-    borrow::Cow,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 use deslop_core::{
     report::ReportCluster,
@@ -201,24 +198,23 @@ fn duplicates_page_value(
 }
 
 /// Resolves the optional duplicates file/range scope.
-fn scoped_clusters<'a>(
+fn scoped_clusters(
     backend: &dyn McpBackend,
     args: &Value,
-    report: &'a Report,
-) -> Result<Cow<'a, [ReportCluster]>, JsonRpcError> {
+    report: &Report,
+) -> Result<Vec<ReportCluster>, JsonRpcError> {
     let has_path = args.get(PATH_FIELD).is_some();
     let has_start = args.get(START_BYTE_FIELD).is_some();
     let has_end = args.get(END_BYTE_FIELD).is_some();
     match (has_path, has_start, has_end) {
-        (false, false, false) => Ok(Cow::Borrowed(&report.clusters)),
+        (false, false, false) => Ok(report.clusters.clone()),
         (true, false, false) => {
             let path = extract_string(args, PATH_FIELD)?;
             backend
                 .report_for_file(Path::new(&path))
-                .map(Cow::Owned)
                 .map_err(backend_to_rpc)
         }
-        (true, true, true) => scoped_range(backend, args).map(Cow::Owned),
+        (true, true, true) => scoped_range(backend, args),
         _ => Err(jsonrpc_error(
             ErrorCode::InvalidParams,
             "range scope requires path, start_byte, and end_byte together",

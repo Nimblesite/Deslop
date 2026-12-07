@@ -13,4 +13,4 @@ exclude = [
 ]
 
 [threshold]
-max_duplication_percent = 1.8
+max_duplication_percent = 1.5

@@ -141,43 +141,25 @@ fn budget_cluster(
     if *used >= budget {
         return None;
     }
-    let take = budget.saturating_sub(*used).min(cluster.occurrences.len());
-    *used = used.saturating_add(take);
-    Some(ReportCluster {
-        id: cluster.id.clone(),
-        rank: cluster.rank,
-        severity: cluster.severity.clone(),
-        kind: cluster.kind,
-        mass: cluster.mass,
-        canonical_node_count: cluster.canonical_node_count,
-        occurrences: cluster.occurrences.iter().take(take).cloned().collect(),
-        occurrences_total: occurrence_count(cluster),
-        occurrence_count: cluster.occurrence_count,
-        occurrences_truncated: cluster.occurrences_truncated || take < cluster.occurrences.len(),
-        intersects_diff: cluster.intersects_diff,
-        is_newly_introduced: cluster.is_newly_introduced,
-    })
+    let mut copy = cluster.clone();
+    copy.occurrences_total = occurrence_count(&copy);
+    let remaining = budget.saturating_sub(*used);
+    if copy.occurrences.len() > remaining {
+        copy.occurrences.truncate(remaining);
+        copy.occurrences_truncated = true;
+    }
+    *used = used.saturating_add(copy.occurrences.len());
+    Some(copy)
 }
 
 /// Removes large per-file metrics unless explicitly requested.
 fn page_metrics(report: &Report, include_per_file: bool) -> RepoMetrics {
-    let metrics = &report.metrics;
-    if include_per_file {
-        return metrics.clone();
+    let mut metrics = report.metrics.clone();
+    if !include_per_file {
+        metrics.per_file.clear();
+        metrics.folders.clear();
     }
-    RepoMetrics {
-        analysed_loc: metrics.analysed_loc,
-        duplicated_loc: metrics.duplicated_loc,
-        duplication_percent: metrics.duplication_percent,
-        clusters_total: metrics.clusters_total,
-        duplicated_files: metrics.duplicated_files,
-        threshold: metrics.threshold,
-        total_includes: metrics.total_includes.clone(),
-        per_kind: metrics.per_kind.clone(),
-        diff: metrics.diff.clone(),
-        per_file: Vec::new(),
-        folders: Vec::new(),
-    }
+    metrics
 }
 
 /// Builds a compact cluster row: identity, rank, kind, and mass.
