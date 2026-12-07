@@ -78,14 +78,64 @@ pub use rescue::apply_shared_subtree_rescue;
 pub(crate) use rescue::apply_shared_subtree_rescue_in;
 use view::{build_view, EndpointView};
 
-/// Most endpoint views one measurer retains
-/// ([PERF-FLUTTER-TODO-MEMORY]). Star-shaped bucket members reuse one
-/// endpoint across many pairs, which is what the memo buys; a corpus-scale
-/// rescue population holds millions of *distinct* endpoints, and retaining
-/// every view was a large share of the stage's memory. At the cap a new
-/// generation replaces the old one, retaining locality without unbounded
-/// residence.
-const ENDPOINT_VIEW_MEMO_MAX: usize = 1_024;
+/// Bounded endpoint-memo storage keyed by [`EndpointKey`] and capped by total
+/// retained [`Fingerprint::node_count`] mass ([PERF-FLUTTER-TODO-MEMORY]).
+#[derive(Debug)]
+struct NodeBudgetMap<V> {
+    /// Cached values for recently seen endpoints.
+    entries: HashMap<EndpointKey, V>,
+    /// Sum of `key.4.max(1)` (`Fingerprint::node_count`) across `entries`.
+    retained_nodes: usize,
+}
+
+impl<V> Default for NodeBudgetMap<V> {
+    fn default() -> Self {
+        Self {
+            entries: HashMap::new(),
+            retained_nodes: 0,
+        }
+    }
+}
+
+impl<V> NodeBudgetMap<V> {
+    /// Looks up one cached endpoint without mutating retention accounting.
+    fn get(&self, key: &EndpointKey) -> Option<&V> {
+        self.entries.get(key)
+    }
+
+    /// Retains `value` under [`ENDPOINT_MEMO_MAX_NODES`], rotating the map
+    /// before exceeding the node budget and skipping oversized single entries.
+    fn insert(&mut self, key: EndpointKey, value: V) {
+        let weight = key.4.max(1);
+        if weight > ENDPOINT_MEMO_MAX_NODES {
+            return;
+        }
+        if self.retained_nodes.saturating_add(weight) > ENDPOINT_MEMO_MAX_NODES {
+            self.entries.clear();
+            self.retained_nodes = 0;
+        }
+        if self.entries.insert(key, value).is_none() {
+            self.retained_nodes = self.retained_nodes.saturating_add(weight);
+        }
+    }
+
+    /// Total retained node mass across all entries (for bounded-memory tests).
+    #[cfg(test)]
+    const fn retained_nodes(&self) -> usize {
+        self.retained_nodes
+    }
+
+    /// Whether no entries are currently retained (for bounded-memory tests).
+    #[cfg(test)]
+    fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+}
+
+/// Shared read-only per-endpoint facts built once per parallel fold and read
+/// by every worker without duplicating `HashMap` storage.
+#[derive(Debug, Clone)]
+pub(crate) struct SharedFactsMemo(Arc<HashMap<EndpointKey, core::EndpointFacts>>);
 
 /// Most exact-overlap results one measurer retains. The memo exists so a
 /// structural pair appearing at many byte offsets costs one alignment;
@@ -98,7 +148,11 @@ const EXACT_RESULT_MEMO_MAX: usize = 16_384;
 const BOUND_RESULT_MEMO_MAX: usize = 16_384;
 
 use crate::{
-    fingerprint::Fingerprint, observe::bump, pair::SHARED_SUBTREE_MIN_OVERLAP, state::FileId,
+    content::{ENDPOINT_MEMO_MAX_NODES, SHARED_FOLD_BUDGET_MULTIPLIER},
+    fingerprint::Fingerprint,
+    observe::bump,
+    pair::SHARED_SUBTREE_MIN_OVERLAP,
+    state::FileId,
 };
 
 /// Largest endpoint (in nodes) measured by exact tree alignment. The
@@ -135,14 +189,15 @@ pub const SHARED_SUBTREE_MIN_CREDIT_NODES: usize = 3;
 pub struct OverlapMeasurer<'corpus> {
     /// `FileId → normalised root` for the corpus under measurement.
     tree_index: &'corpus dyn crate::ast::TreeSource,
-    /// Per-endpoint resolved state. `None` records an unresolvable
-    /// range so it is not re-walked per pair.
-    endpoints: HashMap<EndpointKey, Option<Arc<EndpointView>>>,
+    /// Read-only pre-warmed facts shared across parallel fold workers.
+    shared_facts: Option<SharedFactsMemo>,
+    /// Per-endpoint resolved state, bounded by [`ENDPOINT_MEMO_MAX_NODES`].
+    endpoints: NodeBudgetMap<Option<Arc<EndpointView>>>,
     /// Per-endpoint subtrees for the core pairing
-    /// ([FUSED-SHARED-SUBTREE-CORE]), retained like `endpoints`.
-    cores: HashMap<EndpointKey, Option<Arc<core::Resolved<'corpus>>>>,
-    /// Per-endpoint facts every pair reads, retained like `endpoints`.
-    facts: HashMap<EndpointKey, core::EndpointFacts>,
+    /// ([FUSED-SHARED-SUBTREE-CORE]), bounded by [`ENDPOINT_MEMO_MAX_NODES`].
+    cores: NodeBudgetMap<Option<Arc<core::Resolved<'corpus>>>>,
+    /// Per-endpoint facts every pair reads, bounded by [`ENDPOINT_MEMO_MAX_NODES`].
+    facts: NodeBudgetMap<core::EndpointFacts>,
     /// Exact measured overlap per structural pair.
     exact_results: HashMap<PairKey, f64>,
     /// Below-floor upper bounds per structural pair, usable only by the
@@ -158,8 +213,6 @@ pub struct OverlapMeasurer<'corpus> {
     /// Reusable ordered-bound row, for the same reason as `aligner`
     /// ([FUSED-SHARED-SUBTREE-BOUND-ORDER]).
     order_row: subsequence::Row,
-    /// Active endpoint-memo retention limit (raised during a large cluster fold).
-    max_endpoints: usize,
 }
 
 /// Identity of one endpoint's resolved range, for the view memo.
@@ -180,36 +233,53 @@ impl<'corpus> OverlapMeasurer<'corpus> {
     pub fn new(trees: &'corpus dyn crate::ast::TreeSource) -> Self {
         Self {
             tree_index: trees,
-            endpoints: HashMap::new(),
-            cores: HashMap::new(),
-            facts: HashMap::new(),
+            shared_facts: None,
+            endpoints: NodeBudgetMap::default(),
+            cores: NodeBudgetMap::default(),
+            facts: NodeBudgetMap::default(),
             exact_results: HashMap::new(),
             bound_results: HashMap::new(),
             stats: MeasureStats::default(),
             aligner: Aligner::default(),
             order_row: subsequence::Row::default(),
-            max_endpoints: ENDPOINT_VIEW_MEMO_MAX,
         }
     }
 
-    /// Raises endpoint retention for one cluster fold so views, cores, and
-    /// heaviest literals are computed once per member instead of evicted per row.
-    pub(crate) fn set_fold_capacity(&mut self, members: usize) {
-        self.max_endpoints = members.max(ENDPOINT_VIEW_MEMO_MAX);
+    /// Builds a measurer sharing a read-only pre-warmed facts map across
+    /// parallel fold workers without duplicating `HashMap` storage.
+    pub(crate) fn with_shared_facts(
+        trees: &'corpus dyn crate::ast::TreeSource,
+        shared_facts: SharedFactsMemo,
+    ) -> Self {
+        Self {
+            shared_facts: Some(shared_facts),
+            ..Self::new(trees)
+        }
     }
 
-    /// Restores the steady-state retention cap after a fold and clears oversized maps.
-    pub(crate) fn reset_fold_capacity(&mut self) {
-        self.max_endpoints = ENDPOINT_VIEW_MEMO_MAX;
-        if self.endpoints.len() > ENDPOINT_VIEW_MEMO_MAX {
-            self.endpoints.clear();
+    /// Pre-computes per-endpoint facts (`resolvable`, `single_emitted`,
+    /// `heaviest_literal`) into one read-only map bounded by
+    /// [`ENDPOINT_MEMO_MAX_NODES`].
+    pub(crate) fn prewarm_shared_facts(
+        trees: &'corpus dyn crate::ast::TreeSource,
+        endpoints: &[&Fingerprint],
+    ) -> SharedFactsMemo {
+        let budget = ENDPOINT_MEMO_MAX_NODES.saturating_mul(SHARED_FOLD_BUDGET_MULTIPLIER);
+        let mut map = HashMap::new();
+        let mut retained = 0_usize;
+        for &endpoint in endpoints {
+            let key = endpoint_key(endpoint);
+            if map.contains_key(&key) {
+                continue;
+            }
+            let weight = key.4.max(1);
+            if retained.saturating_add(weight) > budget {
+                break;
+            }
+            let _prev = map.insert(key, core::compute_facts(trees, endpoint));
+            retained = retained.saturating_add(weight);
         }
-        if self.cores.len() > ENDPOINT_VIEW_MEMO_MAX {
-            self.cores.clear();
-        }
-        if self.facts.len() > ENDPOINT_VIEW_MEMO_MAX {
-            self.facts.clear();
-        }
+        SharedFactsMemo(Arc::new(map))
     }
 
     /// Snapshot of the aggregate measurement counters.
@@ -227,18 +297,20 @@ impl<'corpus> OverlapMeasurer<'corpus> {
     /// window in its tree — exactly the pairs the old literal `0.0`
     /// described honestly.
     pub fn overlap(&mut self, left: &Fingerprint, right: &Fingerprint) -> f64 {
-        // Views before either shortcut, always: Merkle identity proves
-        // overlap only for actual endpoint views, while resolvability
-        // belongs to each byte range rather than its structural hash.
-        // An unresolvable copy must answer zero even after a valid copy
-        // of that hash pair was measured.
-        let Some((left_view, right_view)) = self.view_pair(left, right) else {
-            return 0.0;
-        };
+        // Resolvability before Merkle shortcut, always: an unresolvable copy
+        // must answer zero even after a valid copy of that hash was measured,
+        // without allocating an unused EndpointView on equal hashes.
         if left.hash == right.hash {
+            if !self.resolvable(left) || !self.resolvable(right) {
+                bump(&mut self.stats.unresolved);
+                return 0.0;
+            }
             bump(&mut self.stats.hash_equal);
             return 1.0;
         }
+        let Some((left_view, right_view)) = self.view_pair(left, right) else {
+            return 0.0;
+        };
         let key = pair_key(left, right);
         if let Some(&cached) = self.exact_results.get(&key) {
             bump(&mut self.stats.exact_hits);
@@ -408,14 +480,14 @@ impl<'corpus> OverlapMeasurer<'corpus> {
     }
 
     /// Whether this endpoint's byte range resolves to a measurable
-    /// view, resolving (and memoising) it on first ask. Resolvability
-    /// partitions equal-hash members for the grouped signal
+    /// view, checking cached endpoint facts without building a full view.
+    /// Resolvability partitions equal-hash members for the grouped signal
     /// measurement ([FUSED-PAIR-SIGNALS]): an equal-hash pair is
     /// `1.0` by short-circuit either way, but a *different*-hash pair
     /// with an unresolvable side is `0.0`, so one representative may
     /// only stand for members that resolve the same way.
     pub fn resolvable(&mut self, endpoint: &Fingerprint) -> bool {
-        self.view(endpoint).is_some()
+        self.facts(endpoint).resolvable
     }
 
     /// Resolves both endpoint views, counting a pair with either side
@@ -451,7 +523,7 @@ impl<'corpus> OverlapMeasurer<'corpus> {
     }
 
     /// Returns (building on first use) the endpoint's resolved view.
-    /// Retention is bounded by [`ENDPOINT_VIEW_MEMO_MAX`]; a full cache
+    /// Retention is bounded by [`ENDPOINT_MEMO_MAX_NODES`]; a full cache
     /// rotates before admitting a later endpoint.
     fn view(&mut self, endpoint: &Fingerprint) -> Option<Arc<EndpointView>> {
         let key = endpoint_key(endpoint);
@@ -459,23 +531,9 @@ impl<'corpus> OverlapMeasurer<'corpus> {
             return cached.clone();
         }
         let built = build_view(&self.tree_index, endpoint).map(Arc::new);
-        retain_endpoint(&mut self.endpoints, key, built, self.max_endpoints)
+        self.endpoints.insert(key, built.clone());
+        built
     }
-}
-
-/// Keeps one generation of endpoint state bounded while allowing later
-/// recovery families to reuse their own views ([FUSED-SHARED-SUBTREE-MEMO]).
-fn retain_endpoint<V: Clone>(
-    memo: &mut HashMap<EndpointKey, V>,
-    key: EndpointKey,
-    built: V,
-    cap: usize,
-) -> V {
-    if memo.len() >= cap {
-        memo.clear();
-    }
-    let _previous = memo.insert(key, built.clone());
-    built
 }
 
 /// The endpoint's full identity. A wrapper and its child can have the same

@@ -319,29 +319,47 @@ fn same_range_pair(fingerprints: &[Fingerprint]) -> Result<(&Fingerprint, &Finge
 }
 
 const MEMO_LEAF_NODES: usize = 1;
+const MEMO_GROUP_LEAVES: usize = 511;
+const MEMO_GROUP_NODES: usize = MEMO_GROUP_LEAVES + 1;
 
-fn memo_leaf(index: usize, file_id: FileId) -> NormalizedNode {
+fn memo_leaf(start: usize, file_id: FileId) -> NormalizedNode {
     NormalizedNode {
         kind: "item",
         children: Vec::new(),
         byte_range: ByteRange {
-            start: index,
-            end: index.saturating_add(MEMO_LEAF_NODES),
+            start,
+            end: start.saturating_add(MEMO_LEAF_NODES),
+        },
+        file_id,
+    }
+}
+
+fn memo_group(group_index: usize, file_id: FileId) -> NormalizedNode {
+    let base = group_index.saturating_mul(MEMO_GROUP_LEAVES);
+    NormalizedNode {
+        kind: "group",
+        children: (0..MEMO_GROUP_LEAVES)
+            .map(|offset| memo_leaf(base.saturating_add(offset), file_id))
+            .collect(),
+        byte_range: ByteRange {
+            start: base,
+            end: base.saturating_add(MEMO_GROUP_LEAVES),
         },
         file_id,
     }
 }
 
 fn memo_tree(file_id: FileId) -> NormalizedNode {
-    let leaf_count = ENDPOINT_VIEW_MEMO_MAX + MEMO_LEAF_NODES;
+    let group_count = ENDPOINT_MEMO_MAX_NODES / MEMO_GROUP_NODES + 2;
+    let total_bytes = group_count.saturating_mul(MEMO_GROUP_LEAVES);
     NormalizedNode {
         kind: "source_file",
-        children: (0..leaf_count)
-            .map(|index| memo_leaf(index, file_id))
+        children: (0..group_count)
+            .map(|index| memo_group(index, file_id))
             .collect(),
         byte_range: ByteRange {
             start: 0,
-            end: leaf_count,
+            end: total_bytes,
         },
         file_id,
     }
@@ -353,30 +371,47 @@ fn fill_memo(
 ) -> Result<(), String> {
     for fingerprint in fingerprints
         .iter()
-        .skip(MEMO_LEAF_NODES)
-        .take(ENDPOINT_VIEW_MEMO_MAX)
+        .filter(|fp| fp.node_count == MEMO_GROUP_NODES)
     {
         let _view = measurer
             .view(fingerprint)
             .ok_or("earlier endpoint resolves")?;
+        assert!(
+            measurer.endpoints.retained_nodes() <= ENDPOINT_MEMO_MAX_NODES,
+            "retained node mass must stay within ENDPOINT_MEMO_MAX_NODES"
+        );
     }
     Ok(())
 }
 
 // [FUSED-SHARED-SUBTREE-MEMO] Later recovery families must still reuse
-// their endpoint views after an earlier family fills the bounded memo.
+// their endpoint views after an earlier family fills the node-mass memo,
+// and an oversized endpoint never breaches the node budget.
 #[test]
 fn endpoint_views_remain_reusable_after_the_memo_fills() -> Result<(), String> {
     let tree = memo_tree(rust_pair_ids().0);
-    let fingerprints = collect_fingerprints(&tree, MEMO_LEAF_NODES);
+    let fingerprints = collect_fingerprints(&tree, MEMO_GROUP_NODES);
     let mut measurer = OverlapMeasurer::new(std::array::from_ref(&tree));
     fill_memo(&mut measurer, &fingerprints)?;
-    let last = fingerprints.last().ok_or("later endpoint exists")?;
+    let last = fingerprints
+        .iter()
+        .rfind(|fp| fp.node_count == MEMO_GROUP_NODES)
+        .ok_or("later endpoint exists")?;
     let first = measurer.view(last).ok_or("later endpoint resolves")?;
     let second = measurer.view(last).ok_or("later endpoint resolves again")?;
     assert!(
         Arc::ptr_eq(&first, &second),
         "later endpoints must be cached"
+    );
+    let root = fingerprints
+        .iter()
+        .max_by_key(|fp| fp.node_count)
+        .ok_or("root endpoint exists")?;
+    assert!(root.node_count > ENDPOINT_MEMO_MAX_NODES);
+    let _oversized = measurer.view(root).ok_or("oversized endpoint resolves")?;
+    assert!(
+        measurer.endpoints.retained_nodes() <= ENDPOINT_MEMO_MAX_NODES,
+        "oversized endpoint must not exceed node budget"
     );
     Ok(())
 }

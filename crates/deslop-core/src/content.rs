@@ -11,7 +11,10 @@ pub(crate) mod literal_bound;
 pub(crate) mod recovery_keys;
 mod rename;
 
-pub(crate) use cache::{ContentMeasurer, ContentPair};
+pub(crate) use cache::{
+    ContentMeasurer, ContentPair, SharedContentMemo, ENDPOINT_MEMO_MAX_NODES,
+    SHARED_FOLD_BUDGET_MULTIPLIER,
+};
 use core_frontier::joined_content;
 use frontier::{
     frontiers_aligned, key_set_jaccard, member_content, member_count, operator_contradiction,

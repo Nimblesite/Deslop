@@ -12,47 +12,94 @@ use super::{
 };
 use crate::{fingerprint::Fingerprint, state::FileId};
 
-/// Reuses the parsed content frontier of one fingerprint during a render.
+/// Shared read-only frontier map built once per parallel fold and read by
+/// every worker without duplicating `HashMap` storage.
+#[derive(Clone)]
+pub(crate) struct SharedContentMemo(Arc<HashMap<Fingerprint, Option<Arc<MemberContent>>>>);
+
+/// Reuses the parsed content frontier of one fingerprint during a render,
+/// bounded by total retained [`Fingerprint::node_count`] mass
+/// ([PERF-FLUTTER-TODO-MEMORY]).
 #[derive(Default)]
 pub(crate) struct ContentMeasurer {
+    /// Read-only pre-warmed frontiers shared across parallel fold workers.
+    shared: Option<SharedContentMemo>,
     /// Exact endpoint identity includes file, range, shape and node mass.
     endpoints: HashMap<Fingerprint, Option<Arc<MemberContent>>>,
+    /// Sum of retained `node_weight(fingerprint.node_count)` in `endpoints`.
+    retained_nodes: usize,
     /// Recently reused endpoints retained across bounded cache rotations.
     reused: HashSet<Fingerprint>,
-    /// Temporary per-fold retention floor (`0` uses [`CONTENT_FRONTIER_MEMO_MAX`]).
-    fold_capacity: usize,
+    /// Sum of retained `node_weight(fingerprint.node_count)` in `reused`.
+    reused_nodes: usize,
     /// Cache reads observed by deterministic work-count tests.
     #[cfg(test)]
     hits: usize,
 }
 
-/// Bounds retained frontiers while still admitting later endpoints to the memo.
-const CONTENT_FRONTIER_MEMO_MAX: usize = 1_024;
-/// Retained hot endpoints leave room for newly encountered frontiers.
-const CONTENT_FRONTIER_HOT_MAX: usize = CONTENT_FRONTIER_MEMO_MAX / 4;
+/// Retained node-mass budget per endpoint memo ([PERF-FLUTTER-TODO-MEMORY]).
+/// Caps total `Fingerprint::node_count` rather than entry count so giant
+/// table windows cannot multiply memory across parallel workers while small
+/// endpoints still fit thousands of entries.
+pub(crate) const ENDPOINT_MEMO_MAX_NODES: usize = 32_768;
+/// One shared read-only fold overlay replaces per-worker copies across the
+/// worker pool, so pooling four workers' node budgets into a single `Arc`
+/// holds small-member folds without thrashing while capping total RAM.
+pub(crate) const SHARED_FOLD_BUDGET_MULTIPLIER: usize = 4;
+/// Retained hot node mass leaves room for newly encountered frontiers.
+const CONTENT_FRONTIER_HOT_MAX_NODES: usize = ENDPOINT_MEMO_MAX_NODES / 4;
+
+/// Minimum non-zero node weight charged to an endpoint memo entry.
+const fn node_weight(node_count: usize) -> usize {
+    if node_count == 0 {
+        1
+    } else {
+        node_count
+    }
+}
+
+/// Result of looking up an endpoint in the content frontier memo.
+enum CachedFrontier {
+    /// Endpoint was found (resolved or known unresolvable).
+    Hit(Option<Arc<MemberContent>>),
+    /// Endpoint has not been cached yet.
+    Miss,
+}
 
 impl ContentMeasurer {
-    /// Raises endpoint retention for one cluster fold so every member's frontier
-    /// (and its `external_targets` hashes) is computed once instead of evicted per row.
-    pub(crate) fn set_fold_capacity(&mut self, members: usize) {
-        self.fold_capacity = members.max(CONTENT_FRONTIER_MEMO_MAX);
-    }
-
-    /// Restores the steady-state retention cap after a fold and trims oversized maps.
-    pub(crate) fn reset_fold_capacity(&mut self) {
-        self.fold_capacity = 0;
-        if self.endpoints.len() > CONTENT_FRONTIER_MEMO_MAX {
-            self.endpoints.clear();
-            self.reused.clear();
+    /// Builds one read-only frontier map over `endpoints` bounded by
+    /// [`ENDPOINT_MEMO_MAX_NODES`], shared across parallel fold workers without
+    /// cloning map storage.
+    pub(crate) fn prewarm_shared<S: BuildHasher, L: BuildHasher>(
+        endpoints: &[&Fingerprint],
+        trees: &dyn crate::ast::TreeSource,
+        sources: &HashMap<FileId, Vec<u8>, S>,
+        languages: &HashMap<FileId, &'static str, L>,
+    ) -> SharedContentMemo {
+        let budget = ENDPOINT_MEMO_MAX_NODES.saturating_mul(SHARED_FOLD_BUDGET_MULTIPLIER);
+        let mut map = HashMap::new();
+        let mut retained = 0_usize;
+        for &fingerprint in endpoints {
+            if map.contains_key(fingerprint) {
+                continue;
+            }
+            let weight = node_weight(fingerprint.node_count);
+            if retained.saturating_add(weight) > budget {
+                break;
+            }
+            let measured = member_content(fingerprint, trees, sources, languages).map(Arc::new);
+            drop(map.insert(fingerprint.clone(), measured));
+            retained = retained.saturating_add(weight);
         }
+        SharedContentMemo(Arc::new(map))
     }
 
-    /// Active endpoint retention cap for the current fold or steady-state scan.
-    const fn capacity(&self) -> usize {
-        if self.fold_capacity > CONTENT_FRONTIER_MEMO_MAX {
-            self.fold_capacity
-        } else {
-            CONTENT_FRONTIER_MEMO_MAX
+    /// Creates a worker measurer that reads `shared` before touching its local
+    /// node-mass-bounded memo.
+    pub(crate) fn with_shared(shared: SharedContentMemo) -> Self {
+        Self {
+            shared: Some(shared),
+            ..Self::default()
         }
     }
 
@@ -64,23 +111,74 @@ impl ContentMeasurer {
         sources: &HashMap<FileId, Vec<u8>, S>,
         languages: &HashMap<FileId, &'static str, L>,
     ) -> Option<Arc<MemberContent>> {
-        if let Some(cached) = self.endpoints.get(fingerprint) {
-            if self.reused.len() < CONTENT_FRONTIER_HOT_MAX {
-                let _inserted = self.reused.insert(fingerprint.clone());
-            }
-            #[cfg(test)]
-            {
-                self.hits = self.hits.saturating_add(1);
-            }
-            return cached.clone();
+        if let CachedFrontier::Hit(cached) = self.lookup_cached(fingerprint) {
+            return cached;
         }
         let measured = member_content(fingerprint, trees, sources, languages).map(Arc::new);
-        if self.endpoints.len() >= self.capacity() {
-            self.endpoints.retain(|key, _| self.reused.contains(key));
-            self.reused.clear();
-        }
-        drop(self.endpoints.insert(fingerprint.clone(), measured.clone()));
+        self.remember(fingerprint, measured.clone());
         measured
+    }
+
+    /// Checks the shared fold overlay, then the local node-mass-bounded memo.
+    fn lookup_cached(&mut self, fingerprint: &Fingerprint) -> CachedFrontier {
+        if let Some(cached) = self.shared.as_ref().and_then(|map| map.0.get(fingerprint)) {
+            return CachedFrontier::Hit(cached.clone());
+        }
+        let Some(cached) = self.endpoints.get(fingerprint).cloned() else {
+            return CachedFrontier::Miss;
+        };
+        self.mark_reused(fingerprint);
+        #[cfg(test)]
+        {
+            self.hits = self.hits.saturating_add(1);
+        }
+        CachedFrontier::Hit(cached)
+    }
+
+    /// Records `fingerprint` as hot within [`CONTENT_FRONTIER_HOT_MAX_NODES`].
+    fn mark_reused(&mut self, fingerprint: &Fingerprint) {
+        let weight = node_weight(fingerprint.node_count);
+        if self.reused_nodes.saturating_add(weight) <= CONTENT_FRONTIER_HOT_MAX_NODES
+            && self.reused.insert(fingerprint.clone())
+        {
+            self.reused_nodes = self.reused_nodes.saturating_add(weight);
+        }
+    }
+
+    /// Retains `measured` under [`ENDPOINT_MEMO_MAX_NODES`], rotating cold
+    /// entries first and dropping entries that alone exceed the budget.
+    fn remember(&mut self, fingerprint: &Fingerprint, measured: Option<Arc<MemberContent>>) {
+        let weight = node_weight(fingerprint.node_count);
+        if weight > ENDPOINT_MEMO_MAX_NODES {
+            return;
+        }
+        if self.retained_nodes.saturating_add(weight) > ENDPOINT_MEMO_MAX_NODES {
+            self.rotate_for(weight);
+        }
+        if self
+            .endpoints
+            .insert(fingerprint.clone(), measured)
+            .is_none()
+        {
+            self.retained_nodes = self.retained_nodes.saturating_add(weight);
+        }
+    }
+
+    /// Evicts cold entries, or clears completely if hot entries leave no room
+    /// for `incoming_weight`.
+    fn rotate_for(&mut self, incoming_weight: usize) {
+        self.endpoints.retain(|key, _| self.reused.contains(key));
+        self.reused.clear();
+        self.reused_nodes = 0;
+        self.retained_nodes = self
+            .endpoints
+            .keys()
+            .map(|key| node_weight(key.node_count))
+            .sum();
+        if self.retained_nodes.saturating_add(incoming_weight) > ENDPOINT_MEMO_MAX_NODES {
+            self.endpoints.clear();
+            self.retained_nodes = 0;
+        }
     }
 
     /// Cache reads completed without rebuilding a frontier.
@@ -209,7 +307,8 @@ mod tests {
     use std::{collections::HashMap, sync::Arc};
 
     use super::{
-        ContentMeasurer, ContentPair, CONTENT_FRONTIER_HOT_MAX, CONTENT_FRONTIER_MEMO_MAX,
+        node_weight, ContentMeasurer, ContentPair, CONTENT_FRONTIER_HOT_MAX_NODES,
+        ENDPOINT_MEMO_MAX_NODES,
     };
     use crate::{
         ast::{ByteRange, NormalizedNode},
@@ -404,7 +503,8 @@ mod tests {
     fn later_frontiers_are_reused_after_cache_rotation() -> Result<(), String> {
         let mut harness = Harness::new()?;
         let anchor = harness.first()?;
-        for ordinal in 0..CONTENT_FRONTIER_MEMO_MAX {
+        let fill_count = ENDPOINT_MEMO_MAX_NODES / node_weight(anchor.node_count) + 1;
+        for ordinal in 0..fill_count {
             drop(harness.member(&cold(&anchor, ordinal)));
         }
         let first = harness.member(&anchor).ok_or("first resolves")?;
@@ -416,23 +516,33 @@ mod tests {
         Ok(())
     }
 
-    // [FUSED-CONTENT-GATE-MEMO] A repeated anchor survives cold endpoints.
+    // [FUSED-CONTENT-GATE-MEMO] A repeated anchor survives cold endpoints, and
+    // retained node mass stays within the budget even for oversized windows.
     #[test]
     fn hot_frontier_survives_cache_rotation() -> Result<(), String> {
         let mut harness = Harness::new()?;
         let anchor = harness.first()?;
         let original = harness.member(&anchor).ok_or("anchor resolves")?;
-        let rounds = CONTENT_FRONTIER_MEMO_MAX.saturating_mul(ROTATION_ROUNDS);
+        let fill_count = ENDPOINT_MEMO_MAX_NODES / node_weight(anchor.node_count) + 1;
+        let rounds = fill_count.saturating_mul(ROTATION_ROUNDS);
         for ordinal in 0..rounds {
             drop(harness.member(&cold(&anchor, ordinal)));
-            assert!(harness.measurer.endpoints.len() <= CONTENT_FRONTIER_MEMO_MAX);
-            assert!(harness.measurer.reused.len() <= CONTENT_FRONTIER_HOT_MAX);
+            assert!(harness.measurer.retained_nodes <= ENDPOINT_MEMO_MAX_NODES);
+            assert!(harness.measurer.reused_nodes <= CONTENT_FRONTIER_HOT_MAX_NODES);
             let reused = harness.member(&anchor).ok_or("anchor still resolves")?;
             assert!(
                 Arc::ptr_eq(&original, &reused),
                 "hot anchor was rebuilt at {ordinal}"
             );
         }
+        let mut oversized = cold(&anchor, rounds);
+        oversized.node_count = ENDPOINT_MEMO_MAX_NODES.saturating_add(1);
+        drop(harness.member(&oversized));
+        assert!(harness.measurer.retained_nodes <= ENDPOINT_MEMO_MAX_NODES);
+        assert!(
+            !harness.measurer.endpoints.contains_key(&oversized),
+            "oversized endpoint must not blow past the node budget"
+        );
         Ok(())
     }
 

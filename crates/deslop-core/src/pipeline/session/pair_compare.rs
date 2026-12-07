@@ -5,11 +5,11 @@ use std::{collections::hash_map::RandomState, sync::Arc};
 use super::PipelineSession;
 use crate::{
     ast::NormalizedNode,
-    content::{ContentContradiction, ContentMeasurer, PairScope},
+    content::{ContentContradiction, ContentMeasurer, PairScope, SharedContentMemo},
     embedding::{cosine_similarity, EmbeddingProvider},
     error::CoreError,
     lsh::estimate_jaccard,
-    overlap::{OverlapMeasurer, RescueContext},
+    overlap::{OverlapMeasurer, RescueContext, SharedFactsMemo},
     pair::{CandidatePair, PairScore},
     report::{ContentMeasurement, PairComparison, PairComparisonParams, PairEvidence},
 };
@@ -367,6 +367,21 @@ impl<'corpus> PairAxes<'corpus> {
         Self {
             overlap: OverlapMeasurer::new(trees),
             content: ContentMeasurer::default(),
+            shared,
+        }
+    }
+
+    /// Fresh worker memos sharing read-only pre-warmed content frontiers and
+    /// endpoint facts (zero `HashMap` cloning across parallel fold workers).
+    fn with_shared_fold(
+        trees: &'corpus dyn crate::ast::TreeSource,
+        shared: Arc<AxesShared<'corpus>>,
+        shared_content: SharedContentMemo,
+        shared_facts: SharedFactsMemo,
+    ) -> Self {
+        Self {
+            overlap: OverlapMeasurer::with_shared_facts(trees, shared_facts),
+            content: ContentMeasurer::with_shared(shared_content),
             shared,
         }
     }

@@ -26,7 +26,7 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use super::{endpoint_key, retain_endpoint, OverlapMeasurer};
+use super::{endpoint_key, OverlapMeasurer};
 use crate::{
     ast::NormalizedNode,
     buckets::CONTENT_SUPPORT_FLOOR,
@@ -444,39 +444,51 @@ impl<'corpus> OverlapMeasurer<'corpus> {
 
     /// [FUSED-SHARED-SUBTREE-MEMO] What a pair reads from one endpoint
     /// alone: built on first use, then reused by every partner.
-    fn facts(&mut self, endpoint: &Fingerprint) -> EndpointFacts {
+    pub(super) fn facts(&mut self, endpoint: &Fingerprint) -> EndpointFacts {
         let key = endpoint_key(endpoint);
+        if let Some(cached) = self.shared_facts.as_ref().and_then(|map| map.0.get(&key)) {
+            return *cached;
+        }
         if let Some(cached) = self.facts.get(&key) {
             return *cached;
         }
-        let single_emitted = self
-            .tree_index
-            .tree(endpoint.file_id)
-            .and_then(|root| resolve_fingerprint_nodes(root, endpoint))
-            .is_some_and(|nodes| {
-                matches!(nodes.as_slice(), [node] if !is_viewless_root(None, node)
-                    && !is_literal_data_subtree(node))
-            });
         crate::observe::bump(&mut self.stats.endpoint_facts);
-        let built = EndpointFacts {
-            single_emitted,
-            heaviest_literal: heaviest_literal(self.tree_index, endpoint),
-        };
-        retain_endpoint(&mut self.facts, key, built, self.max_endpoints)
+        let built = compute_facts(self.tree_index, endpoint);
+        self.facts.insert(key, built);
+        built
     }
 
     /// Returns (resolving on first use) the endpoint's subtrees for the
-    /// core pairing. Retained under the same cap as the views, for the
-    /// same reason: a star-shaped bucket resolves one endpoint against
-    /// many partners, and a corpus holds too many distinct endpoints to
-    /// keep them all.
+    /// core pairing. Retained under the same node-mass budget as the views.
     fn resolved(&mut self, endpoint: &Fingerprint) -> Option<Arc<Resolved<'corpus>>> {
         let key = endpoint_key(endpoint);
         if let Some(cached) = self.cores.get(&key) {
             return cached.clone();
         }
         let built = resolve(self.tree_index, endpoint).map(Arc::new);
-        retain_endpoint(&mut self.cores, key, built, self.max_endpoints)
+        self.cores.insert(key, built.clone());
+        built
+    }
+}
+
+/// Computes single-endpoint facts (`resolvable`, `single_emitted`,
+/// `heaviest_literal`) in one tree resolution.
+pub(super) fn compute_facts(
+    tree_index: &dyn crate::ast::TreeSource,
+    endpoint: &Fingerprint,
+) -> EndpointFacts {
+    let nodes = tree_index
+        .tree(endpoint.file_id)
+        .and_then(|root| resolve_fingerprint_nodes(root, endpoint));
+    let resolvable = nodes.is_some();
+    let single_emitted = nodes.as_deref().is_some_and(|nodes| {
+        matches!(nodes, [node] if !is_viewless_root(None, node)
+            && !is_literal_data_subtree(node))
+    });
+    EndpointFacts {
+        resolvable,
+        single_emitted,
+        heaviest_literal: heaviest_literal(tree_index, endpoint),
     }
 }
 
@@ -484,6 +496,8 @@ impl<'corpus> OverlapMeasurer<'corpus> {
 /// alone, so a fold measures them once per member, not once per pair.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct EndpointFacts {
+    /// Whether the endpoint's byte range resolves in its normalised tree.
+    pub(super) resolvable: bool,
     /// Whether the endpoint is one emitted node.
     single_emitted: bool,
     /// The endpoint's heaviest authored literal.

@@ -15,9 +15,9 @@ use super::{
     credit::credit_shared_nodes,
     kind_shared_upper_bound,
     shapes::{accumulator_lines, wide_function},
-    EndpointView, OverlapMeasurer, ALIGNMENT_MAX_NODES, ENDPOINT_VIEW_MEMO_MAX,
-    EXACT_RESULT_MEMO_MAX,
+    EndpointView, OverlapMeasurer, ALIGNMENT_MAX_NODES, EXACT_RESULT_MEMO_MAX,
 };
+use crate::content::ENDPOINT_MEMO_MAX_NODES;
 use crate::{
     ast::{ByteRange, NormalizedNode},
     cluster_fixtures::fingerprint_of,

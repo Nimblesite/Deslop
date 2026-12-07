@@ -143,6 +143,18 @@ impl ClusterKindJudge for KindFilter<'_> {
             .collect()
     }
 
+    fn groups_parallel(
+        &self,
+        members: &[usize],
+    ) -> Result<Vec<(Vec<usize>, ClusterKind)>, crate::CoreError> {
+        Ok(self
+            .judge
+            .groups_parallel(members)?
+            .into_iter()
+            .filter(|(_, kind)| kind.is_clone() == self.clones)
+            .collect())
+    }
+
     fn span_kind(&self, left: &Fingerprint, right: &Fingerprint) -> Option<ClusterKind> {
         self.judge
             .span_kind(left, right)

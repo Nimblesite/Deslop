@@ -76,6 +76,20 @@ pub trait ClusterKindJudge: Sync {
             .collect()
     }
 
+    /// Parallel fold for large clusters executed outside outer cluster sharding
+    /// so row measurement uses the Step 1 worker pool without nested dispatch.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the shared worker pool fails to initialise or a
+    /// worker panics while measuring pair relations.
+    fn groups_parallel(
+        &self,
+        members: &[usize],
+    ) -> Result<Vec<(Vec<usize>, ClusterKind)>, crate::CoreError> {
+        Ok(self.groups(members))
+    }
+
     /// [PIPELINE-CLUSTER-SUBSUME-STRADDLE] The kind of a view the corpus
     /// never fingerprinted — two spans resolved against the trees —
     /// admitted as discovery would admit a window at that span, the
@@ -203,38 +217,90 @@ pub(crate) fn build_ranked_fused_clusters_reusing<L: BuildHasher + Sync>(
     })
 }
 
+/// Minimum cluster members at which outer cluster sharding defers to
+/// row-parallel measurement inside [`ClusterKindJudge::groups_parallel`].
+const LARGE_FOLD_MEMBERS: usize = 128;
+
+/// One fused cluster paired with its original input index.
+type IndexedCluster<'a> = (usize, &'a FusedCluster);
+
 /// Every fused cluster's fold, reused where `reuse` has one, and how many
 /// were folded.
 ///
-/// The fold is the render's costliest stage — every member pair of every
-/// cluster is measured — and each cluster folds independently, so the
-/// clusters are dealt to workers in small chunks and the folds
-/// reassembled in cluster order ([PIPELINE-DETERMINISM]).
+/// Small clusters shard across workers in chunks; large clusters (`> LARGE_FOLD_MEMBERS`)
+/// run outside outer cluster sharding so their triangular pair matrices shard
+/// across all Step 1 pool workers without nested dispatch ([PIPELINE-DETERMINISM]).
 fn folds_of<L: BuildHasher + Sync>(
     inputs: &ClusterBuildInputs<'_, L>,
     scopes: &DeclarationScopes<'_, impl BuildHasher + Sync>,
     reuse: FoldReuse<'_>,
 ) -> Result<(Vec<Folded>, usize), crate::CoreError> {
-    let workers = crate::shard::worker_count(inputs.fused_clusters.len(), FOLD_SHARD_MIN_CLUSTERS);
-    let (chunks, _states) = crate::shard::map_chunks(
-        inputs.fused_clusters.chunks(FOLD_CHUNK_CLUSTERS),
-        workers,
-        || (),
-        |(), chunk: &[FusedCluster]| {
-            chunk
-                .iter()
-                .map(|fused| {
-                    reuse(fused).map_or_else(
-                        || (fold(inputs, fused, scopes), true),
-                        |folded| (folded, false),
-                    )
-                })
-                .collect::<Vec<(Folded, bool)>>()
-        },
-    )?;
-    let rows: Vec<(Folded, bool)> = chunks.into_iter().flatten().collect();
+    let (large, small): (Vec<IndexedCluster<'_>>, Vec<IndexedCluster<'_>>) = inputs
+        .fused_clusters
+        .iter()
+        .enumerate()
+        .partition(|(_, fused)| fused.members.len() > LARGE_FOLD_MEMBERS);
+    let mut slots: Vec<Option<(Folded, bool)>> = vec![None; inputs.fused_clusters.len()];
+    fold_small_clusters(&small, inputs, scopes, reuse, &mut slots)?;
+    for (idx, fused) in large {
+        let entry = match reuse(fused) {
+            Some(folded) => (folded, false),
+            None => (fold_parallel(inputs, fused, scopes)?, true),
+        };
+        if let Some(slot) = slots.get_mut(idx) {
+            *slot = Some(entry);
+        }
+    }
+    let rows: Vec<(Folded, bool)> = slots.into_iter().flatten().collect();
     let folded = rows.iter().filter(|(_, fresh)| *fresh).count();
     Ok((rows.into_iter().map(|(groups, _)| groups).collect(), folded))
+}
+
+/// Shards small clusters across Step 1 pool workers and stores them at original indices.
+fn fold_small_clusters<L: BuildHasher + Sync>(
+    small: &[(usize, &FusedCluster)],
+    inputs: &ClusterBuildInputs<'_, L>,
+    scopes: &DeclarationScopes<'_, impl BuildHasher + Sync>,
+    reuse: FoldReuse<'_>,
+    slots: &mut [Option<(Folded, bool)>],
+) -> Result<(), crate::CoreError> {
+    let workers = crate::shard::worker_count(small.len(), FOLD_SHARD_MIN_CLUSTERS);
+    let (chunks, _states) = crate::shard::map_chunks(
+        small.chunks(FOLD_CHUNK_CLUSTERS),
+        workers,
+        || (),
+        |(), chunk: &[(usize, &FusedCluster)]| {
+            chunk
+                .iter()
+                .map(|&(idx, fused)| {
+                    let entry = reuse(fused).map_or_else(
+                        || (fold(inputs, fused, scopes), true),
+                        |folded| (folded, false),
+                    );
+                    (idx, entry)
+                })
+                .collect::<Vec<(usize, (Folded, bool))>>()
+        },
+    )?;
+    for (idx, entry) in chunks.into_iter().flatten() {
+        if let Some(slot) = slots.get_mut(idx) {
+            *slot = Some(entry);
+        }
+    }
+    Ok(())
+}
+
+/// Folds one large `FusedCluster` using row-parallel pair measurement on the pool.
+fn fold_parallel<L: BuildHasher + Sync>(
+    inputs: &ClusterBuildInputs<'_, L>,
+    fused: &FusedCluster,
+    scopes: &DeclarationScopes<'_, impl BuildHasher>,
+) -> Result<Folded, crate::CoreError> {
+    let occurrence_indices = collapse_overlapping_per_file(fused, inputs.fingerprints, scopes);
+    if occurrence_indices.len() < MIN_REPORTABLE_MEMBERS {
+        return Ok(Vec::new());
+    }
+    inputs.kinds.groups_parallel(&occurrence_indices)
 }
 
 /// Emits the structured GH#45 ranked-cluster distribution summary.
