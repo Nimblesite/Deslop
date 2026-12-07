@@ -93,6 +93,17 @@ impl LineIndex {
             .saturating_add(1)
     }
 
+    /// Returns the one-indexed line and byte column used in human reports.
+    pub(crate) fn position(&self, offset: usize) -> (usize, usize) {
+        let safe = offset.min(self.source_len);
+        let line = self.line_for_offset(safe);
+        let start = line
+            .checked_sub(2)
+            .and_then(|previous| self.newline_offsets.get(previous))
+            .map_or(0, |newline| newline.saturating_add(1));
+        (line, safe.saturating_sub(start).saturating_add(1))
+    }
+
     /// Returns the indexed source byte length.
     pub(crate) const fn source_len(&self) -> usize {
         self.source_len

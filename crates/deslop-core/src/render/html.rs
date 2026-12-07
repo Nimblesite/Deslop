@@ -429,7 +429,7 @@ fn write_example(
                 location = escape(&location),
             )
             .unwrap_or_default();
-            out.push_str(&render_snippet_body(&source, start_line, language));
+            out.push_str(&render_snippet_body(source, start_line, language));
         }
         None => {
             write!(
