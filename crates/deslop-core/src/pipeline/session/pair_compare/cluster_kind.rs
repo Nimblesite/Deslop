@@ -31,6 +31,9 @@ const UNMEASURED_COSINE: f64 = 0.0;
 const PAIR_KIND_MEMO_MAX: usize = 16_384;
 /// Reused verdicts retained when a full memo rotates.
 const PAIR_KIND_MEMO_HOT_MAX: usize = 4_096;
+/// Cluster member count past which a single fold's pairs outgrow [`PAIR_KIND_MEMO_MAX`],
+/// so bypassing the shared pair mutex avoids millions of wasted locks and rotations.
+const GROUP_MEMO_BYPASS_MEMBERS: usize = 128;
 
 /// Exact ordered-index verdicts, including pairs that cannot be classified.
 #[derive(Default)]
@@ -411,13 +414,28 @@ impl ClusterKindJudge for ClusterKindMeasurer<'_> {
         })
     }
 
-    /// One memo set serves the whole fold, so every member's endpoint
-    /// views stay warm across its pairs ([FUSED-SHARED-SUBTREE-MEMO]).
+    /// One memo set serves the whole fold, sized to `members.len()` so every
+    /// endpoint's frontier, `external_targets`, view, and heaviest literal are
+    /// computed once per member rather than evicted per pair ([FUSED-SHARED-SUBTREE-MEMO]).
     fn groups(&self, members: &[usize]) -> Vec<(Vec<usize>, ClusterKind)> {
         let mut axes = self.lease();
+        let large_fold = members.len() > GROUP_MEMO_BYPASS_MEMBERS;
+        if large_fold {
+            axes.content.set_fold_capacity(members.len());
+            axes.overlap.set_fold_capacity(members.len());
+        }
         let groups = crate::buckets::grouping::group_members(members, |left, right| {
-            self.pair_kind_with(self.endpoint(left)?, self.endpoint(right)?, &mut axes)
+            let (left_ep, right_ep) = (self.endpoint(left)?, self.endpoint(right)?);
+            if large_fold {
+                self.classify_pair(left_ep, right_ep, &mut axes)
+            } else {
+                self.pair_kind_with(left_ep, right_ep, &mut axes)
+            }
         });
+        if large_fold {
+            axes.content.reset_fold_capacity();
+            axes.overlap.reset_fold_capacity();
+        }
         self.release(axes);
         groups
     }

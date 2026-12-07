@@ -462,7 +462,7 @@ impl<'corpus> OverlapMeasurer<'corpus> {
             single_emitted,
             heaviest_literal: heaviest_literal(self.tree_index, endpoint),
         };
-        retain_endpoint(&mut self.facts, key, built)
+        retain_endpoint(&mut self.facts, key, built, self.max_endpoints)
     }
 
     /// Returns (resolving on first use) the endpoint's subtrees for the
@@ -476,7 +476,7 @@ impl<'corpus> OverlapMeasurer<'corpus> {
             return cached.clone();
         }
         let built = resolve(self.tree_index, endpoint).map(Arc::new);
-        retain_endpoint(&mut self.cores, key, built)
+        retain_endpoint(&mut self.cores, key, built, self.max_endpoints)
     }
 }
 

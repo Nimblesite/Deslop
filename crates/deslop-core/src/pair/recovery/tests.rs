@@ -198,9 +198,12 @@ fn welding_relations(left: usize, right: usize) -> Option<CandidatePair> {
         .then(|| candidate((left, right)))
 }
 
+/// Function pointer type for simple mock pair-weld functions.
+type WeldFn = fn(usize, usize) -> Option<CandidatePair>;
+
 /// `CopyWeld` wrapper for `welding_relations`.
-fn mock_relations() -> MockWeld<fn(usize, usize) -> Option<CandidatePair>, SharedKeysFn> {
-    let weld_fn: fn(usize, usize) -> Option<CandidatePair> = welding_relations;
+fn mock_relations() -> MockWeld<WeldFn, SharedKeysFn> {
+    let weld_fn: WeldFn = welding_relations;
     mock_weld(weld_fn)
 }
 

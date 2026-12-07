@@ -19,6 +19,8 @@ pub(crate) struct ContentMeasurer {
     endpoints: HashMap<Fingerprint, Option<Arc<MemberContent>>>,
     /// Recently reused endpoints retained across bounded cache rotations.
     reused: HashSet<Fingerprint>,
+    /// Temporary per-fold retention floor (`0` uses [`CONTENT_FRONTIER_MEMO_MAX`]).
+    fold_capacity: usize,
     /// Cache reads observed by deterministic work-count tests.
     #[cfg(test)]
     hits: usize,
@@ -30,6 +32,30 @@ const CONTENT_FRONTIER_MEMO_MAX: usize = 1_024;
 const CONTENT_FRONTIER_HOT_MAX: usize = CONTENT_FRONTIER_MEMO_MAX / 4;
 
 impl ContentMeasurer {
+    /// Raises endpoint retention for one cluster fold so every member's frontier
+    /// (and its `external_targets` hashes) is computed once instead of evicted per row.
+    pub(crate) fn set_fold_capacity(&mut self, members: usize) {
+        self.fold_capacity = members.max(CONTENT_FRONTIER_MEMO_MAX);
+    }
+
+    /// Restores the steady-state retention cap after a fold and trims oversized maps.
+    pub(crate) fn reset_fold_capacity(&mut self) {
+        self.fold_capacity = 0;
+        if self.endpoints.len() > CONTENT_FRONTIER_MEMO_MAX {
+            self.endpoints.clear();
+            self.reused.clear();
+        }
+    }
+
+    /// Active endpoint retention cap for the current fold or steady-state scan.
+    const fn capacity(&self) -> usize {
+        if self.fold_capacity > CONTENT_FRONTIER_MEMO_MAX {
+            self.fold_capacity
+        } else {
+            CONTENT_FRONTIER_MEMO_MAX
+        }
+    }
+
     /// Returns the endpoint's content frontier when its tree and bytes resolve.
     pub(super) fn member<S: BuildHasher, L: BuildHasher>(
         &mut self,
@@ -49,7 +75,7 @@ impl ContentMeasurer {
             return cached.clone();
         }
         let measured = member_content(fingerprint, trees, sources, languages).map(Arc::new);
-        if self.endpoints.len() == CONTENT_FRONTIER_MEMO_MAX {
+        if self.endpoints.len() >= self.capacity() {
             self.endpoints.retain(|key, _| self.reused.contains(key));
             self.reused.clear();
         }

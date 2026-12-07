@@ -158,6 +158,8 @@ pub struct OverlapMeasurer<'corpus> {
     /// Reusable ordered-bound row, for the same reason as `aligner`
     /// ([FUSED-SHARED-SUBTREE-BOUND-ORDER]).
     order_row: subsequence::Row,
+    /// Active endpoint-memo retention limit (raised during a large cluster fold).
+    max_endpoints: usize,
 }
 
 /// Identity of one endpoint's resolved range, for the view memo.
@@ -186,6 +188,27 @@ impl<'corpus> OverlapMeasurer<'corpus> {
             stats: MeasureStats::default(),
             aligner: Aligner::default(),
             order_row: subsequence::Row::default(),
+            max_endpoints: ENDPOINT_VIEW_MEMO_MAX,
+        }
+    }
+
+    /// Raises endpoint retention for one cluster fold so views, cores, and
+    /// heaviest literals are computed once per member instead of evicted per row.
+    pub(crate) fn set_fold_capacity(&mut self, members: usize) {
+        self.max_endpoints = members.max(ENDPOINT_VIEW_MEMO_MAX);
+    }
+
+    /// Restores the steady-state retention cap after a fold and clears oversized maps.
+    pub(crate) fn reset_fold_capacity(&mut self) {
+        self.max_endpoints = ENDPOINT_VIEW_MEMO_MAX;
+        if self.endpoints.len() > ENDPOINT_VIEW_MEMO_MAX {
+            self.endpoints.clear();
+        }
+        if self.cores.len() > ENDPOINT_VIEW_MEMO_MAX {
+            self.cores.clear();
+        }
+        if self.facts.len() > ENDPOINT_VIEW_MEMO_MAX {
+            self.facts.clear();
         }
     }
 
@@ -436,14 +459,19 @@ impl<'corpus> OverlapMeasurer<'corpus> {
             return cached.clone();
         }
         let built = build_view(&self.tree_index, endpoint).map(Arc::new);
-        retain_endpoint(&mut self.endpoints, key, built)
+        retain_endpoint(&mut self.endpoints, key, built, self.max_endpoints)
     }
 }
 
 /// Keeps one generation of endpoint state bounded while allowing later
 /// recovery families to reuse their own views ([FUSED-SHARED-SUBTREE-MEMO]).
-fn retain_endpoint<V: Clone>(memo: &mut HashMap<EndpointKey, V>, key: EndpointKey, built: V) -> V {
-    if memo.len() == ENDPOINT_VIEW_MEMO_MAX {
+fn retain_endpoint<V: Clone>(
+    memo: &mut HashMap<EndpointKey, V>,
+    key: EndpointKey,
+    built: V,
+    cap: usize,
+) -> V {
+    if memo.len() >= cap {
         memo.clear();
     }
     let _previous = memo.insert(key, built.clone());
