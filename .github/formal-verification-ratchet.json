@@ -9,7 +9,7 @@
     "Classical.choice",
     "Quot.sound"
   ],
-  "min_lean_theorems": 16,
+  "min_lean_theorems": 21,
   "lean_theorems": [
     "countP_le_length",
     "countP_append",
@@ -26,8 +26,36 @@
     "union_find_connectivity_exact",
     "reach_trans",
     "reach_symm",
-    "posting_tail_shortcut_sound"
+    "posting_tail_shortcut_sound",
+    "copy_share_prefix_hit",
+    "varying_non_doc_pigeonhole",
+    "rename_anchors_varying_pigeonhole",
+    "transformation_sibling_len_diff",
+    "transformation_sibling_nonempty_affix"
   ],
+  "lean_statement_hashes": {
+    "countP_le_length": "d77ea50dd67981afabe9d12b0e12757ba84e38923b3ecb62578c474069d21998",
+    "countP_append": "915f18cc5608b3d4ed02a42b713e79add7645b2188b3bc5fb84a4c5d15a9c2c8",
+    "exists_of_countP_pos": "ced2059436f04d55ed9ba2cfac388e355a2c188829771f93bbebb17d0179e7f6",
+    "pigeonhole_prefix": "d8928f1ba58d0e951140cec664cfbd6874ac7f5b2fbff129e6d442bfcde7bce7",
+    "nodup_length_le_of_subset": "cab8d75ace50992eb94dc172d0bcdea7565568303eb5d9aae733cc1f9b08a235",
+    "prefix_filter_ordered_asym": "7a7aa0190f07bb95db7f2d2737fc603181ed0ae785684bfda024d436e4123a35",
+    "prefix_filter_ordered": "fa9c9b3595ca6742f5c6d3c7e3a5b6be7617b7026246370cb241bd74339d0aca",
+    "mostly_shared_min_common": "d90c31bce7b83802d8f4026fc5f30a8ae80d6795b2ea84b9a6eb94de53c74681",
+    "jaccard_implies_min_overlap": "afde56e06314d0d9823304d31da717af8dc9ea4a311ad78c5aacd1ccfa233af5",
+    "anchor_weight_bound": "56bb41de16cbb3605c8c1c58805f521eb941970e514e5bfcfb06c21acc03c683",
+    "consistent_rename_half_identity": "08f3b843c30391ab8f77777c04da4d2cd291bf7584cc6efa9d1d048a23035fc1",
+    "consistent_rename_has_varying_match": "8868ef6624eba58289b8f8846949cda85bdfb8ca5c4df515ee8d9a17b91eb84c",
+    "union_find_connectivity_exact": "b2e6dff676b0b84889c13ee9855ffccb642d3e10cb227fa697e778d9e088bb26",
+    "reach_trans": "ffe266fcd6b5476a680533fc7f8e5061b075d45d277f2479c6719ce07fc2d538",
+    "reach_symm": "64a956651353457df3f14bddfd29b2dee61d3b9569c3ef16161d8a94c12fcacb",
+    "posting_tail_shortcut_sound": "d9bf3c027a4232304ae9f079ff66981f0c0945742f3597fdeb8e4599c3cea66a",
+    "copy_share_prefix_hit": "313c38853fb02f8557cd417540baf12b9cfedbf79df6086c4d5ff92da2d218e1",
+    "varying_non_doc_pigeonhole": "ffa0ee597f631598a7e07898d1d068b2218c8854294bf0b956c00227c15ddef1",
+    "rename_anchors_varying_pigeonhole": "b56f3cc4c81d8bbc7c84661cdff0799048e1c1063ed9d60055922f5562af361b",
+    "transformation_sibling_len_diff": "2354196dc3feaf3e8be5c27e1c0dbe2c6e137e3ba8436db4b36cc312ce61befd",
+    "transformation_sibling_nonempty_affix": "4af9ef39418e59793f9fea07811633c84cf6901e253fc66af11d1ea3c70aa45c"
+  },
   "min_kani_harnesses": 9,
   "kani_harnesses": [
     {

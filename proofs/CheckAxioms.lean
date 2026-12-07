@@ -24,6 +24,8 @@ if any theorem statement weakens, depends on `sorryAx`, or uses a non-core axiom
 #print axioms DeslopProofs.prefix_filter_ordered
 #check @DeslopProofs.mostly_shared_min_common
 #print axioms DeslopProofs.mostly_shared_min_common
+#check @DeslopProofs.copy_share_prefix_hit
+#print axioms DeslopProofs.copy_share_prefix_hit
 #check @DeslopProofs.jaccard_implies_min_overlap
 #print axioms DeslopProofs.jaccard_implies_min_overlap
 #check @DeslopProofs.anchor_weight_bound

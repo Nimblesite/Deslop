@@ -193,6 +193,17 @@ theorem mostly_shared_min_common (smaller shared : Nat)
     3 ≤ shared := by
   omega
 
+/-- [REVIEW-LEAN-COPY-SHARE] [CLONE-NOISE-DATA-ROWS-COPY-SPLIT]
+The prefix the edited-copy index reads is long enough for every row length:
+a row of at least 4 strings that shares three quarters of them with a partner
+(`3 * n ≤ 4 * shared`) holds a shared string in its first `n - ⌈3n/4⌉ + 1`. -/
+theorem copy_share_prefix_hit {α : Type} (shared : α → Bool) (row : List α)
+    (hmin : 4 ≤ row.length) (hshare : row.length * 3 ≤ row.countP shared * 4) :
+    ∃ x ∈ row.take (row.length - (row.length * 3 + 3) / 4 + 1), shared x = true := by
+  have hfloor : (row.length * 3 + 3) / 4 ≤ row.countP shared := by omega
+  have hpos : 0 < (row.length * 3 + 3) / 4 := by omega
+  exact pigeonhole_prefix shared row _ hpos hfloor
+
 /-- [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND]
 Jaccard overlap lower bound: if `q * shared ≥ p * union` with `union = na + nb - shared`,
 `shared ≤ na`, `shared ≤ nb`, `0 < p ≤ q`, then `(q * shared) ≥ p * na` and `(q * shared) ≥ p * nb`
