@@ -51,3 +51,21 @@ fn selected_kind_and_occurrence_filters_retain_the_ranked_pair() -> serde_json::
     assert_eq!(cluster.occurrences.len(), COPY_COUNT);
     Ok(())
 }
+
+/// [MCP-TOOL-DUPLICATES] A one-member page owns storage for that member only.
+#[test]
+fn occurrence_page_storage_follows_the_requested_budget() -> anyhow::Result<()> {
+    const MEMBERS: usize = 4096;
+    const BUDGET: usize = 1;
+    let mut source = cluster()?;
+    let first = source.occurrences.first().cloned().expect("fixture member");
+    source.occurrences.resize(MEMBERS, first);
+    let mut used = 0;
+    let page = super::budget_cluster(&source, BUDGET, &mut used).expect("first page");
+    assert_eq!(page.occurrences_total, MEMBERS);
+    assert_eq!(page.occurrences.len(), BUDGET);
+    assert_eq!(used, BUDGET);
+    assert!(page.occurrences_truncated);
+    assert_eq!(page.occurrences.capacity(), BUDGET);
+    Ok(())
+}
