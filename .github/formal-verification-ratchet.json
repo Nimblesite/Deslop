@@ -1,5 +1,5 @@
 {
-  "_doc": "Single source of truth for Deslop's formal verification ratchet. Ratchet only \u2014 never remove a theorem or Kani harness, never shrink a harness domain_bound, never lower a count, never raise a max_rss_mb ceiling, and never introduce sorry/admit or non-core axioms. Enforced by scripts/repository/formal-verification-ratchet.mjs in make lint and make kani.",
+  "_doc": "Single source of truth for Deslop's formal verification ratchet. Ratchet only — never remove a theorem or Kani harness, never shrink a harness domain_bound, never lower a count, never raise a max_rss_mb ceiling, and never introduce sorry/admit or non-core axioms. Enforced by scripts/repository/formal-verification-ratchet.mjs in make lint and make kani.",
   "pins": {
     "lean": "leanprover/lean4:v4.25.0",
     "kani": "0.68.0"
@@ -60,7 +60,7 @@
     "class_split_opposite_bit_iff": "c41a0b6661b42e1081b8f547b61fe9ac8c18b69f4230278ce2657813fbc15f2f",
     "class_split_width_covers_rank": "ab0c4b869887eea29a2bda3a0ea7f23ec75f5869fffd7f2d516cdff19e72ca5e"
   },
-  "min_kani_harnesses": 9,
+  "min_kani_harnesses": 18,
   "kani_harnesses": [
     {
       "name": "disjoint_sets_exact_equivalence_closure",
@@ -115,6 +115,68 @@
       "domain": "3 sets x 6-element universe (masks < 64) x 3 groups",
       "domain_bound": 64,
       "max_rss_mb": 4096
+    },
+    {
+      "name": "max_disagreements_is_exact",
+      "domain": "up to 64 positions at 0.70 support",
+      "domain_bound": 64,
+      "max_rss_mb": 1024
+    },
+    {
+      "name": "min_anchor_count_for_floor_exact",
+      "domain": "u32 conversion, anchor floor and coverage in tenths from 0 to 10",
+      "domain_bound": 10,
+      "max_rss_mb": 1024
+    },
+    {
+      "name": "literal_keys_sound_for_real_literal_text",
+      "domain": "two texts of up to 9 bytes over a, b and newline",
+      "domain_bound": 9,
+      "max_rss_mb": 3072
+    },
+    {
+      "name": "prefix_shingle_count_sound",
+      "domain": "two masks over a 6-element universe",
+      "domain_bound": 64,
+      "max_rss_mb": 1024
+    },
+    {
+      "name": "candidate_exists_matches_linear_scan",
+      "domain": "up to 4 sorted pairs with endpoints 0..7",
+      "domain_bound": 4,
+      "max_rss_mb": 1024
+    },
+    {
+      "name": "transformation_sibling_boundary_sound",
+      "domain": "four identifier byte strings of length up to 4",
+      "domain_bound": 4,
+      "max_rss_mb": 2048
+    },
+    {
+      "name": "index_is_sound_for_every_admitted_pair",
+      "domain": "two 4-slot frontiers drawn from 32 leaf tags",
+      "domain_bound": 4,
+      "max_rss_mb": 4096
+    },
+    {
+      "name": "indexed_walk_matches_brute_force_components",
+      "domain": "4 members, 6 candidate edges and 6 admitted edges",
+      "domain_bound": 4,
+      "max_rss_mb": 2048
+    },
+    {
+      "name": "class_split_sound_and_separates_same_class",
+      "domain": "3 identifiers assigned to 3 rows with split enabled and disabled",
+      "domain_bound": 3,
+      "max_rss_mb": 3072
     }
-  ]
+  ],
+  "kani_file_hashes": {
+    "crates/deslop-index/src/copy_families/proofs.rs": "3f757d15ccb7c0ac9b7d030e69b74f686112c96c7a5784524a145fa1b815276c",
+    "crates/deslop-index/src/disjoint_sets.rs": "01c08536ed5f29cd97f340ba441cb8bbe632e6578e398bc26e6411ef416a4849",
+    "crates/deslop-index/src/gate_math/proofs.rs": "e5d75141a7f70480ac8ef7a5f7cbbeb36a2106fd01b90ee7e591199faa971dc0",
+    "crates/deslop-index/src/posting_bucket.rs": "dbfeb088308a42cafb295b77b67c970f8d12bc4f6b7cb9e6386cc1dcebf11062",
+    "crates/deslop-index/src/recovery_index/proofs.rs": "acac4189636fc43939ec5604c6350d2a164ac032580f0c76646efa66d2bb9fc0",
+    "crates/deslop-index/src/shard_order.rs": "75e27c3997075014439ee2d163e68f4e3499bb731a74c0a36819df136b3e99e2"
+  }
 }

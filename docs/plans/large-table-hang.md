@@ -56,8 +56,8 @@
   - [ ] `posting_tail_shortcut_is_sound` — the tail shortcut never skips an unconnected member.
   - [ ] `copy_families_index_is_exact` — families and order equal the pairwise algorithm.
   - [ ] `disjoint_sets_*`, `map_chunks_preserves_order`, `mostly_shared_*`, `prefix_shingle_count_*`, `min_anchor_count_for_floor_*`, `candidate_exists_*` — the surrounding verifiable code.
-- [ ] Lean 4 in `proofs/`, pinned toolchain, zero `sorry`, built by `make lint`: prefix pigeonhole, prefix filter, anchor bound, half-identity, union-find connectivity equivalence.
-- [ ] `.github/formal-verification-ratchet.json` lists every harness and theorem; `make lint` fails if any disappears or the count drops.
+- [x] Lean 4 in `proofs/`, pinned toolchain, zero `sorry`, built by `make lint`: prefix pigeonhole, prefix filter, anchor bound, half-identity, union-find connectivity equivalence.
+- [x] `.github/formal-verification-ratchet.json` lists every harness and theorem; `make lint` fails if any disappears or the count drops.
 - [ ] Kani and Lean versions are pinned in `ci.yml` and `.devcontainer` like the Rust pin.
 
 ## Tests that prove the hang is gone

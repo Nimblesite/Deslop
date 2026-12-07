@@ -250,3 +250,44 @@ fn indexed_walk_matches_brute_force_components() {
     kani::cover!(expected.len() >= 3);
     assert_eq!(actual.pairs, expected);
 }
+
+/// [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-CLASS-SPLIT] File one actual shared
+/// anchor for each of three symbolic identifiers through the production index.
+/// Opposite postings preserve distinct classes; a split removes same-class pairs.
+#[kani::proof]
+#[kani::unwind(10)]
+fn class_split_sound_and_separates_same_class() {
+    let ids: [u8; 3] = kani::any();
+    for id in ids {
+        kani::assume(id < 3);
+    }
+    let members = ids.map(|id| MemberSummary {
+        leaves: Some(vec![LeafSummary {
+            key: u64::from(id),
+            ..decode_leaf(0)
+        }]),
+        carries_endpoint: false,
+        carried_text_hash: None,
+        carried_shingles: &[],
+    });
+    let classes = super::id_classes::IdClasses::build(&[0], &[0, 1, 2], &members);
+    let [left, right, _] = &members;
+    let file = |member: &MemberSummary<'_>| {
+        let mut keys = MemberKeys::default();
+        classes.file_anchors(
+            member.leaves.as_deref().unwrap_or_default(),
+            &[0],
+            vec![super::RecoveryKey::PosKey { pos: 0, digest: 1 }],
+            &mut keys,
+        );
+        keys
+    };
+    let (left_keys, right_keys) = (file(left), file(right));
+    let split = left_keys.symmetric.is_empty();
+    let distinct = ids[0] != ids[1];
+    let meet = keys_intersect(&left_keys, &right_keys);
+    kani::cover!(split && distinct);
+    kani::cover!(split && !distinct);
+    kani::cover!(!split && distinct);
+    assert_eq!(meet, !split || distinct);
+}
