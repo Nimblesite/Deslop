@@ -6,6 +6,7 @@
 //! preserves encapsulation.
 
 use std::{
+    io::{BufReader, BufWriter, Write},
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -263,12 +264,17 @@ pub(super) fn not_listed_by(
 /// duplicating the literal.
 pub const STATE_FILE_NAME: &str = "live-report.json";
 
-/// [LIVE-SEED-CACHE] Writes `bytes` to `{dir}/live-report.json` via an
-/// atomic tmp-then-rename so readers never see a partial file.
-pub(super) fn atomic_write_json(dir: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let tmp = dir.join("live-report.json.tmp");
-    std::fs::write(&tmp, bytes)?;
-    std::fs::rename(&tmp, dir.join(STATE_FILE_NAME))
+/// [LIVE-SEED-CACHE] Streams the report into its own temporary file. Publish
+/// only after a successful flush so a reader sees one complete generation.
+fn atomic_write_json(dir: &Path, report: &Report) -> std::io::Result<()> {
+    let mut temporary = tempfile::NamedTempFile::new_in(dir)?;
+    {
+        let mut writer = BufWriter::new(temporary.as_file_mut());
+        serde_json::to_writer(&mut writer, report)?;
+        writer.flush()?;
+    }
+    let _published = temporary.persist(dir.join(STATE_FILE_NAME))?;
+    Ok(())
 }
 
 /// [LIVE-SEED-CACHE] Atomically writes `report` to
@@ -285,20 +291,13 @@ pub(super) fn persist_state_file(
         tracing::warn!(%error, "state_file_dir_create_failed");
         return;
     }
-    match serde_json::to_vec(report) {
-        Err(error) => tracing::warn!(%error, "state_file_serialize_failed"),
-        Ok(bytes) => {
-            if let Err(error) = atomic_write_json(&cache_dir, &bytes) {
-                tracing::warn!(%error, "state_file_atomic_write_failed");
-            } else {
-                // [LIVE-CACHE-SEED-KEY] Report first, key second: a
-                // crash between them leaves the previous key, which
-                // either still describes this run or refuses the seed.
-                write_seed_key(root, key);
-                tracing::info!(generation, "state_file_written");
-            }
-        }
+    if let Err(error) = atomic_write_json(&cache_dir, report) {
+        tracing::warn!(%error, "state_file_atomic_write_failed");
+        return;
     }
+    // [LIVE-CACHE-SEED-KEY] Publish the settings key after the completed report.
+    write_seed_key(root, key);
+    tracing::info!(generation, "state_file_written");
 }
 
 /// [LIVE-CACHE-SEED] Best-effort load of `{root}/.deslop/cache/live-report.json`.
@@ -315,8 +314,8 @@ pub(super) fn try_load_cached_report(root: &Path, key: &CacheSeedKey) -> Option<
         delete_incompatible_cached_report(&path);
         return None;
     }
-    let bytes = match std::fs::read(&path) {
-        Ok(bytes) => bytes,
+    let file = match std::fs::File::open(&path) {
+        Ok(file) => file,
         Err(error) => {
             if error.kind() != std::io::ErrorKind::NotFound {
                 tracing::warn!(%error, path = %path.display(), "cached_report_read_failed");
@@ -324,7 +323,7 @@ pub(super) fn try_load_cached_report(root: &Path, key: &CacheSeedKey) -> Option<
             return None;
         }
     };
-    match serde_json::from_slice::<Report>(&bytes) {
+    match serde_json::from_reader::<_, Report>(BufReader::new(file)) {
         Ok(mut report) => {
             normalize_cache_seed_stats(&mut report);
             Some(report)
