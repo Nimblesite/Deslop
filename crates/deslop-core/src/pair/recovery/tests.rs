@@ -116,11 +116,22 @@ where
         (self.weld_fn)(left, right)
     }
 
-    fn group_keys(
-        &self,
+    fn walk_indexed(
+        &mut self,
         members: &[usize],
-    ) -> Result<Vec<deslop_index::recovery_index::MemberKeys>, crate::CoreError> {
-        Ok((self.keys_fn)(members))
+        _parallel_extract: bool,
+        existing: &[CandidatePair],
+    ) -> Result<deslop_index::recovery_index::IndexedWalkOutcome<CandidatePair>, crate::CoreError>
+    {
+        let keys = (self.keys_fn)(members);
+        Ok(deslop_index::recovery_index::walk_indexed_group(
+            &keys,
+            |left_pos, right_pos| super::group_edge_exists(members, left_pos, right_pos, existing),
+            |left_pos, right_pos| {
+                let (&left, &right) = members.get(left_pos).zip(members.get(right_pos))?;
+                (self.weld_fn)(left, right)
+            },
+        ))
     }
 }
 
@@ -138,10 +149,13 @@ fn shared_bucket_keys(members: &[usize]) -> Vec<deslop_index::recovery_index::Me
         .collect()
 }
 
+/// Function pointer type for shared-bucket mock recovery key generation.
+type SharedKeysFn = fn(&[usize]) -> Vec<deslop_index::recovery_index::MemberKeys>;
+
 /// Wraps a test weld closure with sound shared-bucket index keys.
 fn mock_weld<W: FnMut(usize, usize) -> Option<CandidatePair>>(
     weld_fn: W,
-) -> MockWeld<W, fn(&[usize]) -> Vec<deslop_index::recovery_index::MemberKeys>> {
+) -> MockWeld<W, SharedKeysFn> {
     MockWeld {
         weld_fn,
         keys_fn: shared_bucket_keys,
@@ -151,10 +165,7 @@ fn mock_weld<W: FnMut(usize, usize) -> Option<CandidatePair>>(
 /// A weld that joins every pair and counts how often it was asked.
 fn welding_everything(
     probes: &AtomicUsize,
-) -> MockWeld<
-    impl FnMut(usize, usize) -> Option<CandidatePair> + '_,
-    fn(&[usize]) -> Vec<deslop_index::recovery_index::MemberKeys>,
-> {
+) -> MockWeld<impl FnMut(usize, usize) -> Option<CandidatePair> + '_, SharedKeysFn> {
     mock_weld(move |left, right| {
         let _previous = probes.fetch_add(1, Ordering::Relaxed);
         Some(candidate((left, right)))
@@ -165,10 +176,7 @@ fn welding_everything(
 fn welding_equal_hashes<'a>(
     fingerprints: &'a [Fingerprint],
     probes: &'a AtomicUsize,
-) -> MockWeld<
-    impl FnMut(usize, usize) -> Option<CandidatePair> + 'a,
-    fn(&[usize]) -> Vec<deslop_index::recovery_index::MemberKeys>,
-> {
+) -> MockWeld<impl FnMut(usize, usize) -> Option<CandidatePair> + 'a, SharedKeysFn> {
     mock_weld(move |left, right| {
         let hashes = fingerprints
             .get(left)
@@ -191,10 +199,7 @@ fn welding_relations(left: usize, right: usize) -> Option<CandidatePair> {
 }
 
 /// `CopyWeld` wrapper for `welding_relations`.
-fn mock_relations() -> MockWeld<
-    fn(usize, usize) -> Option<CandidatePair>,
-    fn(&[usize]) -> Vec<deslop_index::recovery_index::MemberKeys>,
-> {
+fn mock_relations() -> MockWeld<fn(usize, usize) -> Option<CandidatePair>, SharedKeysFn> {
     let weld_fn: fn(usize, usize) -> Option<CandidatePair> = welding_relations;
     mock_weld(weld_fn)
 }
@@ -492,7 +497,7 @@ fn parity_member_keys(count: usize) -> Vec<deslop_index::recovery_index::MemberK
 // The indexed walk connects exactly what the one-member-at-a-time walk connects
 // and emits the exact same pair list in the exact same order.
 #[test]
-fn the_indexed_walk_matches_the_sequential_walk_exactly() {
+fn the_indexed_walk_matches_the_sequential_walk_exactly() -> Result<(), crate::CoreError> {
     let members: Vec<usize> = (0..PARITY_MEMBERS).collect();
     let existing: Vec<CandidatePair> = members
         .iter()
@@ -508,8 +513,8 @@ fn the_indexed_walk_matches_the_sequential_walk_exactly() {
         weld_fn: welding_parity,
         keys_fn: |slice: &[usize]| parity_member_keys(slice.len()),
     };
-    let indexed_pairs = indexed_group_pairs(&members, &mut idx_weld, &existing, &Probed::default())
-        .expect("parity indexed group walk must succeed");
+    let indexed_pairs =
+        indexed_group_pairs(&members, &mut idx_weld, true, &existing, &Probed::default())?;
     assert!(
         !sequential.is_empty(),
         "the fixture must weld something or the parity proves nothing"
@@ -530,6 +535,7 @@ fn the_indexed_walk_matches_the_sequential_walk_exactly() {
             .all(|pair| parity_welds(pair.left, pair.right)),
         "every emitted pair must be a weld"
     );
+    Ok(())
 }
 
 /// Span of the three-phase root-order fixture (`0..16`, `16..32`, bridge `32`).

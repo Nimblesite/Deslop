@@ -119,6 +119,39 @@ fn index_is_sound_for_every_admitted_pair() {
     assert!(keys_intersect(&left_keys, &right_keys));
 }
 
+/// Merges `joined[..joined_len]` components and `member` into the first joined slot.
+fn merge_joined_masks(
+    comp_masks: &mut [u8; WALK_MEMBERS],
+    comp_count: &mut usize,
+    joined: &[usize; WALK_MEMBERS],
+    joined_len: usize,
+    member: usize,
+) {
+    if joined_len == 0 {
+        if let Some(slot) = comp_masks.get_mut(*comp_count) {
+            *slot = 1_u8 << member;
+            *comp_count += 1;
+        }
+        return;
+    }
+    let first = joined.first().copied().unwrap_or(0);
+    let mut merged_mask = 1_u8 << member;
+    for idx in (1..joined_len).rev() {
+        let rm = joined.get(idx).copied().unwrap_or(0);
+        merged_mask |= comp_masks.get(rm).copied().unwrap_or(0);
+        for shift in rm..comp_count.saturating_sub(1) {
+            let next = comp_masks.get(shift + 1).copied().unwrap_or(0);
+            if let Some(slot) = comp_masks.get_mut(shift) {
+                *slot = next;
+            }
+        }
+        *comp_count = comp_count.saturating_sub(1);
+    }
+    if let Some(slot) = comp_masks.get_mut(first) {
+        *slot |= merged_mask;
+    }
+}
+
 /// Reference brute-force walk for 4-member Kani equivalence proof (allocation-free
 /// bitmask representation of `components: Vec<Vec<usize>>` matching `connected_hash_pairs`).
 fn brute_force_4(
@@ -147,24 +180,13 @@ fn brute_force_4(
                 }
             }
         }
-        if joined_len == 0 {
-            if let Some(slot) = comp_masks.get_mut(comp_count) {
-                *slot = 1_u8 << member;
-                comp_count += 1;
-            }
-            continue;
-        }
-        let first = joined[0];
-        let mut merged_mask = 1_u8 << member;
-        for idx in (1..joined_len).rev() {
-            let rm = joined[idx];
-            merged_mask |= comp_masks.get(rm).copied().unwrap_or(0);
-            for shift in rm..comp_count.saturating_sub(1) {
-                comp_masks[shift] = comp_masks[shift + 1];
-            }
-            comp_count = comp_count.saturating_sub(1);
-        }
-        comp_masks[first] |= merged_mask;
+        merge_joined_masks(
+            &mut comp_masks,
+            &mut comp_count,
+            &joined,
+            joined_len,
+            member,
+        );
     }
     pairs
 }

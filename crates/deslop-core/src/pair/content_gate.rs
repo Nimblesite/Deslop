@@ -16,9 +16,11 @@ use crate::{
 };
 
 mod authored_scope;
+mod group_gate;
 mod literal_bound;
 mod verdict;
 use authored_scope::AuthoredScopeMemo;
+pub(crate) use group_gate::GroupGate;
 use literal_bound::LiteralBoundMemo;
 use verdict::GateVerdict;
 

@@ -86,7 +86,7 @@ impl RealCorpus {
         let seq_pairs = connected_hash_pairs(members, &mut seq_weld, &[], &Probed::default());
         let mut idx_weld = make_weld();
         let idx_probed = Probed::default();
-        let idx_pairs = indexed_group_pairs(members, &mut idx_weld, &[], &idx_probed)
+        let idx_pairs = indexed_group_pairs(members, &mut idx_weld, true, &[], &idx_probed)
             .map_err(|error| error.to_string())?;
         assert_eq!(
             keys(&idx_pairs),
@@ -119,16 +119,16 @@ fn structural_pair_sets_verified_async_core_false_and_zero_embedding() -> Result
 /// [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND] Pins `deslop_index::gate_math`
 /// against the real `CONTENT_SUPPORT_FLOOR` one below, at, and one above boundary.
 #[test]
-fn real_content_support_floor_boundary_for_anchor_count_and_disagreements() {
-    let Some(min_anchors) = min_anchor_count_for_floor(CONTENT_SUPPORT_FLOOR) else {
-        panic!("CONTENT_SUPPORT_FLOOR must have a finite minimum anchor count");
-    };
+fn real_content_support_floor_boundary_for_anchor_count_and_disagreements() -> Result<(), String> {
+    let min_anchors = min_anchor_count_for_floor(CONTENT_SUPPORT_FLOOR)
+        .ok_or("CONTENT_SUPPORT_FLOOR must have a finite minimum anchor count")?;
     assert!(min_anchors > 0);
-    assert!(anchor_weight(min_anchors - 1) < CONTENT_SUPPORT_FLOOR);
+    assert!(anchor_weight(min_anchors.saturating_sub(1)) < CONTENT_SUPPORT_FLOOR);
     assert!(anchor_weight(min_anchors) >= CONTENT_SUPPORT_FLOOR);
-    assert!(anchor_weight(min_anchors + 1) >= CONTENT_SUPPORT_FLOOR);
+    assert!(anchor_weight(min_anchors.saturating_add(1)) >= CONTENT_SUPPORT_FLOOR);
     assert_eq!(max_disagreements(6, CONTENT_SUPPORT_FLOOR), 1);
     assert_eq!(max_disagreements(10, CONTENT_SUPPORT_FLOOR), 3);
+    Ok(())
 }
 
 /// [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND] Unresolved members leave the
@@ -164,8 +164,12 @@ fn order_permutations(len: usize) -> Vec<Vec<usize>> {
         .filter(|idx| idx % 2 == 1)
         .chain((0..len).filter(|idx| idx % 2 == 0))
         .collect();
-    let rot_3: Vec<usize> = (0..len).map(|idx| (idx + 3) % len).collect();
-    let rot_7: Vec<usize> = (0..len).map(|idx| (idx + 7) % len).collect();
+    let rot_3: Vec<usize> = (0..len)
+        .map(|idx| idx.saturating_add(3).checked_rem(len).unwrap_or(0))
+        .collect();
+    let rot_7: Vec<usize> = (0..len)
+        .map(|idx| idx.saturating_add(7).checked_rem(len).unwrap_or(0))
+        .collect();
     vec![forward, reverse, even_odd, odd_even, rot_3, rot_7]
 }
 
@@ -314,6 +318,44 @@ fn indexed_recovery_data_rows_260_rows_matches_sequential_with_subquadratic_prob
     assert!(
         probed * 10 < pairs_in_reach,
         "data-row probes {probed} must stay well below pairs_in_reach {pairs_in_reach}"
+    );
+    Ok(())
+}
+
+/// [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND] Long hex-literal table shape
+/// (13-byte `0x00000000...` literals sharing `"00000000"` shingles across rows)
+/// verifies rarest-first shingle prefix ordering matches sequential bit-for-bit
+/// while pruning universal-prefix collisions.
+#[test]
+fn indexed_recovery_long_hex_literal_table_rarest_shingles_match_sequential() -> Result<(), String>
+{
+    let mut owned: Vec<String> = (0..DIFF_DATA_ROWS)
+        .map(|row| {
+            format!(
+                "pub const KEY_{row:04}: u64 = key_entry(0x00000000{:03x}, \"label_{row:04}\");",
+                row * 16 + 7
+            )
+        })
+        .collect();
+    // Plant near-copy hex literal pair differing only in the last digit (`0x00100000030` vs `...31`).
+    if let Some(slot) = owned.get_mut(15) {
+        *slot = "pub const KEY_0015: u64 = key_entry(0x00100000030, \"label_shared\");".to_owned();
+    }
+    if let Some(slot) = owned.get_mut(215) {
+        *slot = "pub const KEY_0215: u64 = key_entry(0x00100000031, \"label_shared\");".to_owned();
+    }
+    let refs: Vec<&str> = owned.iter().map(String::as_str).collect();
+    let corpus = RealCorpus::from_rust(&refs)?;
+    let members: Vec<usize> = (0..corpus.fingerprints.len()).collect();
+    let (welded, probed) = corpus.verify_indexed_matches_sequential(&members)?;
+    assert!(
+        welded >= 1,
+        "rarest-first shingle prefix must still recover the near-copy hex literal pair"
+    );
+    let pairs_in_reach = DIFF_DATA_ROWS * (DIFF_DATA_ROWS - 1) / 2;
+    assert!(
+        probed * 10 < pairs_in_reach,
+        "rarest-first shingle prefix probes {probed} must stay well below {pairs_in_reach}"
     );
     Ok(())
 }

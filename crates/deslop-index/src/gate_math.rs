@@ -254,7 +254,21 @@ pub fn near_copies(left: &[u8], right: &[u8], floor: f64) -> bool {
             floor,
         );
     }
+    long_shingles_clear_floor(left, right, floor)
+}
+
+/// Heap-shingle fallback for texts exceeding `SHINGLE_BYTES + 1` bytes.
+#[cfg(not(kani))]
+fn long_shingles_clear_floor(left: &[u8], right: &[u8], floor: f64) -> bool {
     shingles_clear_floor(&shingles(left), &shingles(right), floor)
+}
+
+/// Under Kani, exceeding `SHINGLE_BYTES + 1` fails verification rather than
+/// symbolically expanding heap `Vec` growth and sorting.
+#[cfg(kani)]
+fn long_shingles_clear_floor(_left: &[u8], _right: &[u8], _floor: f64) -> bool {
+    kani::assert(false, "Kani harness exceeded short-shingle cap");
+    false
 }
 
 /// How two literal texts compare in positional agreement: near-copies, two

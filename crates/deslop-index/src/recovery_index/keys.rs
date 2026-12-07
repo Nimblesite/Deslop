@@ -1,7 +1,7 @@
 //! Sound witness-tied key extraction for every content-gate route of a
 //! same-hash recovery pair ([FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND]).
 
-use super::summary::{mix_u64, LengthStats, FNV_OFFSET};
+use super::summary::{mix_u64, rarest_shingle_prefix, LengthStats, FNV_OFFSET};
 pub use super::summary::{GroupSummary, LeafKind, LeafSummary, MemberSummary};
 use crate::{
     fnv::sort_small_or_std,
@@ -108,8 +108,8 @@ pub fn extract_member_keys(
         emit_cross_length_keys(leaves, floor, &mut out.symmetric);
     }
     if let Some(stats) = group.stats_for(leaves.len()) {
-        emit_agreement_keys(member, leaves, stats, floor, &mut out);
-        emit_rename_keys(member, leaves, stats, floor, &mut out);
+        emit_agreement_keys(member, leaves, group, stats, floor, &mut out);
+        emit_rename_keys(member, leaves, group, stats, floor, &mut out);
     }
     dedup_member_keys(&mut out);
     out
@@ -142,6 +142,7 @@ fn emit_cross_length_keys(leaves: &[LeafSummary<'_>], floor: f64, out: &mut Vec<
 fn emit_agreement_keys(
     member: &MemberSummary<'_>,
     leaves: &[LeafSummary<'_>],
+    group: &GroupSummary,
     stats: &LengthStats,
     floor: f64,
     out: &mut MemberKeys,
@@ -159,11 +160,11 @@ fn emit_agreement_keys(
         .collect();
     if stats.has_any_multiline_varying {
         for &pos in &stats.varying_by_rarity {
-            emit_position_match_keys(pos, leaves, floor, &mut out.full);
+            emit_position_match_keys(pos, leaves, stats, floor, &mut out.full);
         }
     }
     if non_doc.len() < need {
-        emit_majority_keys(member, leaves.len(), floor, out);
+        emit_majority_keys(member, leaves.len(), group, floor, out);
         return;
     }
     let target = if stats.has_any_multiline_varying {
@@ -172,7 +173,7 @@ fn emit_agreement_keys(
         &mut out.symmetric
     };
     for &pos in non_doc.iter().take(need) {
-        emit_position_match_keys(pos, leaves, floor, target);
+        emit_position_match_keys(pos, leaves, stats, floor, target);
     }
 }
 
@@ -180,6 +181,7 @@ fn emit_agreement_keys(
 fn emit_rename_keys(
     member: &MemberSummary<'_>,
     leaves: &[LeafSummary<'_>],
+    group: &GroupSummary,
     stats: &LengthStats,
     floor: f64,
     out: &mut MemberKeys,
@@ -187,7 +189,7 @@ fn emit_rename_keys(
     let min_anchors = min_anchor_count_for_floor(floor);
     if let Some(min_anchors) = min_anchors {
         if stats.const_authored >= min_anchors {
-            emit_majority_keys(member, leaves.len(), floor, out);
+            emit_majority_keys(member, leaves.len(), group, floor, out);
             return;
         }
         if stats.max_authored >= min_anchors {
@@ -200,7 +202,7 @@ fn emit_rename_keys(
             }
         }
     }
-    emit_consistent_rename_keys(member, leaves, stats, min_anchors, floor, out);
+    emit_consistent_rename_keys(member, leaves, group, stats, min_anchors, floor, out);
 }
 
 /// Emits sound `consistent_rename` keys (half-identity pigeonhole when
@@ -209,6 +211,7 @@ fn emit_rename_keys(
 fn emit_consistent_rename_keys(
     member: &MemberSummary<'_>,
     leaves: &[LeafSummary<'_>],
+    group: &GroupSummary,
     stats: &LengthStats,
     min_anchors: Option<usize>,
     floor: f64,
@@ -226,7 +229,7 @@ fn emit_consistent_rename_keys(
     if v_id <= small_cap {
         emit_small_rename_corroboration_keys(leaves, stats, &mut out.symmetric);
     } else {
-        emit_majority_keys(member, leaves.len(), floor, out);
+        emit_majority_keys(member, leaves.len(), group, floor, out);
     }
 }
 
@@ -254,7 +257,13 @@ fn emit_half_identity_keys(
 
 /// Emits majority-bucket keys partitioned by `carries_endpoint` so carried
 /// endpoints differing in text never collide with each other.
-fn emit_majority_keys(member: &MemberSummary<'_>, len: usize, floor: f64, out: &mut MemberKeys) {
+fn emit_majority_keys(
+    member: &MemberSummary<'_>,
+    len: usize,
+    group: &GroupSummary,
+    floor: f64,
+    out: &mut MemberKeys,
+) {
     let Some(text_hash) = member
         .carries_endpoint
         .then_some(member.carried_text_hash)
@@ -266,20 +275,20 @@ fn emit_majority_keys(member: &MemberSummary<'_>, len: usize, floor: f64, out: &
     };
     out.prefix.push(RecoveryKey::UncarriedMajority(len));
     out.symmetric.push(RecoveryKey::CarriedExact(text_hash));
-    let keep = prefix_len_for_jaccard(member.carried_shingles.len(), floor);
-    out.symmetric.extend(
-        member
-            .carried_shingles
-            .iter()
-            .take(keep)
-            .map(|&shingle| RecoveryKey::CarriedShingle(shingle)),
+    let prefix = rarest_shingle_prefix(
+        member.carried_shingles,
+        Some(&group.carried_shingle_freq),
+        floor,
     );
+    out.symmetric
+        .extend(prefix.into_iter().map(RecoveryKey::CarriedShingle));
 }
 
-/// Emits `PosKey` plus sorted `PosLiteralShingle` prefix for one position.
+/// Emits `PosKey` plus rarest-first `PosLiteralShingle` prefix for one position.
 fn emit_position_match_keys(
     pos: usize,
     leaves: &[LeafSummary<'_>],
+    stats: &LengthStats,
     floor: f64,
     out: &mut Vec<RecoveryKey>,
 ) {
@@ -292,12 +301,11 @@ fn emit_position_match_keys(
         digest: leaf.content_digest(),
     });
     if leaf.kind == LeafKind::Literal && !leaf.shingles.is_empty() {
-        let keep = prefix_len_for_jaccard(leaf.shingles.len(), floor);
+        let prefix = rarest_shingle_prefix(leaf.shingles, stats.shingle_freq_for(pos), floor);
         out.extend(
-            leaf.shingles
-                .iter()
-                .take(keep)
-                .map(|&shingle| RecoveryKey::PosLiteralShingle { pos: slot, shingle }),
+            prefix
+                .into_iter()
+                .map(|shingle| RecoveryKey::PosLiteralShingle { pos: slot, shingle }),
         );
     }
 }

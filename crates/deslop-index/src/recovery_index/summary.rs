@@ -99,16 +99,18 @@ pub struct MemberSummary<'a> {
 
 /// Group-wide structural facts per frontier length `P` computed in one `O(N * P)`
 /// pass before extracting individual member keys.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct GroupSummary {
     /// Whether the group holds more than one distinct resolved frontier length.
     pub has_multiple_lengths: bool,
     /// Per-length classification of constant vs varying positions.
     per_length: Vec<(usize, LengthStats)>,
+    /// Group-wide frequency of each carried-endpoint shingle (rarest-first prefix order).
+    pub(super) carried_shingle_freq: SmallMap<u64, usize>,
 }
 
 /// Constant/varying position statistics for all members sharing frontier length `P`.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub(super) struct LengthStats {
     /// Number of constant authored positions across all members of this length.
     pub(super) const_authored: usize,
@@ -126,6 +128,18 @@ pub(super) struct LengthStats {
     pub(super) has_any_multiline_varying: bool,
     /// True when any varying identifier slot is non-identifier in some member.
     pub(super) has_mixed_pop_at_id: bool,
+    /// Per-varying-literal-position shingle frequency map (rarest-first prefix order).
+    lit_shingle_freq: Vec<(usize, SmallMap<u64, usize>)>,
+}
+
+impl LengthStats {
+    /// Returns the shingle frequency map for varying literal position `pos`, if populated.
+    pub(super) fn shingle_freq_for(&self, pos: usize) -> Option<&SmallMap<u64, usize>> {
+        self.lit_shingle_freq
+            .iter()
+            .find(|(stored, _)| *stored == pos)
+            .map(|(_, freq)| freq)
+    }
 }
 
 impl GroupSummary {
@@ -143,9 +157,11 @@ impl GroupSummary {
                     .map(|indices| (len, summarize_length(len, indices, members)))
             })
             .collect();
+        let carried_shingle_freq = count_carried_shingles(members);
         Self {
             has_multiple_lengths,
             per_length,
+            carried_shingle_freq,
         }
     }
 
@@ -313,12 +329,13 @@ impl LengthAcc {
     }
 
     /// Sorts varying columns rarest-first and builds [`LengthStats`].
-    fn finish(mut self) -> LengthStats {
+    fn finish(mut self, indices: &[usize], members: &[MemberSummary<'_>]) -> LengthStats {
         let by_rarity = |left: &(usize, usize), right: &(usize, usize)| {
             right.0.cmp(&left.0).then_with(|| left.1.cmp(&right.1))
         };
         sort_small_or_std(&mut self.varying_scored, by_rarity);
         sort_small_or_std(&mut self.varying_ids_scored, by_rarity);
+        let lit_shingle_freq = count_position_shingles(&self.varying_lits, indices, members);
         LengthStats {
             const_authored: self.const_authored,
             const_identifiers: self.const_identifiers,
@@ -336,8 +353,79 @@ impl LengthAcc {
             varying_lits: self.varying_lits,
             has_any_multiline_varying: self.has_any_multiline_varying,
             has_mixed_pop_at_id: self.has_mixed_pop_at_id,
+            lit_shingle_freq,
         }
     }
+}
+
+/// Counts carried-endpoint shingle frequencies across all carried members.
+fn count_carried_shingles(members: &[MemberSummary<'_>]) -> SmallMap<u64, usize> {
+    let mut freq = SmallMap::default();
+    for member in members {
+        if member.carries_endpoint {
+            for &shingle in member.carried_shingles {
+                freq.update_or_default(shingle, |count: &mut usize| {
+                    *count = count.saturating_add(1);
+                });
+            }
+        }
+    }
+    freq
+}
+
+/// Counts per-varying-literal-position shingle frequencies across `indices`.
+fn count_position_shingles(
+    varying_lits: &[usize],
+    indices: &[usize],
+    members: &[MemberSummary<'_>],
+) -> Vec<(usize, SmallMap<u64, usize>)> {
+    let mut out = Vec::new();
+    for &pos in varying_lits {
+        let mut freq = SmallMap::default();
+        for &idx in indices {
+            if let Some(leaf) = members
+                .get(idx)
+                .and_then(|member| member.leaves.as_ref())
+                .and_then(|leaves| leaves.get(pos))
+            {
+                for &shingle in leaf.shingles {
+                    freq.update_or_default(shingle, |count: &mut usize| {
+                        *count = count.saturating_add(1);
+                    });
+                }
+            }
+        }
+        if !freq.is_empty() {
+            out.push((pos, freq));
+        }
+    }
+    out
+}
+
+/// Selects the `prefix_len_for_jaccard` rarest shingles under the group-wide
+/// `(frequency, shingle)` total order (`proofs/RecoveryIndex.lean` `prefix_filter_ordered`).
+pub(super) fn rarest_shingle_prefix(
+    shingles: &[u64],
+    freq: Option<&SmallMap<u64, usize>>,
+    floor: f64,
+) -> Vec<u64> {
+    let keep = crate::gate_math::prefix_len_for_jaccard(shingles.len(), floor);
+    if keep == 0 || shingles.is_empty() {
+        return Vec::new();
+    }
+    let Some(freq) = freq.filter(|map| !map.is_empty()) else {
+        return shingles.iter().take(keep).copied().collect();
+    };
+    let mut ranked: Vec<(usize, u64)> = shingles
+        .iter()
+        .map(|&shingle| (freq.get(&shingle).copied().unwrap_or(0), shingle))
+        .collect();
+    sort_small_or_std(&mut ranked, Ord::cmp);
+    ranked
+        .into_iter()
+        .take(keep)
+        .map(|(_, shingle)| shingle)
+        .collect()
 }
 
 /// Computes constant/varying position statistics for one frontier length `len`.
@@ -346,5 +434,5 @@ fn summarize_length(len: usize, indices: &[usize], members: &[MemberSummary<'_>]
     for pos in 0..len {
         acc.record(pos, &summarize_column(pos, indices, members));
     }
-    acc.finish()
+    acc.finish(indices, members)
 }

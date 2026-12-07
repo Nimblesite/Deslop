@@ -67,16 +67,52 @@ fn min_anchor_count_for_floor_exact() {
     assert!(anchor_weight(min_anchors) >= SUPPORT_FLOOR);
 }
 
-/// Verifies the literal-key soundness obligation on one concrete-length pair
-/// `(left, right)` so CBMC constant-folds `len <= 9` and skips unreachable `shingles`.
-fn assert_literal_pair_sound(left: &[u8], right: &[u8]) -> LiteralText {
+/// [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND] For every pair of texts over
+/// `{a, b, \n}` up to 9 bytes, `literal_text(a, b, 0.70) != Different` implies
+/// either both contain `\n` (`Documents`/unusable), or `a == b` (`PosKey`), or
+/// their sorted shingle prefixes intersect (`PosLiteralShingle`).
+#[kani::proof]
+#[kani::unwind(11)]
+fn literal_keys_sound_for_real_literal_text() {
+    let mut left_buf = [b'a'; LITERAL_MAX_LEN];
+    let mut right_buf = [b'a'; LITERAL_MAX_LEN];
+    let left_len: usize = kani::any();
+    let right_len: usize = kani::any();
+    kani::assume(left_len <= LITERAL_MAX_LEN && right_len <= LITERAL_MAX_LEN);
+    for (idx, slot) in left_buf.iter_mut().enumerate() {
+        if idx < left_len {
+            let code: u8 = kani::any();
+            kani::assume(code < 3);
+            *slot = match code {
+                0 => b'a',
+                1 => b'b',
+                _ => NEWLINE,
+            };
+        }
+    }
+    for (idx, slot) in right_buf.iter_mut().enumerate() {
+        if idx < right_len {
+            let code: u8 = kani::any();
+            kani::assume(code < 3);
+            *slot = match code {
+                0 => b'a',
+                1 => b'b',
+                _ => NEWLINE,
+            };
+        }
+    }
+    let left = left_buf.get(..left_len).unwrap_or(&[]);
+    let right = right_buf.get(..right_len).unwrap_or(&[]);
     let verdict = literal_text(left, right, SUPPORT_FLOOR);
+    kani::cover!(verdict == LiteralText::Documents && left_len <= 4 && right_len <= 4);
+    kani::cover!(verdict == LiteralText::NearCopies && left_len == LITERAL_MAX_LEN);
+    kani::cover!(verdict == LiteralText::Different);
     if verdict == LiteralText::Different {
-        return verdict;
+        return;
     }
     let both_unusable = left.contains(&NEWLINE) && right.contains(&NEWLINE);
     if both_unusable || left == right {
-        return verdict;
+        return;
     }
     let (lb, ll) = super::short_shingles_buf(left);
     let (rb, rl) = super::short_shingles_buf(right);
@@ -94,74 +130,6 @@ fn assert_literal_pair_sound(left: &[u8], right: &[u8]) -> LiteralText {
         || (l1 && r0 && lb1 == ra)
         || (l1 && r1 && lb1 == rb1);
     assert!(hits);
-    verdict
-}
-
-/// Dispatches a fixed-length `right` subslice to [`assert_literal_pair_sound`].
-fn check_with_right_len(
-    left: &[u8],
-    right_buf: &[u8; LITERAL_MAX_LEN],
-    right_len: usize,
-) -> LiteralText {
-    match right_len {
-        0 => assert_literal_pair_sound(left, right_buf.split_at(0).0),
-        1 => assert_literal_pair_sound(left, right_buf.split_at(1).0),
-        2 => assert_literal_pair_sound(left, right_buf.split_at(2).0),
-        3 => assert_literal_pair_sound(left, right_buf.split_at(3).0),
-        4 => assert_literal_pair_sound(left, right_buf.split_at(4).0),
-        5 => assert_literal_pair_sound(left, right_buf.split_at(5).0),
-        6 => assert_literal_pair_sound(left, right_buf.split_at(6).0),
-        7 => assert_literal_pair_sound(left, right_buf.split_at(7).0),
-        8 => assert_literal_pair_sound(left, right_buf.split_at(8).0),
-        _ => assert_literal_pair_sound(left, right_buf.split_at(9).0),
-    }
-}
-
-/// [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND] For every pair of texts over
-/// `{a, b, \n}` up to 9 bytes, `literal_text(a, b, 0.70) != Different` implies
-/// either both contain `\n` (`Documents`/unusable), or `a == b` (`PosKey`), or
-/// their sorted shingle prefixes intersect (`PosLiteralShingle`).
-#[kani::proof]
-#[kani::unwind(11)]
-fn literal_keys_sound_for_real_literal_text() {
-    let mut left_buf = [b'a'; LITERAL_MAX_LEN];
-    let mut right_buf = [b'a'; LITERAL_MAX_LEN];
-    let left_len: usize = kani::any();
-    let right_len: usize = kani::any();
-    kani::assume(left_len <= LITERAL_MAX_LEN && right_len <= LITERAL_MAX_LEN);
-    for slot in &mut left_buf {
-        let code: u8 = kani::any();
-        kani::assume(code < 3);
-        *slot = match code {
-            0 => b'a',
-            1 => b'b',
-            _ => NEWLINE,
-        };
-    }
-    for slot in &mut right_buf {
-        let code: u8 = kani::any();
-        kani::assume(code < 3);
-        *slot = match code {
-            0 => b'a',
-            1 => b'b',
-            _ => NEWLINE,
-        };
-    }
-    let verdict = match left_len {
-        0 => check_with_right_len(left_buf.split_at(0).0, &right_buf, right_len),
-        1 => check_with_right_len(left_buf.split_at(1).0, &right_buf, right_len),
-        2 => check_with_right_len(left_buf.split_at(2).0, &right_buf, right_len),
-        3 => check_with_right_len(left_buf.split_at(3).0, &right_buf, right_len),
-        4 => check_with_right_len(left_buf.split_at(4).0, &right_buf, right_len),
-        5 => check_with_right_len(left_buf.split_at(5).0, &right_buf, right_len),
-        6 => check_with_right_len(left_buf.split_at(6).0, &right_buf, right_len),
-        7 => check_with_right_len(left_buf.split_at(7).0, &right_buf, right_len),
-        8 => check_with_right_len(left_buf.split_at(8).0, &right_buf, right_len),
-        _ => check_with_right_len(left_buf.split_at(9).0, &right_buf, right_len),
-    };
-    kani::cover!(verdict == LiteralText::Documents && left_len <= 4 && right_len <= 4);
-    kani::cover!(verdict == LiteralText::NearCopies && left_len == LITERAL_MAX_LEN);
-    kani::cover!(verdict == LiteralText::Different);
 }
 
 /// [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND] For every sorted subset
