@@ -27,8 +27,16 @@ pub const EDITED_COPY_FILE: &str = "ledger_west.dart";
 pub const COPY_LINES: (u64, u64) = (4, 15);
 /// Coordinate rows written to each generated file.
 const COORDINATE_ROWS_PER_FILE: usize = 1_500;
-/// First private-use code point an icon row is given.
-const FIRST_CODE_POINT: usize = 0xe000;
+/// Styles each icon comes in.
+const STYLES_PER_ICON: usize = 4;
+/// The four styles of one icon: font class suffix, name suffix, doc note, and
+/// the first code point of the style's own block.
+const ICON_STYLES: [(&str, &str, &str, usize); STYLES_PER_ICON] = [
+    ("", "", "", 0x1_0000),
+    ("-sharp", "_sharp", " (sharp)", 0x2_0000),
+    ("-round", "_rounded", " (round)", 0x3_0000),
+    ("-outlined", "_outlined", " (outlined)", 0x4_0000),
+];
 /// Multiplier and modulus that spread the x coordinates so no two rows match.
 const X_SPREAD: (usize, usize) = (7_919, 100_003);
 /// Multiplier and modulus that spread the y coordinates.
@@ -89,14 +97,22 @@ fn write(path: &Path, text: &str) -> Result<()> {
     fs::write(path, text).with_context(|| format!("write {}", path.display()))
 }
 
-/// A class of `rows` icon constants, each under its own doc comment.
+/// A class of `rows` icon constants, each under its own doc comment. Icons
+/// come in families of four styles, as Flutter's do, so neighbouring rows
+/// share a name and differ in a suffix and a code point: near copies that
+/// recovery welds into one large component.
 fn icon_table(rows: usize) -> Result<String> {
     let mut text = String::from("abstract final class Icons {\n");
     for row in 0..rows {
-        let code = FIRST_CODE_POINT.saturating_add(row);
+        let family = row / STYLES_PER_ICON;
+        let (font, suffix, note, block) = ICON_STYLES
+            .get(row % STYLES_PER_ICON)
+            .copied()
+            .unwrap_or_default();
+        let code = block.saturating_add(family);
         writeln!(
             text,
-            "  /// <i class=\"material-icons md-36\">icon_{row}</i> &#x2014; material icon named \"icon {row}\".\n  static const IconData icon_{row} = IconData(0x{code:x}, fontFamily: 'MaterialIcons');\n"
+            "  /// <i class=\"material-icons{font} md-36\">icon_{family}</i> &#x2014; material icon named \"icon {family}\"{note}.\n  static const IconData icon_{family}{suffix} = IconData(0x{code:x}, fontFamily: 'MaterialIcons');\n"
         )?;
     }
     text.push_str("}\n");

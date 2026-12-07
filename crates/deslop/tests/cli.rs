@@ -41,6 +41,8 @@ mod report_css;
 mod routing;
 #[path = "cli/summary.rs"]
 mod summary;
+#[path = "cli/table_scaling.rs"]
+mod table_scaling;
 #[path = "cli/thresholds.rs"]
 mod thresholds;
 #[path = "cli/total_include.rs"]
