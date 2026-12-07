@@ -43,9 +43,10 @@ pub(crate) struct ContentMeasurer {
 /// endpoints still fit thousands of entries.
 pub(crate) const ENDPOINT_MEMO_MAX_NODES: usize = 32_768;
 /// One shared read-only fold overlay replaces per-worker copies across the
-/// worker pool, so pooling four workers' node budgets into a single `Arc`
-/// holds small-member folds without thrashing while capping total RAM.
-pub(crate) const SHARED_FOLD_BUDGET_MULTIPLIER: usize = 4;
+/// worker pool and is dropped immediately after the single large fold finishes.
+/// Two million nodes (~30 MiB once in `Arc`) covers 20k+ small-member table
+/// folds without thrashing while still capping giant-window folds.
+pub(crate) const SHARED_FOLD_MAX_NODES: usize = 2_097_152;
 /// Retained hot node mass leaves room for newly encountered frontiers.
 const CONTENT_FRONTIER_HOT_MAX_NODES: usize = ENDPOINT_MEMO_MAX_NODES / 4;
 
@@ -76,7 +77,6 @@ impl ContentMeasurer {
         sources: &HashMap<FileId, Vec<u8>, S>,
         languages: &HashMap<FileId, &'static str, L>,
     ) -> SharedContentMemo {
-        let budget = ENDPOINT_MEMO_MAX_NODES.saturating_mul(SHARED_FOLD_BUDGET_MULTIPLIER);
         let mut map = HashMap::new();
         let mut retained = 0_usize;
         for &fingerprint in endpoints {
@@ -84,7 +84,7 @@ impl ContentMeasurer {
                 continue;
             }
             let weight = node_weight(fingerprint.node_count);
-            if retained.saturating_add(weight) > budget {
+            if retained.saturating_add(weight) > SHARED_FOLD_MAX_NODES {
                 break;
             }
             let measured = member_content(fingerprint, trees, sources, languages).map(Arc::new);

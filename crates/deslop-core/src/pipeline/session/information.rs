@@ -128,6 +128,17 @@ fn same_shape_pair_is_exact(
             .exact_frontier_match(sources)
 }
 
+impl KindFilter<'_> {
+    /// Side of the clone / informational boundary this pass materialises.
+    const fn side(&self) -> crate::buckets::GroupSide {
+        if self.clones {
+            crate::buckets::GroupSide::ClonesOnly
+        } else {
+            crate::buckets::GroupSide::InformationOnly
+        }
+    }
+}
+
 impl ClusterKindJudge for KindFilter<'_> {
     fn kind(&self, members: &[usize]) -> Option<ClusterKind> {
         self.judge
@@ -136,23 +147,14 @@ impl ClusterKindJudge for KindFilter<'_> {
     }
 
     fn groups(&self, members: &[usize]) -> Vec<(Vec<usize>, ClusterKind)> {
-        self.judge
-            .groups(members)
-            .into_iter()
-            .filter(|(_, kind)| kind.is_clone() == self.clones)
-            .collect()
+        self.judge.groups_for(members, self.side())
     }
 
     fn groups_parallel(
         &self,
         members: &[usize],
     ) -> Result<Vec<(Vec<usize>, ClusterKind)>, crate::CoreError> {
-        Ok(self
-            .judge
-            .groups_parallel(members)?
-            .into_iter()
-            .filter(|(_, kind)| kind.is_clone() == self.clones)
-            .collect())
+        self.judge.groups_parallel_for(members, self.side())
     }
 
     fn span_kind(&self, left: &Fingerprint, right: &Fingerprint) -> Option<ClusterKind> {

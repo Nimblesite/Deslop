@@ -148,7 +148,7 @@ const EXACT_RESULT_MEMO_MAX: usize = 16_384;
 const BOUND_RESULT_MEMO_MAX: usize = 16_384;
 
 use crate::{
-    content::{ENDPOINT_MEMO_MAX_NODES, SHARED_FOLD_BUDGET_MULTIPLIER},
+    content::{ENDPOINT_MEMO_MAX_NODES, SHARED_FOLD_MAX_NODES},
     fingerprint::Fingerprint,
     observe::bump,
     pair::SHARED_SUBTREE_MIN_OVERLAP,
@@ -264,7 +264,6 @@ impl<'corpus> OverlapMeasurer<'corpus> {
         trees: &'corpus dyn crate::ast::TreeSource,
         endpoints: &[&Fingerprint],
     ) -> SharedFactsMemo {
-        let budget = ENDPOINT_MEMO_MAX_NODES.saturating_mul(SHARED_FOLD_BUDGET_MULTIPLIER);
         let mut map = HashMap::new();
         let mut retained = 0_usize;
         for &endpoint in endpoints {
@@ -273,7 +272,7 @@ impl<'corpus> OverlapMeasurer<'corpus> {
                 continue;
             }
             let weight = key.4.max(1);
-            if retained.saturating_add(weight) > budget {
+            if retained.saturating_add(weight) > SHARED_FOLD_MAX_NODES {
                 break;
             }
             let _prev = map.insert(key, core::compute_facts(trees, endpoint));

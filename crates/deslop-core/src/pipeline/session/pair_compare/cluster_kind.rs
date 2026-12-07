@@ -440,9 +440,18 @@ impl ClusterKindJudge for ClusterKindMeasurer<'_> {
     /// One memo set serves the whole fold, bounded by `ENDPOINT_MEMO_MAX_NODES`
     /// ([FUSED-SHARED-SUBTREE-MEMO]).
     fn groups(&self, members: &[usize]) -> Vec<(Vec<usize>, ClusterKind)> {
+        self.groups_for(members, crate::buckets::GroupSide::All)
+    }
+
+    /// Like [`ClusterKindJudge::groups`] restricted to `side`.
+    fn groups_for(
+        &self,
+        members: &[usize],
+        side: crate::buckets::GroupSide,
+    ) -> Vec<(Vec<usize>, ClusterKind)> {
         let mut axes = self.lease();
         let large_fold = members.len() > GROUP_MEMO_BYPASS_MEMBERS;
-        let groups = crate::buckets::grouping::group_members(members, |left, right| {
+        let groups = crate::buckets::grouping::group_members_for(members, side, |left, right| {
             let (left_ep, right_ep) = (self.endpoint(left)?, self.endpoint(right)?);
             if large_fold {
                 self.classify_pair(left_ep, right_ep, &mut axes)
@@ -462,8 +471,17 @@ impl ClusterKindJudge for ClusterKindMeasurer<'_> {
         &self,
         members: &[usize],
     ) -> Result<Vec<(Vec<usize>, ClusterKind)>, crate::CoreError> {
+        self.groups_parallel_for(members, crate::buckets::GroupSide::All)
+    }
+
+    /// Like [`ClusterKindJudge::groups_parallel`] restricted to `side`.
+    fn groups_parallel_for(
+        &self,
+        members: &[usize],
+        side: crate::buckets::GroupSide,
+    ) -> Result<Vec<(Vec<usize>, ClusterKind)>, crate::CoreError> {
         if members.len() <= GROUP_MEMO_BYPASS_MEMBERS {
-            return Ok(self.groups(members));
+            return Ok(self.groups_for(members, side));
         }
         let endpoints: Vec<&Fingerprint> = members
             .iter()
@@ -478,6 +496,7 @@ impl ClusterKindJudge for ClusterKindMeasurer<'_> {
         let shared_facts = OverlapMeasurer::prewarm_shared_facts(self.trees, &endpoints);
         crate::buckets::grouping::group_members_parallel(
             members,
+            side,
             &|| self.fresh_axes_with_shared(shared_content.clone(), shared_facts.clone()),
             &|axes, left, right| {
                 let (left_ep, right_ep) = (self.endpoint(left)?, self.endpoint(right)?);

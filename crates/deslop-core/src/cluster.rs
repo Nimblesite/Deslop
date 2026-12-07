@@ -76,18 +76,45 @@ pub trait ClusterKindJudge: Sync {
             .collect()
     }
 
-    /// Parallel fold for large clusters executed outside outer cluster sharding
-    /// so row measurement uses the Step 1 worker pool without nested dispatch.
+    /// Like [`ClusterKindJudge::groups`] restricted to `side`.
+    fn groups_for(
+        &self,
+        members: &[usize],
+        side: crate::buckets::GroupSide,
+    ) -> Vec<(Vec<usize>, ClusterKind)> {
+        self.groups(members)
+            .into_iter()
+            .filter(|(_, kind)| side.matches(*kind))
+            .collect()
+    }
+
+    /// Parallel fold for large clusters outside outer sharding.
     ///
     /// # Errors
     ///
-    /// Returns an error if the shared worker pool fails to initialise or a
-    /// worker panics while measuring pair relations.
+    /// Returns an error if the worker pool fails to initialise or a worker panics.
     fn groups_parallel(
         &self,
         members: &[usize],
     ) -> Result<Vec<(Vec<usize>, ClusterKind)>, crate::CoreError> {
         Ok(self.groups(members))
+    }
+
+    /// Like [`ClusterKindJudge::groups_parallel`] restricted to `side`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the worker pool fails to initialise or a worker panics.
+    fn groups_parallel_for(
+        &self,
+        members: &[usize],
+        side: crate::buckets::GroupSide,
+    ) -> Result<Vec<(Vec<usize>, ClusterKind)>, crate::CoreError> {
+        Ok(self
+            .groups_parallel(members)?
+            .into_iter()
+            .filter(|(_, kind)| side.matches(*kind))
+            .collect())
     }
 
     /// [PIPELINE-CLUSTER-SUBSUME-STRADDLE] The kind of a view the corpus

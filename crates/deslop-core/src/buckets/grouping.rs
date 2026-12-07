@@ -4,6 +4,11 @@ use std::collections::BTreeMap;
 
 use super::ClusterKind;
 
+/// Chunked upper-triangular pair relation storage.
+#[path = "grouping/relations.rs"]
+mod relations;
+use relations::{encode_kind, Relations};
+
 /// Reference occurrence first, followed only by established matching members.
 pub(crate) type KindGroup = (Vec<usize>, ClusterKind);
 
@@ -15,229 +20,84 @@ const CLONE_LEVELS: [ClusterKind; 4] = [
     ClusterKind::LooselySimilar,
 ];
 
-/// Compact 1-byte encoding of `Option<ClusterKind>` for dense upper-triangular storage.
-const KIND_NONE: u8 = 0;
-/// Row chunk size when sharding a large cluster's triangular matrix across workers.
-const PARALLEL_ROW_CHUNK: usize = 16;
 /// Minimum members before emitting a `grouping relations measured` info event.
 const LOG_PAIRS_MIN_MEMBERS: usize = 128;
-/// Encoded `ClusterKind::Identical`.
-const KIND_IDENTICAL: u8 = 1;
-/// Encoded `ClusterKind::NearlyIdentical`.
-const KIND_NEARLY_IDENTICAL: u8 = 2;
-/// Encoded `ClusterKind::SameBehavior`.
-const KIND_SAME_BEHAVIOR: u8 = 3;
-/// Encoded `ClusterKind::LooselySimilar`.
-const KIND_LOOSELY_SIMILAR: u8 = 4;
-/// Encoded `ClusterKind::StructuralOnly`.
-const KIND_STRUCTURAL_ONLY: u8 = 5;
 
-/// Encodes `Option<ClusterKind>` into one byte.
-const fn encode_kind(kind: Option<ClusterKind>) -> u8 {
-    match kind {
-        None => KIND_NONE,
-        Some(ClusterKind::Identical) => KIND_IDENTICAL,
-        Some(ClusterKind::NearlyIdentical) => KIND_NEARLY_IDENTICAL,
-        Some(ClusterKind::SameBehavior) => KIND_SAME_BEHAVIOR,
-        Some(ClusterKind::LooselySimilar) => KIND_LOOSELY_SIMILAR,
-        Some(ClusterKind::StructuralOnly) => KIND_STRUCTURAL_ONLY,
-    }
+/// Which side of the clone / informational boundary a fold materialises.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GroupSide {
+    /// Both clone and informational groups (default for full folds and tests).
+    All,
+    /// Only clone groups (`Identical`, `NearlyIdentical`, `SameBehavior`, `LooselySimilar`).
+    ClonesOnly,
+    /// Only informational (`StructuralOnly`) groups.
+    InformationOnly,
 }
 
-/// Decodes one byte back into `Option<ClusterKind>`.
-const fn decode_kind(code: u8) -> Option<ClusterKind> {
-    match code {
-        KIND_IDENTICAL => Some(ClusterKind::Identical),
-        KIND_NEARLY_IDENTICAL => Some(ClusterKind::NearlyIdentical),
-        KIND_SAME_BEHAVIOR => Some(ClusterKind::SameBehavior),
-        KIND_LOOSELY_SIMILAR => Some(ClusterKind::LooselySimilar),
-        KIND_STRUCTURAL_ONLY => Some(ClusterKind::StructuralOnly),
-        _ => None,
-    }
-}
-
-/// Dense upper-triangular pair relation matrix over `0..count` (`1` byte per pair,
-/// `O(1)` lookup, zero `BTreeMap` node overhead).
-struct Relations {
-    /// Number of members in the cluster.
-    count: usize,
-    /// Packed `ClusterKind` codes for `(row, col)` with `0 <= row < col < count`.
-    cells: Vec<u8>,
-    /// Per-encoded-kind pair counts (`1..=5`) to skip absent levels in `O(1)`.
-    kind_counts: [usize; 6],
-}
-
-impl Relations {
-    /// Measures every pair `(row, col)` once in slice order.
-    fn measure(
-        members: &[usize],
-        compare: &mut impl FnMut(usize, usize) -> Option<ClusterKind>,
-    ) -> Self {
-        let count = members.len();
-        let total = count.saturating_mul(count.saturating_sub(1)) / 2;
-        let mut cells = Vec::with_capacity(total);
-        let mut kind_counts = [0_usize; 6];
-        for (row, &left) in members.iter().enumerate() {
-            for &right in members.iter().skip(row.saturating_add(1)) {
-                let code = encode_kind(compare(left.min(right), left.max(right)));
-                cells.push(code);
-                if let Some(slot) = kind_counts.get_mut(usize::from(code)) {
-                    *slot = slot.saturating_add(1);
-                }
-            }
-        }
-        Self {
-            count,
-            cells,
-            kind_counts,
+impl GroupSide {
+    /// Whether `kind` belongs to this side of the clone / informational boundary.
+    #[must_use]
+    pub const fn matches(self, kind: ClusterKind) -> bool {
+        match self {
+            Self::All => true,
+            Self::ClonesOnly => kind.is_clone(),
+            Self::InformationOnly => !kind.is_clone(),
         }
     }
-
-    /// Measures every pair `(row, col)` across workers in chunks of rows,
-    /// reassembling rows in exact `0..count` order ([PIPELINE-DETERMINISM]).
-    fn measure_parallel<W: Send>(
-        members: &[usize],
-        open: &(impl Fn() -> W + Sync),
-        compare: &(impl Fn(&mut W, usize, usize) -> Option<ClusterKind> + Sync),
-    ) -> Result<Self, crate::CoreError> {
-        let count = members.len();
-        let row_indices: Vec<usize> = (0..count).collect();
-        let workers = crate::shard::worker_count(count, std::num::NonZeroUsize::MIN);
-        let (chunks, worker_states) = crate::shard::map_chunks(
-            row_indices.chunks(PARALLEL_ROW_CHUNK),
-            workers,
-            open,
-            |state, rows: &[usize]| measure_row_chunk(rows, members, state, compare),
-        )?;
-        drop(worker_states);
-        let total = count.saturating_mul(count.saturating_sub(1)) / 2;
-        let mut cells = Vec::with_capacity(total);
-        let mut kind_counts = [0_usize; 6];
-        for (chunk_cells, chunk_counts) in chunks {
-            cells.extend_from_slice(&chunk_cells);
-            for (dst, src) in kind_counts.iter_mut().zip(chunk_counts) {
-                *dst = dst.saturating_add(src);
-            }
-        }
-        Ok(Self {
-            count,
-            cells,
-            kind_counts,
-        })
-    }
-
-    /// Flat upper-triangular index for `row < col`.
-    fn flat_index(&self, row: usize, col: usize) -> usize {
-        let before = row.saturating_mul(
-            self.count
-                .saturating_mul(2)
-                .saturating_sub(row)
-                .saturating_sub(1),
-        ) / 2;
-        before.saturating_add(col.saturating_sub(row).saturating_sub(1))
-    }
-
-    /// The measured relation between local positions `left_pos` and `right_pos`.
-    fn get(&self, left_pos: usize, right_pos: usize) -> Option<ClusterKind> {
-        if left_pos == right_pos {
-            return None;
-        }
-        let (row, col) = if left_pos < right_pos {
-            (left_pos, right_pos)
-        } else {
-            (right_pos, left_pos)
-        };
-        self.cells
-            .get(self.flat_index(row, col))
-            .copied()
-            .and_then(decode_kind)
-    }
-
-    /// Count of measured pairs having `kind`.
-    fn count_of(&self, kind: ClusterKind) -> usize {
-        self.kind_counts
-            .get(usize::from(encode_kind(Some(kind))))
-            .copied()
-            .unwrap_or(0)
-    }
-}
-
-/// Evaluates one chunk of upper-triangular rows `(row, col)` with `col > row`.
-fn measure_row_chunk<W>(
-    rows: &[usize],
-    members: &[usize],
-    state: &mut W,
-    compare: &(impl Fn(&mut W, usize, usize) -> Option<ClusterKind> + Sync),
-) -> (Vec<u8>, [usize; 6]) {
-    let mut cells = Vec::new();
-    let mut counts = [0_usize; 6];
-    for &row in rows {
-        let Some(&left) = members.get(row) else {
-            continue;
-        };
-        for &right in members.iter().skip(row.saturating_add(1)) {
-            let code = encode_kind(compare(state, left.min(right), left.max(right)));
-            cells.push(code);
-            if let Some(slot) = counts.get_mut(usize::from(code)) {
-                *slot = slot.saturating_add(1);
-            }
-        }
-    }
-    (cells, counts)
 }
 
 /// Forms clone groups and informational groups without treating missing
 /// edges as copies ([CLONE-KIND-FOLD-EXHAUSTIVE]).
-///
-/// Each clone level is a star cover: while a relation of exactly that kind
-/// sits in no group, the smallest member holding one becomes a reference,
-/// and its group is every member related to it at that kind or stronger.
-/// The star is at least as strong as the level, so it closes every open
-/// relation between two of its members, not only those to its reference.
-/// Every group states only relations measured against its reference, every
-/// measured clone relation lands in a group, and each lands in a group as
-/// strong as itself.
+#[cfg(test)]
 pub(crate) fn group_members(
     members: &[usize],
     mut compare: impl FnMut(usize, usize) -> Option<ClusterKind>,
 ) -> Vec<KindGroup> {
-    let relations = Relations::measure(members, &mut compare);
-    finish_groups(members, &relations)
+    let mut relations = Relations::measure(members, &mut compare);
+    finish_groups(members, &mut relations, GroupSide::All)
 }
 
-/// Parallel twin of [`group_members`] that shards `measure` rows across the
+/// Like [`group_members`] but computes only the requested [`GroupSide`].
+pub(crate) fn group_members_for(
+    members: &[usize],
+    side: GroupSide,
+    mut compare: impl FnMut(usize, usize) -> Option<ClusterKind>,
+) -> Vec<KindGroup> {
+    let mut relations = Relations::measure(members, &mut compare);
+    finish_groups(members, &mut relations, side)
+}
+
+/// Parallel twin of [`group_members_for`] that shards `measure` rows across the
 /// Step 1 worker pool while producing the exact same groups in the exact same order.
 pub(crate) fn group_members_parallel<W: Send>(
     members: &[usize],
+    side: GroupSide,
     open: &(impl Fn() -> W + Sync),
     compare: &(impl Fn(&mut W, usize, usize) -> Option<ClusterKind> + Sync),
 ) -> Result<Vec<KindGroup>, crate::CoreError> {
-    let relations = Relations::measure_parallel(members, open, compare)?;
-    Ok(finish_groups(members, &relations))
+    let mut relations = Relations::measure_parallel(members, open, compare)?;
+    Ok(finish_groups(members, &mut relations, side))
 }
 
-/// Runs star cover + informational grouping over pre-measured `relations`.
-fn finish_groups(members: &[usize], relations: &Relations) -> Vec<KindGroup> {
+/// Runs star cover and/or informational grouping over pre-measured `relations`.
+fn finish_groups(members: &[usize], relations: &mut Relations, side: GroupSide) -> Vec<KindGroup> {
     let mut groups: BTreeMap<Vec<usize>, KindGroup> = BTreeMap::new();
-    let mut in_group = vec![false; members.len()];
-    for level in CLONE_LEVELS {
-        if relations.count_of(level) > 0 {
-            cover_level(members, relations, level, &mut in_group, &mut groups);
-        }
-    }
-    if relations.count_of(ClusterKind::StructuralOnly) > 0 {
-        for ref_pos in 0..members.len() {
-            let (positions, information) =
-                star(ref_pos, members, relations, |kind| !kind.is_clone());
-            if positions.len() > 1 {
-                insert_group(&mut groups, information);
+    if side != GroupSide::InformationOnly {
+        let mut order: Vec<usize> = (0..members.len()).collect();
+        order.sort_by_key(|&pos| (members.get(pos).copied().unwrap_or(0), pos));
+        for level in CLONE_LEVELS {
+            if relations.count_of(level) > 0 {
+                cover_level(members, &order, relations, level, &mut groups);
             }
         }
+    }
+    if side != GroupSide::ClonesOnly && relations.count_of(ClusterKind::StructuralOnly) > 0 {
+        collect_information_groups(members, relations, &mut groups);
     }
     if members.len() > LOG_PAIRS_MIN_MEMBERS {
         tracing::info!(
             members = members.len(),
-            pairs = relations.cells.len(),
+            pairs = relations.total_pairs(),
             groups = groups.len(),
             "grouping relations measured"
         );
@@ -245,63 +105,55 @@ fn finish_groups(members: &[usize], relations: &Relations) -> Vec<KindGroup> {
     groups.into_values().collect()
 }
 
-/// One open pair at `level`, ordered by canonical member IDs `(min_id, max_id)`.
-type OpenPair = (usize, usize, usize, usize);
-
-/// Publishes stars until every relation of exactly `level` sits in one.
+/// Publishes stars until every relation of exact `level` sits in one, scanning
+/// local positions in ascending canonical member-id order without materialising
+/// a quadratic open-pair list.
 fn cover_level(
     members: &[usize],
-    relations: &Relations,
+    order: &[usize],
+    relations: &mut Relations,
     level: ClusterKind,
-    in_group: &mut [bool],
     groups: &mut BTreeMap<Vec<usize>, KindGroup>,
 ) {
-    let mut open = collect_open_pairs(members, relations, level);
-    while let Some(&(_, _, ref_pos, _)) = open.first() {
+    let target = encode_kind(Some(level));
+    let mut remaining = relations.count_of(level);
+    for &ref_pos in order {
+        if remaining == 0 {
+            break;
+        }
+        if !relations.has_open_pair(ref_pos, target) {
+            continue;
+        }
         let (positions, clones) = star(ref_pos, members, relations, |kind| {
             kind.strength() >= level.strength()
         });
-        mark_positions(in_group, &positions, true);
-        open.retain(|&(_, _, left_pos, right_pos)| {
-            !(in_group.get(left_pos).copied().unwrap_or(false)
-                && in_group.get(right_pos).copied().unwrap_or(false))
-        });
-        mark_positions(in_group, &positions, false);
+        if positions.len() == members.len() {
+            insert_group(groups, clones);
+            break;
+        }
+        remaining = remaining.saturating_sub(relations.close_pairs(&positions, target));
         insert_group(groups, clones);
     }
 }
 
-/// Collects every pair with exact `level` sorted by `(min_member, max_member)`.
-fn collect_open_pairs(
+/// Publishes informational (`StructuralOnly`) star groups, short-circuiting a
+/// pure shape-only clique where every reference yields the identical member set.
+fn collect_information_groups(
     members: &[usize],
     relations: &Relations,
-    level: ClusterKind,
-) -> Vec<OpenPair> {
-    let target = encode_kind(Some(level));
-    let mut open = Vec::with_capacity(relations.count_of(level));
-    let mut flat = 0_usize;
-    for (row, &left) in members.iter().enumerate() {
-        for (col, &right) in members.iter().enumerate().skip(row.saturating_add(1)) {
-            if relations.cells.get(flat).copied() == Some(target) {
-                let entry = if left <= right {
-                    (left, right, row, col)
-                } else {
-                    (right, left, col, row)
-                };
-                open.push(entry);
-            }
-            flat = flat.saturating_add(1);
-        }
+    groups: &mut BTreeMap<Vec<usize>, KindGroup>,
+) {
+    if relations.count_of(ClusterKind::StructuralOnly) == relations.total_pairs()
+        && members.len() > 1
+    {
+        let (_, information) = star(0, members, relations, |kind| !kind.is_clone());
+        insert_group(groups, information);
+        return;
     }
-    open.sort_unstable();
-    open
-}
-
-/// Sets `in_group[pos] = value` for every `pos` in `positions`.
-fn mark_positions(in_group: &mut [bool], positions: &[usize], value: bool) {
-    for &pos in positions {
-        if let Some(flag) = in_group.get_mut(pos) {
-            *flag = value;
+    for ref_pos in 0..members.len() {
+        let (positions, information) = star(ref_pos, members, relations, |kind| !kind.is_clone());
+        if positions.len() > 1 {
+            insert_group(groups, information);
         }
     }
 }
@@ -472,5 +324,71 @@ mod tests {
                 (vec![1, 2, 3], ClusterKind::NearlyIdentical),
             ]
         );
+    }
+
+    #[test]
+    fn parallel_and_side_filtered_folds_match_sequential_across_chunk_boundaries(
+    ) -> Result<(), crate::CoreError> {
+        const MEMBER_COUNT: usize = 40;
+        const ID_STRIDE: usize = 7;
+        const MOD_BUCKETS: usize = 6;
+        let members: Vec<usize> = (0..MEMBER_COUNT)
+            .map(|idx| (MEMBER_COUNT - idx) * ID_STRIDE)
+            .collect();
+        let classify = |left: usize, right: usize| -> Option<ClusterKind> {
+            match (left.wrapping_add(right.wrapping_mul(3))) % MOD_BUCKETS {
+                0 => None,
+                1 => Some(ClusterKind::Identical),
+                2 => Some(ClusterKind::NearlyIdentical),
+                3 => Some(ClusterKind::SameBehavior),
+                4 => Some(ClusterKind::LooselySimilar),
+                _ => Some(ClusterKind::StructuralOnly),
+            }
+        };
+        let sequential = group_members(&members, classify);
+        let parallel_all =
+            group_members_parallel(&members, GroupSide::All, &|| (), &|(), l, r| classify(l, r))?;
+        let parallel_clones =
+            group_members_parallel(&members, GroupSide::ClonesOnly, &|| (), &|(), l, r| {
+                classify(l, r)
+            })?;
+        let parallel_info =
+            group_members_parallel(&members, GroupSide::InformationOnly, &|| (), &|(), l, r| {
+                classify(l, r)
+            })?;
+        assert_eq!(parallel_all, sequential);
+        let expected_clones: Vec<KindGroup> = sequential
+            .iter()
+            .filter(|(_, kind)| kind.is_clone())
+            .cloned()
+            .collect();
+        let expected_info: Vec<KindGroup> = sequential
+            .iter()
+            .filter(|(_, kind)| !kind.is_clone())
+            .cloned()
+            .collect();
+        assert_eq!(parallel_clones, expected_clones);
+        assert_eq!(parallel_info, expected_info);
+        Ok(())
+    }
+
+    #[test]
+    fn large_full_cliques_fold_into_single_group() -> Result<(), crate::CoreError> {
+        const CLIQUE_SIZE: usize = 300;
+        let members: Vec<usize> = (0..CLIQUE_SIZE).collect();
+        let clone_groups =
+            group_members_parallel(&members, GroupSide::ClonesOnly, &|| (), &|(), _, _| {
+                Some(ClusterKind::NearlyIdentical)
+            })?;
+        assert_eq!(
+            clone_groups,
+            vec![(members.clone(), ClusterKind::NearlyIdentical)]
+        );
+        let info_groups =
+            group_members_parallel(&members, GroupSide::InformationOnly, &|| (), &|(), _, _| {
+                Some(ClusterKind::StructuralOnly)
+            })?;
+        assert_eq!(info_groups, vec![(members, ClusterKind::StructuralOnly)]);
+        Ok(())
     }
 }

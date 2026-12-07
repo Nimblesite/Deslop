@@ -12,8 +12,7 @@ pub(crate) mod recovery_keys;
 mod rename;
 
 pub(crate) use cache::{
-    ContentMeasurer, ContentPair, SharedContentMemo, ENDPOINT_MEMO_MAX_NODES,
-    SHARED_FOLD_BUDGET_MULTIPLIER,
+    ContentMeasurer, ContentPair, SharedContentMemo, ENDPOINT_MEMO_MAX_NODES, SHARED_FOLD_MAX_NODES,
 };
 use core_frontier::joined_content;
 use frontier::{
