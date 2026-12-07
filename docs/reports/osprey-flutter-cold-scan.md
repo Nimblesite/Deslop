@@ -63,11 +63,14 @@ The pinned Lean build and axiom checks passed for 23 theorems. Local Kani runs r
 | `posting_tail_shortcut_is_sound` | 211.63 | 2511 | 4096 |
 | `mostly_shared_min_bound_and_symmetry` | 8.74 | 243 | 512 |
 | `prefix_len_for_copy_share_sound` | 6.09 | 285 | 512 |
-| `max_disagreements_is_exact` | 39.24 | 399 | 1024 |
-| `min_anchor_count_for_floor_exact` | 12.34 | 300 | 1024 |
-| `literal_keys_sound_for_real_literal_text` | 47.17 | 804 | 3072 |
-| `prefix_shingle_count_sound` | 26.74 | 642 | 1024 |
-| `candidate_exists_matches_linear_scan` | 19.95 | 257 | 1024 |
-| `transformation_sibling_boundary_sound` | 17.06 | 515 | 2048 |
+| `max_disagreements_is_exact` | 19.23 | 398 | 1024 |
+| `min_anchor_count_for_floor_exact` | 6.29 | 140 | 1024 |
+| `literal_keys_sound_for_real_literal_text` | 33.93 | 878 | 3072 |
+| `prefix_shingle_count_sound` | 19.96 | 634 | 1024 |
+| `candidate_exists_matches_linear_scan` | 5.70 | 234 | 1024 |
+| `transformation_sibling_boundary_sound` | 13.15 | 511 | 2048 |
 
 Outstanding harnesses: `map_chunks_preserves_order`, `copy_families_index_is_exact`, `sets_are_copies_index_is_exact`, `some_pair_copied_across_groups_is_exact`, `index_is_sound_for_every_admitted_pair`, `indexed_walk_matches_brute_force_components`, `class_split_sound_and_separates_same_class`.
+
+
+CBMC reported probable memory exhaustion for `map_chunks_preserves_order`, `sets_are_copies_index_is_exact`. Both exited 1 without a counterexample. The other 5 outstanding harnesses were interrupted for the deadline. [Verifier bug #698](https://github.com/Nimblesite/Deslop/issues/698)
