@@ -8,7 +8,7 @@ use std::{
 
 use super::{
     super::frontier::{leaf_bytes, MemberContent, Population},
-    affirming_literal_count, rename_mapping, LiteralEchoes, RenameInputs, RenameMapping,
+    affirming_literal_count, RenameInputs, RenameMapping,
 };
 use crate::{content::PairScope, state::FileId};
 
@@ -39,31 +39,41 @@ pub(super) fn is_consistent<S: BuildHasher>(
     sources: &HashMap<FileId, Vec<u8>, S>,
     scope: PairScope,
     inputs: &RenameInputs,
+    base_mapping: &RenameMapping,
 ) -> bool {
     let RenameInputs {
         positions,
         echoes,
-        identifiers,
+        id_counts,
+        ..
     } = inputs;
-    let mapping = rename_mapping(
-        identifiers,
-        &corroboration(canonical, member, sources, echoes),
-    );
+    if base_mapping.constrained != base_mapping.explained {
+        return false;
+    }
     let affirming = affirming_literal_count(positions, echoes);
-    tracing::trace!(
-        constrained = mapping.constrained,
-        explained = mapping.explained,
-        renamed = mapping.renamed,
-        corroborated = mapping.corroborated,
-        identity = mapping.identity,
-        aligned_literals = positions.len(),
-        affirming_literals = affirming,
-        core = scope.core,
-        "rename consistency mapping"
-    );
-    mapping.constrained == mapping.explained
-        && mapping.corroborated > 0
-        && keeps_its_vocabulary(scope, &mapping, positions.len(), affirming)
+    if !keeps_its_vocabulary(scope, base_mapping, positions.len(), affirming) {
+        return false;
+    }
+    if base_mapping.corroborated > 0 {
+        return true;
+    }
+    if id_counts.len() < 2 {
+        return false;
+    }
+    has_transformation_sibling(canonical, member, sources)
+}
+
+/// True when at least two distinct substituted identifier pairs share a
+/// stripped transformation core, corroborating both under a contradiction-free
+/// bijection.
+fn has_transformation_sibling<S: BuildHasher>(
+    canonical: &MemberContent,
+    member: &MemberContent,
+    sources: &HashMap<FileId, Vec<u8>, S>,
+) -> bool {
+    let cores = substitution_cores(canonical, member, sources);
+    let mut seen = std::collections::BTreeSet::new();
+    cores.into_values().any(|core| !seen.insert(core))
 }
 
 /// The vocabulary clause: a copy keeps at least as many names as it
@@ -77,49 +87,6 @@ fn keeps_its_vocabulary(
 ) -> bool {
     let literals_vouch = aligned_literals == 0 || affirming_literals > 0;
     (scope.core && literals_vouch) || mapping.identity >= mapping.renamed
-}
-
-/// Corroboration per substituted identifier pair: literal echoes of the
-/// substitution plus its transformation siblings, both counted toward
-/// the repetition [`rename_mapping`] demands.
-fn corroboration<S: BuildHasher>(
-    canonical: &MemberContent,
-    member: &MemberContent,
-    sources: &HashMap<FileId, Vec<u8>, S>,
-    echoes: &LiteralEchoes,
-) -> BTreeMap<(u64, u64), usize> {
-    let mut counts = echoes.per_substitution.clone();
-    for (keys, siblings) in transformation_siblings(canonical, member, sources) {
-        let slot = counts.entry(keys).or_insert(0_usize);
-        *slot = slot.saturating_add(siblings);
-    }
-    counts
-}
-
-/// Per substituted identifier pair, how many *other* distinct
-/// substitutions of the pair apply the same transformation — the bytes
-/// left once the shared prefix and suffix are stripped.
-/// `STREAM_CRYPTO_PROTO_TLSv1_0 -> CURL_SSLVERSION_TLSv1_0` and its
-/// `_1` and `_2` siblings are one rename of a prefix seen three times,
-/// and corroborate one another exactly as a repeated symbol would.
-fn transformation_siblings<S: BuildHasher>(
-    canonical: &MemberContent,
-    member: &MemberContent,
-    sources: &HashMap<FileId, Vec<u8>, S>,
-) -> BTreeMap<(u64, u64), usize> {
-    let cores = substitution_cores(canonical, member, sources);
-    let mut by_core: BTreeMap<(Vec<u8>, Vec<u8>), usize> = BTreeMap::new();
-    for core in cores.values() {
-        let slot = by_core.entry(core.clone()).or_insert(0_usize);
-        *slot = slot.saturating_add(1);
-    }
-    cores
-        .into_iter()
-        .map(|(keys, core)| {
-            let siblings = by_core.get(&core).copied().unwrap_or_default();
-            (keys, siblings.saturating_sub(1))
-        })
-        .collect()
 }
 
 /// The distinct substituted identifier pairs of the aligned frontiers,

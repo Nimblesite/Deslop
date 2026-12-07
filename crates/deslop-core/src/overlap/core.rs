@@ -436,6 +436,31 @@ impl<'corpus> OverlapMeasurer<'corpus> {
         self.facts(endpoint).single_emitted
     }
 
+    /// True when two Merkle-equal endpoints' entire frontiers are already
+    /// their exact aligned core (`[(left, right)]` or 1:1 emitted sibling
+    /// windows without external call targets or composite literal groups),
+    /// letting callers skip `aligned_core` and `joined_content`.
+    pub(crate) fn whole_is_aligned_core(
+        &mut self,
+        left: &Fingerprint,
+        right: &Fingerprint,
+        has_external_calls: bool,
+        has_literal_groups: bool,
+    ) -> bool {
+        if left.hash != right.hash {
+            return false;
+        }
+        let left_facts = self.facts(left);
+        let right_facts = self.facts(right);
+        if left_facts.single_emitted && right_facts.single_emitted {
+            return true;
+        }
+        !has_external_calls
+            && !has_literal_groups
+            && left_facts.emitted_window_len > 1
+            && left_facts.emitted_window_len == right_facts.emitted_window_len
+    }
+
     /// The endpoint's heaviest authored literal
     /// ([FUSED-CONTENT-GATE-LITERAL-BOUND]), resolved once per endpoint.
     pub(crate) fn heaviest_literal(&mut self, endpoint: &Fingerprint) -> Option<HeaviestLiteral> {
@@ -485,9 +510,25 @@ pub(super) fn compute_facts(
         matches!(nodes, [node] if !is_viewless_root(None, node)
             && !is_literal_data_subtree(node))
     });
+    let emitted_window_len = nodes
+        .as_deref()
+        .filter(|nodes| {
+            nodes.len() > 1
+                && nodes
+                    .iter()
+                    .all(|node| !is_viewless_root(None, node) && !is_literal_data_subtree(node))
+                && nodes
+                    .iter()
+                    .map(|node| node.subtree_node_count())
+                    .sum::<usize>()
+                    == endpoint.node_count
+        })
+        .and_then(|nodes| u16::try_from(nodes.len()).ok())
+        .unwrap_or(0);
     EndpointFacts {
         resolvable,
         single_emitted,
+        emitted_window_len,
         heaviest_literal: heaviest_literal(tree_index, endpoint),
     }
 }
@@ -500,6 +541,9 @@ pub(super) struct EndpointFacts {
     pub(super) resolvable: bool,
     /// Whether the endpoint is one emitted node.
     single_emitted: bool,
+    /// Sibling count when every node in a multi-sibling window is emitted and
+    /// sums to `endpoint.node_count`, or `0` otherwise.
+    emitted_window_len: u16,
     /// The endpoint's heaviest authored literal.
     heaviest_literal: Option<HeaviestLiteral>,
 }

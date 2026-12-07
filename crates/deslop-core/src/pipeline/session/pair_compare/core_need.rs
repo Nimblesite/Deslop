@@ -2,7 +2,8 @@
 
 use super::{CoreCopy, Measurements, PairAxes, ResolvedPair};
 use crate::{
-    content::{ContentPair, PairScope},
+    buckets::CONTENT_SUPPORT_FLOOR,
+    content::{ContentContradiction, ContentPair, PairScope},
     overlap::judge_core,
     pair::{SHARED_SUBTREE_MIN_JACCARD, SHARED_SUBTREE_MIN_NODE_COUNT, SHARED_SUBTREE_MIN_OVERLAP},
     pipeline::PipelineSession,
@@ -15,20 +16,56 @@ pub(super) fn verdict(
     pair: &ResolvedPair<'_>,
     axes: &mut PairAxes<'_>,
     content: &ContentPair,
+    measured: Measurements,
+    interior: bool,
 ) -> CoreCopy {
-    let core = axes
-        .overlap
-        .aligned_core(pair.left.fingerprint, pair.right.fingerprint);
+    let floor = usize::try_from(session.min_nodes).unwrap_or(usize::MAX);
+    let smaller_nodes = pair
+        .left
+        .fingerprint
+        .node_count
+        .min(pair.right.fingerprint.node_count);
+    if smaller_nodes < floor {
+        return CoreCopy::Absent;
+    }
+    if matches!(
+        measured.content.contradiction,
+        ContentContradiction::OperatorSubstitution | ContentContradiction::CallTargetSubstitution
+    ) {
+        return CoreCopy::from(false, measured.content.contradiction);
+    }
     let scope = PairScope {
         same_file: !pair.cross_file(),
         interior: false,
         core: true,
     };
-    let floor = usize::try_from(session.min_nodes).unwrap_or(usize::MAX);
-    let measured = judge_core(&core, floor, || {
+    if measured.merkle_equal
+        && axes.overlap.whole_is_aligned_core(
+            pair.left.fingerprint,
+            pair.right.fingerprint,
+            content.has_external_calls(),
+            content.has_literal_groups(),
+        )
+    {
+        if !interior && !content.has_substituted_identifiers() {
+            return CoreCopy::from(
+                measured.content.clears(CONTENT_SUPPORT_FLOOR),
+                measured.content.contradiction,
+            );
+        }
+        let evidence = content.whole_as_core(&session.sources, scope);
+        return CoreCopy::from(
+            evidence.clears(CONTENT_SUPPORT_FLOOR),
+            evidence.contradiction,
+        );
+    }
+    let core = axes
+        .overlap
+        .aligned_core(pair.left.fingerprint, pair.right.fingerprint);
+    let core_verdict = judge_core(&core, floor, || {
         content.core(&core, &session.sources, scope)
     });
-    CoreCopy::from(measured.copy, measured.evidence.contradiction)
+    CoreCopy::from(core_verdict.copy, core_verdict.evidence.contradiction)
 }
 
 /// [FUSED-SHARED-SUBTREE-CORE-NEED] Whether any admission or category

@@ -259,6 +259,9 @@ fn covers_relations_sorted(
             .iter()
             .all(|member| container_key.binary_search(member).is_ok());
     }
+    if members.len() > 1 {
+        return false;
+    }
     members
         .iter()
         .all(|member| *member == cover_reference && container_key.binary_search(reference).is_ok())

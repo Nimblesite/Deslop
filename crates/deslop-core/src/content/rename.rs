@@ -58,17 +58,115 @@ pub(super) fn rename_axes<S: BuildHasher>(
     sources: &HashMap<FileId, Vec<u8>, S>,
     scope: PairScope,
 ) -> (f64, bool) {
-    RenameInputs::measure(canonical, member, sources).map_or((0.0, false), |inputs| {
-        (
-            rename_consistency(&inputs, scope),
-            consistent::is_consistent(canonical, member, sources, scope, &inputs),
-        )
-    })
+    if !frontiers_aligned(canonical, member) {
+        return (0.0, false);
+    }
+    let (id_total, id_sub, lit_total, lit_sub) = count_aligned_populations(canonical, member);
+    if id_sub == 0 {
+        return (
+            zero_id_sub_rename_consistency(canonical, member, id_total, lit_total, lit_sub, scope),
+            false,
+        );
+    }
+    let inputs = RenameInputs::measure(canonical, member, sources);
+    let mapping = rename_mapping(
+        &inputs.identifiers,
+        &inputs.id_counts,
+        &inputs.id_bijection,
+        &inputs.echoes.per_substitution,
+    );
+    let consistency = rename_consistency_with(&inputs, &mapping, scope);
+    let consistent =
+        consistent::is_consistent(canonical, member, sources, scope, &inputs, &mapping);
+    (consistency, consistent)
+}
+
+/// Counts aligned identifier and literal positions (total and differing) in one
+/// allocation-free pass over the aligned frontiers.
+fn count_aligned_populations(
+    canonical: &MemberContent,
+    member: &MemberContent,
+) -> (usize, usize, usize, usize) {
+    let (mut id_total, mut id_sub, mut lit_total, mut lit_sub) =
+        (0_usize, 0_usize, 0_usize, 0_usize);
+    for (left, right) in canonical.keys.iter().zip(member.keys.iter()) {
+        if left.population == Population::Identifier && right.population == Population::Identifier {
+            id_total = id_total.saturating_add(1);
+            if left.key != right.key {
+                id_sub = id_sub.saturating_add(1);
+            }
+        } else if left.population == Population::Literal && right.population == Population::Literal
+        {
+            lit_total = lit_total.saturating_add(1);
+            if left.key != right.key {
+                lit_sub = lit_sub.saturating_add(1);
+            }
+        }
+    }
+    (id_total, id_sub, lit_total, lit_sub)
+}
+
+/// Computes `rename_consistency` when every aligned identifier matches
+/// byte-for-byte (`id_sub == 0`), avoiding identifier bijections, echo search,
+/// and consistent-rename checks completely.
+fn zero_id_sub_rename_consistency(
+    canonical: &MemberContent,
+    member: &MemberContent,
+    id_total: usize,
+    lit_total: usize,
+    lit_sub: usize,
+    scope: PairScope,
+) -> f64 {
+    let mapping = RenameMapping {
+        constrained: id_total,
+        explained: id_total,
+        identity: id_total,
+        renamed: 0,
+        corroborated: 0,
+    };
+    let affirming = lit_total.saturating_sub(lit_sub);
+    let constrained = if lit_sub <= 1 {
+        affirming
+    } else {
+        let differing: Vec<(u64, u64)> = canonical
+            .keys
+            .iter()
+            .zip(member.keys.iter())
+            .filter(|(left, right)| {
+                left.population == Population::Literal
+                    && right.population == Population::Literal
+                    && left.key != right.key
+            })
+            .map(|(left, right)| (left.key, right.key))
+            .collect();
+        affirming.saturating_add(constrained_differing_literals(&differing))
+    };
+    let literals = LiteralEvidence {
+        aligned: lit_total,
+        constrained,
+        affirming,
+    };
+    score_literal_evidence(&literals, &mapping, scope)
+}
+
+/// Counts differing literal pairs that are repeated or inconsistent under their
+/// own modal bijection ([FUSED-CONTENT-GATE-PARAMETER]).
+fn constrained_differing_literals(differing: &[(u64, u64)]) -> usize {
+    let counts = pair_counts(differing.iter().copied());
+    let bijection = ModalBijection::from_counts(&counts);
+    differing
+        .iter()
+        .filter(|keys| {
+            !bijection.explains(keys)
+                || counts.get(keys).copied().unwrap_or_default()
+                    >= RENAME_CORROBORATION_MIN_OCCURRENCES
+        })
+        .count()
 }
 
 /// What every rename measure reads of one aligned pair, measured once:
 /// the aligned literal positions, the literal echoes of the identifier
-/// bijection, and the aligned identifier key pairs.
+/// bijection, the aligned identifier key pairs, and their bijection/counts.
 pub(super) struct RenameInputs {
     /// Aligned positions where both members carry a literal.
     positions: Vec<LiteralPosition>,
@@ -76,79 +174,63 @@ pub(super) struct RenameInputs {
     echoes: LiteralEchoes,
     /// Aligned identifier key pairs.
     identifiers: Vec<(u64, u64)>,
+    /// Occurrence count per substituted identifier pair.
+    id_counts: BTreeMap<(u64, u64), usize>,
+    /// Modal bijection over substituted identifier pairs.
+    id_bijection: ModalBijection,
 }
 
 impl RenameInputs {
-    /// The inputs of an aligned pair; `None` when the frontiers do not
-    /// align, so no rename can be read at all.
+    /// Builds shared rename inputs for an aligned pair with at least one
+    /// substituted identifier.
     fn measure<S: BuildHasher>(
         canonical: &MemberContent,
         member: &MemberContent,
         sources: &HashMap<FileId, Vec<u8>, S>,
-    ) -> Option<Self> {
-        if !frontiers_aligned(canonical, member) {
-            return None;
-        }
+    ) -> Self {
         let positions = literal_positions(canonical, member);
         let identifiers = population(&canonical.keys, &member.keys, Population::Identifier);
-        let echoes = literal_echoes(canonical, member, sources, &positions, &identifiers);
-        Some(Self {
+        let id_counts = pair_counts(
+            identifiers
+                .iter()
+                .filter(|(left, right)| left != right)
+                .copied(),
+        );
+        let id_bijection = ModalBijection::from_counts(&id_counts);
+        let echoes = literal_echoes(canonical, member, sources, &positions, &id_bijection);
+        Self {
             positions,
             echoes,
             identifiers,
-        })
+            id_counts,
+            id_bijection,
+        }
     }
 }
 
-/// Type-2 rename evidence between two members ([TECH-PMATCH-BAKER]): one
-/// pooled coverage over the pair's constrained identifier positions and
-/// every aligned literal position, scaled by the smooth anchor-mass
-/// weight. On a cross-file pair a drifted literal that echoes nothing
-/// stays in the denominator, weakening the proof in proportion to the
-/// evidence around it instead of vetoing an otherwise fully-anchored
-/// rename. A same-file pair keeps the stricter min of the
-/// literal-affirmation share and identifier coverage: a same-file
-/// rename family is the #197 sibling shape, and its literal axis must
-/// vouch on its own before a rename alone admits the pair.
-/// The pool opens only where the literal population affirms at all:
-/// constrained literals with zero preservation and zero echoes are the
-/// #134 stride family — every substantive byte disagrees and nothing
-/// outside the substitution vouches, so the axis is `0.0`. Which
-/// literals are constrained is [`LiteralEvidence::measure`]'s call
-/// ([FUSED-CONTENT-GATE-PARAMETER]).
-///
-/// Baker's prev-encoding is the discriminator the deleted literal-anchor
-/// cliff could not provide: a substituted identifier pair seen once is
-/// an unconstrained wildcard — sibling scaffolding gets one free from
-/// its own subject name — while repeated consistent substitutions and
-/// preserved literals are independent anchors of deliberate copying.
-/// Scarce anchors weaken the proof smoothly instead of erasing it; the
-/// cliff priced a maximal one-literal Type-2 rename at
-/// `0.0588`, an agent-surface false negative pinned by
-/// `deslop/tests/type2_rename_anchor_floor.rs`. `0.0` without
-/// positional alignment.
-///
-/// Literal consistency counts a preserved literal *and* a literal echo
-/// of a bijection-explained substitution as affirming positions (#409),
-/// and each echo raises the anchor mass and corroborates its
-/// substitution, so completing a rename can never score below leaving
-/// it half-finished (`rename_literal_monotonicity.rs`).
-/// Measured here from the pair's shared [`RenameInputs`].
-fn rename_consistency(inputs: &RenameInputs, scope: PairScope) -> f64 {
-    let RenameInputs {
-        positions,
-        echoes,
-        identifiers,
-    } = inputs;
-    let mapping = rename_mapping(identifiers, &echoes.per_substitution);
-    let literals = LiteralEvidence::measure(positions, echoes, &mapping);
+/// Computes Type-2 rename consistency from pre-built [`RenameInputs`] and [`RenameMapping`].
+fn rename_consistency_with(
+    inputs: &RenameInputs,
+    mapping: &RenameMapping,
+    scope: PairScope,
+) -> f64 {
+    let literals = LiteralEvidence::measure(&inputs.positions, &inputs.echoes, mapping);
+    score_literal_evidence(&literals, mapping, scope)
+}
+
+/// Scores pooled coverage and anchor-mass weight from literal and identifier evidence.
+fn score_literal_evidence(
+    literals: &LiteralEvidence,
+    mapping: &RenameMapping,
+    scope: PairScope,
+) -> f64 {
     if literals.affirming == 0 && literals.constrained > 0 {
         return 0.0;
     }
     let anchors = literals
         .affirming
         .saturating_add(mapping.anchors(scope, literals.aligned));
-    let coverage = literals.coverage(&mapping, scope);
+    let coverage = literals.coverage(mapping, scope);
     coverage * evidence_weight(coverage, anchors)
 }
 
@@ -204,19 +286,23 @@ impl LiteralEvidence {
         mapping: &RenameMapping,
     ) -> Self {
         let affirming = affirming_literal_count(positions, echoes);
-        let pairs = literal_pairs(positions);
-        let bijection = ModalBijection::over(&substituted_pairs(&pairs));
-        let occurrences = pair_counts(pairs.iter().copied());
-        let constrained = if mapping.renames() {
+        let constrained = if mapping.renames() || affirming == positions.len() {
             positions.len()
         } else {
+            let differing: Vec<(u64, u64)> = positions
+                .iter()
+                .filter(|(_, (left, right))| left != right)
+                .map(|(_, keys)| *keys)
+                .collect();
+            let counts = pair_counts(differing.iter().copied());
+            let bijection = ModalBijection::from_counts(&counts);
             positions
                 .iter()
                 .filter(|(index, keys)| {
                     keys.0 == keys.1
                         || echoes.positions.contains(index)
                         || !bijection.explains(keys)
-                        || occurrences.get(keys).copied().unwrap_or_default()
+                        || counts.get(keys).copied().unwrap_or_default()
                             >= RENAME_CORROBORATION_MIN_OCCURRENCES
                 })
                 .count()
@@ -265,11 +351,6 @@ fn literal_positions(canonical: &MemberContent, member: &MemberContent) -> Vec<L
         })
         .map(|(index, (left, right))| (index, (left.key, right.key)))
         .collect()
-}
-
-/// The key pairs of [`literal_positions`], for the literal bijection.
-fn literal_pairs(positions: &[LiteralPosition]) -> Vec<(u64, u64)> {
-    positions.iter().map(|(_, keys)| *keys).collect()
 }
 
 /// Rename-mapping evidence over one pair's aligned identifier positions
@@ -350,11 +431,10 @@ impl RenameMapping {
 /// byte equality at the position is its own witness.
 fn rename_mapping(
     identifiers: &[(u64, u64)],
+    counts: &BTreeMap<(u64, u64), usize>,
+    bijection: &ModalBijection,
     echoes: &BTreeMap<(u64, u64), usize>,
 ) -> RenameMapping {
-    let substitutions = substituted_pairs(identifiers);
-    let bijection = ModalBijection::over(&substitutions);
-    let counts = pair_counts(substitutions.iter().copied());
     let mut mapping = RenameMapping {
         constrained: 0,
         explained: 0,

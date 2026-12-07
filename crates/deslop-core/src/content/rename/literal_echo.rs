@@ -21,7 +21,7 @@ use deslop_index::gate_math::{at_symbol_boundary, find_bytes};
 
 use super::{
     super::frontier::{leaf_bytes, MemberContent, Population},
-    substituted_pairs, LiteralPosition, ModalBijection,
+    LiteralPosition, ModalBijection,
 };
 use crate::state::FileId;
 
@@ -38,12 +38,20 @@ pub(super) fn literal_echoes<S: BuildHasher>(
     member: &MemberContent,
     sources: &HashMap<FileId, Vec<u8>, S>,
     positions: &[LiteralPosition],
-    identifiers: &[(u64, u64)],
+    bijection: &ModalBijection,
 ) -> LiteralEchoes {
-    let bijection = ModalBijection::over(&substituted_pairs(identifiers));
-    let substitutions = explained_substitution_bytes(canonical, member, &bijection, sources);
+    if bijection.is_empty() || !positions.iter().any(|(_, (left, right))| left != right) {
+        return LiteralEchoes::default();
+    }
+    let substitutions = explained_substitution_bytes(canonical, member, bijection, sources);
+    if substitutions.is_empty() {
+        return LiteralEchoes::default();
+    }
     let mut echoes = LiteralEchoes::default();
-    for index in substituted_literal_positions(positions) {
+    for &(index, (left_key, right_key)) in positions {
+        if left_key == right_key {
+            continue;
+        }
         let bytes = leaf_bytes(canonical, index, sources).zip(leaf_bytes(member, index, sources));
         let Some((left, right)) = bytes else {
             continue;
@@ -87,16 +95,6 @@ pub(super) struct LiteralEchoes {
     pub(super) per_substitution: BTreeMap<(u64, u64), usize>,
     /// Frontier indices whose literal bytes an echo explained.
     pub(super) positions: std::collections::BTreeSet<usize>,
-}
-
-/// Frontier indices of the aligned literal positions whose raw bytes
-/// differ — the candidates an echo can explain.
-fn substituted_literal_positions(positions: &[LiteralPosition]) -> Vec<usize> {
-    positions
-        .iter()
-        .filter(|(_, (left, right))| left != right)
-        .map(|(index, _)| *index)
-        .collect()
 }
 
 /// One bijection-explained substitution: the aligned key pair plus the

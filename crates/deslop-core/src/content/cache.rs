@@ -7,8 +7,9 @@ use std::{
 };
 
 use super::{
-    frontier::member_content, has_hard_contradiction, measure_core_contents, pair_contradiction,
-    pair_evidence, pair_gate_evidence, ContentEvidence, MemberContent, PairScope,
+    frontier::{member_content, Population},
+    has_hard_contradiction, measure_core_contents, pair_contradiction, pair_evidence,
+    pair_gate_evidence, pair_kind_evidence, ContentEvidence, MemberContent, PairScope,
 };
 use crate::{fingerprint::Fingerprint, state::FileId};
 
@@ -257,6 +258,65 @@ impl ContentPair {
 
     /// Measures the whole pair with the canonical content evidence algebra.
     pub(crate) fn whole<S: BuildHasher>(
+        &self,
+        sources: &HashMap<FileId, Vec<u8>, S>,
+        scope: PairScope,
+    ) -> ContentEvidence {
+        pair_evidence(self.whole_refs(), sources, scope)
+    }
+
+    /// Measures the whole pair for [`crate::buckets::ClusterKind`]
+    /// classification without running rename axes when agreement and
+    /// contradiction already fix the exact classification.
+    pub(crate) fn whole_for_kind<S: BuildHasher>(
+        &self,
+        sources: &HashMap<FileId, Vec<u8>, S>,
+        scope: PairScope,
+        decisive_agreement_floor: Option<f64>,
+        shape_only_max_content: f64,
+        embedding_supports: bool,
+    ) -> ContentEvidence {
+        pair_kind_evidence(
+            self.whole_refs(),
+            sources,
+            scope,
+            decisive_agreement_floor,
+            shape_only_max_content,
+            embedding_supports,
+        )
+    }
+
+    /// Whether either resolved frontier holds an external method call target.
+    pub(crate) fn has_external_calls(&self) -> bool {
+        self.whole_refs().is_some_and(|(left, right)| {
+            left.external_calls.iter().any(Option::is_some)
+                || right.external_calls.iter().any(Option::is_some)
+        })
+    }
+
+    /// Whether either resolved frontier holds a composite literal group.
+    pub(crate) fn has_literal_groups(&self) -> bool {
+        self.whole_refs().is_some_and(|(left, right)| {
+            left.keys.iter().any(|key| key.literal_group.is_some())
+                || right.keys.iter().any(|key| key.literal_group.is_some())
+        })
+    }
+
+    /// Whether aligned identifier positions contain at least one substitution.
+    pub(crate) fn has_substituted_identifiers(&self) -> bool {
+        self.whole_refs().is_some_and(|(left, right)| {
+            left.keys.len() == right.keys.len()
+                && left.keys.iter().zip(right.keys.iter()).any(|(l, r)| {
+                    l.population == Population::Identifier
+                        && r.population == Population::Identifier
+                        && l.key != r.key
+                })
+        })
+    }
+
+    /// Measures whole frontiers directly as an aligned core when the entire
+    /// pair is already the aligned core (skipping slice/concatenation).
+    pub(crate) fn whole_as_core<S: BuildHasher>(
         &self,
         sources: &HashMap<FileId, Vec<u8>, S>,
         scope: PairScope,

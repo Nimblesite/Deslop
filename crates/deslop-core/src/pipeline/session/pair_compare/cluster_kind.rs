@@ -306,8 +306,10 @@ impl<'corpus> ClusterKindMeasurer<'corpus> {
         interior: bool,
         axes: &mut PairAxes<'corpus>,
     ) -> Option<Measurements> {
-        (!self.ruled_out_by_overlap_bound(pair, axes, cosine))
-            .then(|| self.session.measure_axes(pair, axes, cosine, interior))
+        (!self.ruled_out_by_overlap_bound(pair, axes, cosine)).then(|| {
+            self.session
+                .measure_axes_for_kind(pair, axes, cosine, interior)
+        })
     }
 
     /// Takes an idle memo set, or starts a fresh one seeded with the
