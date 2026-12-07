@@ -77,13 +77,38 @@ pub(super) fn in_process_lsp(workspace_root: &std::path::Path) -> Result<(Sessio
     })?)
 }
 
-pub(super) async fn initialize_in_process(service: &mut Session) -> Result<Value> {
+pub(super) async fn initialize_in_process(
+    service: &mut Session,
+    socket: &mut ClientSocket,
+) -> Result<Value> {
     let request = Message::request(
         RequestId::Number(INITIALIZE_ID),
         "initialize",
         json!({ "capabilities": {} }),
     );
-    response_result(call_service(service, request).await)
+    let result = response_result(call_service(service, request).await)?;
+    let _handled = service
+        .call(Message::notification("initialized", json!({})))
+        .await;
+    loop {
+        let frame = socket
+            .next()
+            .await
+            .ok_or_else(|| anyhow!("client disconnected during startup"))?;
+        if frame.method.as_deref() == Some(deslop_lsp::notifications::ANALYSIS_STATE) {
+            match frame
+                .params
+                .as_ref()
+                .and_then(|state| state.get("state"))
+                .and_then(Value::as_str)
+            {
+                Some("idle") => return Ok(result),
+                Some("errored") => return Err(anyhow!("analysis failed: {:?}", frame.params)),
+                _ => {}
+            }
+        }
+        respond_to_client_request(socket, frame);
+    }
 }
 
 pub(super) async fn execute_in_process(

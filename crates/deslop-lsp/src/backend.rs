@@ -148,7 +148,11 @@ impl LspBackend {
             client.clone(),
         )?;
         let report_changed = scheduler.report_changed_sender();
-        let diagnostics = DiagnosticSession::new(root.clone(), Arc::clone(&report_snapshot));
+        let diagnostics = DiagnosticSession::new(
+            root.clone(),
+            Arc::clone(&report_snapshot),
+            Arc::clone(&service),
+        );
         diagnostics.watch(client.clone(), scheduler.subscribe_report_changed());
         let ipc = crate::ipc::IpcServer::start(
             &root,
