@@ -1,5 +1,7 @@
-//! Large-family scheduling for indexed copy recovery
+//! Parallel large-family scheduling for indexed copy recovery
 //! ([FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND], [PIPELINE-DETERMINISM]).
+
+use std::num::NonZeroUsize;
 
 use super::{
     indexed_group_pairs, small_group_pairs, walk::recovery_hash_groups, CopyWeld, FamilyWalk,
@@ -93,9 +95,8 @@ fn collect_small_and_large<'a, W: CopyWeld + Send>(
     Ok(large_tasks)
 }
 
-/// Runs large-group indexed walks one group at a time so only one group's
-/// intermediate keys and posting tables reside in memory at once, while
-/// parallelizing key extraction across the Step 1 worker pool inside each group.
+/// Runs all large-group indexed walks: parallel across groups when `>= 2` exist,
+/// or parallel member resolution inside a single large group.
 fn run_large_group_tasks<W: CopyWeld + Send>(
     tasks: &[LargeGroupTask<'_>],
     open: &(impl Fn() -> W + Sync),
@@ -103,13 +104,45 @@ fn run_large_group_tasks<W: CopyWeld + Send>(
     probed: &Probed,
     by_family: &mut [Vec<Vec<CandidatePair>>],
 ) -> Result<(), crate::CoreError> {
+    if let &[(p_idx, g_idx, members)] = tasks {
+        let mut weld = open();
+        let pairs = indexed_group_pairs(members, &mut weld, true, existing, probed)?;
+        store_group_pairs(by_family, p_idx, g_idx, pairs);
+        return Ok(());
+    }
     if tasks.is_empty() {
         return Ok(());
     }
-    let mut weld = open();
-    for &(p_idx, g_idx, members) in tasks {
-        let pairs = indexed_group_pairs(members, &mut weld, true, existing, probed)?;
-        store_group_pairs(by_family, p_idx, g_idx, pairs);
+    shard_large_group_tasks(tasks, open, existing, probed, by_family)
+}
+
+/// Shards `>= 2` independent large groups across Step 1 pool workers.
+fn shard_large_group_tasks<W: CopyWeld + Send>(
+    tasks: &[LargeGroupTask<'_>],
+    open: &(impl Fn() -> W + Sync),
+    existing: &[CandidatePair],
+    probed: &Probed,
+    by_family: &mut [Vec<Vec<CandidatePair>>],
+) -> Result<(), crate::CoreError> {
+    let workers = crate::shard::worker_count(tasks.len(), NonZeroUsize::MIN);
+    let (chunks, _welds) = crate::shard::map_chunks(
+        tasks.chunks(1),
+        workers,
+        open,
+        |weld, chunk: &[LargeGroupTask<'_>]| {
+            chunk
+                .iter()
+                .map(|&(p_idx, g_idx, members)| {
+                    indexed_group_pairs(members, weld, false, existing, probed)
+                        .map(|pairs| (p_idx, g_idx, pairs))
+                })
+                .collect::<Result<Vec<_>, _>>()
+        },
+    )?;
+    for chunk in chunks {
+        for (p_idx, g_idx, pairs) in chunk? {
+            store_group_pairs(by_family, p_idx, g_idx, pairs);
+        }
     }
     Ok(())
 }

@@ -103,12 +103,13 @@ impl Relations {
         let count = members.len();
         let row_indices: Vec<usize> = (0..count).collect();
         let workers = crate::shard::worker_count(count, std::num::NonZeroUsize::MIN);
-        let (chunks, _workers) = crate::shard::map_chunks(
+        let (chunks, worker_states) = crate::shard::map_chunks(
             row_indices.chunks(PARALLEL_ROW_CHUNK),
             workers,
             open,
             |state, rows: &[usize]| measure_row_chunk(rows, members, state, compare),
         )?;
+        drop(worker_states);
         let total = count.saturating_mul(count.saturating_sub(1)) / 2;
         let mut cells = Vec::with_capacity(total);
         let mut kind_counts = [0_usize; 6];
