@@ -64,7 +64,7 @@
 
 - [ ] One deterministic fixture generator in `deslop-test-support`: an icon table of 23,199 members, a generated `.g.dart`-style table, a data-row table with at least 4 strings per row, and each fallback shape, with exact and edited copies planted at known rows.
 - [ ] `crates/deslop/tests/copy_recovery_scaling.rs` asserts the planted clusters exactly (paths, line spans, occurrence counts, bucket, rank), the icon-table verdict, `probed × 10 < pairs_in_reach`, the `comparisons` counter, and a constant `threads_spawned`.
-- [ ] The real built `deslop-lsp` opens the same fixture and publishes diagnostics.
+- [x] The real built `deslop-lsp` opens the same fixture and publishes diagnostics.
 - [ ] The test currently in `same_file_rescue.rs` moves into the logical file above.
 
 ## Accuracy

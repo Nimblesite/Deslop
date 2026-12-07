@@ -91,6 +91,7 @@ fn scan(rows: TableRows) -> Result<(Value, Counters)> {
     let budget = WORKER_BUDGET.to_string();
     let mut command = deslop_cmd(&root, &tmp.path().join(REPORT_OUTPUT_STEM))?;
     let assertion = command
+        .env_remove("RUST_LOG")
         .args([
             EMBEDDINGS_FLAG,
             EMBEDDINGS_OFF,
