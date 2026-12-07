@@ -211,6 +211,14 @@ A large workspace has about a million fingerprints. At that size, each spare cop
 
 Stages record memory at their boundaries as `footprint_mib` ([OBSERVE-FOOTPRINT]). A live session's ceiling is in [LIVE-SCHEDULER-MEMORY-CEILING]. Pinned by `cluster_filters/snippets/tree_store/tests.rs` (eviction, re-insertion and over-budget files), `pipeline/session/store_segment_tests.rs` (segmented signatures) and the `memory`, `memory_live` and `memory_lsp` heap targets ([TEST-MEMORY-BINARY]).
 
+#### [PERF-FLUTTER-TODO-MEMORY-SIGNATURES] A one-shot scan frees its signatures after pairing
+
+Candidate pairing is the only stage that reads the MinHash signatures. A live session keeps them, because its next edit pairs against them again. A scan that renders once and exits has no next edit, so it hands its signatures to the pairing step and they are freed when pairing returns, before the rescue, copy recovery, the content gate and the ranked build run. On the vendored Flutter sources that is 1.9 million signatures of 512 bytes, about 1 GB the later stages no longer carry.
+
+##### For AI
+
+`PipelineSession::report_once` opens the session as `SessionRole::RendersOnce` and returns only the report, so no caller can render it twice. `PipelineSession::render` takes the population with `CorpusStore::release_signatures`; `pair_releasing` drops it after `build_candidate_pairs`. The CLI uses it whenever no path is replayed (`--rerun-*` absent); `pipeline::run` always does. Sessions opened with `initialise`, `initialise_with_diff` or `initialise_for_edits` are unchanged.
+
 #### [PIPELINE-SHARD-PERSISTENT-POOL] Parallel stages share one persistent worker pool
 
 Every sharded pipeline stage — fingerprinting, candidate-pair measurement, copy recovery, content gating, noise splitting and cluster folding — dispatches work onto one process-wide persistent worker pool owned by `crates/deslop-core/src/state.rs` and sized by `worker_budget()` ([CLI-ARG-JOBS]). Calling `std::thread::scope` inside a per-batch loop spawns fresh OS threads on every iteration, churning per-thread allocator state and inflating physical footprint. A single persistent pool creates its threads once, reuses them for every subsequent stage and live edit, propagates pool-creation failure through `CoreError::WorkerPool` rather than silently falling back, preserves worker spawn order independent of completion timing, and exposes a monotonic `threads_spawned` counter logged at `render complete`. Pinned by `shard::tests::repeated_map_chunks_reuses_persistent_pool_threads` and `shard::tests::worker_states_follow_spawn_order_not_finish_order`. The rule and its history: [DECISION-WORKER-POOL](decisions.md).

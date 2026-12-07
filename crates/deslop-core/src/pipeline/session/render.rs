@@ -66,8 +66,11 @@ impl PipelineSession {
         // ledger is dropped here, before the pass allocates anything.
         let shed = self.over_memory_ceiling();
         let previous = previous.filter(|_| !shed);
+        let released = self
+            .renders_once
+            .then(|| self.store.release_signatures());
         let (report, ledger) =
-            self.render_pass(config, last_pass_stats, previous, shed, &changes)?;
+            self.render_pass(config, last_pass_stats, previous, shed, &changes, released)?;
         self.pair_ledger = ledger;
         Ok(report)
     }
@@ -89,6 +92,35 @@ impl PipelineSession {
         over.is_some()
     }
 
+    /// The candidate pairs of this render. The signatures are read here
+    /// and nowhere later, so a session that renders once hands them in
+    /// as `released` and they are freed when pairing returns
+    /// ([PERF-FLUTTER-TODO-MEMORY-SIGNATURES]); any other session pairs
+    /// from the store, which keeps them for its next render.
+    fn pair_releasing(
+        &self,
+        config: &PipelineConfig<'_>,
+        previous: Option<PairLedger>,
+        shed: bool,
+        changes: &StoreChanges,
+        trees: &LazyTrees<'_>,
+        released: Option<Vec<Vec<crate::lsh::Signature>>>,
+    ) -> Result<PairingOutcome, CoreError> {
+        let outcome = {
+            let signatures = released.as_ref().map_or_else(
+                || self.store.signatures(),
+                |segments| {
+                    crate::lsh::SignatureIndex::from_segments(
+                        segments.iter().map(std::vec::Vec::as_slice),
+                    )
+                },
+            );
+            self.build_candidate_pairs(config, &signatures, previous, shed, changes, trees)
+        };
+        drop(released);
+        outcome
+    }
+
     /// One render over the current corpus, and the pair ledger the next
     /// live pass carries.
     fn render_pass(
@@ -98,13 +130,13 @@ impl PipelineSession {
         previous: Option<PairLedger>,
         shed: bool,
         changes: &StoreChanges,
+        released: Option<Vec<Vec<crate::lsh::Signature>>>,
     ) -> Result<(Report, Option<PairLedger>), CoreError> {
         // [PIPELINE-INCREMENTAL-ANALYSIS-REUSE] Per-language signatures
         // arrive with the store — built at parse/load time, or attached
         // from the parse store on a cache hit — so the render pass
         // constructs none of them, and borrows rather than copies.
         let fingerprints = self.store.fingerprints();
-        let signatures = self.store.signatures();
         // [PERF-FLUTTER-TODO-PAIRS] The LSH pass streams its band
         // collisions straight into the admission-gated candidate
         // construction — no materialised pair vector, no per-pair
@@ -126,7 +158,7 @@ impl PipelineSession {
             pair_ledger,
             fed,
             carried,
-        } = self.build_candidate_pairs(config, &signatures, previous, shed, changes, &trees)?;
+        } = self.pair_releasing(config, previous, shed, changes, &trees, released)?;
         self.store.anchors().publish(&pairs, fingerprints);
         ledger.record("candidate_pairs", fed, pairs.len(), stage_started);
         // Rescue annotates exact high-overlap candidates before ranking

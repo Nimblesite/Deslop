@@ -99,6 +99,10 @@ pub struct PipelineSession {
     /// edits and so keeps a pair ledger. A one-shot run never reads one,
     /// so it pairs on the lean batch path.
     takes_edits: bool,
+    /// [PERF-FLUTTER-TODO-MEMORY-SIGNATURES] Whether this session renders
+    /// exactly once and is then dropped, so its signatures are freed as
+    /// soon as pairing has read them.
+    renders_once: bool,
     /// Per-`FileId` source bytes so the embedding pass can read the
     /// exact snippet covered by a fingerprint without re-reading
     /// from disk.

@@ -22,7 +22,7 @@ use clap::Parser;
 use deslop_core::{
     apply_only_changed, debug_ast_dump, validate_threshold_percent, version_contract_output,
     ComponentKind, EmbeddingMode, EmbeddingSettings, ExclusionConfig, OllamaProvider, OpenBuffers,
-    ParsedDiff, PipelineSession, Report, ReportDelta, DEFAULT_OLLAMA_ENDPOINT,
+    ParsedDiff, PipelineConfig, PipelineSession, Report, ReportDelta, DEFAULT_OLLAMA_ENDPOINT,
     DEFAULT_OLLAMA_MODEL, DEFAULT_PROVIDER_ID,
 };
 use tracing::Level;
@@ -512,6 +512,27 @@ fn produce_report(
         batch_yield: None,
         progress: None,
     };
+    let adds = parse_rerun_adds(&args.rerun_add)?;
+    let touched = assemble_touched(args, &adds);
+    if touched.is_empty() {
+        // [PERF-FLUTTER-TODO-MEMORY-SIGNATURES] Nothing is replayed, so
+        // the session renders once and frees its signatures after pairing.
+        let once = PipelineConfig {
+            root: args.path.clone(),
+            min_nodes: args.min_nodes,
+            config_path: args.config.clone(),
+            embedding: embedding(),
+            incremental: args.behaviour.incremental(),
+        };
+        let report = PipelineSession::report_once(once, diff).map_err(pipeline_error)?;
+        if let Some(cache) = cached {
+            cache.store_if_current(args, mode, provider_ref, diff, &report);
+        }
+        return Ok(PipelineOutcome {
+            report,
+            delta: None,
+        });
+    }
     let (mut session, initial) = PipelineSession::initialise_with_diff(
         args.path.clone(),
         args.min_nodes,
@@ -521,17 +542,6 @@ fn produce_report(
         diff,
     )
     .map_err(pipeline_error)?;
-    let adds = parse_rerun_adds(&args.rerun_add)?;
-    let touched = assemble_touched(args, &adds);
-    if touched.is_empty() {
-        if let Some(cache) = cached {
-            cache.store_if_current(args, mode, provider_ref, diff, &initial);
-        }
-        return Ok(PipelineOutcome {
-            report: initial,
-            delta: None,
-        });
-    }
     for path in &args.rerun_remove {
         fs::remove_file(path).with_context(|| format!("rerun-remove {}", path.display()))?;
     }

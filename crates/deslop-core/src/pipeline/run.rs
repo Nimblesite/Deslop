@@ -22,20 +22,19 @@ use crate::{error::CoreError, render::render_ast_dump, report::Report, state::Fi
 /// exclusion config is malformed, and propagates any [`CoreError`] from
 /// the language parser.
 pub fn run(config: &PipelineConfig<'_>) -> Result<Report, CoreError> {
-    let embedding = super::config::EmbeddingSettings {
-        mode: config.embedding.mode,
-        provider: config.embedding.provider,
-        batch_yield: config.embedding.batch_yield,
-        progress: config.embedding.progress,
+    let once = PipelineConfig {
+        root: config.root.clone(),
+        min_nodes: config.min_nodes,
+        config_path: config.config_path.clone(),
+        embedding: super::config::EmbeddingSettings {
+            mode: config.embedding.mode,
+            provider: config.embedding.provider,
+            batch_yield: config.embedding.batch_yield,
+            progress: config.embedding.progress,
+        },
+        incremental: config.incremental,
     };
-    let (_session, report) = PipelineSession::initialise(
-        config.root.clone(),
-        config.min_nodes,
-        config.incremental,
-        config.config_path.clone(),
-        embedding,
-    )?;
-    Ok(report)
+    PipelineSession::report_once(once, None)
 }
 
 /// Parses `path` with the matching language parser and returns a
