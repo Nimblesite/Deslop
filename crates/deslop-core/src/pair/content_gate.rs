@@ -16,11 +16,9 @@ use crate::{
 };
 
 mod authored_scope;
-mod group_gate;
 mod literal_bound;
 mod verdict;
 use authored_scope::AuthoredScopeMemo;
-pub(crate) use group_gate::GroupGate;
 use literal_bound::LiteralBoundMemo;
 use verdict::GateVerdict;
 
@@ -147,31 +145,6 @@ impl<'a, L: BuildHasher> GateShared<'a, L> {
 /// Shared lookup surface feeding the single [`gate_verdict`] decision function
 /// across pair admission and indexed copy recovery
 /// ([FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND]).
-pub(crate) trait GateLookup<L: BuildHasher> {
-    /// Pass-wide immutable corpus facts.
-    fn shared(&self) -> &GateShared<'_, L>;
-    /// Whether `pair` mistakes one authored function for a run of functions.
-    fn one_to_many(
-        &mut self,
-        pair: &CandidatePair,
-        left: &Fingerprint,
-        right: &Fingerprint,
-    ) -> bool;
-    /// Whether `pair` is refused by the carried-literal bound.
-    fn literal_bound_refuses(
-        &mut self,
-        pair: &CandidatePair,
-        left: &Fingerprint,
-        right: &Fingerprint,
-    ) -> bool;
-    /// Resolves both endpoints' content frontiers.
-    fn content_pair(
-        &mut self,
-        left: &Fingerprint,
-        right: &Fingerprint,
-    ) -> crate::content::ContentPair;
-}
-
 /// One sequence of gate verdicts over a shared corpus: the memos the
 /// verdicts fill belong to this gate alone, so one gate per worker reads
 /// the same inputs without sharing mutable state.
@@ -220,94 +193,57 @@ impl<'a, L: BuildHasher> PairGate<'a, L> {
     }
 }
 
-impl<L: BuildHasher> GateLookup<L> for PairGate<'_, L> {
-    fn shared(&self) -> &GateShared<'_, L> {
-        self.shared
-    }
-
-    fn one_to_many(
-        &mut self,
-        pair: &CandidatePair,
-        left: &Fingerprint,
-        right: &Fingerprint,
-    ) -> bool {
-        self.authored_scope
-            .one_to_many(pair, left, right, &self.shared.scopes)
-    }
-
-    fn literal_bound_refuses(
-        &mut self,
-        pair: &CandidatePair,
-        left: &Fingerprint,
-        right: &Fingerprint,
-    ) -> bool {
-        self.literal_bound.refuses(pair, left, right, self.shared)
-    }
-
-    fn content_pair(
-        &mut self,
-        left: &Fingerprint,
-        right: &Fingerprint,
-    ) -> crate::content::ContentPair {
-        self.content.pair(
-            (left, right),
-            &self.shared.tree_index,
-            self.shared.sources,
-            self.shared.languages,
-        )
-    }
-}
-
-/// Decides one candidate edge's route through the content guard via one
-/// shared [`GateLookup`] source ([FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND]).
-fn gate_verdict<L: BuildHasher, G: GateLookup<L>>(
+/// Decides one candidate edge's route through the content guard.
+fn gate_verdict<L: BuildHasher>(
     pair: &CandidatePair,
     left: &Fingerprint,
     right: &Fingerprint,
-    gate: &mut G,
+    gate: &mut PairGate<'_, L>,
 ) -> GateVerdict {
+    let shared = gate.shared;
     if embedding_needs_role_guard(pair)
-        && is_embedding_role_mismatch(
-            left,
-            right,
-            gate.shared().sources,
-            gate.shared().languages,
-            gate.shared().cache,
-        )
+        && is_embedding_role_mismatch(left, right, shared.sources, shared.languages, shared.cache)
     {
         return GateVerdict::RoleMismatch;
     }
-    if gate.one_to_many(pair, left, right) {
+    if gate
+        .authored_scope
+        .one_to_many(pair, left, right, &shared.scopes)
+    {
         return GateVerdict::AuthoredScopeMismatch;
     }
     // [FUSED-SHARED-SUBTREE-ECHO] A token echo of an exact function plus
     // scraps is a wider view of that function, not a second clone.
     if lsh_only_pair_needs_content(pair, left, right)
-        && gate
-            .shared()
+        && shared
             .anchors
             .wraps_within(left, right, SHARED_SUBTREE_MIN_NODE_COUNT)
     {
         return GateVerdict::ContainerEcho;
     }
-    if gate.literal_bound_refuses(pair, left, right) {
+    if gate.literal_bound.refuses(pair, left, right, shared) {
         return GateVerdict::LiteralBound;
     }
     if !content_is_required(pair, left, right) {
         return GateVerdict::NotRequired;
     }
-    let content_pair = gate.content_pair(left, right);
+    let content_pair = gate.content.pair(
+        (left, right),
+        &shared.tree_index,
+        shared.sources,
+        shared.languages,
+    );
     let floor = content_floor(pair, left, right);
     if left.hash == right.hash
-        && content_pair.exact_frontier_match(gate.shared().sources)
+        && content_pair.exact_frontier_match(shared.sources)
         && EXACT_CONTENT_AGREEMENT >= floor
     {
         return GateVerdict::ExactFrontier { floor };
     }
-    let interior = gate.shared().scopes.enclosing(left).is_some()
-        && gate.shared().scopes.enclosing(right).is_some();
+    let interior =
+        shared.scopes.enclosing(left).is_some() && shared.scopes.enclosing(right).is_some();
     let evidence = content_pair.gate(
-        gate.shared().sources,
+        shared.sources,
         PairScope {
             same_file: left.file_id == right.file_id,
             interior,

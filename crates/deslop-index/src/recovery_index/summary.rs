@@ -116,12 +116,21 @@ pub(super) struct LengthStats {
     pub(super) const_authored: usize,
     /// Number of constant identifier positions across all members of this length.
     pub(super) const_identifiers: usize,
+    /// Number of constant literal positions across all members of this length.
+    pub(super) const_literals: usize,
+    /// Number of positions where every member of this length carries a literal.
+    pub(super) guaranteed_aligned_literals: usize,
     /// Number of positions that are authored in at least one member.
     pub(super) max_authored: usize,
     /// Varying authored positions ordered from rarest (most distinct values) first.
     pub(super) varying_by_rarity: Vec<usize>,
     /// Varying identifier positions ordered from rarest first.
     pub(super) varying_ids_by_rarity: Vec<usize>,
+    /// True for each slot in `varying_ids_by_rarity` with `<= RARITY_SAMPLE_CAP` distinct values.
+    pub(super) varying_id_low_card: Vec<bool>,
+    /// Exact column-equality class id (`1:1` with `varying_ids_by_rarity`): two
+    /// slots share a class iff every member has equal identifier keys at both.
+    pub(super) varying_id_class: Vec<usize>,
     /// Varying literal positions (any member carries a literal there).
     pub(super) varying_lits: Vec<usize>,
     /// True when any member has a multi-line literal at a varying slot.
@@ -133,6 +142,13 @@ pub(super) struct LengthStats {
 }
 
 impl LengthStats {
+    /// True when every pair of this length has at least one aligned literal
+    /// position and no literal column is constant, so any corroborated rename
+    /// under `rename_consistency` must affirm a varying literal (`PosKey`/`EchoPair`).
+    pub(super) const fn needs_varying_literal_for_rename(&self) -> bool {
+        self.const_literals == 0 && self.guaranteed_aligned_literals > 0
+    }
+
     /// Returns the shingle frequency map for varying literal position `pos`, if populated.
     pub(super) fn shingle_freq_for(&self, pos: usize) -> Option<&SmallMap<u64, usize>> {
         self.lit_shingle_freq
@@ -202,6 +218,8 @@ const COL_ANY_NON_IDENTIFIER: u8 = 1 << 3;
 const COL_ANY_LITERAL: u8 = 1 << 4;
 /// Bit set once any multi-line literal leaf is observed in the column.
 const COL_ANY_MULTILINE: u8 = 1 << 5;
+/// Bit set once any non-literal leaf is observed in the column.
+const COL_ANY_NON_LITERAL: u8 = 1 << 6;
 
 /// Mutable accumulator while scanning one frontier column across members.
 struct ColumnAcc {
@@ -244,6 +262,8 @@ impl ColumnAcc {
         }
         if leaf.kind == LeafKind::Literal {
             self.flags |= COL_ANY_LITERAL;
+        } else {
+            self.flags |= COL_ANY_NON_LITERAL;
         }
         if leaf.is_multiline_literal {
             self.flags |= COL_ANY_MULTILINE;
@@ -281,6 +301,10 @@ struct LengthAcc {
     const_authored: usize,
     /// Constant identifier positions count.
     const_identifiers: usize,
+    /// Constant literal positions count.
+    const_literals: usize,
+    /// Positions where every member carries a literal leaf.
+    guaranteed_aligned_literals: usize,
     /// Authored positions count.
     max_authored: usize,
     /// Varying authored `(distinct_count, pos)`.
@@ -301,6 +325,9 @@ impl LengthAcc {
         if col.has(COL_ANY_AUTHORED) {
             self.max_authored = self.max_authored.saturating_add(1);
         }
+        if col.has(COL_ANY_LITERAL) && !col.has(COL_ANY_NON_LITERAL) {
+            self.guaranteed_aligned_literals = self.guaranteed_aligned_literals.saturating_add(1);
+        }
         if !col.has(COL_DIFFERS) {
             if let Some((kind, _)) = col.first {
                 self.const_authored = self
@@ -309,6 +336,9 @@ impl LengthAcc {
                 self.const_identifiers = self
                     .const_identifiers
                     .saturating_add(usize::from(kind == LeafKind::Identifier));
+                self.const_literals = self
+                    .const_literals
+                    .saturating_add(usize::from(kind == LeafKind::Literal));
             }
         } else if col.has(COL_ANY_AUTHORED) {
             self.record_varying(pos, col);
@@ -335,21 +365,37 @@ impl LengthAcc {
         };
         sort_small_or_std(&mut self.varying_scored, by_rarity);
         sort_small_or_std(&mut self.varying_ids_scored, by_rarity);
+        let varying_id_low_card: Vec<bool> = self
+            .varying_ids_scored
+            .iter()
+            .map(|&(distinct, _)| distinct <= RARITY_SAMPLE_CAP)
+            .collect();
+        let varying_ids_by_rarity: Vec<usize> = self
+            .varying_ids_scored
+            .into_iter()
+            .map(|(_, pos)| pos)
+            .collect();
+        let varying_id_class = compute_id_equiv_classes(
+            &varying_ids_by_rarity,
+            indices,
+            members,
+            self.has_mixed_pop_at_id,
+        );
         let lit_shingle_freq = count_position_shingles(&self.varying_lits, indices, members);
         LengthStats {
             const_authored: self.const_authored,
             const_identifiers: self.const_identifiers,
+            const_literals: self.const_literals,
+            guaranteed_aligned_literals: self.guaranteed_aligned_literals,
             max_authored: self.max_authored,
             varying_by_rarity: self
                 .varying_scored
                 .into_iter()
                 .map(|(_, pos)| pos)
                 .collect(),
-            varying_ids_by_rarity: self
-                .varying_ids_scored
-                .into_iter()
-                .map(|(_, pos)| pos)
-                .collect(),
+            varying_ids_by_rarity,
+            varying_id_low_card,
+            varying_id_class,
             varying_lits: self.varying_lits,
             has_any_multiline_varying: self.has_any_multiline_varying,
             has_mixed_pop_at_id: self.has_mixed_pop_at_id,
@@ -426,6 +472,51 @@ pub(super) fn rarest_shingle_prefix(
         .take(keep)
         .map(|(_, shingle)| shingle)
         .collect()
+}
+
+/// Computes exact column-equality class ids for varying identifier columns
+/// (`<= MAX_EQUIV_CLASS_COLS`): two columns share a class iff every member has
+/// the exact same identifier key at both positions.
+fn compute_id_equiv_classes(
+    id_cols: &[usize],
+    indices: &[usize],
+    members: &[MemberSummary<'_>],
+    has_mixed_pop: bool,
+) -> Vec<usize> {
+    const MAX_EQUIV_CLASS_COLS: usize = 16;
+    if has_mixed_pop || id_cols.len() > MAX_EQUIV_CLASS_COLS {
+        return (0..id_cols.len()).collect();
+    }
+    let mut reps: Vec<usize> = Vec::new();
+    let mut classes = Vec::with_capacity(id_cols.len());
+    for &col in id_cols {
+        let found = reps
+            .iter()
+            .position(|&rep| columns_always_equal(rep, col, indices, members));
+        if let Some(class_id) = found {
+            classes.push(class_id);
+        } else {
+            classes.push(reps.len());
+            reps.push(col);
+        }
+    }
+    classes
+}
+
+/// True iff every member in `indices` has identical `key` at `col_a` and `col_b`.
+fn columns_always_equal(
+    col_a: usize,
+    col_b: usize,
+    indices: &[usize],
+    members: &[MemberSummary<'_>],
+) -> bool {
+    indices.iter().all(|&idx| {
+        members
+            .get(idx)
+            .and_then(|member| member.leaves.as_ref())
+            .and_then(|leaves| leaves.get(col_a).zip(leaves.get(col_b)))
+            .is_some_and(|(left, right)| left.key == right.key)
+    })
 }
 
 /// Computes constant/varying position statistics for one frontier length `len`.

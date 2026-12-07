@@ -72,6 +72,26 @@ pub enum RecoveryKey {
         /// Boundary byte value.
         byte: u8,
     },
+    /// Low-cardinality half-identity anchor `(pos, digest)` conjoined with a
+    /// corroboration witness over non-equivalent varying identifier slots.
+    HalfIdCorroborated {
+        /// Unchanged identifier position from the half-identity pigeonhole set.
+        pos: u32,
+        /// Content digest at `pos`.
+        digest: u64,
+        /// Corroboration witness kind (`0=RepeatId`, `1=EchoPair`, `2=SiblingBoundary`).
+        kind: u8,
+        /// First witness position (`first` or `id_pos`).
+        first: u32,
+        /// Second witness position (`second` or `lit_pos`).
+        second: u32,
+        /// Signed length difference for `SiblingBoundary` (`0` otherwise).
+        len_diff: i64,
+        /// Boundary selector for `SiblingBoundary` (`0` otherwise).
+        side: u8,
+        /// Boundary byte for `SiblingBoundary` (`0` otherwise).
+        byte: u8,
+    },
 }
 
 /// Extracted index keys for one member, split into symmetric and asymmetric
@@ -197,8 +217,13 @@ fn emit_rename_keys(
                 .max_authored
                 .saturating_sub(min_anchors)
                 .saturating_add(1);
-            for &pos in stats.varying_by_rarity.iter().take(take) {
-                emit_position_anchor_keys(pos, leaves, stats, &mut out.symmetric);
+            if stats.needs_varying_literal_for_rename() {
+                emit_pos_keys_only(&stats.varying_by_rarity, take, leaves, &mut out.symmetric);
+                emit_varying_literal_affirm_keys(leaves, stats, &mut out.symmetric);
+            } else {
+                for &pos in stats.varying_by_rarity.iter().take(take) {
+                    emit_position_anchor_keys(pos, leaves, stats, &mut out.symmetric);
+                }
             }
         }
     }
@@ -233,7 +258,9 @@ fn emit_consistent_rename_keys(
     }
 }
 
-/// Emits `PosKey` for the `v_id - ceil((v_id - const_ids) / 2) + 1` rarest varying id slots.
+/// Emits half-identity keys for the `v_id - ceil((v_id - const_ids) / 2) + 1`
+/// rarest varying identifier slots, conjoining low-cardinality anchors with
+/// corroboration witnesses over non-equivalent identifier columns.
 fn emit_half_identity_keys(
     leaves: &[LeafSummary<'_>],
     stats: &LengthStats,
@@ -245,13 +272,164 @@ fn emit_half_identity_keys(
         .saturating_add(1)
         / 2;
     let take = v_id.saturating_sub(min_matched).saturating_add(1);
-    for &pos in stats.varying_ids_by_rarity.iter().take(take) {
+    let can_conjoin = v_id <= MAX_PAIRWISE_FALLBACK_IDS;
+    for (slot_idx, &pos) in stats.varying_ids_by_rarity.iter().enumerate().take(take) {
+        let Some(leaf) = leaves.get(pos) else {
+            continue;
+        };
+        let low_card = stats
+            .varying_id_low_card
+            .get(slot_idx)
+            .copied()
+            .unwrap_or(false);
+        if can_conjoin && low_card {
+            let u_class = stats
+                .varying_id_class
+                .get(slot_idx)
+                .copied()
+                .unwrap_or(slot_idx);
+            emit_half_id_corroborated(
+                pos_u32(pos),
+                leaf.content_digest(),
+                u_class,
+                leaves,
+                stats,
+                out,
+            );
+        } else {
+            out.push(RecoveryKey::PosKey {
+                pos: pos_u32(pos),
+                digest: leaf.content_digest(),
+            });
+        }
+    }
+}
+
+/// Emits `HalfIdCorroborated` keys pairing anchor `(anchor_pos, anchor_digest)`
+/// with every corroboration witness whose substituted slots are not column-equal
+/// to `anchor_class`.
+fn emit_half_id_corroborated(
+    anchor_pos: u32,
+    anchor_digest: u64,
+    anchor_class: usize,
+    leaves: &[LeafSummary<'_>],
+    stats: &LengthStats,
+    out: &mut Vec<RecoveryKey>,
+) {
+    let mut witnesses = Vec::new();
+    let ids = &stats.varying_ids_by_rarity;
+    for (idx_a, &p1) in ids.iter().enumerate() {
+        if stats.varying_id_class.get(idx_a).copied() == Some(anchor_class) {
+            continue;
+        }
+        let Some(l1) = leaves
+            .get(p1)
+            .filter(|leaf| leaf.kind == LeafKind::Identifier)
+        else {
+            continue;
+        };
+        emit_id_echo_keys(pos_u32(p1), l1, leaves, stats, &mut witnesses);
+        for (offset, &p2) in ids.iter().skip(idx_a.saturating_add(1)).enumerate() {
+            let idx_b = idx_a.saturating_add(1).saturating_add(offset);
+            if stats.varying_id_class.get(idx_b).copied() == Some(anchor_class) {
+                continue;
+            }
+            if let Some(l2) = leaves
+                .get(p2)
+                .filter(|leaf| leaf.kind == LeafKind::Identifier)
+            {
+                emit_id_pair_corroboration(p1, l1, p2, l2, &mut witnesses);
+            }
+        }
+    }
+    for witness in witnesses {
+        if let Some(key) = wrap_half_id_witness(anchor_pos, anchor_digest, witness) {
+            out.push(key);
+        }
+    }
+}
+
+/// Wraps one corroboration [`RecoveryKey`] into [`RecoveryKey::HalfIdCorroborated`].
+const fn wrap_half_id_witness(pos: u32, digest: u64, witness: RecoveryKey) -> Option<RecoveryKey> {
+    match witness {
+        RecoveryKey::RepeatId { first, second } => Some(RecoveryKey::HalfIdCorroborated {
+            pos,
+            digest,
+            kind: 0,
+            first,
+            second,
+            len_diff: 0,
+            side: 0,
+            byte: 0,
+        }),
+        RecoveryKey::EchoPair { id_pos, lit_pos } => Some(RecoveryKey::HalfIdCorroborated {
+            pos,
+            digest,
+            kind: 1,
+            first: id_pos,
+            second: lit_pos,
+            len_diff: 0,
+            side: 0,
+            byte: 0,
+        }),
+        RecoveryKey::SiblingBoundary {
+            first,
+            second,
+            len_diff,
+            side,
+            byte,
+        } => Some(RecoveryKey::HalfIdCorroborated {
+            pos,
+            digest,
+            kind: 2,
+            first,
+            second,
+            len_diff,
+            side,
+            byte,
+        }),
+        _ => None,
+    }
+}
+
+/// Emits exact `PosKey` entries for the first `take` positions of `positions`.
+fn emit_pos_keys_only(
+    positions: &[usize],
+    take: usize,
+    leaves: &[LeafSummary<'_>],
+    out: &mut Vec<RecoveryKey>,
+) {
+    for &pos in positions.iter().take(take) {
         if let Some(leaf) = leaves.get(pos) {
             out.push(RecoveryKey::PosKey {
                 pos: pos_u32(pos),
                 digest: leaf.content_digest(),
             });
         }
+    }
+}
+
+/// Emits `PosKey` and `EchoPair` for every varying literal position so any
+/// `rename_consistency` pair with `mapping.renames() == true` shares a key
+/// without emitting `RepeatId`.
+fn emit_varying_literal_affirm_keys(
+    leaves: &[LeafSummary<'_>],
+    stats: &LengthStats,
+    out: &mut Vec<RecoveryKey>,
+) {
+    for &lit_pos in &stats.varying_lits {
+        let Some(leaf) = leaves
+            .get(lit_pos)
+            .filter(|leaf| leaf.kind == LeafKind::Literal)
+        else {
+            continue;
+        };
+        let slot = pos_u32(lit_pos);
+        out.push(RecoveryKey::PosKey {
+            pos: slot,
+            digest: leaf.content_digest(),
+        });
+        emit_literal_echo_keys(slot, leaf, leaves, stats, out);
     }
 }
 

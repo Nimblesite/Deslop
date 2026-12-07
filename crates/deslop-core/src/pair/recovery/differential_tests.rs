@@ -359,3 +359,49 @@ fn indexed_recovery_long_hex_literal_table_rarest_shingles_match_sequential() ->
     );
     Ok(())
 }
+
+/// Per-class row count for the dual-class keyboard-window differential test.
+const DUAL_CLASS_ROWS_PER_KIND: usize = 130;
+
+/// [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND] Dual-class multi-row constant
+/// windows (`LogicalKey` vs `PhysicalKey` sharing normalised shape, repeated
+/// class identifier, and varying hex literals) match sequential gate bit-for-bit
+/// while staying well under 10% of `pairs_in_reach`.
+#[test]
+fn indexed_recovery_dual_class_keyboard_windows_stay_below_ten_percent_probes() -> Result<(), String>
+{
+    use std::fmt::Write;
+    for rows_per_window in [3_usize, 5_usize] {
+        let mut owned: Vec<String> = Vec::with_capacity(DUAL_CLASS_ROWS_PER_KIND * 2);
+        for (class_name, hex_prefix) in [
+            ("LogicalKey", 0x0000_0000_0000_u64),
+            ("PhysicalKey", 0x0007_0000_u64),
+        ] {
+            for idx in 0..DUAL_CLASS_ROWS_PER_KIND {
+                let mut body = String::from("fn w() { ");
+                for offset in 0..rows_per_window {
+                    let row = idx * rows_per_window + offset;
+                    write!(
+                        body,
+                        "let k{row}: {class_name} = {class_name}::of(0x{:011x}); ",
+                        hex_prefix + u64::try_from(row * 17 + 3).unwrap_or(0)
+                    )
+                    .map_err(|err| err.to_string())?;
+                }
+                body.push('}');
+                owned.push(body);
+            }
+        }
+        let refs: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let corpus = RealCorpus::from_rust(&refs)?;
+        let members: Vec<usize> = (0..corpus.fingerprints.len()).collect();
+        let (_welded, probed) = corpus.verify_indexed_matches_sequential(&members)?;
+        let total = members.len();
+        let pairs_in_reach = total * (total - 1) / 2;
+        assert!(
+            probed * 10 < pairs_in_reach,
+            "rows={rows_per_window}: probes {probed} must stay <10% of {pairs_in_reach}"
+        );
+    }
+    Ok(())
+}

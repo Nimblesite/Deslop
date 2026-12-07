@@ -306,6 +306,27 @@ fn position_verdict(
     (!unmeasured).then_some(agrees)
 }
 
+/// Resolves a member's collapsed-leaf keys and source byte ranges without
+/// computing `external_targets` — used by recovery key extraction and shared
+/// with [`member_content`] ([FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND]).
+pub(super) fn member_frontier_keys<S: BuildHasher, L: BuildHasher>(
+    member: &Fingerprint,
+    tree_index: &dyn crate::ast::TreeSource,
+    sources: &HashMap<FileId, Vec<u8>, S>,
+    languages: &HashMap<FileId, &'static str, L>,
+) -> Option<(Vec<LeafKey>, Vec<ByteRange>)> {
+    let root = tree_index.tree(member.file_id)?;
+    let source = sources.get(&member.file_id)?;
+    let language = languages.get(&member.file_id).map(|id| &**id);
+    let leaves = collapsed_leaves(root, member, language)?;
+    let keys = leaves
+        .iter()
+        .map(|leaf| leaf_key(leaf, source))
+        .collect::<Option<Vec<LeafKey>>>()?;
+    let ranges: Vec<ByteRange> = leaves.iter().map(|leaf| leaf.range).collect();
+    Some((keys, ranges))
+}
+
 /// One member's resolved content frontier: a key and its source range
 /// per collapsed leaf, with the member's import/prologue boilerplate
 /// excluded exactly as every other measurement axis excludes it
@@ -317,15 +338,9 @@ pub(super) fn member_content<S: BuildHasher, L: BuildHasher>(
     sources: &HashMap<FileId, Vec<u8>, S>,
     languages: &HashMap<FileId, &'static str, L>,
 ) -> Option<MemberContent> {
+    let (keys, ranges) = member_frontier_keys(member, tree_index, sources, languages)?;
     let root = tree_index.tree(member.file_id)?;
     let source = sources.get(&member.file_id)?;
-    let language = languages.get(&member.file_id).map(|id| &**id);
-    let leaves = collapsed_leaves(root, member, language)?;
-    let keys = leaves
-        .iter()
-        .map(|leaf| leaf_key(leaf, source))
-        .collect::<Option<Vec<LeafKey>>>()?;
-    let ranges: Vec<ByteRange> = leaves.iter().map(|leaf| leaf.range).collect();
     let external_calls =
         super::call_targets::external_targets(root, member.byte_range, source, &ranges);
     Some(MemberContent {

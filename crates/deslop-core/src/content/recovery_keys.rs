@@ -6,7 +6,7 @@
 //! remain encapsulated; exposes one parallel entry point that runs on the
 //! persistent Step 1 worker pool (`crate::shard::map_chunks`).
 
-use std::{collections::HashMap, hash::BuildHasher, num::NonZeroUsize, sync::Arc};
+use std::{collections::HashMap, hash::BuildHasher, num::NonZeroUsize};
 
 use deslop_index::{
     gate_math::{shingles, NEWLINE, SHINGLE_BYTES},
@@ -16,11 +16,14 @@ use deslop_index::{
 };
 
 use super::{
-    cache::ContentPair,
-    frontier::{leaf_bytes, member_content, MemberContent, Population},
-    literal_bound::{carried_endpoint_text, heaviest_literal, HeaviestLiteral},
+    frontier::{member_frontier_keys, LeafKey, Population},
+    literal_bound::{carried_endpoint_text, heaviest_literal},
 };
-use crate::{ast::TreeSource, fingerprint::Fingerprint, state::FileId};
+use crate::{
+    ast::{ByteRange, TreeSource},
+    fingerprint::Fingerprint,
+    state::FileId,
+};
 
 /// Minimum members per worker when sharding frontier resolution & key extraction.
 const KEY_SHARD_MIN_MEMBERS: NonZeroUsize = match NonZeroUsize::new(64) {
@@ -30,42 +33,16 @@ const KEY_SHARD_MIN_MEMBERS: NonZeroUsize = match NonZeroUsize::new(64) {
 /// Members per claimed chunk during parallel frontier resolution & key extraction.
 const KEY_CHUNK_MEMBERS: usize = 64;
 
-/// Pre-resolved per-member content facts kept alive for [`crate::pair::content_gate::GroupGate`]
-/// so indexed recovery never re-walks tree-sitter ASTs or evicts `ContentMeasurer`.
-pub(crate) struct ResolvedMember {
-    /// Pre-resolved content frontier (`None` when the member did not resolve).
-    content: Option<Arc<MemberContent>>,
-    /// Pre-resolved heaviest literal for the literal-bound gate.
-    pub(crate) heaviest: Option<HeaviestLiteral>,
-    /// Pre-computed sorted 8-byte shingles of the carried endpoint text.
-    pub(crate) carried_shingles: Vec<u64>,
-}
-
-impl ResolvedMember {
-    /// Builds a [`ContentPair`] from two pre-resolved recovery members without
-    /// exposing [`MemberContent`] outside `content/`.
-    pub(crate) fn pair(left: Option<&Self>, right: Option<&Self>) -> ContentPair {
-        ContentPair::from_resolved(
-            left.and_then(|member| member.content.clone()),
-            right.and_then(|member| member.content.clone()),
-        )
-    }
-}
-
-/// Complete pre-resolved recovery group: sound index keys + per-member gate facts.
-pub(crate) struct ResolvedRecoveryGroup {
-    /// Sound witness keys per member (`1:1` with `members`).
-    pub(crate) keys: Vec<MemberKeys>,
-    /// Pre-resolved content + literal-bound facts per member (`1:1` with `keys`).
-    pub(crate) members: Vec<ResolvedMember>,
-}
-
-/// Owned per-member intermediate facts built once before [`GroupSummary::build`].
+/// Ephemeral per-member intermediate facts dropped as soon as
+/// [`extract_recovery_keys`] returns (skips `external_calls` and retains no
+/// `MemberContent` across the recovery walk).
 struct OwnedMember {
-    /// Pre-resolved content frontier (`None` when the member cannot resolve).
-    content: Option<Arc<MemberContent>>,
-    /// Pre-resolved heaviest literal (`None` when unresolved or literal-free).
-    heaviest: Option<HeaviestLiteral>,
+    /// File owning `ranges` (`None` when the member did not resolve).
+    file: Option<FileId>,
+    /// Collapsed frontier leaf keys (empty when unresolved).
+    keys: Vec<LeafKey>,
+    /// Source byte ranges 1:1 with `keys`.
+    ranges: Vec<ByteRange>,
     /// Per-leaf sorted 8-byte shingles (empty unless literal with `len >= 8`).
     leaf_shingles: Vec<Vec<u64>>,
     /// Whether this endpoint is carried by its heaviest literal.
@@ -76,10 +53,10 @@ struct OwnedMember {
     carried_shingles: Vec<u64>,
 }
 
-/// Resolves every member in `members` and extracts its sound [`MemberKeys`] plus
-/// pre-resolved [`ResolvedMember`] gate inputs. When `parallel` is true, shards
-/// across the Step 1 pool; when false (already inside a pool worker), runs inline.
-pub(crate) fn extract_recovery_group<S: BuildHasher + Sync, L: BuildHasher + Sync>(
+/// Resolves every member in `members`, extracts its sound [`MemberKeys`], and
+/// drops all intermediate frontiers before returning. When `parallel` is true,
+/// shards across the Step 1 pool; when false, runs inline.
+pub(crate) fn extract_recovery_keys<S: BuildHasher + Sync, L: BuildHasher + Sync>(
     members: &[usize],
     fingerprints: &[Fingerprint],
     trees: &dyn TreeSource,
@@ -87,24 +64,12 @@ pub(crate) fn extract_recovery_group<S: BuildHasher + Sync, L: BuildHasher + Syn
     languages: &HashMap<FileId, &'static str, L>,
     floor: f64,
     parallel: bool,
-) -> Result<ResolvedRecoveryGroup, crate::CoreError> {
+) -> Result<Vec<MemberKeys>, crate::CoreError> {
     let owned = resolve_all_members(members, fingerprints, trees, sources, languages, parallel)?;
     let summaries: Vec<MemberSummary<'_>> =
         owned.iter().map(|item| to_summary(item, sources)).collect();
     let group = GroupSummary::build(&summaries);
-    let keys = extract_all_keys(&summaries, &group, floor, parallel)?;
-    let resolved = owned
-        .into_iter()
-        .map(|item| ResolvedMember {
-            content: item.content,
-            heaviest: item.heaviest,
-            carried_shingles: item.carried_shingles,
-        })
-        .collect();
-    Ok(ResolvedRecoveryGroup {
-        keys,
-        members: resolved,
-    })
+    extract_all_keys(&summaries, &group, floor, parallel)
 }
 
 /// Resolves every member in `members`, optionally sharding across the Step 1 pool.
@@ -176,18 +141,19 @@ fn resolve_owned_member<S: BuildHasher, L: BuildHasher>(
     let Some(fingerprint) = fingerprints.get(index) else {
         return OwnedMember::unresolved();
     };
-    let Some(content) = member_content(fingerprint, trees, sources, languages) else {
+    let Some((keys, ranges)) = member_frontier_keys(fingerprint, trees, sources, languages) else {
         return OwnedMember::unresolved();
     };
-    let leaf_shingles = content
-        .keys
+    let source = sources.get(&fingerprint.file_id).map(Vec::as_slice);
+    let leaf_shingles = keys
         .iter()
-        .enumerate()
-        .map(|(pos, key)| {
+        .zip(&ranges)
+        .map(|(key, range)| {
             if key.population != Population::Literal {
                 return Vec::new();
             }
-            leaf_bytes(&content, pos, sources)
+            source
+                .and_then(|bytes| bytes.get(range.start..range.end))
                 .filter(|bytes| bytes.len() >= SHINGLE_BYTES)
                 .map_or_default(shingles)
         })
@@ -198,8 +164,9 @@ fn resolve_owned_member<S: BuildHasher, L: BuildHasher>(
     let carried_text_hash = carried_text.map(hash_bytes_u64);
     let carried_shingles = carried_text.map_or_default(shingles);
     OwnedMember {
-        content: Some(Arc::new(content)),
-        heaviest,
+        file: Some(fingerprint.file_id),
+        keys,
+        ranges,
         leaf_shingles,
         carries_endpoint,
         carried_text_hash,
@@ -211,8 +178,9 @@ impl OwnedMember {
     /// Sentinel for a member whose tree or source bytes did not resolve.
     const fn unresolved() -> Self {
         Self {
-            content: None,
-            heaviest: None,
+            file: None,
+            keys: Vec::new(),
+            ranges: Vec::new(),
             leaf_shingles: Vec::new(),
             carries_endpoint: false,
             carried_text_hash: None,
@@ -226,13 +194,17 @@ fn to_summary<'a, S: BuildHasher>(
     owned: &'a OwnedMember,
     sources: &'a HashMap<FileId, Vec<u8>, S>,
 ) -> MemberSummary<'a> {
-    let leaves = owned.content.as_deref().map(|content| {
-        content
+    let leaves = owned.file.map(|file_id| {
+        let source = sources.get(&file_id).map(Vec::as_slice);
+        owned
             .keys
             .iter()
+            .zip(&owned.ranges)
             .enumerate()
-            .map(|(pos, key)| {
-                let bytes = leaf_bytes(content, pos, sources).unwrap_or_default();
+            .map(|(pos, (key, range))| {
+                let bytes = source
+                    .and_then(|src| src.get(range.start..range.end))
+                    .unwrap_or_default();
                 let kind = to_leaf_kind(key.population);
                 let leaf_shingles = owned.leaf_shingles.get(pos).map_or(&[][..], Vec::as_slice);
                 LeafSummary {

@@ -18,11 +18,11 @@ use std::{
 use deslop_index::recovery_index::{walk_indexed_group, IndexedWalkOutcome};
 
 use super::{
-    candidates::STRUCTURAL_COPY_EVIDENCE, content_gate::GroupGate, CandidatePair, CopyProbe,
-    FusedCluster, PairGate, EMBEDDING_SUPPORT_FLOOR,
+    candidates::STRUCTURAL_COPY_EVIDENCE, CandidatePair, CopyProbe, FusedCluster, PairGate,
+    EMBEDDING_SUPPORT_FLOOR,
 };
 use crate::{
-    buckets::CONTENT_SUPPORT_FLOOR, content::recovery_keys::extract_recovery_group,
+    buckets::CONTENT_SUPPORT_FLOOR, content::recovery_keys::extract_recovery_keys,
     fingerprint::Fingerprint,
 };
 
@@ -148,7 +148,7 @@ impl<S: BuildHasher, L: BuildHasher + Sync> CopyWeld for GatedCopyWeld<'_, S, L>
         existing: &[CandidatePair],
     ) -> Result<IndexedWalkOutcome<CandidatePair>, crate::CoreError> {
         let shared = self.gate.shared();
-        let resolved = extract_recovery_group(
+        let keys = extract_recovery_keys(
             members,
             self.fingerprints,
             shared.tree_index(),
@@ -157,19 +157,12 @@ impl<S: BuildHasher, L: BuildHasher + Sync> CopyWeld for GatedCopyWeld<'_, S, L>
             CONTENT_SUPPORT_FLOOR,
             parallel_extract,
         )?;
-        let mut group_gate = GroupGate::new(shared, &resolved.members);
         Ok(walk_indexed_group(
-            &resolved.keys,
+            &keys,
             |left_pos, right_pos| group_edge_exists(members, left_pos, right_pos, existing),
             |left_pos, right_pos| {
-                weld_with_group_gate(
-                    members,
-                    left_pos,
-                    right_pos,
-                    &self.probe,
-                    &mut group_gate,
-                    self.fingerprints,
-                )
+                let (&left, &right) = members.get(left_pos).zip(members.get(right_pos))?;
+                self.weld(left, right)
             },
         ))
     }
@@ -186,27 +179,6 @@ pub(super) fn group_edge_exists(
         .get(left_pos)
         .zip(members.get(right_pos))
         .is_some_and(|(&left, &right)| candidate_exists(existing, left, right))
-}
-
-/// Evaluates one candidate pair via [`GroupGate`], aligning slot indices to `(pair.left, pair.right)`.
-fn weld_with_group_gate<S: BuildHasher, L: BuildHasher>(
-    members: &[usize],
-    left_pos: usize,
-    right_pos: usize,
-    probe: &CopyProbe<'_, S>,
-    group_gate: &mut GroupGate<'_, L>,
-    fingerprints: &[Fingerprint],
-) -> Option<CandidatePair> {
-    let (&left, &right) = members.get(left_pos).zip(members.get(right_pos))?;
-    let pair = probe.structural_pair(left, right)?;
-    let (l_slot, r_slot) = if pair.left == left {
-        (left_pos, right_pos)
-    } else {
-        (right_pos, left_pos)
-    };
-    group_gate
-        .admits_at(&pair, l_slot, r_slot, fingerprints)
-        .then_some(pair)
 }
 
 /// [PIPELINE-INCREMENTAL-ANALYSIS-RECOVERY] A family's recovered pairs

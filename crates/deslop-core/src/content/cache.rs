@@ -211,15 +211,6 @@ pub(crate) struct ContentPair {
 }
 
 impl ContentPair {
-    /// Builds a [`ContentPair`] directly from pre-resolved endpoint frontiers
-    /// without touching [`ContentMeasurer`] ([FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND]).
-    pub(super) const fn from_resolved(
-        left: Option<Arc<MemberContent>>,
-        right: Option<Arc<MemberContent>>,
-    ) -> Self {
-        Self { left, right }
-    }
-
     /// [FUSED-CONTENT-GATE-EXACT-FRONTIER] Both resolved endpoints carry
     /// identical ordered authored keys. Raw byte or Merkle equality alone
     /// cannot establish this when collapsed leaves partition differently.
