@@ -36,6 +36,8 @@ pub mod skip_contract;
 pub mod skip_policy;
 mod syntax;
 pub mod test_target_parity;
+/// RFC 3339 UTC timestamps for report names and manifests.
+pub mod utc_stamp;
 mod workspace_bin;
 pub use workspace_bin::workspace_bin;
 
