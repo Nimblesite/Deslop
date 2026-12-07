@@ -34,7 +34,7 @@ export const replacementAllocators = (metadata) =>
 /** The committed (`--locked`) dependency graph of the workspace at `root`. */
 export const workspaceMetadata = (root) =>
   JSON.parse(
-    execFileSync("cargo", ["metadata", "--format-version", "1", "--locked"], {
+    execFileSync("cargo", ["metadata", "--quiet", "--format-version", "1", "--locked"], {
       cwd: root,
       encoding: "utf8",
       maxBuffer: METADATA_MAX_BYTES,
