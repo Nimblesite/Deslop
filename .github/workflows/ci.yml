@@ -182,6 +182,34 @@ jobs:
       - name: Run analyzers
         run: make _ci-analyze
 
+  # [FORMAL-VERIFICATION-RATCHET] Kani runs on its own runner beside the
+  # analyzers. Inside `lint` it shared a 15-minute budget with clippy and
+  # held every build and test job behind it. The job always runs for a code
+  # change so the merge gate sees it; its steps run only when the change
+  # touched the verified crate, the proofs or their gate.
+  kani:
+    name: Kani proofs
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        if: needs.changes.outputs.fv == 'true'
+        with:
+          # The ratchet compares against the merge-base with main.
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@master
+        if: needs.changes.outputs.fv == 'true'
+        with:
+          toolchain: "1.100.1"
+
+      - uses: actions/setup-node@v7
+        if: needs.changes.outputs.fv == 'true'
+        with:
+          node-version: "22.x"
+
       - name: Cache Kani verifier
         if: needs.changes.outputs.fv == 'true'
         uses: actions/cache@v6
@@ -194,7 +222,7 @@ jobs:
 
       - name: Install and run Kani formal verification
         if: needs.changes.outputs.fv == 'true'
-        timeout-minutes: 10
+        timeout-minutes: 20
         run: |
           set -euo pipefail
           if ! command -v cargo-kani >/dev/null 2>&1; then
@@ -1104,7 +1132,7 @@ jobs:
   # change needed succeeded.
   ci:
     name: CI
-    needs: [changes, security, lint, build, rust-tests, repository-tests, corpus-score, windows, vsix, jetbrains, site, coverage]
+    needs: [changes, security, lint, kani, build, rust-tests, repository-tests, corpus-score, windows, vsix, jetbrains, site, coverage]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
