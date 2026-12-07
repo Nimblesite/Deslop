@@ -362,6 +362,12 @@ pub(super) fn indexed_group_pairs<W: CopyWeld>(
 ) -> Result<Vec<CandidatePair>, crate::CoreError> {
     let outcome = weld.walk_indexed(members, parallel_extract, existing)?;
     probed.add(outcome.probed);
+    tracing::debug!(
+        members = members.len(),
+        probed = outcome.probed,
+        recovered = outcome.pairs.len(),
+        "indexed copy group walked"
+    );
     Ok(outcome.pairs)
 }
 
