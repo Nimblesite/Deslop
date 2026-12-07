@@ -181,7 +181,11 @@ fn string_spans_stay_remembered_after_their_tree_is_evicted() {
         Some([LITERAL_SPAN].as_slice()),
         "the evicted file's spans must still read back exactly as stored"
     );
-    assert_eq!(store.strings(second), None, "nothing was stored for this file");
+    assert_eq!(
+        store.strings(second),
+        None,
+        "nothing was stored for this file"
+    );
 }
 
 /// [DECISION-MEMBER-WALK] The cache walks a file for its strings

@@ -82,12 +82,16 @@ fn inserts_and_removals_match_a_plain_list_and_never_store_more_than_it_would() 
         let at = below_len(&mut state, plain.len().saturating_add(1));
         if edit % 2 == 0 {
             // Fresh values: an edit brings signatures no record held before.
-            let fresh = u32::try_from(edit).unwrap_or(0).saturating_add(DISTINCT_VALUES);
+            let fresh = u32::try_from(edit)
+                .unwrap_or(0)
+                .saturating_add(DISTINCT_VALUES);
             let incoming = vec![signature(fresh); run];
             drop(plain.splice(at..at, incoming.clone()));
             segment.splice(at, incoming);
         } else {
-            let stop = at.saturating_add(run.saturating_mul(MAX_RUN)).min(plain.len());
+            let stop = at
+                .saturating_add(run.saturating_mul(MAX_RUN))
+                .min(plain.len());
             drop(plain.drain(at..stop));
             segment.drain(at..stop);
         }
@@ -103,5 +107,9 @@ fn inserts_and_removals_match_a_plain_list_and_never_store_more_than_it_would() 
     }
     segment.drain(0..plain.len());
     assert!(segment.is_empty());
-    assert_eq!(segment.distinct(), 0, "an emptied segment keeps no signature");
+    assert_eq!(
+        segment.distinct(),
+        0,
+        "an emptied segment keeps no signature"
+    );
 }

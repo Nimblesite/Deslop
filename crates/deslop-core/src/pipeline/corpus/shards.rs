@@ -370,7 +370,9 @@ pub(super) fn absorb_file_work(
     corpus.fingerprints.extend(work.fingerprints);
     corpus
         .signatures
-        .push(crate::lsh::SignatureSegment::from_signatures(work.signatures));
+        .push(crate::lsh::SignatureSegment::from_signatures(
+            work.signatures,
+        ));
     corpus.boilerplate_ranges.extend(work.boilerplate);
     let _previous_source = corpus.sources.insert(work.file_id, work.source);
     let _ = work.language;

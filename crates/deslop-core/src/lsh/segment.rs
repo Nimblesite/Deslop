@@ -133,7 +133,9 @@ impl SignatureSegment {
             live
         });
         for id in &mut self.ids {
-            let moved = usize::try_from(*id).ok().and_then(|old| remap.get(old).copied());
+            let moved = usize::try_from(*id)
+                .ok()
+                .and_then(|old| remap.get(old).copied());
             *id = moved.flatten().unwrap_or(*id);
         }
         self.pool.shrink_to_fit();
