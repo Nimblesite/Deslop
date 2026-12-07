@@ -23,7 +23,7 @@ use super::{
     calls::is_statement_shape, node_intersects_range, node_search::node_enclosed_by_range,
     parse_for, raw_snippet_texts_differ, trimmed_snippet_range, Snippet,
 };
-use crate::ast::{named_children, ByteRange};
+use crate::ast::{named_children, named_children_touching, ByteRange};
 
 /// Returns true when every member is a run of data rows, the members are not
 /// all the same bytes, and they are not all copies of one another.
@@ -78,35 +78,51 @@ pub(super) fn edited_copy_families(snippets: &[Snippet<'_>]) -> Vec<Vec<usize>> 
     outcome.families
 }
 
-/// The string literals inside one member's range.
+/// The string literals inside one member's range: the file's outermost string
+/// literals that overlap it, found by binary search in the file's own list
+/// ([DECISION-MEMBER-WALK]).
 fn member_payloads<'src>(snippet: &Snippet<'src>) -> BTreeSet<&'src [u8]> {
-    let mut payloads = BTreeSet::new();
-    if let Some(tree) = parse_for(snippet) {
-        collect_strings(
-            tree.root_node(),
-            snippet.range,
-            snippet.source,
-            &mut payloads,
-        );
+    let Some(tree) = parse_for(snippet) else {
+        return BTreeSet::new();
+    };
+    let strings = snippet.cache.file_strings(snippet.file_id, || {
+        let root = tree.root_node();
+        let mut spans = Vec::new();
+        collect_string_spans(root, node_range(root), &mut spans);
+        spans
+    });
+    let range = snippet.range;
+    let first = strings.partition_point(|span| span.end <= range.start);
+    strings
+        .iter()
+        .skip(first)
+        .take_while(|span| span.start < range.end)
+        .filter_map(|span| snippet.source.get(span.start..span.end))
+        .collect()
+}
+
+/// The bytes `node` spans.
+fn node_range(node: Node<'_>) -> ByteRange {
+    ByteRange {
+        start: node.start_byte(),
+        end: node.end_byte(),
     }
-    payloads
 }
 
 /// True when the snippet covers whole, different sibling rows of one shape,
-/// none holding logic, that hold a string.
+/// none holding logic, that hold a string. Memoised per member range
+/// ([DECISION-MEMBER-WALK]).
 fn covers_data_rows(snippet: &Snippet<'_>) -> bool {
-    let Some(tree) = parse_for(snippet) else {
-        return false;
-    };
-    let range = trimmed_snippet_range(snippet).unwrap_or(snippet.range);
-    let end_inclusive = range.end.saturating_sub(1).max(range.start);
-    let Some(parent) = tree
-        .root_node()
-        .descendant_for_byte_range(range.start, end_inclusive)
-    else {
-        return false;
-    };
-    is_data_row_run(parent, range, snippet.source)
+    snippet.cache.data_row_cover(snippet, || {
+        let Some(tree) = parse_for(snippet) else {
+            return false;
+        };
+        let range = trimmed_snippet_range(snippet).unwrap_or(snippet.range);
+        let end_inclusive = range.end.saturating_sub(1).max(range.start);
+        tree.root_node()
+            .descendant_for_byte_range(range.start, end_inclusive)
+            .is_some_and(|parent| is_data_row_run(parent, range, snippet.source))
+    })
 }
 
 /// True when `parent`'s children in `range` are data rows, or `parent` is a
@@ -116,9 +132,9 @@ fn is_data_row_run(parent: Node<'_>, range: ByteRange, source: &[u8]) -> bool {
     if parent.kind().contains("argument") {
         return false;
     }
-    let rows: Vec<Node<'_>> = named_children(parent)
+    let rows: Vec<Node<'_>> = named_children_touching(parent, range)
         .into_iter()
-        .filter(|child| node_intersects_range(*child, range) && !is_trivia(*child))
+        .filter(|child| !is_trivia(*child))
         .map(unwrap_row)
         .collect();
     let is_run = rows.len() >= MIN_RUN_ROWS
@@ -128,7 +144,7 @@ fn is_data_row_run(parent: Node<'_>, range: ByteRange, source: &[u8]) -> bool {
             .any(|row| is_record_field(*row) || row_holds_logic(*row))
         && one_row_shape(&rows, source)
         && rows_differ(&rows, source)
-        && holds_a_string(&rows, source);
+        && holds_a_string(&rows);
     is_run
         || (!is_logic_kind(parent.kind())
             && largest_child(&rows).is_some_and(|child| is_data_row_run(child, range, source)))
@@ -231,36 +247,27 @@ fn rows_differ(rows: &[Node<'_>], source: &[u8]) -> bool {
 }
 
 /// True when the rows hold a string, the payload that makes them data.
-fn holds_a_string(rows: &[Node<'_>], source: &[u8]) -> bool {
-    let mut payloads = BTreeSet::new();
+fn holds_a_string(rows: &[Node<'_>]) -> bool {
+    let mut spans = Vec::new();
     for row in rows {
-        let range = ByteRange {
-            start: row.start_byte(),
-            end: row.end_byte(),
-        };
-        collect_strings(*row, range, source, &mut payloads);
+        collect_string_spans(*row, node_range(*row), &mut spans);
     }
-    !payloads.is_empty()
+    !spans.is_empty()
 }
 
-/// Gathers the outermost string literals of `node` that overlap `range`.
-fn collect_strings<'src>(
-    node: Node<'_>,
-    range: ByteRange,
-    source: &'src [u8],
-    out: &mut BTreeSet<&'src [u8]>,
-) {
+/// Gathers the outermost string literals of `node` that overlap `range`, as
+/// byte spans in source order. Only the children that touch `range` are
+/// visited, so a member of a wide table is not charged for every row.
+fn collect_string_spans(node: Node<'_>, range: ByteRange, out: &mut Vec<ByteRange>) {
     if !node_intersects_range(node, range) {
         return;
     }
     if is_string_literal(node.kind()) {
-        let _ = source
-            .get(node.start_byte()..node.end_byte())
-            .map(|text| out.insert(text));
+        out.push(node_range(node));
         return;
     }
-    for child in named_children(node) {
-        collect_strings(child, range, source, out);
+    for child in named_children_touching(node, range) {
+        collect_string_spans(child, range, out);
     }
 }
 

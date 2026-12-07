@@ -30,6 +30,30 @@ const SUBJECT_MEMO_MAX: usize = 524_288;
 /// Cap for the function body-digest cells.
 const BODY_DIGEST_MEMO_MAX: usize = 262_144;
 
+/// Cap for the data-row cover verdicts: one flag per member range.
+const DATA_ROW_COVER_MEMO_MAX: usize = 524_288;
+
+/// Get-or-compute for a memo of plain values. Computed outside the lock, like
+/// every other cell: the walk behind a value can cover a whole function body,
+/// and holding the memo across it would serialise every worker in the sharded
+/// noise split.
+fn memo_value<T: Copy>(
+    map: &Mutex<HashMap<SnippetKey, T>>,
+    key: SnippetKey,
+    cap: usize,
+    compute: impl FnOnce() -> T,
+) -> T {
+    if let Some(hit) = locked(map).get(&key) {
+        return *hit;
+    }
+    let computed = compute();
+    let mut map = locked(map);
+    if map.len() < cap {
+        let _previous = map.insert(key, computed);
+    }
+    computed
+}
+
 /// Shared get-or-compute for one memo map: returns the memoised value,
 /// computing and (within the cap) storing it on a miss. `None` results
 /// are stored too — "no enclosing call" is as expensive to rederive as
@@ -150,17 +174,22 @@ impl ParseCache {
         key: SnippetKey,
         compute: impl FnOnce() -> [u8; 32],
     ) -> [u8; 32] {
-        if let Some(hit) = locked(&self.body_digests).get(&key) {
-            return *hit;
-        }
-        // Computed outside the lock, like every other cell: the digest
-        // walks a whole function body, and holding the memo across it
-        // would serialise every worker in the sharded noise split.
-        let digest = compute();
-        let mut map = locked(&self.body_digests);
-        if map.len() < BODY_DIGEST_MEMO_MAX {
-            let _previous = map.insert(key, digest);
-        }
-        digest
+        memo_value(&self.body_digests, key, BODY_DIGEST_MEMO_MAX, compute)
+    }
+
+    /// [DECISION-MEMBER-WALK] Whether `snippet`'s range covers whole
+    /// data rows, memoised: a table's members are asked once per containing
+    /// cluster and once per stage, and each ask walks the table's rows.
+    pub(crate) fn data_row_cover(
+        &self,
+        snippet: &Snippet<'_>,
+        compute: impl FnOnce() -> bool,
+    ) -> bool {
+        memo_value(
+            &self.data_row_covers,
+            range_key(snippet),
+            DATA_ROW_COVER_MEMO_MAX,
+            compute,
+        )
     }
 }

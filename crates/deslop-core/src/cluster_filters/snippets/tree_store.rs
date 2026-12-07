@@ -13,7 +13,7 @@
 use std::{collections::HashMap, sync::Arc};
 
 use super::PARSE_TREE_SOURCE_BUDGET_BYTES;
-use crate::state::FileId;
+use crate::{ast::ByteRange, state::FileId};
 
 /// Store behaviour under the budget.
 #[cfg(test)]
@@ -51,6 +51,10 @@ struct TreeEntry {
     bytes: usize,
     /// Value of the store's clock when this entry was last used.
     last_used: u64,
+    /// The file's outermost string literals in source order, once a filter
+    /// has asked for them ([DECISION-MEMBER-WALK]). Evicted with the
+    /// tree they were read from, so they cost nothing the budget does not see.
+    strings: Option<Arc<[ByteRange]>>,
 }
 
 /// What the store knows about one file. Three states, not two: a file
@@ -94,6 +98,7 @@ impl TreeStore {
                 tree,
                 bytes,
                 last_used,
+                strings: None,
             },
         );
         self.bytes = self
@@ -112,6 +117,19 @@ impl TreeStore {
                 break;
             };
             self.bytes = self.bytes.saturating_sub(evicted.bytes);
+        }
+    }
+
+    /// The string spans remembered for `file_id`, if its tree is resident
+    /// and a filter has asked before.
+    pub(super) fn strings(&self, file_id: FileId) -> Option<Arc<[ByteRange]>> {
+        self.parsed.get(&file_id)?.strings.clone()
+    }
+
+    /// Remembers `file_id`'s string spans for as long as its tree stays.
+    pub(super) fn remember_strings(&mut self, file_id: FileId, strings: Arc<[ByteRange]>) {
+        if let Some(entry) = self.parsed.get_mut(&file_id) {
+            entry.strings = Some(strings);
         }
     }
 

@@ -75,6 +75,18 @@ A stage that compares members pairwise, over a group no named constant caps, mus
 
 Where a worst case stays quadratic, the spec for that stage states it and pins its witness count, as [CLONE-NOISE-DATA-ROWS-COPY-SPLIT] does. Tests assert counters, never elapsed time.
 
+### [DECISION-MEMBER-WALK] A member never pays for the rows around it
+
+**Decided 2026-12-07.** With copy recovery fixed, the same icon table still held the noise split for over five minutes: the data-row filter walked from the file root for every member, and the class holding 8,825 icons has about 26,000 children. tree-sitter reaches a child only by stepping over the children before it, so each of 8,400 members stepped over thousands of rows, in every stage that asked.
+
+What a filter reads about a member is fixed by the file and the member's byte range, so:
+
+- a child walk bounded by a range seeks to the range inside tree-sitter (`ast::named_children_touching`) and never lists every child of a wide parent;
+- what a filter reads from the whole file is read once per parsed tree and looked up by byte range: a member's string literals are a binary search in the file's own list, which is dropped with the tree;
+- a verdict that depends only on the member's range is remembered per range, under a cap, in the report's `ParseCache`.
+
+None of this changes an answer. `the_seeking_walk_agrees_for_every_range_of_a_dart_class` checks the seek against the full walk for every byte range on every node, and the scan's report on the icon tables is byte-identical before and after.
+
 ### [DECISION-INDEX-EXACT] An index may skip only the pairs the full check would reject
 
 **Decided 2026-12-07.** Speed is never bought with accuracy. An index that replaces an all-pairs loop is a necessary condition only: the original predicate still judges every candidate, and the output has the same members in the same order as the pairwise algorithm. ❌ size caps, sampling, or skipping a group because it is large.
