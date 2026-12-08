@@ -12,7 +12,7 @@ use crate::{
 use deslop_core::{
     live::{FindSimilarRequest, LiveApi},
     render::{render_cluster_markdown, render_text},
-    report::{occurrence_count, Report, ReportCluster, LIVE_WIRE_OCCURRENCE_CAP},
+    report::{occurrence_count, Report, ReportCluster, LIVE_WIRE_OCCURRENCE_CAP, SCHEMA_DOC},
     wire_generated::{
         ClusterIdParams, PairComparisonParams, PathParams, RangeParams, ReportDeltaParams,
         SetModelParams, VirtualDocumentParams,
@@ -137,16 +137,15 @@ pub async fn cpu_report(
 /// Never errors today — kept fallible to match the JSON-RPC method
 /// signature.
 pub async fn report_schema_doc(
-    backend: &LspBackend,
+    _backend: &LspBackend,
     _params: IgnoredParams,
 ) -> LspResult<serde_json::Value> {
-    schema_doc_value(backend).await
+    Ok(schema_doc_value())
 }
 
-/// Returns the live schema markdown as a JSON string value.
-async fn schema_doc_value(backend: &LspBackend) -> LspResult<serde_json::Value> {
-    let report = backend.service().report_get().await;
-    Ok(serde_json::Value::String(report.schema_doc.clone()))
+/// Returns the static canonical report schema markdown without touching the session.
+fn schema_doc_value() -> serde_json::Value {
+    serde_json::Value::String(SCHEMA_DOC.to_owned())
 }
 
 /// Forwards `report/delta`.
@@ -369,7 +368,7 @@ pub async fn virtual_document(
     params: VirtualDocumentParams,
 ) -> LspResult<serde_json::Value> {
     match parse_virtual_uri(&params.uri) {
-        Some(VirtualDocument::Schema) => schema_doc_value(backend).await,
+        Some(VirtualDocument::Schema) => Ok(schema_doc_value()),
         Some(VirtualDocument::Report) => {
             let report = backend.service().report_get().await;
             Ok(serde_json::Value::String(render_text(&report)))

@@ -196,7 +196,7 @@ pub(crate) async fn push_initial_state(client: &Client, startup_state: &Mutex<An
 }
 
 /// Serializes retained state and notification delivery with late initialization.
-async fn publish_state(
+pub(crate) async fn publish_state(
     client: &Client,
     startup_state: &Mutex<AnalysisState>,
     state: AnalysisState,

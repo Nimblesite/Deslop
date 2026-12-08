@@ -12,21 +12,18 @@ use lspkit_server::{jsonrpc::read_message, FramingError, Message, MessageWriter}
 use serde_json::Value;
 use tokio::{
     io::{AsyncRead, AsyncWrite, BufReader},
-    sync::{mpsc, watch, Semaphore},
+    sync::{mpsc, watch},
     task::JoinSet,
 };
 
 use super::{ClientSocket, ServeEnd, Session, EXIT_METHOD};
-use crate::client::Phase;
+use crate::client::{Client, Outbound, Phase};
 
 /// The base-protocol notification that cancels a request in flight.
 const CANCEL_METHOD: &str = "$/cancelRequest";
 
 /// Notifications held for the ordered worker before reading waits.
 const INBOUND_CAPACITY: usize = 16;
-
-/// Requests answered at once; the rest wait their turn, still cancellable.
-const REQUEST_CONCURRENCY: usize = 4;
 
 /// One notification waiting for the ordered worker.
 type Queued = (String, Value);
@@ -39,8 +36,6 @@ struct Link {
     notifications: mpsc::Sender<Queued>,
     /// Requests in flight; dropping the set aborts them.
     requests: JoinSet<()>,
-    /// Bounds how many requests run at once.
-    permits: Arc<Semaphore>,
     /// Notifications queued so far.
     queued: u64,
     /// Notifications the worker has finished, for requests to wait on.
@@ -61,7 +56,11 @@ where
     W: AsyncWrite + Unpin + Send + 'static,
 {
     let session = Arc::new(session);
-    let pump = tokio::spawn(pump(socket.frames, MessageWriter::new(writer)));
+    let pump = tokio::spawn(pump(
+        socket.frames,
+        session.client.clone(),
+        MessageWriter::new(writer),
+    ));
     let (notifications, queue) = mpsc::channel(INBOUND_CAPACITY);
     let (progress, handled) = watch::channel(0);
     let worker = tokio::spawn(run_notifications(Arc::clone(&session), queue, progress));
@@ -69,7 +68,6 @@ where
         session: Arc::clone(&session),
         notifications,
         requests: JoinSet::new(),
-        permits: Arc::new(Semaphore::new(REQUEST_CONCURRENCY)),
         queued: 0,
         handled,
     };
@@ -81,12 +79,13 @@ where
 }
 
 /// Writes every queued frame; stops for good once the editor's pipe fails.
-async fn pump<W>(mut frames: mpsc::Receiver<Message>, writer: MessageWriter<W>)
+async fn pump<W>(mut frames: mpsc::Receiver<Outbound>, client: Client, writer: MessageWriter<W>)
 where
     W: AsyncWrite + Unpin + Send,
 {
     while let Some(frame) = frames.recv().await {
-        if let Err(error) = writer.write_message(&frame).await {
+        client.apply_phase(frame.next_phase);
+        if let Err(error) = writer.write_message(&frame.message).await {
             tracing::warn!(%error, "editor stopped accepting output");
             return;
         }
@@ -163,14 +162,12 @@ impl Link {
     /// Runs one admitted request and queues its response, once `before`
     /// notifications have been handled.
     fn spawn(&mut self, answer: super::Answer, before: u64) {
-        let permits = Arc::clone(&self.permits);
         let client = self.session.client.clone();
         let mut handled = self.handled.clone();
         let _task = self.requests.spawn(async move {
             let caught_up = handled.wait_for(|done| *done >= before).await.is_ok();
             tracing::trace!(caught_up, "request released behind earlier notifications");
-            let _permit = permits.acquire_owned().await;
-            let _queued = client.send(answer.await).await;
+            let _queued = client.send_outbound(answer.await).await;
         });
     }
 

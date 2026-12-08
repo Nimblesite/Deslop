@@ -23,13 +23,18 @@ impl LiveService {
     }
 
     /// Publishes the outcome before notifying readers. A failed refresh of an
-    /// already valid seed cannot invalidate that seed.
+    /// already valid report cannot downgrade it, while a subsequent successful
+    /// refresh recovers from a failed first scan.
     pub fn finish_first_report(&self, outcome: Result<(), String>) {
         let _published = self.first_report.send_if_modified(|state| {
-            if state.is_some() {
+            if matches!(state, Some(Ok(()))) {
                 return false;
             }
-            *state = Some(outcome);
+            let next = Some(outcome);
+            if *state == next {
+                return false;
+            }
+            *state = next;
             true
         });
     }

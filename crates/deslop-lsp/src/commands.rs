@@ -14,7 +14,6 @@ use serde_json::{json, Value};
 use crate::{
     backend::LspBackend,
     jsonrpc::{self, Error, LspResult},
-    notifications::ReportChangedLspNotification,
 };
 
 /// JSON-RPC field naming the command in an `executeCommand` request.
@@ -62,6 +61,16 @@ pub fn provider() -> ExecuteCommandOptions {
     }
 }
 
+/// Whether executing `command` reads a measured report and must therefore
+/// wait for the first cold scan to settle ([LIVE-COLD-START]).
+#[must_use]
+pub(crate) fn requires_first_report(command: &str) -> bool {
+    matches!(
+        command,
+        OPEN_REPORT | RENDER_HTML_REPORT | REPORT_JSON | OPEN_CLUSTER
+    )
+}
+
 /// Dispatches a documented `workspace/executeCommand` verb.
 ///
 /// # Errors
@@ -85,25 +94,57 @@ pub async fn execute(
     }
 }
 
-/// Re-runs the full live analysis session and returns a compact summary.
-async fn refresh_report(backend: &LspBackend) -> LspResult<Option<Value>> {
-    let session = backend.service().session();
-    let (previous_generation, previous_report, delta) = {
+/// Outcome of running a full refresh against the live session, shared by the
+/// LSP command and MCP IPC entry points ([LSP-COMMANDS], [LSP-IPC]).
+pub(crate) struct FullRefreshOutcome {
+    /// Whether the session transitioned out of seed-only mode (cold recovery).
+    pub(crate) recovered: bool,
+    /// Delta from the previous generation to the newly installed report.
+    pub(crate) delta: deslop_core::ReportDelta,
+}
+
+/// Runs `refresh_full`, persists the seed cache on cold recovery, updates
+/// readiness, and files the previous report into delta history.
+pub(crate) async fn run_full_refresh(
+    service: &deslop_core::live::LiveService,
+) -> Result<FullRefreshOutcome, LiveError> {
+    let session = service.session();
+    let (recovered, previous_generation, previous_report, delta) = {
         let mut guard = session.lock().await;
+        let recovered = guard.is_seed_only();
         let previous_generation = guard.generation();
         let previous_report = guard.report();
-        let delta = guard.refresh_full().map_err(|error| live_error(&error))?;
+        let delta = guard.refresh_full()?;
+        if recovered {
+            guard.persist_seed_cache();
+        }
         drop(guard);
-        (previous_generation, previous_report, delta)
+        (recovered, previous_generation, previous_report, delta)
     };
-    backend
-        .service()
+    service.finish_first_report(Ok(()));
+    service
         .remember_snapshot(previous_generation, previous_report)
         .await;
-    notify_if_changed(backend, &delta).await;
+    Ok(FullRefreshOutcome { recovered, delta })
+}
+
+/// Re-runs the full live analysis session and returns a compact summary.
+async fn refresh_report(backend: &LspBackend) -> LspResult<Option<Value>> {
+    let outcome = run_full_refresh(&backend.service())
+        .await
+        .map_err(|error| live_error(&error))?;
+    let summary = ChangeSummary::from_delta(&outcome.delta);
+    let notification =
+        (outcome.recovered || !outcome.delta.is_empty()).then(|| ReportChangedNotification {
+            generation: outcome.delta.to_generation,
+            summary: summary.clone(),
+        });
+    backend
+        .record_full_refresh(outcome.recovered, notification)
+        .await;
     Ok(Some(refresh_report_reply(
-        delta.to_generation,
-        &ChangeSummary::from_delta(&delta),
+        outcome.delta.to_generation,
+        &summary,
     )))
 }
 
@@ -153,20 +194,6 @@ async fn report_json(backend: &LspBackend) -> LspResult<Option<Value>> {
 /// Maps a report serialisation failure onto a JSON-RPC internal error.
 fn serialisation_error(error: &serde_json::Error) -> Error {
     jsonrpc::internal_error(error.to_string())
-}
-
-/// Pushes `deslop/reportChanged` only when refresh changed visible clusters.
-async fn notify_if_changed(backend: &LspBackend, delta: &deslop_core::ReportDelta) {
-    if delta.is_empty() {
-        return;
-    }
-    backend
-        .client()
-        .send_notification::<ReportChangedLspNotification>(ReportChangedNotification {
-            generation: delta.to_generation,
-            summary: ChangeSummary::from_delta(delta),
-        })
-        .await;
 }
 
 /// Opens a concrete cluster virtual document from the first command argument.

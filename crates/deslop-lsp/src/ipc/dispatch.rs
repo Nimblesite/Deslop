@@ -6,9 +6,11 @@
 
 use std::{path::Path, sync::Arc};
 
-use deslop_core::live::{LiveApi, LiveService};
+use deslop_core::live::{
+    broadcast_report_changed, ChangeSummary, LiveApi, LiveService, ReportChangedNotification,
+};
 use serde_json::{json, Value};
-use tokio::runtime::Handle;
+use tokio::{runtime::Handle, sync::broadcast};
 
 use crate::jsonrpc::{INTERNAL_ERROR, INVALID_PARAMS, METHOD_NOT_FOUND};
 
@@ -26,18 +28,10 @@ pub(super) fn dispatch(
     method: &str,
     params: &Value,
     service: &Arc<LiveService>,
+    report_changed: &broadcast::Sender<ReportChangedNotification>,
     handle: &Handle,
 ) -> Result<Value, Value> {
-    match service.first_report_status() {
-        None => {
-            return Err(rpc_error(
-                deslop_core::wire_generated::ErrorCode::AnalysisInProgress as i32,
-                crate::jsonrpc::FIRST_ANALYSIS_IN_PROGRESS,
-            ))
-        }
-        Some(Err(message)) => return Err(rpc_error(INTERNAL_ERROR, message)),
-        Some(Ok(())) => {}
-    }
+    check_first_report(method, service)?;
     match method {
         "report/get" => dispatch_report_get(service, handle),
         "report/forFile" => dispatch_report_for_file(params, service, handle),
@@ -49,8 +43,25 @@ pub(super) fn dispatch(
         "duplicates/findSimilar" => dispatch_find_similar(params, service, handle),
         "embedding/listModels" => dispatch_list_models(service, handle),
         "embedding/setModel" => dispatch_set_model(params, service, handle),
-        crate::commands::REFRESH_REPORT => dispatch_refresh_report(service, handle),
+        crate::commands::REFRESH_REPORT => dispatch_refresh_report(service, report_changed, handle),
         _ => Err(rpc_error(METHOD_NOT_FOUND, "method not found")),
+    }
+}
+
+/// Enforces [LIVE-COLD-START] readiness on report queries while allowing
+/// model listing and post-failure `refreshReport` recovery.
+fn check_first_report(method: &str, service: &LiveService) -> Result<(), Value> {
+    if method == "embedding/listModels" {
+        return Ok(());
+    }
+    match service.first_report_status() {
+        None => Err(rpc_error(
+            deslop_core::wire_generated::ErrorCode::AnalysisInProgress as i32,
+            crate::jsonrpc::FIRST_ANALYSIS_IN_PROGRESS,
+        )),
+        Some(Err(_)) if method == crate::commands::REFRESH_REPORT => Ok(()),
+        Some(Err(message)) => Err(rpc_error(INTERNAL_ERROR, message)),
+        Some(Ok(())) => Ok(()),
     }
 }
 
@@ -176,25 +187,28 @@ fn dispatch_set_model(
 
 /// Forces the same full refresh as `workspace/executeCommand`
 /// `deslop.lsp.refreshReport`, but over the MCP-facing IPC endpoint.
-fn dispatch_refresh_report(service: &Arc<LiveService>, handle: &Handle) -> Result<Value, Value> {
+fn dispatch_refresh_report(
+    service: &Arc<LiveService>,
+    report_changed: &broadcast::Sender<ReportChangedNotification>,
+    handle: &Handle,
+) -> Result<Value, Value> {
     handle.block_on(async {
-        let session = service.session();
-        let (previous_generation, previous_report, delta) = {
-            let mut guard = session.lock().await;
-            let previous_generation = guard.generation();
-            let previous_report = guard.report();
-            let delta = guard
-                .refresh_full()
-                .map_err(|error| rpc_error(INTERNAL_ERROR, error.to_string()))?;
-            drop(guard);
-            (previous_generation, previous_report, delta)
-        };
-        service
-            .remember_snapshot(previous_generation, previous_report)
-            .await;
+        let outcome = crate::commands::run_full_refresh(service)
+            .await
+            .map_err(|error| rpc_error(INTERNAL_ERROR, error.to_string()))?;
+        let summary = ChangeSummary::from_delta(&outcome.delta);
+        if outcome.recovered || !outcome.delta.is_empty() {
+            broadcast_report_changed(
+                report_changed,
+                ReportChangedNotification {
+                    generation: outcome.delta.to_generation,
+                    summary: summary.clone(),
+                },
+            );
+        }
         Ok(crate::commands::refresh_report_reply(
-            delta.to_generation,
-            &deslop_core::live::ChangeSummary::from_delta(&delta),
+            outcome.delta.to_generation,
+            &summary,
         ))
     })
 }

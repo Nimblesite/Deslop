@@ -327,3 +327,48 @@ async fn a_costly_pass_holds_the_next_one_back_for_its_rest() -> Result<()> {
     assert!(!task.debouncer.has_pending(), "the waiting change ran");
     Ok(())
 }
+
+/// Simulates a cold-pass commit bumping generation and broadcasting `report/changed`.
+async fn broadcast_out_of_band(
+    task: &SchedulerTaskState,
+    inputs: &mut SchedulerInputs,
+    next_generation: u64,
+) -> Result<()> {
+    let report = task.session.lock().await.report();
+    let delta = crate::ReportDelta::between(None, next_generation, report.as_ref());
+    let note = ReportChangedNotification {
+        generation: next_generation,
+        summary: ChangeSummary::from_delta(&delta),
+    };
+    broadcast_report_changed(&task.report_changed, note);
+    assert_eq!(inputs.reports.try_recv()?.generation, next_generation);
+    Ok(())
+}
+
+/// [LIVE-SCHEDULER-NOOP] Out-of-band `report/changed` broadcasts advance the
+/// scheduler's baseline so the next no-op pass stays silent, while an
+/// unbroadcast generation bump is still announced.
+#[tokio::test]
+async fn out_of_band_broadcast_suppresses_spurious_noop_announcement() -> Result<()> {
+    let (mut task, mut inputs) = scheduler_fixture(tempfile::tempdir()?)?;
+    task.last_announced_generation = Some(0);
+    let current = task.session.lock().await.generation();
+    broadcast_out_of_band(&task, &mut inputs, current).await?;
+
+    task.debouncer.push(inputs.root.path().join(UNTRACKED_PATH));
+    task.dispatch_pending().await;
+    assert_completed_pass(&mut inputs.states, &mut inputs.reports)?;
+
+    // An unbroadcast generation advance (e.g. `refresh_if_stale`) must still
+    // be announced on the following pass.
+    task.last_announced_generation = Some(0);
+    task.debouncer.push(inputs.root.path().join(UNTRACKED_PATH));
+    task.dispatch_pending().await;
+    assert!(matches!(
+        inputs.states.try_recv()?,
+        AnalysisState::Running { .. }
+    ));
+    assert!(matches!(inputs.states.try_recv()?, AnalysisState::Idle));
+    assert_eq!(inputs.reports.try_recv()?.generation, current);
+    Ok(())
+}

@@ -13,7 +13,7 @@ use tokio::sync::mpsc;
 
 use crate::{
     backend::{LspBackend, LspEmbeddingConfig},
-    client::{Client, Phase, PhaseCell},
+    client::{Client, Outbound, Phase, PhaseCell},
     custom_methods,
     jsonrpc::{
         internal_error, invalid_request, method_not_found, not_initialized, Error, LspResult,
@@ -71,7 +71,7 @@ impl ServeEnd {
 }
 
 /// The answer to one request, ready to be awaited off the read loop.
-type Answer = Pin<Box<dyn Future<Output = Message> + Send>>;
+type Answer = Pin<Box<dyn Future<Output = Outbound> + Send>>;
 
 /// One editor session: the backend, its routes and its lifecycle phase.
 #[derive(Debug)]
@@ -91,7 +91,7 @@ pub struct Session {
 #[derive(Debug)]
 pub struct ClientSocket {
     /// Frames the server queued for the editor.
-    frames: mpsc::Receiver<Message>,
+    frames: mpsc::Receiver<Outbound>,
     /// Routes the editor's answers back to the waiting requests.
     client: Client,
 }
@@ -99,12 +99,16 @@ pub struct ClientSocket {
 impl ClientSocket {
     /// The next frame the server sends; `None` once the session is gone.
     pub async fn next(&mut self) -> Option<Message> {
-        self.frames.recv().await
+        let frame = self.frames.recv().await?;
+        self.client.apply_phase(frame.next_phase);
+        Some(frame.message)
     }
 
     /// The next frame already queued, without waiting.
     pub fn try_next(&mut self) -> Option<Message> {
-        self.frames.try_recv().ok()
+        let frame = self.frames.try_recv().ok()?;
+        self.client.apply_phase(frame.next_phase);
+        Some(frame.message)
     }
 
     /// Answers a request the server sent.
@@ -152,7 +156,11 @@ impl Session {
     /// `None` for a notification or an answer to a server request.
     pub async fn call(&self, message: Message) -> Option<Message> {
         match (message.id.clone(), message.method.clone()) {
-            (Some(id), Some(method)) => Some(self.answer(id, &method, message.params).await),
+            (Some(id), Some(method)) => {
+                let outbound = self.answer(id, &method, message.params).await;
+                self.client.apply_phase(outbound.next_phase);
+                Some(outbound.message)
+            }
             (None, Some(method)) => {
                 self.notify(&method, message.params.unwrap_or(Value::Null))
                     .await;
@@ -172,16 +180,16 @@ impl Session {
         let admitted = self.admit(method);
         let opening = admitted.is_ok() && method == INITIALIZE_METHOD;
         let prepared = admitted.and_then(|()| self.prepare(id.clone(), method, params));
-        let phase = Arc::clone(&self.phase);
         Box::pin(async move {
             let result = match prepared {
                 Ok(work) => work.await,
                 Err(error) => HandlerResult::Err(error),
             };
-            if opening {
-                settle_initialize(&phase, &result);
+            let next_phase = opening.then(|| initialize_outcome_phase(&result));
+            Outbound {
+                message: response(id, result),
+                next_phase,
             }
-            response(id, result)
         })
     }
 
@@ -252,13 +260,12 @@ fn missing_params(method: &str) -> Value {
 }
 
 /// `initialize` succeeded: the session works. It failed: the editor may retry.
-fn settle_initialize(phase: &PhaseCell, result: &HandlerResult) {
-    let next = if matches!(result, HandlerResult::Ok(_)) {
+const fn initialize_outcome_phase(result: &HandlerResult) -> Phase {
+    if matches!(result, HandlerResult::Ok(_)) {
         Phase::Initialized
     } else {
         Phase::Uninitialized
-    };
-    phase.set(next);
+    }
 }
 
 /// The fault a request gets when the dispatcher could not schedule it.

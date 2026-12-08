@@ -228,7 +228,13 @@ fn respond(
         return;
     }
     let params = request.get("params").cloned().unwrap_or(Value::Null);
-    let result = dispatch::dispatch(method, &params, channels.service, channels.handle);
+    let result = dispatch::dispatch(
+        method,
+        &params,
+        channels.service,
+        channels.report_changed,
+        channels.handle,
+    );
     let response = json_rpc_response(&id, result);
     let _written = write_frame(writer, &response);
 }
