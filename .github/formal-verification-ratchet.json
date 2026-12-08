@@ -1,0 +1,196 @@
+{
+  "_doc": "Single source of truth for Deslop's formal verification ratchet. Ratchet only \u2014 never remove a theorem or Kani harness, never shrink a harness domain_bound, never lower a count, never raise a max_rss_mb ceiling, and never introduce sorry/admit or non-core axioms. Enforced by scripts/repository/formal-verification-ratchet.mjs in make lint and make kani.",
+  "pins": {
+    "lean": "leanprover/lean4:v4.25.0",
+    "kani": "0.68.0"
+  },
+  "allowed_lean_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "min_lean_theorems": 23,
+  "lean_theorems": [
+    "countP_le_length",
+    "countP_append",
+    "exists_of_countP_pos",
+    "pigeonhole_prefix",
+    "nodup_length_le_of_subset",
+    "prefix_filter_ordered_asym",
+    "prefix_filter_ordered",
+    "mostly_shared_min_common",
+    "jaccard_implies_min_overlap",
+    "anchor_weight_bound",
+    "consistent_rename_half_identity",
+    "consistent_rename_has_varying_match",
+    "union_find_connectivity_exact",
+    "reach_trans",
+    "reach_symm",
+    "posting_tail_shortcut_sound",
+    "copy_share_prefix_hit",
+    "varying_non_doc_pigeonhole",
+    "rename_anchors_varying_pigeonhole",
+    "transformation_sibling_len_diff",
+    "transformation_sibling_nonempty_affix",
+    "class_split_opposite_bit_iff",
+    "class_split_width_covers_rank"
+  ],
+  "lean_statement_hashes": {
+    "countP_le_length": "d77ea50dd67981afabe9d12b0e12757ba84e38923b3ecb62578c474069d21998",
+    "countP_append": "915f18cc5608b3d4ed02a42b713e79add7645b2188b3bc5fb84a4c5d15a9c2c8",
+    "exists_of_countP_pos": "ced2059436f04d55ed9ba2cfac388e355a2c188829771f93bbebb17d0179e7f6",
+    "pigeonhole_prefix": "d8928f1ba58d0e951140cec664cfbd6874ac7f5b2fbff129e6d442bfcde7bce7",
+    "nodup_length_le_of_subset": "cab8d75ace50992eb94dc172d0bcdea7565568303eb5d9aae733cc1f9b08a235",
+    "prefix_filter_ordered_asym": "7a7aa0190f07bb95db7f2d2737fc603181ed0ae785684bfda024d436e4123a35",
+    "prefix_filter_ordered": "fa9c9b3595ca6742f5c6d3c7e3a5b6be7617b7026246370cb241bd74339d0aca",
+    "mostly_shared_min_common": "d90c31bce7b83802d8f4026fc5f30a8ae80d6795b2ea84b9a6eb94de53c74681",
+    "jaccard_implies_min_overlap": "afde56e06314d0d9823304d31da717af8dc9ea4a311ad78c5aacd1ccfa233af5",
+    "anchor_weight_bound": "56bb41de16cbb3605c8c1c58805f521eb941970e514e5bfcfb06c21acc03c683",
+    "consistent_rename_half_identity": "08f3b843c30391ab8f77777c04da4d2cd291bf7584cc6efa9d1d048a23035fc1",
+    "consistent_rename_has_varying_match": "8868ef6624eba58289b8f8846949cda85bdfb8ca5c4df515ee8d9a17b91eb84c",
+    "union_find_connectivity_exact": "b2e6dff676b0b84889c13ee9855ffccb642d3e10cb227fa697e778d9e088bb26",
+    "reach_trans": "ffe266fcd6b5476a680533fc7f8e5061b075d45d277f2479c6719ce07fc2d538",
+    "reach_symm": "64a956651353457df3f14bddfd29b2dee61d3b9569c3ef16161d8a94c12fcacb",
+    "posting_tail_shortcut_sound": "d9bf3c027a4232304ae9f079ff66981f0c0945742f3597fdeb8e4599c3cea66a",
+    "copy_share_prefix_hit": "313c38853fb02f8557cd417540baf12b9cfedbf79df6086c4d5ff92da2d218e1",
+    "varying_non_doc_pigeonhole": "ffa0ee597f631598a7e07898d1d068b2218c8854294bf0b956c00227c15ddef1",
+    "rename_anchors_varying_pigeonhole": "b56f3cc4c81d8bbc7c84661cdff0799048e1c1063ed9d60055922f5562af361b",
+    "transformation_sibling_len_diff": "2354196dc3feaf3e8be5c27e1c0dbe2c6e137e3ba8436db4b36cc312ce61befd",
+    "transformation_sibling_nonempty_affix": "4af9ef39418e59793f9fea07811633c84cf6901e253fc66af11d1ea3c70aa45c",
+    "class_split_opposite_bit_iff": "c41a0b6661b42e1081b8f547b61fe9ac8c18b69f4230278ce2657813fbc15f2f",
+    "class_split_width_covers_rank": "ab0c4b869887eea29a2bda3a0ea7f23ec75f5869fffd7f2d516cdff19e72ca5e"
+  },
+  "min_kani_harnesses": 18,
+  "kani_harnesses": [
+    {
+      "name": "disjoint_sets_exact_equivalence_closure",
+      "domain": "4 nodes x <=4 unions, exact 4x4 closure",
+      "domain_bound": 4,
+      "max_rss_mb": 3072
+    },
+    {
+      "name": "disjoint_sets_union_preserves_prior_connectivity",
+      "domain": "4 nodes x 2 unions + left-root contract",
+      "domain_bound": 4,
+      "max_rss_mb": 3072
+    },
+    {
+      "name": "posting_tail_shortcut_is_sound",
+      "domain": "4 nodes x 4 interleaved push|union|recheck steps",
+      "domain_bound": 4,
+      "max_rss_mb": 4096
+    },
+    {
+      "name": "map_chunks_preserves_order",
+      "domain": "3 workers x 0..=2 chunks over 4 positions",
+      "domain_bound": 4,
+      "max_rss_mb": 2048,
+      "status": "pending",
+      "issue": "https://github.com/Nimblesite/Deslop/issues/698"
+    },
+    {
+      "name": "mostly_shared_min_bound_and_symmetry",
+      "domain": "2 sets x 6-element universe (masks < 64)",
+      "domain_bound": 64,
+      "max_rss_mb": 512
+    },
+    {
+      "name": "prefix_len_for_copy_share_sound",
+      "domain": "set_len <= 64",
+      "domain_bound": 64,
+      "max_rss_mb": 512
+    },
+    {
+      "name": "copy_families_index_is_exact",
+      "domain": "3 sets x 6-element universe (masks < 64; 23^4=279,841 exhaustive in tests)",
+      "domain_bound": 64,
+      "max_rss_mb": 4096,
+      "status": "pending",
+      "issue": "https://github.com/Nimblesite/Deslop/issues/698"
+    },
+    {
+      "name": "sets_are_copies_index_is_exact",
+      "domain": "3 sets x 6-element universe (masks < 64)",
+      "domain_bound": 64,
+      "max_rss_mb": 2048,
+      "status": "pending",
+      "issue": "https://github.com/Nimblesite/Deslop/issues/698"
+    },
+    {
+      "name": "some_pair_copied_across_groups_is_exact",
+      "domain": "3 sets x 6-element universe (masks < 64) x 3 groups",
+      "domain_bound": 64,
+      "max_rss_mb": 4096,
+      "status": "pending",
+      "issue": "https://github.com/Nimblesite/Deslop/issues/698"
+    },
+    {
+      "name": "max_disagreements_is_exact",
+      "domain": "up to 64 positions at 0.70 support",
+      "domain_bound": 64,
+      "max_rss_mb": 1024
+    },
+    {
+      "name": "min_anchor_count_for_floor_exact",
+      "domain": "u32 conversion, anchor floor and coverage in tenths from 0 to 10",
+      "domain_bound": 10,
+      "max_rss_mb": 1024
+    },
+    {
+      "name": "literal_keys_sound_for_real_literal_text",
+      "domain": "two texts of up to 9 bytes over a, b and newline",
+      "domain_bound": 9,
+      "max_rss_mb": 3072
+    },
+    {
+      "name": "prefix_shingle_count_sound",
+      "domain": "two masks over a 6-element universe",
+      "domain_bound": 64,
+      "max_rss_mb": 1024
+    },
+    {
+      "name": "candidate_exists_matches_linear_scan",
+      "domain": "up to 4 sorted pairs with endpoints 0..7",
+      "domain_bound": 4,
+      "max_rss_mb": 1024
+    },
+    {
+      "name": "transformation_sibling_boundary_sound",
+      "domain": "four identifier byte strings of length up to 4",
+      "domain_bound": 4,
+      "max_rss_mb": 2048
+    },
+    {
+      "name": "index_is_sound_for_every_admitted_pair",
+      "domain": "two 4-slot frontiers drawn from 32 leaf tags",
+      "domain_bound": 4,
+      "max_rss_mb": 4096,
+      "status": "pending",
+      "issue": "https://github.com/Nimblesite/Deslop/issues/698"
+    },
+    {
+      "name": "indexed_walk_matches_brute_force_components",
+      "domain": "4 members, 6 candidate edges and 6 admitted edges",
+      "domain_bound": 4,
+      "max_rss_mb": 2048,
+      "status": "pending",
+      "issue": "https://github.com/Nimblesite/Deslop/issues/698"
+    },
+    {
+      "name": "class_split_sound_and_separates_same_class",
+      "domain": "3 identifiers assigned to 3 rows with split enabled and disabled",
+      "domain_bound": 3,
+      "max_rss_mb": 3072,
+      "status": "pending",
+      "issue": "https://github.com/Nimblesite/Deslop/issues/698"
+    }
+  ],
+  "kani_file_hashes": {
+    "crates/deslop-index/src/copy_families/proofs.rs": "3f757d15ccb7c0ac9b7d030e69b74f686112c96c7a5784524a145fa1b815276c",
+    "crates/deslop-index/src/disjoint_sets.rs": "9d082cfce3f0636040056f324a993987b2e98482656f9d53bfd0fd1e99d80da7",
+    "crates/deslop-index/src/gate_math/proofs.rs": "e5d75141a7f70480ac8ef7a5f7cbbeb36a2106fd01b90ee7e591199faa971dc0",
+    "crates/deslop-index/src/posting_bucket.rs": "dbfeb088308a42cafb295b77b67c970f8d12bc4f6b7cb9e6386cc1dcebf11062",
+    "crates/deslop-index/src/recovery_index/proofs.rs": "acac4189636fc43939ec5604c6350d2a164ac032580f0c76646efa66d2bb9fc0",
+    "crates/deslop-index/src/shard_order.rs": "75e27c3997075014439ee2d163e68f4e3499bb731a74c0a36819df136b3e99e2"
+  }
+}

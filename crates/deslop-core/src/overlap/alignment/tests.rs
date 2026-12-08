@@ -101,44 +101,45 @@ fn disjoint_relabels_on_one_tree_shape_need_no_forest_dp() {
     assert_eq!(aligner.forest_runs, 0);
 }
 
+/// Aligns two flat leaf slices and returns `(distance, forest_runs)`.
+fn align_flat_leaves(left: &[&'static str], right: &[&'static str]) -> (usize, usize) {
+    let left_view = EndpointView::from_flat_leaves(left);
+    let right_view = EndpointView::from_flat_leaves(right);
+    let mut aligner = Aligner::default();
+    let distance = aligner.distance(left_view.postorder(), right_view.postorder());
+    (distance, aligner.forest_runs)
+}
+
 /// Unchanged nodes may use the same kind as a changed left node; only
 /// kinds at changed positions matter to the multiset lower bound.
 #[test]
 fn one_changed_kind_amid_equal_nodes_needs_no_forest_dp() {
-    let left = EndpointView::from_flat_leaves(&[WIDE_LEFT_KIND, WIDE_LEFT_KIND, OTHER_KIND]);
-    let right = EndpointView::from_flat_leaves(&[WIDE_LEFT_KIND, WIDE_RIGHT_KIND, OTHER_KIND]);
-    let mut aligner = Aligner::default();
-    assert_eq!(
-        aligner.distance(left.postorder(), right.postorder()),
-        SINGLE_RELABEL_DISTANCE
+    let (distance, runs) = align_flat_leaves(
+        &[WIDE_LEFT_KIND, WIDE_LEFT_KIND, OTHER_KIND],
+        &[WIDE_LEFT_KIND, WIDE_RIGHT_KIND, OTHER_KIND],
     );
-    assert_eq!(aligner.forest_runs, 0);
+    assert_eq!(distance, SINGLE_RELABEL_DISTANCE);
+    assert_eq!(runs, 0);
 }
 
 /// The same topology is not enough when changed kinds can match after a
 /// shift; the exact DP must find the cheaper delete-and-insert path.
 #[test]
 fn shifted_kinds_still_take_the_forest_dp() {
-    let left = EndpointView::from_flat_leaves(&[WIDE_LEFT_KIND, WIDE_RIGHT_KIND, OTHER_KIND]);
-    let right = EndpointView::from_flat_leaves(&[WIDE_RIGHT_KIND, OTHER_KIND, WIDE_LEFT_KIND]);
-    let mut aligner = Aligner::default();
-    assert_eq!(
-        aligner.distance(left.postorder(), right.postorder()),
-        SHIFTED_RUN_DISTANCE
+    let (distance, runs) = align_flat_leaves(
+        &[WIDE_LEFT_KIND, WIDE_RIGHT_KIND, OTHER_KIND],
+        &[WIDE_RIGHT_KIND, OTHER_KIND, WIDE_LEFT_KIND],
     );
-    assert!(aligner.forest_runs > 0);
+    assert_eq!(distance, SHIFTED_RUN_DISTANCE);
+    assert!(runs > 0);
 }
 
 /// Flat tree postorder: leaves followed by their common root.
 fn wide_sequence(kind: &'static str, size: usize) -> Vec<PostNode> {
-    let mut nodes = (1..size)
-        .map(|position| PostNode {
-            kind,
-            leftmost: position,
-        })
-        .collect::<Vec<_>>();
-    nodes.push(PostNode { kind, leftmost: 1 });
-    nodes
+    (1..size)
+        .chain(std::iter::once(1))
+        .map(|leftmost| PostNode { kind, leftmost })
+        .collect()
 }
 
 /// [PERF-FLUTTER-TODO-RESCUE] One-node keyroot pairs have an exact

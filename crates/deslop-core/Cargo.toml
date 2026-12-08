@@ -21,6 +21,7 @@ benchmark = []
 profile-internals = ["benchmark"]
 
 [dependencies]
+deslop-index.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 serde = { workspace = true }
@@ -41,6 +42,7 @@ tree-sitter-osprey.workspace = true
 tree-sitter-osprey-ml.workspace = true
 ignore.workspace = true
 blake3.workspace = true
+rayon.workspace = true
 ureq.workspace = true
 instant-distance.workspace = true
 getrandom = { workspace = true, optional = true }

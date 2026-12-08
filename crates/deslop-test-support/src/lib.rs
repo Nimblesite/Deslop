@@ -24,6 +24,8 @@ pub mod corpus_score;
 pub mod enclosure;
 pub mod find_similar_fixture;
 pub mod fixtures;
+/// Generated-table workspaces for the scaling tests.
+pub mod generated_tables;
 pub mod lsp_position;
 pub mod memory_fixture;
 pub mod pipeline;

@@ -20,6 +20,21 @@ const expect = (where, found) => {
 if (!/^\d+\.\d+\.\d+$/.test(pinned ?? "")) failures.push(`rust-toolchain.toml: channel "${pinned}" is not an exact version`);
 quotedValue(read("Cargo.toml"), "rust-version").forEach((found) => expect("Cargo.toml rust-version", found));
 
+// Every workspace member must inherit `rust-version.workspace = true` except
+// `crates/deslop-index`, which omits it solely so Kani 0.68.0 (bundled
+// `rustc 1.100.0-nightly`) can formally verify the pure-Rust kernel crate.
+const KANI_RUST_VERSION_EXEMPT = new Set(["crates/deslop-index"]);
+const memberMatches = [...read("Cargo.toml").matchAll(/"(crates\/[^"]+)"/g)].map((m) => m[1]);
+for (const member of memberMatches) {
+  const manifest = read(join(member, "Cargo.toml"));
+  const inherits = /^\s*rust-version\.workspace\s*=\s*true\s*$/m.test(manifest);
+  if (KANI_RUST_VERSION_EXEMPT.has(member)) {
+    if (inherits) failures.push(`${member}/Cargo.toml: listed as Kani rust-version exemption but sets rust-version.workspace = true`);
+  } else if (!inherits) {
+    failures.push(`${member}/Cargo.toml: missing rust-version.workspace = true`);
+  }
+}
+
 const workflows = join(".github", "workflows");
 readdirSync(join(root, workflows)).filter((name) => name.endsWith(".yml")).forEach((name) => {
   const lines = read(join(workflows, name)).split("\n");

@@ -57,7 +57,8 @@ pub(crate) fn apply_pair_content_gate<L>(
     languages: &HashMap<FileId, &'static str, L>,
     cache: &ParseCache,
     carried: &(dyn Fn(&CandidatePair) -> Option<bool> + Sync),
-) where
+) -> Result<(), crate::CoreError>
+where
     L: BuildHasher + Sync,
 {
     let shared = GateShared::new(pairs, fingerprints, trees, sources, languages, cache);
@@ -73,8 +74,9 @@ pub(crate) fn apply_pair_content_gate<L>(
                 .copied()
                 .collect::<Vec<CandidatePair>>()
         },
-    );
+    )?;
     *pairs = kept.into_iter().flatten().collect();
+    Ok(())
 }
 
 #[cfg(test)]
@@ -123,8 +125,26 @@ impl<'a, L: BuildHasher> GateShared<'a, L> {
             cache,
         }
     }
+
+    /// Corpus tree index for shared recovery key extraction.
+    pub(crate) fn tree_index(&self) -> &'a dyn crate::ast::TreeSource {
+        self.tree_index
+    }
+
+    /// Raw source bytes per file.
+    pub(crate) const fn sources(&self) -> &'a HashMap<FileId, Vec<u8>> {
+        self.sources
+    }
+
+    /// Language tags per file.
+    pub(crate) const fn languages(&self) -> &'a HashMap<FileId, &'static str, L> {
+        self.languages
+    }
 }
 
+/// Shared lookup surface feeding the single [`gate_verdict`] decision function
+/// across pair admission and indexed copy recovery
+/// ([FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND]).
 /// One sequence of gate verdicts over a shared corpus: the memos the
 /// verdicts fill belong to this gate alone, so one gate per worker reads
 /// the same inputs without sharing mutable state.
@@ -161,6 +181,11 @@ impl<'a, L: BuildHasher> PairGate<'a, L> {
         verdict.admitted()
     }
 
+    /// Pass-wide shared corpus inputs backing this gate.
+    pub(crate) const fn shared(&self) -> &'a GateShared<'a, L> {
+        self.shared
+    }
+
     /// The frontier memo, for work-count tests ([FUSED-CONTENT-GATE-MEMO]).
     #[cfg(test)]
     fn content(&self) -> &ContentMeasurer {
@@ -175,34 +200,28 @@ fn gate_verdict<L: BuildHasher>(
     right: &Fingerprint,
     gate: &mut PairGate<'_, L>,
 ) -> GateVerdict {
+    let shared = gate.shared;
     if embedding_needs_role_guard(pair)
-        && is_embedding_role_mismatch(
-            left,
-            right,
-            gate.shared.sources,
-            gate.shared.languages,
-            gate.shared.cache,
-        )
+        && is_embedding_role_mismatch(left, right, shared.sources, shared.languages, shared.cache)
     {
         return GateVerdict::RoleMismatch;
     }
     if gate
         .authored_scope
-        .one_to_many(pair, left, right, &gate.shared.scopes)
+        .one_to_many(pair, left, right, &shared.scopes)
     {
         return GateVerdict::AuthoredScopeMismatch;
     }
     // [FUSED-SHARED-SUBTREE-ECHO] A token echo of an exact function plus
     // scraps is a wider view of that function, not a second clone.
     if lsh_only_pair_needs_content(pair, left, right)
-        && gate
-            .shared
+        && shared
             .anchors
             .wraps_within(left, right, SHARED_SUBTREE_MIN_NODE_COUNT)
     {
         return GateVerdict::ContainerEcho;
     }
-    if gate.literal_bound.refuses(pair, left, right, gate.shared) {
+    if gate.literal_bound.refuses(pair, left, right, shared) {
         return GateVerdict::LiteralBound;
     }
     if !content_is_required(pair, left, right) {
@@ -210,21 +229,21 @@ fn gate_verdict<L: BuildHasher>(
     }
     let content_pair = gate.content.pair(
         (left, right),
-        &gate.shared.tree_index,
-        gate.shared.sources,
-        gate.shared.languages,
+        &shared.tree_index,
+        shared.sources,
+        shared.languages,
     );
     let floor = content_floor(pair, left, right);
     if left.hash == right.hash
-        && content_pair.exact_frontier_match(gate.shared.sources)
+        && content_pair.exact_frontier_match(shared.sources)
         && EXACT_CONTENT_AGREEMENT >= floor
     {
         return GateVerdict::ExactFrontier { floor };
     }
-    let interior = gate.shared.scopes.enclosing(left).is_some()
-        && gate.shared.scopes.enclosing(right).is_some();
+    let interior =
+        shared.scopes.enclosing(left).is_some() && shared.scopes.enclosing(right).is_some();
     let evidence = content_pair.gate(
-        gate.shared.sources,
+        shared.sources,
         PairScope {
             same_file: left.file_id == right.file_id,
             interior,
@@ -365,128 +384,5 @@ fn content_floor(pair: &CandidatePair, left: &Fingerprint, right: &Fingerprint) 
 }
 
 #[cfg(test)]
-mod tests {
-    use std::collections::HashMap;
-
-    use super::apply_pair_content_gate;
-    use crate::{
-        ast::ByteRange,
-        cluster_filters::ParseCache,
-        fingerprint::Fingerprint,
-        pair::{CandidatePair, PairScore},
-        state::{FileId, FileRegistry},
-    };
-
-    const PYTHON: &str = "python";
-    const RUST: &str = "rust";
-    const TYPE_SOURCE: &str = "struct RequestEnvelope { id: u64 }\n";
-    const FUNCTION_SOURCE: &str = "fn build_request(id: u64) -> u64 { id }\n";
-    const EMBEDDING_MEGA_TYPE_SOURCE: &str = "class TestSandboxEmbodiedLiveEditHttp:\n    async def test_api_file_patch_is_observable_in_next_chat_turn(self, client):\n        assert client\n";
-    const EMBEDDING_MEGA_FUNCTION_SOURCE: &str = "async def test_workspace_status(client, workspace):\n    response = await client.get('/status')\n    assert response.status_code == 200\n";
-    const EMBEDDING_EVIDENCE: f64 = 0.90;
-    const NODE_COUNT: usize = 40;
-
-    #[test]
-    fn embedding_role_mismatch_is_rejected_before_closure() {
-        let survivors = surviving_role_pairs(RUST, TYPE_SOURCE, FUNCTION_SOURCE);
-        assert_eq!(
-            survivors, 0,
-            "a type/function pair carried only by embedding evidence must not reach closure"
-        );
-    }
-
-    #[test]
-    fn embedding_same_role_pair_reaches_closure() {
-        let survivors = surviving_role_pairs(RUST, FUNCTION_SOURCE, FUNCTION_SOURCE);
-        assert_eq!(
-            survivors, 1,
-            "the role guard must not reject two function endpoints"
-        );
-    }
-
-    /// [CLONE-NOISE-EMBEDDING-ROLE-MISMATCH] A topic-similar class/function
-    /// edge may not weld an unrelated embedding-discovered component.
-    #[test]
-    fn embedding_mega_class_function_edge_is_rejected_before_closure() {
-        let survivors = surviving_role_pairs(
-            PYTHON,
-            EMBEDDING_MEGA_TYPE_SOURCE,
-            EMBEDDING_MEGA_FUNCTION_SOURCE,
-        );
-        assert_eq!(
-            survivors, 0,
-            "a class/function edge must be rejected before it can form an embedding component"
-        );
-    }
-
-    fn surviving_role_pairs(language: &'static str, left: &str, right: &str) -> usize {
-        let (fingerprints, sources, languages) = role_fixture(language, left, right);
-        let mut pairs = vec![embedding_pair()];
-        assert_eq!(
-            pairs.len(),
-            1,
-            "the fixture must begin with one candidate edge"
-        );
-        apply_pair_content_gate(
-            &mut pairs,
-            &fingerprints,
-            &[],
-            &sources,
-            &languages,
-            &ParseCache::new(),
-            &|_| None,
-        );
-        pairs.len()
-    }
-
-    /// Fixture corpus for the role-gate unit test: fingerprints, sources
-    /// and languages, in that order.
-    type RoleCorpus = (
-        Vec<Fingerprint>,
-        HashMap<FileId, Vec<u8>>,
-        HashMap<FileId, &'static str>,
-    );
-
-    fn role_fixture(language: &'static str, left_source: &str, right_source: &str) -> RoleCorpus {
-        let mut registry = FileRegistry::new();
-        let left = registry.register("left.rs".into());
-        let right = registry.register("right.rs".into());
-        let fingerprints = vec![
-            fingerprint(left, left_source.len()),
-            fingerprint(right, right_source.len()),
-        ];
-        let sources = HashMap::from([
-            (left, left_source.as_bytes().to_vec()),
-            (right, right_source.as_bytes().to_vec()),
-        ]);
-        let languages = HashMap::from([(left, language), (right, language)]);
-        (fingerprints, sources, languages)
-    }
-
-    fn fingerprint(file_id: FileId, end: usize) -> Fingerprint {
-        Fingerprint {
-            hash: [u8::try_from(end).unwrap_or(u8::MAX); 32],
-            file_id,
-            byte_range: ByteRange { start: 0, end },
-            node_count: NODE_COUNT,
-        }
-    }
-
-    fn embedding_pair() -> CandidatePair {
-        CandidatePair {
-            left: 0,
-            right: 1,
-            endpoint_node_counts: (NODE_COUNT, NODE_COUNT),
-            lsh_only_node_floor: NODE_COUNT,
-            lsh_only_min_jaccard: 0.0,
-            fused_min_score: 0.85,
-            shared_subtree_overlap: 0.0,
-            verified_async_core: false,
-            score: PairScore {
-                structural: 0.0,
-                token_jaccard: 0.0,
-                embedding_cos: EMBEDDING_EVIDENCE,
-            },
-        }
-    }
-}
+#[path = "content_gate/tests.rs"]
+mod tests;

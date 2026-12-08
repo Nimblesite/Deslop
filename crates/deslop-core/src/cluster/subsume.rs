@@ -154,6 +154,9 @@ fn publish_group(
 /// Records which cluster subsumed which, so a surprising collapse is
 /// traceable without re-running the pipeline.
 fn log_subsumption(survivor: &Cluster, discarded: &Cluster, decision: &'static str) {
+    if !tracing::enabled!(tracing::Level::DEBUG) {
+        return;
+    }
     let (survivor_spans, discarded_spans) = (
         span_summary(&survivor.members),
         span_summary(&discarded.members),

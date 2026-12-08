@@ -121,97 +121,107 @@ struct Scenario {
     why: &'static str,
 }
 
-const COMPUTING_PAIR: Scenario = Scenario {
-    fixture: "dart-forwarding-fail-open",
-    file: "Calc.dart",
-    families: ONE_FAMILY,
-    size: PAIR,
-    lines: &[(12, 14), (16, 18)],
-    duplicated_loc: 6,
-    analysed_loc: 21,
-    duplication_percent: 28.571_428_571_428_57,
-    hidden_at_lower_floor: 0,
-    finer_sizes: &[],
-    finer_lines: &[],
-    members: &["scaledDomestic", "scaledExport"],
-    literals: &["* rate + 7", "* factor + 7"],
-    why: "two one-statement Dart methods that multiply and add are liftable \
-          logic, not API scaffolding. Hiding them proves the forwarding \
-          allowlist leaked arithmetic — or that a statement count stood in \
-          for the proof.",
-};
+/// Builds a single-pair fail-open scenario with no finer-floor overrides.
+const fn pair_scenario(
+    target: (&'static str, &'static str),
+    lines: &'static [(u64, u64)],
+    counts: (u64, u64, u64),
+    duplication_percent: f64,
+    tokens: (&'static [&'static str], &'static [&'static str]),
+    why: &'static str,
+) -> Scenario {
+    Scenario {
+        fixture: target.0,
+        file: target.1,
+        families: ONE_FAMILY,
+        size: PAIR,
+        lines,
+        duplicated_loc: counts.0,
+        analysed_loc: counts.1,
+        duplication_percent,
+        hidden_at_lower_floor: counts.2,
+        finer_sizes: &[],
+        finer_lines: &[],
+        members: tokens.0,
+        literals: tokens.1,
+        why,
+    }
+}
 
-const BUSINESS_PAIR: Scenario = Scenario {
-    fixture: "dart-forwarding-business-pair",
-    file: "Pricing.dart",
-    families: ONE_FAMILY,
-    size: PAIR,
-    lines: &[(35, 38), (40, 43)],
-    duplicated_loc: 8,
-    analysed_loc: 48,
-    duplication_percent: 16.666_666_666_666_664,
-    hidden_at_lower_floor: 2,
-    finer_sizes: &[],
-    finer_lines: &[],
-    members: &[
-        "standardTotal",
-        "premiumTotal",
-        "computePrice",
-        "roundMoney",
-    ],
-    literals: &["\"standard\"", "\"premium\"", "100", "250"],
-    why: "the bound-result pair calls a sibling helper — parameterisable \
-          logic, not API scaffolding. The forwarding proof once hid it \
-          because it accepted any call without proving a collaborator \
-          receiver, and the content gate once refused it below a same-file \
-          floor a two-literal copy cannot reach; both are false negatives.",
-};
+const COMPUTING_PAIR: Scenario = pair_scenario(
+    ("dart-forwarding-fail-open", "Calc.dart"),
+    &[(12, 14), (16, 18)],
+    (6, 21, 0),
+    28.571_428_571_428_57,
+    (
+        &["scaledDomestic", "scaledExport"],
+        &["* rate + 7", "* factor + 7"],
+    ),
+    "two one-statement Dart methods that multiply and add are liftable \
+     logic, not API scaffolding. Hiding them proves the forwarding \
+     allowlist leaked arithmetic — or that a statement count stood in \
+     for the proof.",
+);
 
-const AFTER_DELEGATION: Scenario = Scenario {
-    fixture: "dart-forwarding-transform-after-delegation",
-    file: "Ledger.dart",
-    families: ONE_FAMILY,
-    size: PAIR,
-    lines: &[(36, 39), (41, 44)],
-    duplicated_loc: 8,
-    analysed_loc: 47,
-    duplication_percent: 17.021_276_595_744_68,
-    hidden_at_lower_floor: 1,
-    finer_sizes: &[],
-    finer_lines: &[],
-    members: &[
-        "standardTotal",
-        "premiumTotal",
-        "applyMarkup",
-        "client.fetch",
-    ],
-    literals: &["\"standard\"", "\"premium\"", "100", "250"],
-    why: "both bodies hand the same byte-identical request to the injected \
-          client and then diverge inside `applyMarkup` — the one call that \
-          reaches back into the class is the one that differs, and it is \
-          liftable by parameterising it. Hiding the pair proves the \
-          forwarding proof stopped at the first delegating call.",
-};
+const BUSINESS_PAIR: Scenario = pair_scenario(
+    ("dart-forwarding-business-pair", "Pricing.dart"),
+    &[(35, 38), (40, 43)],
+    (8, 48, 2),
+    16.666_666_666_666_664,
+    (
+        &[
+            "standardTotal",
+            "premiumTotal",
+            "computePrice",
+            "roundMoney",
+        ],
+        &["\"standard\"", "\"premium\"", "100", "250"],
+    ),
+    "the bound-result pair calls a sibling helper — parameterisable \
+     logic, not API scaffolding. The forwarding proof once hid it \
+     because it accepted any call without proving a collaborator \
+     receiver, and the content gate once refused it below a same-file \
+     floor a two-literal copy cannot reach; both are false negatives.",
+);
 
-const BEFORE_DELEGATION: Scenario = Scenario {
-    fixture: "dart-forwarding-transform-before-delegation",
-    file: "Billing.dart",
-    families: ONE_FAMILY,
-    size: PAIR,
-    lines: &[(37, 40), (42, 45)],
-    duplicated_loc: 8,
-    analysed_loc: 48,
-    duplication_percent: 16.666_666_666_666_664,
-    hidden_at_lower_floor: 0,
-    finer_sizes: &[],
-    finer_lines: &[],
-    members: &["quarterlyFee", "annualCharge", "normalise", "client.submit"],
-    literals: &["\"standard\"", "\"premium\"", "100", "250"],
-    why: "the class computes on its own inputs through `normalise` and only \
-          then submits the result. No REST wrapper computes before it \
-          forwards; hiding this pair proves a trailing delegation excused \
-          the computation that preceded it.",
-};
+const AFTER_DELEGATION: Scenario = pair_scenario(
+    ("dart-forwarding-transform-after-delegation", "Ledger.dart"),
+    &[(36, 39), (41, 44)],
+    (8, 47, 1),
+    17.021_276_595_744_68,
+    (
+        &[
+            "standardTotal",
+            "premiumTotal",
+            "applyMarkup",
+            "client.fetch",
+        ],
+        &["\"standard\"", "\"premium\"", "100", "250"],
+    ),
+    "both bodies hand the same byte-identical request to the injected \
+     client and then diverge inside `applyMarkup` — the one call that \
+     reaches back into the class is the one that differs, and it is \
+     liftable by parameterising it. Hiding the pair proves the \
+     forwarding proof stopped at the first delegating call.",
+);
+
+const BEFORE_DELEGATION: Scenario = pair_scenario(
+    (
+        "dart-forwarding-transform-before-delegation",
+        "Billing.dart",
+    ),
+    &[(37, 40), (42, 45)],
+    (8, 48, 0),
+    16.666_666_666_666_664,
+    (
+        &["quarterlyFee", "annualCharge", "normalise", "client.submit"],
+        &["\"standard\"", "\"premium\"", "100", "250"],
+    ),
+    "the class computes on its own inputs through `normalise` and only \
+     then submits the result. No REST wrapper computes before it \
+     forwards; hiding this pair proves a trailing delegation excused \
+     the computation that preceded it.",
+);
 
 const DUPLICATE_ROUTE_WRAPPER_FAMILY: Scenario = Scenario {
     fixture: "dart-forwarding-duplicate-route",

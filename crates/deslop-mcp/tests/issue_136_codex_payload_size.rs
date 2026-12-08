@@ -193,14 +193,15 @@ fn find_similar_description_still_leads_with_prevention() -> Result<()> {
         description.starts_with("Call before writing code to prevent duplication"),
         "issue #136: slim find-similar description must still lead with prevention: {description}"
     );
-    ensure!(
-        description.contains("mass-ranked clusters"),
-        "issue #136: slim find-similar description must still name the mass-ranked product: {description}"
-    );
-    ensure!(
-        description.contains("compare-pair"),
-        "issue #136: slim find-similar description must route pair evidence to compare-pair: {description}"
-    );
+    for (needle, reason) in [
+        ("mass-ranked clusters", "name the mass-ranked product"),
+        ("compare-pair", "route pair evidence to compare-pair"),
+    ] {
+        ensure!(
+            description.contains(needle),
+            "issue #136: slim find-similar description must {reason}: {description}"
+        );
+    }
     Ok(())
 }
 
@@ -221,6 +222,11 @@ fn find_description(response: &Value, tool_name: &str) -> Result<String> {
         .ok_or_else(|| anyhow!("tool {tool_name} missing description in tools/list"))
 }
 
+/// Sends a raw `tools/call` request and returns the full JSON-RPC envelope.
+fn raw_tool_call(mcp: &mut common::McpHandle, name: &str, arguments: &Value) -> Result<Value> {
+    mcp.request("tools/call", &json!({"name": name, "arguments": arguments}))
+}
+
 /// `duplicates` on a fabricated wide workspace MUST stay under
 /// the 200 KB cap. Inflates the fixture with enough clusters that
 /// a naive serialiser would breach the cap, then asserts the wire
@@ -231,18 +237,10 @@ fn duplicates_result_capped_at_two_hundred_kilobytes() -> Result<()> {
     inflate_workspace_with_clones(workspace.path())?;
     let _lsp_guard = spawn_lsp_and_wait_for_socket(workspace.path())?;
     let mut mcp = initialized_mcp(workspace.path())?;
-    let _rescan = mcp.request(
-        "tools/call",
-        &json!({"name": "rescan", "arguments": {"offset": 0, "limit": 100, "max_occurrences": 5000}}),
-    )?;
+    let wide_args = json!({"offset": 0, "limit": 100, "max_occurrences": 5000});
+    let _rescan = raw_tool_call(&mut mcp, "rescan", &wide_args)?;
 
-    let response = mcp.request(
-        "tools/call",
-        &json!({
-            "name": "duplicates",
-            "arguments": {"offset": 0, "limit": 100, "max_occurrences": 5000}
-        }),
-    )?;
+    let response = raw_tool_call(&mut mcp, "duplicates", &wide_args)?;
     let serialised = serde_json::to_vec(&response)?;
     let size = serialised.len();
     ensure!(
@@ -266,26 +264,32 @@ fn duplicates_result_capped_at_two_hundred_kilobytes() -> Result<()> {
 /// tool, which is `duplicates` under the normative cutover
 /// [MCP-TOOLS]; pointing at a deleted tool strands the agent).
 fn assert_truncation_marker(structured: &Value) -> Result<()> {
-    let reason = structured
-        .get("truncated_reason")
-        .and_then(Value::as_str)
-        .unwrap_or("");
-    ensure!(
-        reason.contains("MCP wire cap"),
-        "truncated_reason must explain the wire cap: {reason}"
-    );
-    let next_action = structured
-        .get("next_action")
-        .and_then(Value::as_str)
-        .unwrap_or("");
-    ensure!(
-        next_action.contains("duplicates"),
-        "next_action must point to the paginated duplicates tool: {next_action}"
-    );
-    ensure!(
-        !next_action.contains("report-get"),
-        "next_action must not point at the deleted report-get tool: {next_action}"
-    );
+    for (field, needle, expect_present, message) in [
+        (
+            "truncated_reason",
+            "MCP wire cap",
+            true,
+            "explain the wire cap",
+        ),
+        (
+            "next_action",
+            "duplicates",
+            true,
+            "point to the paginated duplicates tool",
+        ),
+        (
+            "next_action",
+            "report-get",
+            false,
+            "not point at the deleted report-get tool",
+        ),
+    ] {
+        let text = structured.get(field).and_then(Value::as_str).unwrap_or("");
+        ensure!(
+            text.contains(needle) == expect_present,
+            "{field} must {message}: {text}"
+        );
+    }
     let at_bytes = structured
         .get("truncated_at_bytes")
         .and_then(Value::as_u64)
@@ -329,9 +333,10 @@ fn issue_286_report_query_stays_within_the_wire_cap() -> Result<()> {
     // cluster left to drop — the page was requested with `limit: 0` — so
     // the cap can only hold by falling back to the stub. It used to
     // report that shrink as a success and ship the oversized page.
-    let fat = mcp.request(
-        "tools/call",
-        &json!({"name": "duplicates", "arguments": {"offset": 0, "limit": 0, "include_per_file": true}}),
+    let fat = raw_tool_call(
+        &mut mcp,
+        "duplicates",
+        &json!({"offset": 0, "limit": 0, "include_per_file": true}),
     )?;
     let payload = fat
         .pointer("/result/structuredContent")

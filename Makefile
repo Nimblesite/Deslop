@@ -9,7 +9,7 @@
 # human entry points and are the only ones `make help` lists.
 # =============================================================================
 
-.PHONY: website-serve website-build _website-node-modules build _dup-gate test _test-ollama lint fmt clean ci _ci-ollama setup help _deployment-verify coverage _coverage-run _coverage-report _ci-analyze _ci-contract-tests _ci-build _ci-gate _ci-test _ci-test-rust _ci-test-vsix _vsix-package vsix-rebuild _android-studio-rebuild _android-studio-rebuild-reinstall _typediagram-gen _guard-path-binaries _kill-deslop-processes _vsix-install _vsix-node-modules _vsix-build _vsix-test _vsix-test-ollama _vsix-coverage _vsix-coverage-check _vsix-webview-coverage _vsix-playwright-html _vsix-install-code _vsix-clean _vsix-stage-bundled-binaries _vsix-stage-and-package _jetbrains-build _jetbrains-verify _jetbrains-package _jetbrains-test _jetbrains-real-binary-test _android-studio-install _android-studio-uninstall
+.PHONY: website-serve website-build _website-node-modules build _dup-gate test _test-ollama lint kani fmt clean ci _ci-ollama setup help _deployment-verify coverage _coverage-run _coverage-report _ci-analyze _ci-contract-tests _ci-build _ci-gate _ci-test _ci-test-rust _ci-test-vsix _vsix-package vsix-rebuild _android-studio-rebuild _android-studio-rebuild-reinstall _typediagram-gen _guard-path-binaries _kill-deslop-processes _vsix-install _vsix-node-modules _vsix-build _vsix-test _vsix-test-ollama _vsix-coverage _vsix-coverage-check _vsix-webview-coverage _vsix-playwright-html _vsix-install-code _vsix-clean _vsix-stage-bundled-binaries _vsix-stage-and-package _jetbrains-build _jetbrains-verify _jetbrains-package _jetbrains-test _jetbrains-real-binary-test _android-studio-install _android-studio-uninstall
 
 _JETBRAINS_DIR := clients/jetbrains
 
@@ -201,7 +201,16 @@ _ci-analyze: _typediagram-gen
 	cargo clippy --release --all-targets --workspace --features $(_TEST_FEATURES) -- -D warnings
 	@bash scripts/repository/taxonomy-gate.sh
 	@node scripts/repository/rust-pin-gate.mjs
+	@node scripts/repository/allocator-gate.mjs
 	@node scripts/actions/verify-env-path-writes.mjs
+	@echo "==> Verifying Lean 4 proofs and axioms..."
+	@if command -v lake >/dev/null 2>&1; then (cd proofs && lake build); elif [ -x "$$HOME/.elan/bin/lake" ]; then (cd proofs && "$$HOME/.elan/bin/lake" build); else echo "ERROR: Lean 4 (lake) not installed; run make setup" >&2; exit 1; fi
+	@node scripts/repository/formal-verification-ratchet.mjs --audit-axioms
+
+## kani: Run Kani bounded model-checking proofs over the verified index crate with RSS caps.
+kani:
+	@echo "==> Running Kani formal verification (deslop-index)..."
+	@node scripts/repository/formal-verification-ratchet.mjs --run-kani
 
 # _ci-contract-tests: Test the repository's Node-based gates exactly once.
 #
@@ -257,6 +266,10 @@ _ci-contract-tests: _vsix-node-modules
 	@echo "==> Coverage-isolation gate ([CI-COVERAGE-ISOLATION])..."
 	@node --test scripts/repository/coverage-isolation.test.mjs
 	@node --test scripts/repository/ci-phases.test.mjs
+	@echo "==> Formal verification ratchet gate ([FORMAL-VERIFICATION-RATCHET])..."
+	@node --test scripts/repository/formal-verification-ratchet.test.mjs
+	@echo "==> Running allocator gate tests ([DECISION-ALLOCATOR])..."
+	@node --test scripts/repository/allocator-gate.test.mjs
 	@echo "==> Wire-model generator idempotence gate ([BUILD-GEN-IDEMPOTENT])..."
 	@node --test scripts/typediagram-gen.test.mjs
 
@@ -307,6 +320,8 @@ setup:
 	@echo "==> Setting up development environment..."
 	rustup component add llvm-tools-preview clippy rustfmt
 	cargo install --locked cargo-llvm-cov
+	cargo install --locked kani-verifier --version 0.68.0
+	cargo kani setup
 	npm install -g typediagram@0.11.0
 	@echo "==> Setup complete. Run 'make ci' to validate."
 

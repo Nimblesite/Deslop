@@ -1,5 +1,5 @@
 //! [PERF-FLUTTER-TODO-PAIRS] — what the dynamic hand-out must preserve:
-//! input order, exactly-once processing, and a loud panic.
+//! input order, worker spawn order, exactly-once processing, and a loud panic.
 
 use super::map_chunks;
 
@@ -14,45 +14,52 @@ const ITEMS: usize = 512;
 /// Items per chunk for the ordering pins.
 const CHUNK: usize = 8;
 
+/// Deterministic work iterations on the first chunk so later chunks finish
+/// first without sleeps or blocking barriers (which could deadlock on a
+/// 1-thread pool).
+const SLOW_CHUNK_WORK: usize = 50_000;
+
 /// Results come back in chunk order even when the cheap chunks finish
 /// long before the expensive ones — the property the merge relies on to
-/// keep the report a stable byte stream ([PIPELINE-DETERMINISM]).
+/// keep the report a stable byte stream ([PIPELINE-DETERMINISM]). The
+/// reassembly functions alone are pinned by
+/// `deslop_index::shard_order::tests::reassembly_restores_spawn_and_input_order`
+/// and Kani `map_chunks_preserves_order`; this test drives the real hand-out.
 #[test]
-fn results_arrive_in_input_order_not_completion_order() {
+fn results_arrive_in_input_order_not_completion_order() -> Result<(), crate::CoreError> {
     let items: Vec<usize> = (0..ITEMS).collect();
-    // The first chunk is made the slowest, so a finish-ordered result
-    // would put it last. Input order must survive that.
     let (folded, _states) = map_chunks(
         items.chunks(CHUNK),
         TEST_WORKERS,
         || (),
         |(), chunk| {
-            let first = chunk.first().copied().unwrap_or_default();
-            if first == 0 {
-                std::thread::sleep(std::time::Duration::from_millis(50));
+            if chunk.first() == Some(&0) {
+                let spun = (0..SLOW_CHUNK_WORK).fold(0_usize, usize::wrapping_add);
+                let _ = std::hint::black_box(spun);
             }
             chunk.to_vec()
         },
-    );
+    )?;
     let flattened: Vec<usize> = folded.into_iter().flatten().collect();
     assert_eq!(
         flattened, items,
         "chunk results must reassemble into the input sequence"
     );
+    Ok(())
 }
 
 /// Every item is handed to exactly one worker: none dropped, none run
 /// twice. A dropped chunk is a silent false negative; a repeated one
 /// double-counts its measurements.
 #[test]
-fn every_item_is_processed_exactly_once() {
+fn every_item_is_processed_exactly_once() -> Result<(), crate::CoreError> {
     let items: Vec<usize> = (0..ITEMS).collect();
     let (seen, states) = map_chunks(
         items.chunks(CHUNK),
         TEST_WORKERS,
         || (),
         |(), chunk| chunk.to_vec(),
-    );
+    )?;
     assert_eq!(
         states.len(),
         TEST_WORKERS,
@@ -64,19 +71,20 @@ fn every_item_is_processed_exactly_once() {
     flattened.dedup();
     assert_eq!(total, ITEMS, "every item must be processed exactly once");
     assert_eq!(flattened.len(), ITEMS, "no item may be processed twice");
+    Ok(())
 }
 
 /// A single worker still drains the whole queue — the degenerate path
 /// the small-population callers take.
 #[test]
-fn one_worker_still_drains_every_chunk() {
+fn one_worker_still_drains_every_chunk() -> Result<(), crate::CoreError> {
     let items: Vec<usize> = (0..ITEMS).collect();
     let (folded, _states) = map_chunks(
         items.chunks(CHUNK),
         1,
         || (),
         |(), chunk: &[usize]| chunk.len(),
-    );
+    )?;
     assert_eq!(
         folded.iter().sum::<usize>(),
         ITEMS,
@@ -87,6 +95,7 @@ fn one_worker_still_drains_every_chunk() {
         ITEMS / CHUNK,
         "every chunk must produce exactly one result"
     );
+    Ok(())
 }
 
 /// A panicking worker poisons the whole run rather than returning the
@@ -117,4 +126,32 @@ fn a_panicked_worker_poisons_the_whole_run() {
         "a panicked worker's payload must propagate — a swallowed join \
          would report a partial scan as complete"
     );
+}
+
+/// Rounds run to prove repeated `map_chunks` calls never spawn fresh OS threads.
+const REUSE_ROUNDS: usize = 50;
+
+/// [PIPELINE-SHARD-PERSISTENT-POOL] Repeated sharded calls reuse the
+/// process-wide persistent pool without spawning additional OS threads.
+#[test]
+fn repeated_map_chunks_reuses_persistent_pool_threads() -> Result<(), crate::CoreError> {
+    let items: Vec<usize> = (0..ITEMS).collect();
+    let _warm = map_chunks(items.chunks(CHUNK), TEST_WORKERS, || (), |(), c| c.len())?;
+    let after_warm = crate::state::threads_spawned();
+    assert!(
+        after_warm > 0 && after_warm <= crate::state::worker_budget(),
+        "pool should spawn at most worker_budget threads (spawned={after_warm})"
+    );
+    for _ in 0..REUSE_ROUNDS {
+        let (counts, states) =
+            map_chunks(items.chunks(CHUNK), TEST_WORKERS, || (), |(), c| c.len())?;
+        assert_eq!(counts.iter().sum::<usize>(), ITEMS);
+        assert_eq!(states.len(), TEST_WORKERS);
+    }
+    assert_eq!(
+        crate::state::threads_spawned(),
+        after_warm,
+        "repeated map_chunks rounds must not spawn fresh OS threads"
+    );
+    Ok(())
 }

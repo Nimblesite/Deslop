@@ -13,7 +13,7 @@
 use std::{collections::HashMap, sync::Arc};
 
 use super::PARSE_TREE_SOURCE_BUDGET_BYTES;
-use crate::state::FileId;
+use crate::{ast::ByteRange, state::FileId};
 
 /// Store behaviour under the budget.
 #[cfg(test)]
@@ -40,6 +40,14 @@ pub(super) struct TreeStore {
     bytes: usize,
     /// Monotonic use counter; the largest stamp is the most recent.
     clock: u64,
+    /// Each file's outermost string literals in source order, once a
+    /// filter has asked for them ([DECISION-MEMBER-WALK]).
+    ///
+    /// [DECISION-MEMBER-WALK] Kept apart from the trees and never
+    /// evicted with them: a span list is 16 bytes a literal, and losing
+    /// it with the tree made a table wider than the budget walk the
+    /// whole file again for every row.
+    strings: HashMap<FileId, Arc<[ByteRange]>>,
 }
 
 /// One cached CST with what eviction needs to know about it.
@@ -113,6 +121,17 @@ impl TreeStore {
             };
             self.bytes = self.bytes.saturating_sub(evicted.bytes);
         }
+    }
+
+    /// The string spans remembered for `file_id`, if a filter has asked
+    /// before.
+    pub(super) fn strings(&self, file_id: FileId) -> Option<Arc<[ByteRange]>> {
+        self.strings.get(&file_id).cloned()
+    }
+
+    /// Remembers `file_id`'s string spans, whether or not its tree stays.
+    pub(super) fn remember_strings(&mut self, file_id: FileId, strings: Arc<[ByteRange]>) {
+        let _previous = self.strings.insert(file_id, strings);
     }
 
     /// The next use stamp.

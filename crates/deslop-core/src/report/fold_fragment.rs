@@ -29,12 +29,16 @@ pub(crate) fn hide_fragments_of_convicted_families<S: BuildHasher>(
     materialised: &mut [(ReportCluster, bool)],
 ) {
     let hidden_by_file = hidden_clones_by_file(inputs.clusters, materialised);
+    // The hidden-clone index and the shared families are fixed for this render.
+    let mut verdicts = HashMap::new();
     for (cluster, (report, hidden)) in inputs.clusters.iter().zip(materialised.iter_mut()) {
         if *hidden || !cluster.kind.is_clone() {
             continue;
         }
         let convicted = cluster.fold_families.iter().any(|family| {
-            family_conviction(family, &hidden_by_file, inputs)
+            verdicts
+                .entry(std::sync::Arc::as_ptr(family))
+                .or_insert_with(|| family_conviction(family, &hidden_by_file, inputs))
                 .is_some_and(|filter| !escapes(cluster, filter, inputs))
         });
         if convicted {

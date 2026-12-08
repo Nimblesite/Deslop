@@ -194,17 +194,20 @@ pub fn named_children(node: Node<'_>) -> Vec<Node<'_>> {
 }
 
 /// Named children of `node` sharing at least one byte with `range`, in
-/// source order. One cursor pass that stops at the first child starting
-/// past `range`, materialising only the children it touches, so a
-/// range-bounded walk through a node with thousands of children costs
-/// the children before and inside the range, never a `Vec` of them all.
+/// source order. One cursor pass that seeks to the range and stops at the
+/// first child starting past it, materialising only the children it
+/// touches, so a range-bounded walk through a node with thousands of
+/// children never builds a `Vec` of them all.
 /// (tree-sitter's `first_named_child_for_byte` is not used: it answers
 /// `None` when the byte falls inside an anonymous child such as a
 /// leading keyword.)
 pub(crate) fn named_children_touching(node: Node<'_>, range: ByteRange) -> Vec<Node<'_>> {
     let mut out = Vec::new();
     let mut cursor = node.walk();
-    if !cursor.goto_first_child() {
+    // One seek inside tree-sitter to the first child ending past the range's
+    // start: a member of a table of thousands of rows does not step over the
+    // rows before it one call at a time ([DECISION-MEMBER-WALK]).
+    if cursor.goto_first_child_for_byte(range.start).is_none() {
         return out;
     }
     loop {
@@ -364,6 +367,23 @@ mod tests {
         };
         for range in [whole, build_method] {
             assert_touching_agrees_everywhere(tree.root_node(), range);
+        }
+        Ok(())
+    }
+
+    /// [DECISION-MEMBER-WALK] The seek skips children inside
+    /// tree-sitter, so it is checked against the filtered full walk for every
+    /// byte range of the source, empty and one-past-the-end ranges included,
+    /// on every node: the two must agree child for child.
+    #[test]
+    fn the_seeking_walk_agrees_for_every_range_of_a_dart_class(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let tree = parsed(&tree_sitter_dart::LANGUAGE.into(), DART_WIDGET)?;
+        let past_the_end = DART_WIDGET.len().saturating_add(1);
+        for start in 0..=past_the_end {
+            for end in start..=past_the_end {
+                assert_touching_agrees_everywhere(tree.root_node(), ByteRange { start, end });
+            }
         }
         Ok(())
     }

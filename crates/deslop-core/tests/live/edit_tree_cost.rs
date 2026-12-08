@@ -8,8 +8,8 @@ use anyhow::{anyhow, Context, Result};
 
 use crate::common::{
     live_edits::{
-        assert_clustered_files, copies_workspace, inventory_source, lone_file_workspace,
-        observed as observe, save_round, COPY_FILES, EDITED_FILE, EDIT_ROUNDS,
+        assert_clustered_files, copies_workspace, inventory_source, lone_file_cost, observed_with,
+        parse_u64_field, save_round, COPY_FILES, EDITED_FILE, EDIT_ROUNDS,
     },
     live_session, CapturedEvents,
 };
@@ -22,21 +22,10 @@ fn tree_counts(captured: &CapturedEvents) -> Result<(u64, u64)> {
     let event = events
         .last()
         .ok_or_else(|| anyhow!("no {RENDER_MESSAGE} record"))?;
-    let field = |name: &str| -> Result<u64> {
-        event
-            .values
-            .get(name)
-            .ok_or_else(|| anyhow!("{RENDER_MESSAGE} lacks {name}"))?
-            .parse()
-            .with_context(|| format!("{name} is not a count"))
-    };
-    Ok((field("trees_parsed")?, field("trees_available")?))
-}
-
-/// Runs `pass` under a capturing subscriber; returns its value and the tree counts.
-fn observed<T>(pass: impl FnOnce() -> Result<T>) -> Result<(T, (u64, u64))> {
-    let (value, captured) = observe(pass)?;
-    Ok((value, tree_counts(&captured)?))
+    Ok((
+        parse_u64_field(&event.values, "trees_parsed")?,
+        parse_u64_field(&event.values, "trees_available")?,
+    ))
 }
 
 #[test]
@@ -46,7 +35,8 @@ fn an_edit_to_one_file_parses_only_the_trees_it_re_measures() -> Result<()> {
     let workspace_files = u64::try_from(COPY_FILES.len() + 1).context("file count")?;
 
     // Interaction 1: the cold pass measures the copies, so it reads their trees.
-    let (mut session, (cold_parsed, cold_available)) = observed(|| live_session(root))?;
+    let (mut session, (cold_parsed, cold_available)) =
+        observed_with(|| live_session(root), tree_counts)?;
     assert_eq!(
         cold_available, workspace_files,
         "every workspace file can yield a tree"
@@ -61,10 +51,12 @@ fn an_edit_to_one_file_parses_only_the_trees_it_re_measures() -> Result<()> {
     // Interactions 2..: each save parses no more trees than the edited file costs alone.
     for round in 1..=EDIT_ROUNDS {
         let before = session.generation();
-        let ((), (edit_parsed, edit_available)) =
-            observed(|| save_round(&mut session, root, EDITED_FILE, inventory_source, round))?;
-        let alone = lone_file_workspace(EDITED_FILE, &inventory_source(round))?;
-        let (_, (lone_parsed, lone_available)) = observed(|| live_session(alone.path()))?;
+        let ((), (edit_parsed, edit_available)) = observed_with(
+            || save_round(&mut session, root, EDITED_FILE, inventory_source, round),
+            tree_counts,
+        )?;
+        let (lone_parsed, lone_available) =
+            lone_file_cost(EDITED_FILE, &inventory_source(round), tree_counts)?;
         assert!(
             session.generation() > before,
             "round {round}: a real edit publishes a generation"

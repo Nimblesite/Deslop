@@ -51,6 +51,8 @@ mod lifecycle;
 mod live_bursts;
 #[path = "live/delta_history.rs"]
 mod live_delta_history;
+#[path = "live/generated_tables.rs"]
+mod live_generated_tables;
 #[path = "live/osprey.rs"]
 mod live_osprey;
 #[path = "live/osprey_unparsed.rs"]

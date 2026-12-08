@@ -97,17 +97,17 @@ impl Corpus {
     }
 
     /// Splits one component holding every registered file, in order.
-    fn split_all(&self) -> Vec<FusedCluster> {
+    fn split_all(&self) -> Result<Vec<FusedCluster>, crate::CoreError> {
         self.split(&cluster_fixtures::fully_connected(self.fingerprints.len()))
     }
 
     /// The member lists the whole corpus splits into.
-    fn split_lists(&self) -> Vec<Vec<usize>> {
-        cluster_fixtures::member_lists(&self.split_all())
+    fn split_lists(&self) -> Result<Vec<Vec<usize>>, crate::CoreError> {
+        Ok(cluster_fixtures::member_lists(&self.split_all()?))
     }
 
     /// Splits `component` against this corpus.
-    fn split(&self, component: &FusedCluster) -> Vec<FusedCluster> {
+    fn split(&self, component: &FusedCluster) -> Result<Vec<FusedCluster>, crate::CoreError> {
         split_noise_verbatim_families(
             std::slice::from_ref(component),
             &self.fingerprints,
@@ -121,22 +121,24 @@ impl Corpus {
 // The defect this module exists for: a proven copy sharing a component
 // with one stranger must not leave with it.
 #[test]
-fn a_suppressed_component_holding_a_copy_is_reduced_to_the_copy() {
+fn a_suppressed_component_holding_a_copy_is_reduced_to_the_copy() -> Result<(), crate::CoreError> {
     let corpus = Corpus::new(&[RETRY_DEFAULTS, RETRY_DEFAULTS, THEME_TOKENS]);
     assert_eq!(
-        corpus.split_lists(),
+        corpus.split_lists()?,
         vec![vec![0, 1]],
         "members 0 and 1 are byte-identical constant tables; member 2 shares \
          only the shape normalisation leaves behind. The copy survives the \
          suppression its cluster-mate earned, and the stranger does not ride \
          out with it",
     );
+    Ok(())
 }
 
 // Two distinct copies inside one suppressed component are two distinct
 // findings, not one merged cluster and not none.
 #[test]
-fn every_verbatim_family_in_a_suppressed_component_survives_separately() {
+fn every_verbatim_family_in_a_suppressed_component_survives_separately(
+) -> Result<(), crate::CoreError> {
     let corpus = Corpus::new(&[
         RETRY_DEFAULTS,
         THEME_TOKENS,
@@ -145,60 +147,65 @@ fn every_verbatim_family_in_a_suppressed_component_survives_separately() {
         GRID_METRICS,
     ]);
     assert_eq!(
-        corpus.split_lists(),
+        corpus.split_lists()?,
         vec![vec![0, 2], vec![1, 3]],
         "both copies are real duplication and are reported apart; the \
          table that was copied nowhere (member 4) is dropped. Families \
          come out in first-member order so the pass is deterministic"
     );
+    Ok(())
 }
 
 // The whole point of gating on the filters: a component they do not
 // suppress is left exactly as it was, copy or no copy.
 #[test]
-fn a_component_the_filters_do_not_suppress_keeps_every_member() {
+fn a_component_the_filters_do_not_suppress_keeps_every_member() -> Result<(), crate::CoreError> {
     let corpus = Corpus::new(&[SETTLE, SETTLE, RECONCILE]);
     assert_eq!(
-        corpus.split_lists(),
+        corpus.split_lists()?,
         vec![vec![0, 1, 2]],
         "two byte-identical function bodies plus a consistent rename of them \
          is a three-way clone, not a noise family with a copy inside it — \
          splitting it would erase the rename half"
     );
+    Ok(())
 }
 
 // A component with nothing to protect is not re-parsed and not changed.
 #[test]
-fn a_suppressed_component_with_no_copy_in_it_is_left_to_be_suppressed() {
+fn a_suppressed_component_with_no_copy_in_it_is_left_to_be_suppressed(
+) -> Result<(), crate::CoreError> {
     let corpus = Corpus::new(&[RETRY_DEFAULTS, THEME_TOKENS, GRID_METRICS]);
     assert_eq!(
-        corpus.split_lists(),
+        corpus.split_lists()?,
         vec![vec![0, 1, 2]],
         "three unrelated tables hold no copy between them, so this pass has \
          nothing to rescue and must hand the component on untouched for the \
          report to hide"
     );
+    Ok(())
 }
 
 // A component that is *entirely* one copy is already the family.
 #[test]
-fn a_fully_verbatim_component_is_handed_on_unchanged() {
+fn a_fully_verbatim_component_is_handed_on_unchanged() -> Result<(), crate::CoreError> {
     let corpus = Corpus::new(&[RETRY_DEFAULTS, RETRY_DEFAULTS, RETRY_DEFAULTS]);
     assert_eq!(
-        corpus.split_lists(),
+        corpus.split_lists()?,
         vec![vec![0, 1, 2]],
         "three copies of one table are one three-way duplicate; there is no \
          stranger to partition off"
     );
+    Ok(())
 }
 
 // Discovery edges follow their endpoints, so the same-file overlap
 // collapse that ranks representatives by cross-file edge strength never
 // sees an edge to a member that left.
 #[test]
-fn edges_survive_only_where_both_endpoints_did() {
+fn edges_survive_only_where_both_endpoints_did() -> Result<(), crate::CoreError> {
     let corpus = Corpus::new(&[RETRY_DEFAULTS, THEME_TOKENS, RETRY_DEFAULTS]);
-    let split = corpus.split_all();
+    let split = corpus.split_all()?;
     let edges: Vec<Vec<(usize, usize)>> = split
         .iter()
         .map(|cluster| {
@@ -221,6 +228,7 @@ fn edges_survive_only_where_both_endpoints_did() {
          pointing at the dropped stranger would misreport the component's \
          cross-file strength"
     );
+    Ok(())
 }
 
 // [CLONE-NOISE-VERBATIM-SUBGROUP-CROSS-FILE] The price the arbitration
@@ -229,33 +237,36 @@ fn edges_survive_only_where_both_endpoints_did() {
 // which is proof of the idiom the filter just recognised rather than
 // proof of a paste.
 #[test]
-fn an_intra_file_verbatim_family_takes_the_suppression_with_its_component() {
+fn an_intra_file_verbatim_family_takes_the_suppression_with_its_component(
+) -> Result<(), crate::CoreError> {
     let corpus = Corpus::across_files(&[&[RETRY_DEFAULTS, RETRY_DEFAULTS, THEME_TOKENS]]);
     assert_eq!(
-        corpus.split_lists(),
+        corpus.split_lists()?,
         vec![vec![0, 1, 2]],
         "a byte-identical family that never leaves its file is not a copy —          nothing is partitioned off it, and the whole component is handed on          for the report to hide"
     );
+    Ok(())
 }
 
 // The discriminating case: one suppressed component holding both kinds
 // of family at once. Only the family that crossed a file boundary is a
 // copy, and only it escapes.
 #[test]
-fn only_the_cross_file_family_escapes_a_suppressed_component() {
+fn only_the_cross_file_family_escapes_a_suppressed_component() -> Result<(), crate::CoreError> {
     let corpus = Corpus::across_files(&[
         &[RETRY_DEFAULTS],
         &[RETRY_DEFAULTS],
         &[THEME_TOKENS, THEME_TOKENS],
     ]);
     assert_eq!(
-        corpus.split_lists(),
+        corpus.split_lists()?,
         vec![vec![0, 1]],
         "the retry table is byte-identical across two files, so it is a paste and \
          survives the suppression its cluster-mates earned; the theme table is \
          byte-identical twice inside one file, so it is the idiom and leaves with \
          the component — a pass that kept it would republish scaffolding as a clone"
     );
+    Ok(())
 }
 
 // [CLONE-NOISE-VERBATIM-SUBGROUP-EXACT-BYTES] A family is sized by the
@@ -266,7 +277,7 @@ fn only_the_cross_file_family_escapes_a_suppressed_component() {
 // ever change, and their counters reported those convictions as work
 // the corpus had asked for ([PERF-FLUTTER-TODO-OBSERVABILITY]).
 #[test]
-fn one_location_seen_twice_is_not_a_splittable_family() {
+fn one_location_seen_twice_is_not_a_splittable_family() -> Result<(), crate::CoreError> {
     let mut corpus = Corpus::new(&[RETRY_DEFAULTS, THEME_TOKENS]);
     corpus.duplicate_view_of(0);
     corpus.duplicate_view_of(1);
@@ -287,10 +298,11 @@ fn one_location_seen_twice_is_not_a_splittable_family() {
          location seen twice, and no split of this component is possible"
     );
     assert_eq!(
-        corpus.split_lists(),
+        corpus.split_lists()?,
         vec![vec![0, 1, 2, 3]],
         "so the component is handed on whole, exactly as it arrived"
     );
+    Ok(())
 }
 
 // The positive control for the same rule: a family that really does
@@ -299,7 +311,7 @@ fn one_location_seen_twice_is_not_a_splittable_family() {
 // collapse of the candidate it selects a representative from
 // ([PIPELINE-CLUSTER-EXACT]).
 #[test]
-fn a_copy_stays_splittable_and_keeps_both_views_of_its_locations() {
+fn a_copy_stays_splittable_and_keeps_both_views_of_its_locations() -> Result<(), crate::CoreError> {
     let mut corpus = Corpus::across_files(&[&[RETRY_DEFAULTS], &[RETRY_DEFAULTS], &[THEME_TOKENS]]);
     corpus.duplicate_view_of(0);
     let whole = cluster_fixtures::fully_connected(corpus.fingerprints.len());
@@ -314,10 +326,11 @@ fn a_copy_stays_splittable_and_keeps_both_views_of_its_locations() {
          split can act; the second view of member 0 belongs to the family"
     );
     assert_eq!(
-        corpus.split_lists(),
+        corpus.split_lists()?,
         vec![vec![0, 1, 3]],
         "the copy survives the suppression its cluster-mate earned, carrying \
          both views of its first location; the theme table is copied nowhere \
          and leaves with the component"
     );
+    Ok(())
 }

@@ -14,9 +14,10 @@ use super::{
 use crate::{
     buckets::ClusterKind,
     cluster::{scope::DeclarationScopes, ClusterKindJudge},
+    content::{ContentMeasurer, SharedContentMemo},
     embedding::pairs::EmbeddingPair,
     fingerprint::Fingerprint,
-    overlap::RescueContext,
+    overlap::{OverlapMeasurer, RescueContext, SharedFactsMemo},
     pair::{
         CandidatePair, CROSS_LANGUAGE_MIN_JACCARD, FUSED_THRESHOLD, SHARED_SUBTREE_MIN_JACCARD,
         SHARED_SUBTREE_MIN_OVERLAP,
@@ -31,6 +32,9 @@ const UNMEASURED_COSINE: f64 = 0.0;
 const PAIR_KIND_MEMO_MAX: usize = 16_384;
 /// Reused verdicts retained when a full memo rotates.
 const PAIR_KIND_MEMO_HOT_MAX: usize = 4_096;
+/// Cluster member count past which a single fold's pairs outgrow [`PAIR_KIND_MEMO_MAX`],
+/// so bypassing the shared pair mutex avoids millions of wasted locks and rotations.
+const GROUP_MEMO_BYPASS_MEMBERS: usize = 128;
 
 /// Exact ordered-index verdicts, including pairs that cannot be classified.
 #[derive(Default)]
@@ -302,8 +306,10 @@ impl<'corpus> ClusterKindMeasurer<'corpus> {
         interior: bool,
         axes: &mut PairAxes<'corpus>,
     ) -> Option<Measurements> {
-        (!self.ruled_out_by_overlap_bound(pair, axes, cosine))
-            .then(|| self.session.measure_axes(pair, axes, cosine, interior))
+        (!self.ruled_out_by_overlap_bound(pair, axes, cosine)).then(|| {
+            self.session
+                .measure_axes_for_kind(pair, axes, cosine, interior)
+        })
     }
 
     /// Takes an idle memo set, or starts a fresh one seeded with the
@@ -329,6 +335,29 @@ impl<'corpus> ClusterKindMeasurer<'corpus> {
     /// A memo set that already knows every alignment the rescue ran.
     fn fresh_axes(&self) -> PairAxes<'corpus> {
         let mut axes = PairAxes::fresh(self.trees, Arc::clone(&self.shared));
+        self.seed_rescued(&mut axes);
+        axes
+    }
+
+    /// A worker memo set sharing read-only pre-warmed content frontiers and
+    /// endpoint facts alongside the rescue's exact alignments.
+    fn fresh_axes_with_shared(
+        &self,
+        shared_content: SharedContentMemo,
+        shared_facts: SharedFactsMemo,
+    ) -> PairAxes<'corpus> {
+        let mut axes = PairAxes::with_shared_fold(
+            self.trees,
+            Arc::clone(&self.shared),
+            shared_content,
+            shared_facts,
+        );
+        self.seed_rescued(&mut axes);
+        axes
+    }
+
+    /// Replays rescue alignments into `axes` so workers never repeat them.
+    fn seed_rescued(&self, axes: &mut PairAxes<'corpus>) {
         for &(left, right, score) in &self.rescued {
             if let Some((left, right)) = self
                 .fingerprints
@@ -338,7 +367,6 @@ impl<'corpus> ClusterKindMeasurer<'corpus> {
                 axes.overlap.remember_rescued_exact(left, right, score);
             }
         }
-        axes
     }
 
     /// A below-floor bound cannot rescue the pair or meet the configured
@@ -411,15 +439,72 @@ impl ClusterKindJudge for ClusterKindMeasurer<'_> {
         })
     }
 
-    /// One memo set serves the whole fold, so every member's endpoint
-    /// views stay warm across its pairs ([FUSED-SHARED-SUBTREE-MEMO]).
+    /// One memo set serves the whole fold, bounded by `ENDPOINT_MEMO_MAX_NODES`
+    /// ([FUSED-SHARED-SUBTREE-MEMO]).
     fn groups(&self, members: &[usize]) -> Vec<(Vec<usize>, ClusterKind)> {
+        self.groups_for(members, crate::buckets::GroupSide::All)
+    }
+
+    /// Like [`ClusterKindJudge::groups`] restricted to `side`.
+    fn groups_for(
+        &self,
+        members: &[usize],
+        side: crate::buckets::GroupSide,
+    ) -> Vec<(Vec<usize>, ClusterKind)> {
         let mut axes = self.lease();
-        let groups = crate::buckets::grouping::group_members(members, |left, right| {
-            self.pair_kind_with(self.endpoint(left)?, self.endpoint(right)?, &mut axes)
+        let large_fold = members.len() > GROUP_MEMO_BYPASS_MEMBERS;
+        let groups = crate::buckets::grouping::group_members_for(members, side, |left, right| {
+            let (left_ep, right_ep) = (self.endpoint(left)?, self.endpoint(right)?);
+            if large_fold {
+                self.classify_pair(left_ep, right_ep, &mut axes)
+            } else {
+                self.pair_kind_with(left_ep, right_ep, &mut axes)
+            }
         });
         self.release(axes);
         groups
+    }
+
+    /// Pre-warms one read-only node-mass-bounded snapshot of content frontiers
+    /// and endpoint facts, then shards `grouping::measure` rows across the
+    /// Step 1 worker pool without cloning `HashMap` storage per worker
+    /// ([CLONE-KIND-FOLD], [PIPELINE-SHARD-PERSISTENT-POOL]).
+    fn groups_parallel(
+        &self,
+        members: &[usize],
+    ) -> Result<Vec<(Vec<usize>, ClusterKind)>, crate::CoreError> {
+        self.groups_parallel_for(members, crate::buckets::GroupSide::All)
+    }
+
+    /// Like [`ClusterKindJudge::groups_parallel`] restricted to `side`.
+    fn groups_parallel_for(
+        &self,
+        members: &[usize],
+        side: crate::buckets::GroupSide,
+    ) -> Result<Vec<(Vec<usize>, ClusterKind)>, crate::CoreError> {
+        if members.len() <= GROUP_MEMO_BYPASS_MEMBERS {
+            return Ok(self.groups_for(members, side));
+        }
+        let endpoints: Vec<&Fingerprint> = members
+            .iter()
+            .filter_map(|&idx| self.fingerprints.get(idx))
+            .collect();
+        let shared_content = ContentMeasurer::prewarm_shared(
+            &endpoints,
+            self.trees,
+            &self.session.sources,
+            &self.session.file_languages,
+        );
+        let shared_facts = OverlapMeasurer::prewarm_shared_facts(self.trees, &endpoints);
+        crate::buckets::grouping::group_members_parallel(
+            members,
+            side,
+            &|| self.fresh_axes_with_shared(shared_content.clone(), shared_facts.clone()),
+            &|axes, left, right| {
+                let (left_ep, right_ep) = (self.endpoint(left)?, self.endpoint(right)?);
+                self.classify_pair(left_ep, right_ep, axes)
+            },
+        )
     }
 
     /// The same pair algebra over two spans the scan never indexed.

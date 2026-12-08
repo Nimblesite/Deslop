@@ -49,18 +49,13 @@ fn parsed_root(file_id: FileId, source: &str) -> Result<(NormalizedNode, Fingerp
     Ok((tree, found))
 }
 
-fn corpus() -> Result<GateCorpus, String> {
+fn corpus_from(entries: &[(String, &str)]) -> Result<GateCorpus, String> {
     let mut registry = FileRegistry::new();
-    let mut trees = Vec::new();
-    let mut fingerprints = Vec::new();
+    let mut trees = Vec::with_capacity(entries.len());
+    let mut fingerprints = Vec::with_capacity(entries.len());
     let mut sources = HashMap::new();
     let mut languages = HashMap::new();
-    for (index, path) in PATHS.into_iter().enumerate() {
-        let source = if index == THIRD {
-            CHANGED_OPERATOR
-        } else {
-            SOURCE
-        };
+    for (path, source) in entries {
         let file_id = registry.register(PathBuf::from(path));
         let (tree, found) = parsed_root(file_id, source)?;
         trees.push(tree);
@@ -69,6 +64,22 @@ fn corpus() -> Result<GateCorpus, String> {
         let _previous = languages.insert(file_id, RUST);
     }
     Ok((trees, fingerprints, sources, languages))
+}
+
+fn corpus() -> Result<GateCorpus, String> {
+    let entries: Vec<(String, &str)> = PATHS
+        .into_iter()
+        .enumerate()
+        .map(|(index, path)| {
+            let source = if index == THIRD {
+                CHANGED_OPERATOR
+            } else {
+                SOURCE
+            };
+            (path.to_owned(), source)
+        })
+        .collect();
+    corpus_from(&entries)
 }
 
 fn candidate(
@@ -255,6 +266,87 @@ fn gate_memos_hold_only_the_endpoints_they_judged() -> Result<(), String> {
     assert!(
         held.contains(&THIRD),
         "the changed endpoint was judged: {held:?}"
+    );
+    Ok(())
+}
+
+/// Carried-literal source A (long string dominates the endpoint).
+const CARRIED_A: &str = "fn query_a() -> &'static str { \"SELECT id, name, email, created_at FROM users WHERE active = true AND org_id = 1 ORDER BY id\" }";
+/// Carried-literal source B (near-copy of A: one digit changed).
+const CARRIED_B: &str = "fn query_b() -> &'static str { \"SELECT id, name, email, created_at FROM users WHERE active = true AND org_id = 2 ORDER BY id\" }";
+/// Carried-literal source C (completely different SQL text).
+const CARRIED_C: &str = "fn query_c() -> &'static str { \"DELETE FROM audit_events WHERE retention_days < 30 AND archived_at IS NOT NULL LIMIT 500\" }";
+/// Two adjacent functions in one file to exercise `AuthoredScopeMemo` one-vs-many.
+const TWO_FUNCTIONS: &str = "fn alpha(x: u32) -> u32 { x + 1 }\nfn beta(y: u32) -> u32 { y + 2 }\n";
+
+/// [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND] `LiteralBoundMemo` and
+/// `AuthoredScopeMemo` are pure functions of each pair: judging the same pairs
+/// in forward order, reversed order, and single-pair fresh-gate isolation must
+/// produce identical routes and admission booleans.
+#[test]
+fn literal_bound_and_authored_scope_memos_are_order_and_subset_invariant() -> Result<(), String> {
+    let entries: Vec<(String, &str)> = [CARRIED_A, CARRIED_B, CARRIED_C, TWO_FUNCTIONS, SOURCE]
+        .into_iter()
+        .enumerate()
+        .map(|(idx, src)| (format!("memo_{idx}.rs"), src))
+        .collect();
+    let (trees, fingerprints, sources, languages) = corpus_from(&entries)?;
+    let pairs = vec![
+        candidate(0, 1, &fingerprints)?,
+        candidate(0, 2, &fingerprints)?,
+        candidate(1, 2, &fingerprints)?,
+        candidate(3, 4, &fingerprints)?,
+        candidate(0, 4, &fingerprints)?,
+    ];
+    let cache = ParseCache::new();
+    let shared = GateShared::new(&pairs, &fingerprints, &trees, &sources, &languages, &cache);
+
+    let judge_all = |order: &[usize]| -> Result<Vec<(usize, &'static str, bool)>, String> {
+        let mut gate = PairGate::new(&shared);
+        let mut out = Vec::with_capacity(order.len());
+        for &idx in order {
+            let pair = pairs.get(idx).ok_or("pair index out of range")?;
+            let left = fingerprints.get(pair.left).ok_or(MISSING_ENDPOINT)?;
+            let right = fingerprints.get(pair.right).ok_or(MISSING_ENDPOINT)?;
+            let verdict = gate_verdict(pair, left, right, &mut gate);
+            out.push((idx, verdict.route(), verdict.admitted()));
+        }
+        out.sort_unstable_by_key(|&(idx, _, _)| idx);
+        Ok(out)
+    };
+
+    let forward_order: Vec<usize> = (0..pairs.len()).collect();
+    let reverse_order: Vec<usize> = (0..pairs.len()).rev().collect();
+    let forward = judge_all(&forward_order)?;
+    let reversed = judge_all(&reverse_order)?;
+    let isolated: Vec<(usize, &'static str, bool)> = (0..pairs.len())
+        .map(|idx| -> Result<_, String> {
+            let single = judge_all(&[idx])?;
+            single
+                .into_iter()
+                .next()
+                .ok_or_else(|| "single-pair judgment empty".to_string())
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+
+    assert_eq!(
+        forward, reversed,
+        "forward vs reversed memo verdicts diverged"
+    );
+    assert_eq!(
+        forward, isolated,
+        "batched vs fresh-gate memo verdicts diverged"
+    );
+    // Pin that the fixture actually exercised literal_bound refusal AND admission.
+    assert!(
+        forward
+            .iter()
+            .any(|&(_, route, admitted)| route == "literal_bound" && !admitted),
+        "fixture must exercise LiteralBoundMemo refusal: {forward:?}"
+    );
+    assert!(
+        forward.iter().any(|&(_, _, admitted)| admitted),
+        "fixture must exercise an admitted pair: {forward:?}"
     );
     Ok(())
 }

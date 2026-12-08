@@ -6,6 +6,7 @@
     "default_threshold": 95,
     "ignore_filename_regex": "crates/deslop-core/src/(embedding/ollama|live/(api|clock|errors|embedding_refresh|notifications|scheduler|session|session_helpers|transport|watcher|wire)|pipeline/config)\\.rs|crates/deslop-lsp/src/(backend|custom_methods|file_watch|ipc(/(mod|dispatch))?|main|server)\\.rs|crates/deslop-mcp/src/(backend/(ipc|state)|main|safety|tools/(handlers|mod))\\.rs",
     "crates": {
+      "deslop-index": 95,
       "deslop-core": 95,
       "deslop": 94,
       "deslop-lsp": 95,

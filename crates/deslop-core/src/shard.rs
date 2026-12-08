@@ -26,7 +26,12 @@
 //! repeated alignment being recomputed — so building one per *chunk*
 //! would trade the balance win straight back for lost reuse.
 
-use std::{num::NonZeroUsize, sync::Mutex};
+use std::{
+    num::NonZeroUsize,
+    sync::{Mutex, PoisonError},
+};
+
+use deslop_index::shard_order::{order_chunk_results, order_worker_outcomes, Claimed};
 
 /// How many worker threads a sharded stage runs for `items` units of
 /// work, given the fewest units that make a worker worth spawning.
@@ -67,63 +72,83 @@ type Sharded<R, S> = (Vec<R>, Vec<S>);
 /// the next unclaimed chunk as it frees up.
 ///
 /// `init` builds one state per worker, reused across every chunk that
-/// worker claims and returned for the caller to merge.
+/// worker claims and returned in spawn order for the caller to merge.
 pub(crate) fn map_chunks<C, R, S>(
     chunks: impl Iterator<Item = C> + Send,
     workers: usize,
     init: impl Fn() -> S + Sync,
     work: impl Fn(&mut S, C) -> R + Sync,
-) -> Sharded<R, S>
+) -> Result<Sharded<R, S>, crate::CoreError>
 where
     C: Send,
     R: Send,
     S: Send,
 {
     let queue = Mutex::new(chunks.enumerate());
-    let (mut claimed, states) = join_workers(&queue, workers, &init, &work);
-    claimed.sort_by_key(|(position, _)| *position);
-    (
-        claimed.into_iter().map(|(_, result)| result).collect(),
-        states,
-    )
+    let (claimed, states) = join_workers(&queue, workers, &init, &work)?;
+    Ok((order_chunk_results(claimed), states))
 }
 
-/// Spawns `workers` drains over `queue` and joins them, collecting every
-/// worker's positioned chunk results and its final state. The results
-/// come back in completion order; [`map_chunks`] restores input order.
+/// Dispatches `workers` drains over `queue` on the persistent pool
+/// ([PIPELINE-SHARD-PERSISTENT-POOL]) and collects every worker's
+/// positioned chunk results and final state in spawn order. When
+/// `workers <= 1`, drains inline on the calling thread with zero thread
+/// spawns.
 ///
-/// A panicking worker is re-raised on the caller rather than dropped: a
-/// swallowed join would silently omit that chunk's items while the run
-/// still reported itself complete.
+/// A panicking worker is re-raised on the caller by `rayon::ThreadPool::scope`
+/// rather than swallowed.
 fn join_workers<C, R, S>(
     queue: &Mutex<impl Iterator<Item = (usize, C)> + Send>,
     workers: usize,
     init: &(impl Fn() -> S + Sync),
     work: &(impl Fn(&mut S, C) -> R + Sync),
-) -> (Vec<(usize, R)>, Vec<S>)
+) -> Result<Claimed<R, S>, crate::CoreError>
 where
     C: Send,
     R: Send,
     S: Send,
 {
-    let mut claimed: Vec<(usize, R)> = Vec::new();
-    let mut states: Vec<S> = Vec::with_capacity(workers);
-    std::thread::scope(|scope| {
-        let handles: Vec<_> = (0..workers.max(1))
-            .map(|_| scope.spawn(|| drain(queue, init, work)))
-            .collect();
-        for handle in handles {
-            let joined = handle.join();
-            match joined {
-                Ok((done, state)) => {
-                    claimed.extend(done);
-                    states.push(state);
-                }
-                Err(panic) => std::panic::resume_unwind(panic),
-            }
+    let count = workers.max(1);
+    if count <= 1 {
+        let (done, state) = drain(queue, init, work);
+        return Ok((done, vec![state]));
+    }
+    let pool = crate::state::worker_pool()?;
+    Ok(run_on_pool(pool, queue, count, init, work))
+}
+
+/// Runs `count` drains concurrently on `pool` and gathers their outputs
+/// in worker spawn order independent of completion timing.
+fn run_on_pool<C, R, S>(
+    pool: &rayon::ThreadPool,
+    queue: &Mutex<impl Iterator<Item = (usize, C)> + Send>,
+    count: usize,
+    init: &(impl Fn() -> S + Sync),
+    work: &(impl Fn(&mut S, C) -> R + Sync),
+) -> Claimed<R, S>
+where
+    C: Send,
+    R: Send,
+    S: Send,
+{
+    let outcomes = Mutex::new(Vec::with_capacity(count));
+    let outcomes_ref = &outcomes;
+    pool.scope(|scope| {
+        for slot in 0..count {
+            scope.spawn(move |_| {
+                let (done, state) = drain(queue, init, work);
+                outcomes_ref
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .push((slot, done, state));
+            });
         }
     });
-    (claimed, states)
+    order_worker_outcomes(
+        outcomes
+            .into_inner()
+            .unwrap_or_else(PoisonError::into_inner),
+    )
 }
 
 /// One worker's loop: build its state, then claim and run chunks until

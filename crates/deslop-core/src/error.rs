@@ -33,6 +33,15 @@ pub enum CoreError {
         language: &'static str,
     },
 
+    /// Failed to build the process-wide persistent worker thread pool
+    /// ([PIPELINE-SHARD-PERSISTENT-POOL]).
+    #[error("failed to build worker thread pool: {source}")]
+    WorkerPool {
+        /// Upstream error reported by the thread-pool builder.
+        #[source]
+        source: &'static rayon::ThreadPoolBuildError,
+    },
+
     /// I/O failure while reading a source file.
     #[error("failed to read {path}: {source}")]
     Io {

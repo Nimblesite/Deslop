@@ -156,10 +156,7 @@ pub(super) fn key_set_jaccard(left: &[LeafKey], right: &[LeafKey]) -> f64 {
         .count();
     let intersection = left.intersection(&right).count().saturating_sub(free);
     let union = left.union(&right).count().saturating_sub(free);
-    if union == 0 {
-        return 1.0;
-    }
-    member_count(intersection) / member_count(union)
+    deslop_index::gate_math::agreement_ratio(intersection, union)
 }
 
 /// Whether two members' frontiers align position-for-position: equal
@@ -248,16 +245,8 @@ fn identity_counts(keys: impl Iterator<Item = u64>) -> BTreeMap<u64, usize> {
     counts
 }
 
-/// How two differing literal texts at one position compare.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum LiteralText {
-    /// Near-copies of each other ([`super::literal_bound::near_copies`]).
-    NearCopies,
-    /// Two different multi-line texts: embedded documents.
-    Documents,
-    /// Any other difference.
-    Different,
-}
+/// How two differing literal texts at one position compare (shared with `deslop-index`).
+pub(super) use deslop_index::gate_math::LiteralText;
 
 /// Positional agreement between two shape-aligned members' frontiers:
 /// the share of measured positions whose raw bytes match.
@@ -296,10 +285,7 @@ pub(super) fn positional_agreement(
             None => (matched, measured),
         },
     );
-    if measured == 0 {
-        return 1.0;
-    }
-    member_count(matched) / member_count(measured)
+    deslop_index::gate_math::agreement_ratio(matched, measured)
 }
 
 /// One aligned position's verdict: `Some(agrees)` when it is measured,
@@ -320,6 +306,27 @@ fn position_verdict(
     (!unmeasured).then_some(agrees)
 }
 
+/// Resolves a member's collapsed-leaf keys and source byte ranges without
+/// computing `external_targets` — used by recovery key extraction and shared
+/// with [`member_content`] ([FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND]).
+pub(super) fn member_frontier_keys<S: BuildHasher, L: BuildHasher>(
+    member: &Fingerprint,
+    tree_index: &dyn crate::ast::TreeSource,
+    sources: &HashMap<FileId, Vec<u8>, S>,
+    languages: &HashMap<FileId, &'static str, L>,
+) -> Option<(Vec<LeafKey>, Vec<ByteRange>)> {
+    let root = tree_index.tree(member.file_id)?;
+    let source = sources.get(&member.file_id)?;
+    let language = languages.get(&member.file_id).map(|id| &**id);
+    let leaves = collapsed_leaves(root, member, language)?;
+    let keys = leaves
+        .iter()
+        .map(|leaf| leaf_key(leaf, source))
+        .collect::<Option<Vec<LeafKey>>>()?;
+    let ranges: Vec<ByteRange> = leaves.iter().map(|leaf| leaf.range).collect();
+    Some((keys, ranges))
+}
+
 /// One member's resolved content frontier: a key and its source range
 /// per collapsed leaf, with the member's import/prologue boilerplate
 /// excluded exactly as every other measurement axis excludes it
@@ -331,15 +338,9 @@ pub(super) fn member_content<S: BuildHasher, L: BuildHasher>(
     sources: &HashMap<FileId, Vec<u8>, S>,
     languages: &HashMap<FileId, &'static str, L>,
 ) -> Option<MemberContent> {
+    let (keys, ranges) = member_frontier_keys(member, tree_index, sources, languages)?;
     let root = tree_index.tree(member.file_id)?;
     let source = sources.get(&member.file_id)?;
-    let language = languages.get(&member.file_id).map(|id| &**id);
-    let leaves = collapsed_leaves(root, member, language)?;
-    let keys = leaves
-        .iter()
-        .map(|leaf| leaf_key(leaf, source))
-        .collect::<Option<Vec<LeafKey>>>()?;
-    let ranges: Vec<ByteRange> = leaves.iter().map(|leaf| leaf.range).collect();
     let external_calls =
         super::call_targets::external_targets(root, member.byte_range, source, &ranges);
     Some(MemberContent {
@@ -372,7 +373,5 @@ fn truncated_hash(bytes: &[u8]) -> u64 {
     u64::from_le_bytes(prefix)
 }
 
-/// Lossless small-count conversion for agreement divisors.
-pub(super) fn member_count(count: usize) -> f64 {
-    f64::from(u32::try_from(count).unwrap_or(u32::MAX))
-}
+/// Lossless small-count conversion shared from `deslop_index::gate_math`.
+pub(super) use deslop_index::gate_math::count_f64 as member_count;

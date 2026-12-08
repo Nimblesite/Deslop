@@ -8,9 +8,12 @@ mod call_targets;
 mod core_frontier;
 mod frontier;
 pub(crate) mod literal_bound;
+pub(crate) mod recovery_keys;
 mod rename;
 
-pub(crate) use cache::{ContentMeasurer, ContentPair};
+pub(crate) use cache::{
+    ContentMeasurer, ContentPair, SharedContentMemo, ENDPOINT_MEMO_MAX_NODES, SHARED_FOLD_MAX_NODES,
+};
 use core_frontier::joined_content;
 use frontier::{
     frontiers_aligned, key_set_jaccard, member_content, member_count, operator_contradiction,
@@ -277,6 +280,41 @@ fn pair_gate_evidence<S: BuildHasher>(
     evidence
 }
 
+/// Measures whole-pair content for [`crate::buckets::ClusterKind`]
+/// classification, skipping [`rename::rename_axes`] and literal-share
+/// measurement whenever whole-pair agreement and contradiction already fix the
+/// exact classification ([CLONE-KIND-FOLD], [FUSED-CONTENT-GATE-ORDER]).
+fn pair_kind_evidence<S: BuildHasher>(
+    pair: Option<(&MemberContent, &MemberContent)>,
+    sources: &HashMap<FileId, Vec<u8>, S>,
+    scope: PairScope,
+    decisive_agreement_floor: Option<f64>,
+    shape_only_max_content: f64,
+    embedding_supports: bool,
+) -> ContentEvidence {
+    let Some((left, right)) = pair else {
+        return ContentEvidence::unmeasured();
+    };
+    let whole = whole_pair_axes(left, right, sources);
+    let agreed = decisive_agreement_floor.is_some_and(|floor| {
+        whole.clears_contradiction()
+            && whole.agreement >= floor
+            && whole.agreement > shape_only_max_content
+    });
+    let hard_rejected = !embedding_supports
+        && !whole.clears_contradiction()
+        && whole.agreement > shape_only_max_content;
+    if agreed || hard_rejected {
+        return whole;
+    }
+    let (rename_consistency, consistent) = rename::rename_axes(left, right, sources, scope);
+    ContentEvidence {
+        rename_consistency,
+        consistent_rename: whole.contradiction == ContentContradiction::None && consistent,
+        ..whole
+    }
+}
+
 /// Builds pair evidence from two resolved content frontiers.
 fn pair_evidence<S: BuildHasher>(
     pair: Option<(&MemberContent, &MemberContent)>,
@@ -374,8 +412,5 @@ fn pair_contradiction<S: BuildHasher>(
 
 /// Returns a share, treating an empty evidence population as consistent.
 fn vacuous_share(numerator: usize, denominator: usize) -> f64 {
-    if denominator == 0 {
-        return 1.0;
-    }
-    member_count(numerator) / member_count(denominator)
+    deslop_index::gate_math::agreement_ratio(numerator, denominator)
 }

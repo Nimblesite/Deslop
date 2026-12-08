@@ -142,7 +142,7 @@ fn assert_materialised_clusters_are_mass_only(
     fingerprints: &[Fingerprint],
     clusters: &[FusedCluster],
 ) -> Result<()> {
-    let rendered = materialise(fingerprints, clusters, &HashMap::new());
+    let rendered = materialise(fingerprints, clusters, &HashMap::new())?;
     assert_eq!(
         rendered.len(),
         2,

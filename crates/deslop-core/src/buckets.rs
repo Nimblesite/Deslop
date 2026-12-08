@@ -6,6 +6,7 @@
 pub use crate::wire_generated::ClusterKind;
 use crate::wire_generated::PairClassification;
 pub(crate) mod grouping;
+pub use grouping::GroupSide;
 
 /// Default pair-content support floor ([FUSED-CONTENT-GATE]).
 pub const CONTENT_SUPPORT_FLOOR: f64 = 0.7;

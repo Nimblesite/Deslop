@@ -128,6 +128,17 @@ fn same_shape_pair_is_exact(
             .exact_frontier_match(sources)
 }
 
+impl KindFilter<'_> {
+    /// Side of the clone / informational boundary this pass materialises.
+    const fn side(&self) -> crate::buckets::GroupSide {
+        if self.clones {
+            crate::buckets::GroupSide::ClonesOnly
+        } else {
+            crate::buckets::GroupSide::InformationOnly
+        }
+    }
+}
+
 impl ClusterKindJudge for KindFilter<'_> {
     fn kind(&self, members: &[usize]) -> Option<ClusterKind> {
         self.judge
@@ -136,11 +147,14 @@ impl ClusterKindJudge for KindFilter<'_> {
     }
 
     fn groups(&self, members: &[usize]) -> Vec<(Vec<usize>, ClusterKind)> {
-        self.judge
-            .groups(members)
-            .into_iter()
-            .filter(|(_, kind)| kind.is_clone() == self.clones)
-            .collect()
+        self.judge.groups_for(members, self.side())
+    }
+
+    fn groups_parallel(
+        &self,
+        members: &[usize],
+    ) -> Result<Vec<(Vec<usize>, ClusterKind)>, crate::CoreError> {
+        self.judge.groups_parallel_for(members, self.side())
     }
 
     fn span_kind(&self, left: &Fingerprint, right: &Fingerprint) -> Option<ClusterKind> {
@@ -172,7 +186,7 @@ impl PipelineSession {
         judge: &dyn ClusterKindJudge,
         ledger: &mut StageLedger,
         verdicts: &mut VerdictPass,
-    ) -> Vec<Cluster> {
+    ) -> Result<Vec<Cluster>, crate::CoreError> {
         let RankedInputs {
             fingerprints,
             clones,
@@ -207,13 +221,13 @@ impl PipelineSession {
                     kinds: &kinds,
                 },
                 &reuse,
-            );
+            )?;
             folded = folded.saturating_add(build.folded);
             verdicts.folded(clones, fused_clusters, build.folds);
             findings.extend(build.clusters);
         }
         ledger.record("ranked_build", folded, findings.len(), started);
-        findings
+        Ok(findings)
     }
 
     /// Stable relative paths are shared by clone and informational identities.

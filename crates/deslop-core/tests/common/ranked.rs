@@ -17,7 +17,7 @@ pub(crate) fn materialise(
     fingerprints: &[Fingerprint],
     fused_clusters: &[FusedCluster],
     sources: &HashMap<FileId, Vec<u8>>,
-) -> Vec<Cluster> {
+) -> Result<Vec<Cluster>, deslop_core::CoreError> {
     build_ranked_fused_clusters(&ClusterBuildInputs {
         fingerprints,
         fused_clusters,

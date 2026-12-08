@@ -10,6 +10,10 @@
     "ghcr.io/devcontainers/features/github-cli:1": {}
   },
   "remoteUser": "vscode",
+  "containerEnv": {
+    "DESLOP_LEAN_TOOLCHAIN": "leanprover/lean4:v4.25.0",
+    "DESLOP_KANI_VERSION": "0.68.0"
+  },
   "mounts": [
     "source=${localEnv:HOME}${localEnv:USERPROFILE}/.cargo,target=/home/vscode/.cargo,type=bind,consistency=cached"
   ],

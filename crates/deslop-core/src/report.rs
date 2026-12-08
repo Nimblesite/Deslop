@@ -142,7 +142,7 @@ fn materialise_all<'a, S: BuildHasher + Sync>(
     inputs: &ReportInputs<'a, S>,
     report_sources: &ReportSources<'a>,
     hide: &ReportHide<'_>,
-) -> Vec<(ReportCluster, bool)> {
+) -> Result<Vec<(ReportCluster, bool)>, crate::CoreError> {
     let (chunks, _states) = crate::shard::map_chunks(
         inputs.clusters.chunks(NOISE_CHUNK_CLUSTERS),
         noise_workers(inputs.clusters.len()),
@@ -153,17 +153,23 @@ fn materialise_all<'a, S: BuildHasher + Sync>(
                 .map(|cluster| materialise_with_visibility(cluster, inputs, report_sources, hide))
                 .collect::<Vec<(ReportCluster, bool)>>()
         },
-    );
-    chunks.into_iter().flatten().collect()
+    )?;
+    Ok(chunks.into_iter().flatten().collect())
 }
 
 /// Converts closure components to the canonical report.
-#[must_use]
-pub fn render_report<S: BuildHasher + Sync>(inputs: ReportInputs<'_, S>) -> Report {
+///
+/// # Errors
+///
+/// Returns [`crate::CoreError::WorkerPool`] if the persistent worker pool
+/// cannot be created.
+pub fn render_report<S: BuildHasher + Sync>(
+    inputs: ReportInputs<'_, S>,
+) -> Result<Report, crate::CoreError> {
     let started = Instant::now();
     let report_sources = ReportSources::new(inputs.sources);
     let hide = ReportHide::new(inputs.exclusion, inputs.parsers, inputs.parse_cache);
-    let mut materialised = materialise_all(&inputs, &report_sources, &hide);
+    let mut materialised = materialise_all(&inputs, &report_sources, &hide)?;
     for (cluster, hidden) in &materialised {
         if *hidden {
             log_hidden_cluster(cluster, "noise or role gate");
@@ -230,7 +236,7 @@ pub fn render_report<S: BuildHasher + Sync>(inputs: ReportInputs<'_, S>) -> Repo
         elapsed_ms = elapsed_ms(started),
         "mass-ranked report built"
     );
-    Report {
+    Ok(Report {
         tool_version: crate::version().to_owned(),
         min_nodes: inputs.min_nodes,
         files_analysed: inputs.files_analysed,
@@ -250,7 +256,7 @@ pub fn render_report<S: BuildHasher + Sync>(inputs: ReportInputs<'_, S>) -> Repo
         literal_findings_capped: false,
         literal_max_findings: UNLIMITED_LITERAL_FINDINGS,
         analysed_buffers: None,
-    }
+    })
 }
 
 /// [LANG-CAND-OSPREY] File labels follow the parser used by this generation.

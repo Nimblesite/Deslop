@@ -1,0 +1,12 @@
+[package]
+name = "deslop-index"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+# Intentionally omits `rust-version.workspace = true` so `cargo kani -p deslop-index`
+# (Kani 0.68.0 bundles `rustc 1.100.0-nightly`) verifies this exact production crate
+# while workspace builds use `rust-toolchain.toml`.
+
+[lints]
+workspace = true
+

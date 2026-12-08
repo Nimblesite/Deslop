@@ -29,6 +29,7 @@ jobs:
     outputs:
       code: ${{ steps.classify.outputs.code }}
       site: ${{ steps.classify.outputs.site }}
+      fv: ${{ steps.classify.outputs.fv }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -78,6 +79,11 @@ jobs:
           else
             echo "code=false" >> "$GITHUB_OUTPUT"
           fi
+          if printf '%s\n' "$changed" | grep -qE '^(crates/deslop-index/|proofs/|Cargo\.toml$|Cargo\.lock$|rust-toolchain\.toml$|\.github/workflows/ci\.yml$|\.github/formal-verification-ratchet\.json$|scripts/repository/formal-verification-ratchet\.mjs$)'; then
+            echo "fv=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "fv=false" >> "$GITHUB_OUTPUT"
+          fi
 
   # [CI-RELEASE-BUILD] Formatting and analyzers run first, followed by release
   # compilation in the same sequential job. The completed release cache is then
@@ -98,6 +104,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - uses: dtolnay/rust-toolchain@master
         with:
@@ -164,8 +172,66 @@ jobs:
             echo "OK: ${line}"
           done
 
+      - name: Setup Lean 4 (leanprover/lean4:v4.25.0)
+        uses: leanprover/lean-action@fe408643ea7367d8c0404a8be3975bb145f5fb64 # v1.7.0
+        with:
+          lake-package-directory: proofs
+          build: "false"
+          auto-config: "false"
+
       - name: Run analyzers
         run: make _ci-analyze
+
+  # [FORMAL-VERIFICATION-RATCHET] Kani runs on its own runner beside the
+  # analyzers. Inside `lint` it shared a 15-minute budget with clippy and
+  # held every build and test job behind it. The job always runs for a code
+  # change so the merge gate sees it; its steps run only when the change
+  # touched the verified crate, the proofs or their gate.
+  kani:
+    name: Kani proofs
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        if: needs.changes.outputs.fv == 'true'
+        with:
+          # The ratchet compares against the merge-base with main.
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@master
+        if: needs.changes.outputs.fv == 'true'
+        with:
+          toolchain: "1.100.1"
+
+      - uses: actions/setup-node@v7
+        if: needs.changes.outputs.fv == 'true'
+        with:
+          node-version: "22.x"
+
+      - name: Cache Kani verifier
+        if: needs.changes.outputs.fv == 'true'
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/bin/cargo-kani
+            ~/.cargo/bin/kani
+            ~/.kani
+          key: ${{ runner.os }}-kani-0.68.0
+
+      - name: Install and run Kani formal verification
+        if: needs.changes.outputs.fv == 'true'
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          if ! command -v cargo-kani >/dev/null 2>&1; then
+            cargo install --locked kani-verifier --version 0.68.0
+          fi
+          if [ ! -d "$HOME/.kani/kani-0.68.0" ]; then
+            cargo kani setup
+          fi
+          make kani
 
   build:
     name: Build release
@@ -353,6 +419,9 @@ jobs:
       NODE_V8_COVERAGE: coverage/repository/raw
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The formal-verification ratchet test compares against the merge-base with main.
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.100.1"
@@ -1066,7 +1135,7 @@ jobs:
   # change needed succeeded.
   ci:
     name: CI
-    needs: [changes, security, lint, build, rust-tests, repository-tests, corpus-score, windows, vsix, jetbrains, site, coverage]
+    needs: [changes, security, lint, kani, build, rust-tests, repository-tests, corpus-score, windows, vsix, jetbrains, site, coverage]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

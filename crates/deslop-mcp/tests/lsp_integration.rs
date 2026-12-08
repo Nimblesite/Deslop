@@ -199,18 +199,28 @@ fn issue_286_set_embedding_model_reaches_the_running_lsp() -> Result<()> {
     )?;
 
     let rendered = response.to_string();
-    ensure!(
-        !rendered.contains("LSP is not running"),
-        "issue #286: set-embedding-model reported the LSP as down while the LSP was serving this very socket: {response}"
-    );
-    ensure!(
-        !rendered.contains("method-not-found"),
-        "issue #286: the LSP IPC table must route embedding/setModel: {response}"
-    );
-    ensure!(
-        rendered.contains("definitely-not-a-registered-provider"),
-        "issue #286: the live provider registry must reject the requested provider by name, proving the argument reached the LSP: {response}"
-    );
+    for (needle, expected, reason) in [
+        (
+            "LSP is not running",
+            false,
+            "not report the LSP as down while serving this socket",
+        ),
+        (
+            "method-not-found",
+            false,
+            "route embedding/setModel in the LSP IPC table",
+        ),
+        (
+            "definitely-not-a-registered-provider",
+            true,
+            "reject the requested provider by name from the live registry",
+        ),
+    ] {
+        ensure!(
+            rendered.contains(needle) == expected,
+            "issue #286: set-embedding-model must {reason}: {response}"
+        );
+    }
     Ok(())
 }
 

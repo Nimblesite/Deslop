@@ -70,7 +70,7 @@ fn issue_91_embedding_only_pair_survives_when_lsh_misses_match() -> Result<()> {
 
     // [RANK-MASS-SUM] Pair evidence admitted the component above; the
     // materialised cluster owns only membership and duplicated mass.
-    let rendered = materialise(&fingerprints, &clusters, &HashMap::new());
+    let rendered = materialise(&fingerprints, &clusters, &HashMap::new())?;
     assert_eq!(
         rendered.len(),
         1,

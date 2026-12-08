@@ -31,7 +31,7 @@ const COPIED_CORE_RANGE: (usize, usize) = (50, 200);
 
 /// If the whole source union is copied but cannot form an AST sibling run,
 /// neither window is discarded as padding.
-fn copied_windows() -> Vec<Cluster> {
+fn copied_windows() -> Result<Vec<Cluster>, deslop_core::CoreError> {
     let mut registry = FileRegistry::new();
     let alpha = registry.register(COPIED_PATHS[0].into());
     let beta = registry.register(COPIED_PATHS[1].into());
@@ -50,8 +50,9 @@ fn copied_windows() -> Vec<Cluster> {
 }
 
 #[test]
-fn copied_straddling_windows_are_not_discarded_without_a_join() {
-    let clusters = copied_windows();
+fn copied_straddling_windows_are_not_discarded_without_a_join() -> Result<(), deslop_core::CoreError>
+{
+    let clusters = copied_windows()?;
     let mut actual = spans(&clusters);
     actual.sort_unstable();
     assert_eq!(
@@ -61,55 +62,60 @@ fn copied_straddling_windows_are_not_discarded_without_a_join() {
             vec![RIGHT_WINDOW_RANGE; COPIED_MEMBER_COUNT]
         ]
     );
+    Ok(())
 }
 
 /// [PIPELINE-CLUSTER-SUBSUME-STRADDLE] A separately admitted copy in a
 /// window's exclusive overhang proves that end is duplicated content.
 /// The shifted window lacks such evidence and must not erase the full copy.
 #[test]
-fn copied_overhang_keeps_its_full_window() {
+fn copied_overhang_keeps_its_full_window() -> Result<(), deslop_core::CoreError> {
     let full = [SHARED_LEFT_WINDOW; 2];
     let shifted = [SHIFTED_RIGHT_WINDOW; 2];
     let core = [SHARED_CORE; 2];
     let left_copy = [SHARED_LEFT_OVERHANG; 2];
     let right_copy = [SHARED_RIGHT_OVERHANG; 2];
     assert_eq!(
-        sorted_spans(&[full, shifted, core, left_copy]),
+        sorted_spans(&[full, shifted, core, left_copy])?,
         vec![full.to_vec()]
     );
     assert_eq!(
-        sorted_spans(&[full, shifted, core, right_copy]),
+        sorted_spans(&[full, shifted, core, right_copy])?,
         vec![shifted.to_vec()]
     );
     assert_eq!(
-        sorted_spans(&[full, shifted, core, left_copy, right_copy]),
+        sorted_spans(&[full, shifted, core, left_copy, right_copy])?,
         vec![full.to_vec(), shifted.to_vec()]
     );
+    Ok(())
 }
 
 /// Published occurrence spans in stable order for both supported ends.
-fn sorted_spans(views: &[[(usize, usize); 2]]) -> Vec<Vec<(usize, usize)>> {
-    let mut actual = spans(&published_views(views));
+fn sorted_spans(
+    views: &[[(usize, usize); 2]],
+) -> Result<Vec<Vec<(usize, usize)>>, deslop_core::CoreError> {
+    let mut actual = spans(&published_views(views)?);
     actual.sort_unstable();
-    actual
+    Ok(actual)
 }
 
 /// [PIPELINE-CLUSTER-SUBSUME-STRADDLE] Multiple occurrences in one file
 /// make geometric overlap ambiguous: two shifted, copied member runs are
 /// distinct findings even when a shorter pair sits inside both.
 #[test]
-fn same_file_shifted_copies_keep_both_full_windows() {
+fn same_file_shifted_copies_keep_both_full_windows() -> Result<(), deslop_core::CoreError> {
     let mut registry = FileRegistry::new();
     let file = registry.register(SAME_FILE_SOURCE.into());
     let first = vec![(file, FIRST_COPY), (file, SECOND_COPY)];
     let second = vec![(file, SHIFTED_FIRST_COPY), (file, SHIFTED_SECOND_COPY)];
     let nested = vec![(file, NESTED_FIRST_COPY), (file, NESTED_SECOND_COPY)];
-    let clusters = published_across(&[first.clone(), second.clone(), nested]);
+    let clusters = published_across(&[first.clone(), second.clone(), nested])?;
     let mut actual = occurrences(&clusters);
     actual.sort_unstable();
     let mut expected = vec![first, second];
     expected.sort_unstable();
     assert_eq!(actual, expected, "both copied runs keep their full extent");
+    Ok(())
 }
 
 /// [PIPELINE-CLUSTER-SUBSUME-STRADDLE] Two windows that overhang one
@@ -119,36 +125,32 @@ fn same_file_shifted_copies_keep_both_full_windows() {
 /// view is absorbed by the first of them before the straddle is met and
 /// must come back when both die.
 #[test]
-fn two_windows_straddling_one_nested_view_publish_that_view() {
+fn two_windows_straddling_one_nested_view_publish_that_view() -> Result<(), deslop_core::CoreError>
+{
     let left_padded = [(0, 200), (0, 200)];
     let right_padded = [(50, 250), (50, 250)];
     let nested = [(50, 200), (50, 200)];
-    let clusters = published_views(&[left_padded, right_padded, nested]);
+    let clusters = published_views(&[left_padded, right_padded, nested])?;
     assert_eq!(
         spans(&clusters),
         vec![vec![(50, 200), (50, 200)]],
         "the view both straddlers contain is the one finding"
     );
+    Ok(())
 }
 
 /// [PIPELINE-CLUSTER-SUBSUME-STRADDLE] A view that yielded to a
-/// straddler comes back when the straddler dies. The decoy `(0, 100)`
-/// out-masses every other view, so it is scanned first and yields to the
-/// left-padded view that encloses it; that view then dies with its
-/// straddling twin in favour of the core `(50, 200)`. The core does not
-/// reach bytes 0..50, so unless the decoy is released the duplication it
-/// reports leaves the report: an absorbed view is released when its
-/// absorber is removed ([PIPELINE-CLUSTER-SUBSUME]), and the straddle
-/// releases whatever the dropped views absorbed.
+/// straddler comes back when the straddler dies.
 #[test]
-fn a_view_that_yielded_to_a_straddler_is_released_when_it_dies() {
+fn a_view_that_yielded_to_a_straddler_is_released_when_it_dies(
+) -> Result<(), deslop_core::CoreError> {
     let (_registry, alpha, beta) = alpha_beta_registry();
     let pair = |span: (usize, usize)| vec![(alpha, span), (beta, span)];
     let decoy = (HEAVY_NODES, pair((0, 100)));
     let left_padded = (MEMBER_NODES, pair((0, 200)));
     let right_padded = (LIGHT_NODES, pair((50, 250)));
     let core = (LIGHTEST_NODES, pair((50, 200)));
-    let clusters = published_weighted(&[decoy, left_padded, right_padded, core]);
+    let clusters = published_weighted(&[decoy, left_padded, right_padded, core])?;
     assert!(in_rank_order(&clusters), "survivors stay in rank order");
     assert_eq!(
         occurrences(&clusters),
@@ -156,16 +158,18 @@ fn a_view_that_yielded_to_a_straddler_is_released_when_it_dies() {
         "the decoy yielded to a straddler and comes back when the \
          straddler dies; the core is the straddle's finding"
     );
+    Ok(())
 }
 
 /// [PIPELINE-CLUSTER-SUBSUME-STRADDLE] A view nested in one straddler
 /// only is not what the two share, so the overlap stays two findings.
 #[test]
-fn a_view_nested_in_only_one_straddler_leaves_both_published() {
+fn a_view_nested_in_only_one_straddler_leaves_both_published() -> Result<(), deslop_core::CoreError>
+{
     let left_padded = [(0, 200), (0, 200)];
     let right_padded = [(50, 250), (50, 250)];
     let nested_in_left_only = [(10, 40), (10, 40)];
-    let clusters = published_views(&[left_padded, right_padded, nested_in_left_only]);
+    let clusters = published_views(&[left_padded, right_padded, nested_in_left_only])?;
     let mut actual = spans(&clusters);
     actual.sort_unstable();
     assert_eq!(
@@ -174,4 +178,5 @@ fn a_view_nested_in_only_one_straddler_leaves_both_published() {
         "without a view inside both, the straddlers are two findings and \
          the left-only nested view collapses into its encloser"
     );
+    Ok(())
 }

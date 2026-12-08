@@ -13,7 +13,10 @@ use deslop_core::report::Report;
 
 use crate::common::{
     copy_fixture,
-    live_edits::{assert_clustered_files, lone_file_workspace, observed as observe, save_round},
+    live_edits::{
+        assert_clustered_files, lone_file_cost, observed_with, parse_u64_field, save_round,
+        stage_input,
+    },
     live_session, CapturedEvents,
 };
 
@@ -22,7 +25,6 @@ const FIXTURE: &str = "csharp-small";
 const EDITED_FILE: &str = "Ledger.cs";
 const CLONE_FILES: [&str; 2] = ["Alpha.cs", "Beta.cs"];
 const WORKSPACE_FILE_COUNT: usize = 3;
-const STAGE_MESSAGE: &str = "cluster stage complete";
 const PAIRING_STAGE: &str = "candidate_pairs";
 const LSH_MESSAGE: &str = "pairs: post-lsh";
 /// Successive saves of the edited file, each a structural change.
@@ -50,40 +52,14 @@ struct PairingWork {
 
 /// Reads the last pass's pairing counts out of the captured records.
 fn pairing_work(captured: &CapturedEvents) -> Result<PairingWork> {
-    let stage = captured
-        .events(STAGE_MESSAGE)?
-        .into_iter()
-        .rfind(|event| event.values.get("stage").map(String::as_str) == Some(PAIRING_STAGE))
-        .ok_or_else(|| anyhow!("no {PAIRING_STAGE} record: {:?}", captured.all()))?;
     let lsh = captured
         .events(LSH_MESSAGE)?
         .pop()
         .ok_or_else(|| anyhow!("no {LSH_MESSAGE} record"))?;
     Ok(PairingWork {
-        fingerprints: number(&stage.values, "input")?,
-        lsh_scanned: number(&lsh.values, "lsh_scanned")?,
+        fingerprints: stage_input(captured, PAIRING_STAGE)?,
+        lsh_scanned: parse_u64_field(&lsh.values, "lsh_scanned")?,
     })
-}
-
-/// Parses one numeric field of a captured record.
-fn number(values: &std::collections::BTreeMap<String, String>, name: &str) -> Result<u64> {
-    values
-        .get(name)
-        .ok_or_else(|| anyhow!("record has no {name}: {values:?}"))?
-        .parse()
-        .with_context(|| format!("{name} is not a count"))
-}
-
-/// Runs `pass` under a capturing subscriber and returns its result with the pairing work it logged.
-fn observed<T>(pass: impl FnOnce() -> Result<T>) -> Result<(T, PairingWork)> {
-    let (value, captured) = observe(pass)?;
-    Ok((value, pairing_work(&captured)?))
-}
-
-/// The pairing work a workspace holding only `source` costs to analyse from cold.
-fn cold_cost_of(source: &str) -> Result<PairingWork> {
-    let alone = lone_file_workspace(EDITED_FILE, source)?;
-    observed(|| live_session(alone.path())).map(|(_, work)| work)
 }
 
 /// Asserts the report still carries the fixture's clone pair, whole.
@@ -102,7 +78,7 @@ fn an_edit_to_one_file_pairs_only_that_file() -> Result<()> {
     fs::write(root.join(EDITED_FILE), ledger_source(0)).context("write ledger")?;
 
     // Interaction 1: the cold pass pairs the whole workspace, clone pair included.
-    let (mut session, cold) = observed(|| live_session(root))?;
+    let (mut session, cold) = observed_with(|| live_session(root), pairing_work)?;
     assert_clone_pair_reported(&session.report(), "cold");
     assert!(
         cold.lsh_scanned > 0,
@@ -112,9 +88,11 @@ fn an_edit_to_one_file_pairs_only_that_file() -> Result<()> {
     // Interactions 2..: each save of the unrelated file is a real edit, and costs no more pairing than that file alone.
     for round in 1..=EDIT_ROUNDS {
         let before = session.generation();
-        let ((), edit) =
-            observed(|| save_round(&mut session, root, EDITED_FILE, ledger_source, round))?;
-        let alone = cold_cost_of(&ledger_source(round))?;
+        let ((), edit) = observed_with(
+            || save_round(&mut session, root, EDITED_FILE, ledger_source, round),
+            pairing_work,
+        )?;
+        let alone = lone_file_cost(EDITED_FILE, &ledger_source(round), pairing_work)?;
         assert!(
             session.generation() > before,
             "round {round}: a real edit publishes a generation"

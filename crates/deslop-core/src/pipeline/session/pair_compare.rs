@@ -5,12 +5,16 @@ use std::{collections::hash_map::RandomState, sync::Arc};
 use super::PipelineSession;
 use crate::{
     ast::NormalizedNode,
-    content::{ContentContradiction, ContentMeasurer, PairScope},
+    buckets::{CONTENT_PROMOTE_FLOOR, CONTENT_SUPPORT_FLOOR},
+    content::{ContentContradiction, ContentMeasurer, PairScope, SharedContentMemo},
     embedding::{cosine_similarity, EmbeddingProvider},
     error::CoreError,
     lsh::estimate_jaccard,
-    overlap::{OverlapMeasurer, RescueContext},
-    pair::{CandidatePair, PairScore},
+    overlap::{OverlapMeasurer, RescueContext, SharedFactsMemo},
+    pair::{
+        CandidatePair, PairScore, EMBEDDING_SUPPORT_FLOOR, LSH_ONLY_MIN_JACCARD,
+        SHARED_SUBTREE_MIN_OVERLAP,
+    },
     report::{ContentMeasurement, PairComparison, PairComparisonParams, PairEvidence},
 };
 
@@ -113,6 +117,32 @@ impl PipelineSession {
         embedding_cos: f64,
         interior: bool,
     ) -> Measurements {
+        self.measure_axes_impl(pair, axes, embedding_cos, interior, true)
+    }
+
+    /// Kind-classification twin of [`Self::measure_axes`] that skips rename
+    /// axes and literal-share computation when whole-pair agreement and
+    /// contradiction already fix the exact [`crate::buckets::ClusterKind`].
+    fn measure_axes_for_kind(
+        &self,
+        pair: &ResolvedPair<'_>,
+        axes: &mut PairAxes<'_>,
+        embedding_cos: f64,
+        interior: bool,
+    ) -> Measurements {
+        self.measure_axes_impl(pair, axes, embedding_cos, interior, false)
+    }
+
+    /// Shared pair-axis measurement for explicit evidence (`full = true`) and
+    /// cluster-kind folding (`full = false`).
+    fn measure_axes_impl(
+        &self,
+        pair: &ResolvedPair<'_>,
+        axes: &mut PairAxes<'_>,
+        embedding_cos: f64,
+        interior: bool,
+        full: bool,
+    ) -> Measurements {
         let merkle_equal = pair.left.fingerprint.hash == pair.right.fingerprint.hash;
         let text = pair.text_identity(&self.sources);
         let structural = axes
@@ -125,14 +155,36 @@ impl PipelineSession {
             &self.sources,
             &self.file_languages,
         );
-        let content = content_pair.whole(
-            &self.sources,
-            PairScope {
-                same_file: !pair.cross_file(),
-                interior,
-                core: false,
-            },
-        );
+        let scope = PairScope {
+            same_file: !pair.cross_file(),
+            interior,
+            core: false,
+        };
+        let content = if full {
+            content_pair.whole(&self.sources, scope)
+        } else {
+            let routing = self.exclusion.routing();
+            let embedding_supports = embedding_cos >= EMBEDDING_SUPPORT_FLOOR;
+            let decisive_floor = (structural >= routing.nearly_identical_min_shape).then(|| {
+                let content_floor = if !merkle_equal
+                    && !embedding_supports
+                    && structural < SHARED_SUBTREE_MIN_OVERLAP
+                    && token_jaccard >= LSH_ONLY_MIN_JACCARD
+                {
+                    CONTENT_PROMOTE_FLOOR
+                } else {
+                    CONTENT_SUPPORT_FLOOR
+                };
+                content_floor.max(routing.nearly_identical_min_content)
+            });
+            content_pair.whole_for_kind(
+                &self.sources,
+                scope,
+                decisive_floor,
+                routing.shape_only_max_content,
+                embedding_supports,
+            )
+        };
         // [CLONE-BUCKETS-IDENTICAL] Same shape, same names and literals,
         // different text: the difference may sit wholly inside comments.
         let text = if !text.identical && merkle_equal && content.exact {
@@ -174,7 +226,7 @@ impl PipelineSession {
             preliminary.admitted,
             category_without_core,
         ) {
-            measured.core = core_need::verdict(self, pair, axes, &content_pair);
+            measured.core = core_need::verdict(self, pair, axes, &content_pair, measured, interior);
         }
         measured
     }
@@ -367,6 +419,21 @@ impl<'corpus> PairAxes<'corpus> {
         Self {
             overlap: OverlapMeasurer::new(trees),
             content: ContentMeasurer::default(),
+            shared,
+        }
+    }
+
+    /// Fresh worker memos sharing read-only pre-warmed content frontiers and
+    /// endpoint facts (zero `HashMap` cloning across parallel fold workers).
+    fn with_shared_fold(
+        trees: &'corpus dyn crate::ast::TreeSource,
+        shared: Arc<AxesShared<'corpus>>,
+        shared_content: SharedContentMemo,
+        shared_facts: SharedFactsMemo,
+    ) -> Self {
+        Self {
+            overlap: OverlapMeasurer::with_shared_facts(trees, shared_facts),
+            content: ContentMeasurer::with_shared(shared_content),
             shared,
         }
     }

@@ -76,6 +76,47 @@ pub trait ClusterKindJudge: Sync {
             .collect()
     }
 
+    /// Like [`ClusterKindJudge::groups`] restricted to `side`.
+    fn groups_for(
+        &self,
+        members: &[usize],
+        side: crate::buckets::GroupSide,
+    ) -> Vec<(Vec<usize>, ClusterKind)> {
+        self.groups(members)
+            .into_iter()
+            .filter(|(_, kind)| side.matches(*kind))
+            .collect()
+    }
+
+    /// Parallel fold for large clusters outside outer sharding.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the worker pool fails to initialise or a worker panics.
+    fn groups_parallel(
+        &self,
+        members: &[usize],
+    ) -> Result<Vec<(Vec<usize>, ClusterKind)>, crate::CoreError> {
+        Ok(self.groups(members))
+    }
+
+    /// Like [`ClusterKindJudge::groups_parallel`] restricted to `side`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the worker pool fails to initialise or a worker panics.
+    fn groups_parallel_for(
+        &self,
+        members: &[usize],
+        side: crate::buckets::GroupSide,
+    ) -> Result<Vec<(Vec<usize>, ClusterKind)>, crate::CoreError> {
+        Ok(self
+            .groups_parallel(members)?
+            .into_iter()
+            .filter(|(_, kind)| side.matches(*kind))
+            .collect())
+    }
+
     /// [PIPELINE-CLUSTER-SUBSUME-STRADDLE] The kind of a view the corpus
     /// never fingerprinted — two spans resolved against the trees —
     /// admitted as discovery would admit a window at that span, the
@@ -134,11 +175,15 @@ pub struct ClusterBuildInputs<'a, L: BuildHasher> {
 /// [`crate::pair::cluster_by_transitive_closure`]. Each `FusedCluster`
 /// references fingerprint indices; this materialises the full [`Cluster`]
 /// so ranking and rendering need not know how the cluster was discovered.
-#[must_use]
+///
+/// # Errors
+///
+/// Returns [`crate::CoreError::WorkerPool`] if the persistent worker pool
+/// cannot be created.
 pub fn build_ranked_fused_clusters<L: BuildHasher + Sync>(
     inputs: &ClusterBuildInputs<'_, L>,
-) -> Vec<Cluster> {
-    build_ranked_fused_clusters_reusing(inputs, &|_| None).clusters
+) -> Result<Vec<Cluster>, crate::CoreError> {
+    Ok(build_ranked_fused_clusters_reusing(inputs, &|_| None)?.clusters)
 }
 
 /// [PIPELINE-INCREMENTAL-ANALYSIS-CLUSTERS] One fused cluster's fold:
@@ -166,9 +211,9 @@ pub(crate) struct RankedBuild {
 pub(crate) fn build_ranked_fused_clusters_reusing<L: BuildHasher + Sync>(
     inputs: &ClusterBuildInputs<'_, L>,
     reuse: FoldReuse<'_>,
-) -> RankedBuild {
+) -> Result<RankedBuild, crate::CoreError> {
     let scopes = DeclarationScopes::new(inputs.trees, inputs.file_languages);
-    let (folds, folded) = folds_of(inputs, &scopes, reuse);
+    let (folds, folded) = folds_of(inputs, &scopes, reuse)?;
     let drafts = inputs
         .fused_clusters
         .iter()
@@ -192,45 +237,97 @@ pub(crate) fn build_ranked_fused_clusters_reusing<L: BuildHasher + Sync>(
         inputs.fused_clusters.len(),
         dropped_below_min_members,
     );
-    RankedBuild {
+    Ok(RankedBuild {
         clusters: collapsed,
         folds,
         folded,
-    }
+    })
 }
+
+/// Minimum cluster members at which outer cluster sharding defers to
+/// row-parallel measurement inside [`ClusterKindJudge::groups_parallel`].
+const LARGE_FOLD_MEMBERS: usize = 128;
+
+/// One fused cluster paired with its original input index.
+type IndexedCluster<'a> = (usize, &'a FusedCluster);
 
 /// Every fused cluster's fold, reused where `reuse` has one, and how many
 /// were folded.
 ///
-/// The fold is the render's costliest stage — every member pair of every
-/// cluster is measured — and each cluster folds independently, so the
-/// clusters are dealt to workers in small chunks and the folds
-/// reassembled in cluster order ([PIPELINE-DETERMINISM]).
+/// Small clusters shard across workers in chunks; large clusters (`> LARGE_FOLD_MEMBERS`)
+/// run outside outer cluster sharding so their triangular pair matrices shard
+/// across all Step 1 pool workers without nested dispatch ([PIPELINE-DETERMINISM]).
 fn folds_of<L: BuildHasher + Sync>(
     inputs: &ClusterBuildInputs<'_, L>,
     scopes: &DeclarationScopes<'_, impl BuildHasher + Sync>,
     reuse: FoldReuse<'_>,
-) -> (Vec<Folded>, usize) {
-    let workers = crate::shard::worker_count(inputs.fused_clusters.len(), FOLD_SHARD_MIN_CLUSTERS);
+) -> Result<(Vec<Folded>, usize), crate::CoreError> {
+    let (large, small): (Vec<IndexedCluster<'_>>, Vec<IndexedCluster<'_>>) = inputs
+        .fused_clusters
+        .iter()
+        .enumerate()
+        .partition(|(_, fused)| fused.members.len() > LARGE_FOLD_MEMBERS);
+    let mut slots: Vec<Option<(Folded, bool)>> = vec![None; inputs.fused_clusters.len()];
+    fold_small_clusters(&small, inputs, scopes, reuse, &mut slots)?;
+    for (idx, fused) in large {
+        let entry = match reuse(fused) {
+            Some(folded) => (folded, false),
+            None => (fold_parallel(inputs, fused, scopes)?, true),
+        };
+        if let Some(slot) = slots.get_mut(idx) {
+            *slot = Some(entry);
+        }
+    }
+    let rows: Vec<(Folded, bool)> = slots.into_iter().flatten().collect();
+    let folded = rows.iter().filter(|(_, fresh)| *fresh).count();
+    Ok((rows.into_iter().map(|(groups, _)| groups).collect(), folded))
+}
+
+/// Shards small clusters across Step 1 pool workers and stores them at original indices.
+fn fold_small_clusters<L: BuildHasher + Sync>(
+    small: &[(usize, &FusedCluster)],
+    inputs: &ClusterBuildInputs<'_, L>,
+    scopes: &DeclarationScopes<'_, impl BuildHasher + Sync>,
+    reuse: FoldReuse<'_>,
+    slots: &mut [Option<(Folded, bool)>],
+) -> Result<(), crate::CoreError> {
+    let workers = crate::shard::worker_count(small.len(), FOLD_SHARD_MIN_CLUSTERS);
     let (chunks, _states) = crate::shard::map_chunks(
-        inputs.fused_clusters.chunks(FOLD_CHUNK_CLUSTERS),
+        small.chunks(FOLD_CHUNK_CLUSTERS),
         workers,
         || (),
-        |(), chunk: &[FusedCluster]| {
+        |(), chunk: &[(usize, &FusedCluster)]| {
             chunk
                 .iter()
-                .map(|fused| {
-                    reuse(fused).map_or_else(
+                .map(|&(idx, fused)| {
+                    let entry = reuse(fused).map_or_else(
                         || (fold(inputs, fused, scopes), true),
                         |folded| (folded, false),
-                    )
+                    );
+                    (idx, entry)
                 })
-                .collect::<Vec<(Folded, bool)>>()
+                .collect::<Vec<(usize, (Folded, bool))>>()
         },
-    );
-    let rows: Vec<(Folded, bool)> = chunks.into_iter().flatten().collect();
-    let folded = rows.iter().filter(|(_, fresh)| *fresh).count();
-    (rows.into_iter().map(|(groups, _)| groups).collect(), folded)
+    )?;
+    for (idx, entry) in chunks.into_iter().flatten() {
+        if let Some(slot) = slots.get_mut(idx) {
+            *slot = Some(entry);
+        }
+    }
+    Ok(())
+}
+
+/// Folds one large `FusedCluster` using row-parallel pair measurement on the pool.
+fn fold_parallel<L: BuildHasher + Sync>(
+    inputs: &ClusterBuildInputs<'_, L>,
+    fused: &FusedCluster,
+    scopes: &DeclarationScopes<'_, impl BuildHasher>,
+) -> Result<Folded, crate::CoreError> {
+    let occurrence_indices = collapse_overlapping_per_file(fused, inputs.fingerprints, scopes);
+    if occurrence_indices.len() < MIN_REPORTABLE_MEMBERS {
+        return Ok(Vec::new());
+    }
+    inputs.kinds.groups_parallel(&occurrence_indices)
 }
 
 /// Emits the structured GH#45 ranked-cluster distribution summary.
@@ -268,13 +365,22 @@ fn drafts_of(fingerprints: &[Fingerprint], fused: &FusedCluster, groups: &Folded
             .filter_map(|index| fingerprints.get(*index).cloned())
             .collect()
     };
+    // Every group outlives this fold. Key by its slice address so siblings share
+    // one immutable family without hashing or copying its fingerprints again.
+    let mut families = HashMap::new();
     groups
         .iter()
         .map(|(indices, kind)| {
             let mut draft = materialize_cluster(rehydrate(indices), *kind, fused.shape_family);
             draft.fold_families = clone_supersets(indices, groups)
                 .into_iter()
-                .map(|family| rehydrate(family).into())
+                .map(|family| {
+                    Arc::clone(
+                        families
+                            .entry(family.as_ptr())
+                            .or_insert_with(|| rehydrate(family).into()),
+                    )
+                })
                 .collect();
             draft
         })
@@ -363,6 +469,32 @@ mod tests {
             (vec![3, 0, 1, 2], ClusterKind::LooselySimilar),
             (vec![4, 1, 2], ClusterKind::StructuralOnly),
         ];
+        let file_id = crate::state::FileRegistry::new().register(PathBuf::from("fold.rs"));
+        let fingerprints: Vec<_> = (0..5)
+            .map(|start| Fingerprint {
+                hash: [0; 32],
+                file_id,
+                byte_range: crate::ast::ByteRange {
+                    start,
+                    end: start + 1,
+                },
+                node_count: 1,
+            })
+            .collect();
+        let fused = FusedCluster {
+            members: (0..5).collect(),
+            edges: vec![],
+            shape_family: None,
+        };
+        let drafts = drafts_of(&fingerprints, &fused, &groups);
+        let pair_family = drafts.first().and_then(|draft| draft.fold_families.last());
+        let triple_family = drafts.get(1).and_then(|draft| draft.fold_families.first());
+        assert!(
+            pair_family
+                .zip(triple_family)
+                .is_some_and(|(left, right)| Arc::ptr_eq(left, right)),
+            "the same four-member family must occupy one allocation for both subsets"
+        );
         assert_eq!(
             clone_supersets(&[1, 2], &groups),
             vec![[0, 1, 2].as_slice(), [3, 0, 1, 2].as_slice()],

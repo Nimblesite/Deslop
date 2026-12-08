@@ -50,6 +50,9 @@ pub(crate) struct Snippet<'a> {
     /// parsed at most once per cluster instead of once per filter per
     /// member. `None` when the language has no registered grammar here.
     tree: Option<Arc<tree_sitter::Tree>>,
+    /// The report's cache, so a filter memoises what it derives from this
+    /// member's range ([DECISION-MEMBER-WALK]).
+    pub(crate) cache: &'a ParseCache,
 }
 
 /// How many source bytes the cached CST population may cover
@@ -117,6 +120,9 @@ pub struct ParseCache {
     /// of one giant generated function to a single walk
     /// ([PERF-FLUTTER-TODO-CORPUS]).
     body_digests: Mutex<HashMap<SnippetKey, [u8; 32]>>,
+    /// Whether a member range covers whole data rows
+    /// ([DECISION-MEMBER-WALK]).
+    data_row_covers: Mutex<HashMap<SnippetKey, bool>>,
 }
 
 /// Identity of one member across caches: the file, plus the byte range
@@ -307,6 +313,24 @@ impl ParseCache {
         parsed
     }
 
+    /// [DECISION-MEMBER-WALK] The outermost string literals of
+    /// `file_id` in source order, read by `compute` once per resident tree.
+    /// A member's strings are then a binary search, not a walk from the file
+    /// root through every row of the table it sits in.
+    pub(crate) fn file_strings(
+        &self,
+        file_id: FileId,
+        compute: impl FnOnce() -> Vec<ByteRange>,
+    ) -> Arc<[ByteRange]> {
+        let remembered = locked(&self.trees).strings(file_id);
+        if let Some(remembered) = remembered {
+            return remembered;
+        }
+        let strings: Arc<[ByteRange]> = Arc::from(compute());
+        locked(&self.trees).remember_strings(file_id, Arc::clone(&strings));
+        strings
+    }
+
     /// Returns the corpus-wide contract index for `language`, building it
     /// on first request from every same-language file in the report and
     /// reusing the per-file trees this cache already holds.
@@ -375,19 +399,28 @@ pub(crate) fn collect_snippets<'a>(
     members: &[Fingerprint],
     sources: &'a HashMap<FileId, Vec<u8>>,
     language: &'static str,
-    cache: &ParseCache,
+    cache: &'a ParseCache,
 ) -> Option<Vec<Snippet<'a>>> {
+    // [DECISION-MEMBER-WALK] One tree per file per cluster: a member
+    // reuses the tree an earlier member of this cluster already holds,
+    // so a cluster whose files outgrow the cache budget parses each file
+    // once here instead of once per member.
+    let mut held: HashMap<FileId, Option<Arc<tree_sitter::Tree>>> = HashMap::new();
     members
         .iter()
         .map(|member| {
             let source = sources.get(&member.file_id)?;
-            let tree = cache.tree_for(member.file_id, language, source);
+            let tree = held
+                .entry(member.file_id)
+                .or_insert_with(|| cache.tree_for(member.file_id, language, source))
+                .clone();
             Some(Snippet {
                 language,
                 source: source.as_slice(),
                 range: member.byte_range,
                 file_id: member.file_id,
                 tree,
+                cache,
             })
         })
         .collect()

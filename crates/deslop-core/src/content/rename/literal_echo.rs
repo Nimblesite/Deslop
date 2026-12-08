@@ -17,9 +17,11 @@ use std::{
     hash::BuildHasher,
 };
 
+use deslop_index::gate_math::{at_symbol_boundary, find_bytes};
+
 use super::{
     super::frontier::{leaf_bytes, MemberContent, Population},
-    substituted_pairs, LiteralPosition, ModalBijection,
+    LiteralPosition, ModalBijection,
 };
 use crate::state::FileId;
 
@@ -36,12 +38,20 @@ pub(super) fn literal_echoes<S: BuildHasher>(
     member: &MemberContent,
     sources: &HashMap<FileId, Vec<u8>, S>,
     positions: &[LiteralPosition],
-    identifiers: &[(u64, u64)],
+    bijection: &ModalBijection,
 ) -> LiteralEchoes {
-    let bijection = ModalBijection::over(&substituted_pairs(identifiers));
-    let substitutions = explained_substitution_bytes(canonical, member, &bijection, sources);
+    if bijection.is_empty() || !positions.iter().any(|(_, (left, right))| left != right) {
+        return LiteralEchoes::default();
+    }
+    let substitutions = explained_substitution_bytes(canonical, member, bijection, sources);
+    if substitutions.is_empty() {
+        return LiteralEchoes::default();
+    }
     let mut echoes = LiteralEchoes::default();
-    for index in substituted_literal_positions(positions) {
+    for &(index, (left_key, right_key)) in positions {
+        if left_key == right_key {
+            continue;
+        }
         let bytes = leaf_bytes(canonical, index, sources).zip(leaf_bytes(member, index, sources));
         let Some((left, right)) = bytes else {
             continue;
@@ -85,16 +95,6 @@ pub(super) struct LiteralEchoes {
     pub(super) per_substitution: BTreeMap<(u64, u64), usize>,
     /// Frontier indices whose literal bytes an echo explained.
     pub(super) positions: std::collections::BTreeSet<usize>,
-}
-
-/// Frontier indices of the aligned literal positions whose raw bytes
-/// differ — the candidates an echo can explain.
-fn substituted_literal_positions(positions: &[LiteralPosition]) -> Vec<usize> {
-    positions
-        .iter()
-        .filter(|(_, (left, right))| left != right)
-        .map(|(index, _)| *index)
-        .collect()
 }
 
 /// One bijection-explained substitution: the aligned key pair plus the
@@ -175,34 +175,4 @@ fn replaced_matches(left: &[u8], from: &[u8], to: &[u8], right: &[u8]) -> bool {
 fn next_occurrence(haystack: &[u8], needle: &[u8], from_index: usize) -> Option<usize> {
     let offset = find_bytes(haystack.get(from_index..)?, needle)?;
     Some(from_index.saturating_add(offset))
-}
-
-/// True when the window `[start, start + len)` is delimited on both
-/// sides by a byte that cannot continue an identifier — the only place
-/// inside a literal payload where a symbol *reference* can sit. The
-/// quote characters that bound a string leaf count as delimiters, so a
-/// literal that is exactly the renamed symbol still echoes it.
-fn at_symbol_boundary(bytes: &[u8], start: usize, len: usize) -> bool {
-    let before = start.checked_sub(1).and_then(|index| bytes.get(index));
-    let after = bytes.get(start.saturating_add(len));
-    !before.is_some_and(|byte| is_word_byte(*byte))
-        && !after.is_some_and(|byte| is_word_byte(*byte))
-}
-
-/// True for a byte that continues an identifier-like word: ASCII
-/// alphanumerics and `_`, plus every non-ASCII byte, since a UTF-8 word
-/// continues through its lead and continuation bytes.
-fn is_word_byte(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || byte == b'_' || !byte.is_ascii()
-}
-
-/// First byte offset of `needle` in `haystack`, `None` when absent or
-/// empty.
-fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    if needle.is_empty() || haystack.len() < needle.len() {
-        return None;
-    }
-    haystack
-        .windows(needle.len())
-        .position(|window| window == needle)
 }

@@ -68,7 +68,7 @@ fn csharp_equivalence_fallback_scales_with_files_not_members_issue_239() -> Resu
     // (Type-2) cluster with every member intact — the timing bound below
     // is only meaningful if the C# equivalence path actually ran on a
     // cluster the report keeps.
-    let report = fixture.render(std::slice::from_ref(&stress));
+    let report = fixture.render(std::slice::from_ref(&stress))?;
     let rendered = report
         .clusters
         .iter()
@@ -80,8 +80,8 @@ fn csharp_equivalence_fallback_scales_with_files_not_members_issue_239() -> Resu
         "every member must render as an occurrence"
     );
 
-    let baseline_ms = min_render_millis(&fixture, std::slice::from_ref(&baseline));
-    let stress_ms = min_render_millis(&fixture, std::slice::from_ref(&stress));
+    let baseline_ms = min_render_millis(&fixture, std::slice::from_ref(&baseline))?;
+    let stress_ms = min_render_millis(&fixture, std::slice::from_ref(&stress))?;
     let budget_ms = (baseline_ms * BUDGET_RATIO).max(BUDGET_FLOOR_MS);
     assert!(
         stress_ms <= budget_ms,
@@ -169,18 +169,17 @@ fn cluster_over(id: &str, members: &[(deslop_core::state::FileId, ByteRange)]) -
 
 /// Renders `clusters` `RENDER_RUNS` times and returns the fastest run in
 /// milliseconds, asserting each render actually produced the cluster.
-fn min_render_millis(fixture: &ReportFixture, clusters: &[Cluster]) -> u128 {
-    (0..RENDER_RUNS)
-        .map(|_| {
-            let started = Instant::now();
-            let report = fixture.render(clusters);
-            assert_eq!(
-                report.clusters.len(),
-                1,
-                "timed render must keep its cluster visible"
-            );
-            started.elapsed().as_millis()
-        })
-        .min()
-        .unwrap_or(u128::MAX)
+fn min_render_millis(fixture: &ReportFixture, clusters: &[Cluster]) -> Result<u128> {
+    let mut best = u128::MAX;
+    for _ in 0..RENDER_RUNS {
+        let started = Instant::now();
+        let report = fixture.render(clusters)?;
+        assert_eq!(
+            report.clusters.len(),
+            1,
+            "timed render must keep its cluster visible"
+        );
+        best = best.min(started.elapsed().as_millis());
+    }
+    Ok(best)
 }

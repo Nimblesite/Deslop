@@ -63,27 +63,45 @@ fn a_container_concatenating_a_larger_family_is_elected_out() {
     );
 }
 
+/// Places a two-file pair `(outer, inner_a, inner_b)` and asserts the elected
+/// surviving member indices match `expected`.
+fn assert_two_file_election(
+    outer: (u8, usize, usize),
+    inners: [(u8, usize, usize); 2],
+    outer_first: bool,
+    expected: Vec<usize>,
+    message: &str,
+) {
+    let outer_entries = [
+        (outer.0, 0, outer.1, outer.2),
+        (outer.0, 1, outer.1, outer.2),
+    ];
+    let inner_entries = [
+        (inners[0].0, 0, inners[0].1, inners[0].2),
+        (inners[1].0, 0, inners[1].1, inners[1].2),
+        (inners[0].0, 1, inners[0].1, inners[0].2),
+        (inners[1].0, 1, inners[1].1, inners[1].2),
+    ];
+    let entries: Vec<_> = if outer_first {
+        outer_entries.into_iter().chain(inner_entries).collect()
+    } else {
+        inner_entries.into_iter().chain(outer_entries).collect()
+    };
+    assert_eq!(elected(&entries), vec![expected], "{message}");
+}
+
 // The boundary the container election must not cross: an encloser most
-// of whose bytes are its own code is a finding, not a concatenation. A
-// copied method that happens to repeat a small statement block twice is
-// the method-level clone [PIPELINE-CLUSTER-SUBSUME] elects between
-// views — deleting it here would replace the extractable method pair
-// with statement noise.
+// of whose bytes are its own code is a finding, not a concatenation.
 #[test]
 fn an_encloser_with_code_of_its_own_is_not_a_container() {
-    assert_eq!(
-        elected(&[
-            (QUOTIENT_HASH, 0, 0, 600),
-            (QUOTIENT_HASH, 1, 0, 600),
-            (SUM_HASH, 0, 50, 150),
-            (SUM_HASH, 0, 200, 300),
-            (SUM_HASH, 1, 50, 150),
-            (SUM_HASH, 1, 200, 300),
-        ]),
-        vec![vec![0, 1, 2, 3, 4, 5]],
+    assert_two_file_election(
+        (QUOTIENT_HASH, 0, 600),
+        [(SUM_HASH, 50, 150), (SUM_HASH, 200, 300)],
+        true,
+        vec![0, 1, 2, 3, 4, 5],
         "the statement family covers a third of each method, so the \
          methods carry code of their own and the component is a \
-         nesting, not a concatenation"
+         nesting, not a concatenation",
     );
 }
 
@@ -91,24 +109,17 @@ fn an_encloser_with_code_of_its_own_is_not_a_container() {
 // enclosed occurrence with shared scaffolding — constructor plus fields
 // plus the first method — encloses one occurrence of a family that
 // continues right past it in the same file, and is mostly made of it.
-// Left in the component, it out-widths the method in the same-file
-// collapse and glues the scaffolding into the elected occurrence.
 #[test]
 fn a_padded_window_over_the_same_files_is_a_container() {
-    assert_eq!(
-        elected(&[
-            (SUM_HASH, 0, 100, 200),
-            (SUM_HASH, 0, 210, 310),
-            (SUM_HASH, 1, 100, 200),
-            (SUM_HASH, 1, 210, 310),
-            (PRODUCT_HASH, 0, 80, 200),
-            (PRODUCT_HASH, 1, 80, 200),
-        ]),
-        vec![vec![0, 1, 2, 3]],
+    assert_two_file_election(
+        (PRODUCT_HASH, 80, 200),
+        [(SUM_HASH, 100, 200), (SUM_HASH, 210, 310)],
+        false,
+        vec![0, 1, 2, 3],
         "the padded window covers the same two files as the four-member \
          family, encloses one of its occurrences with the family \
          continuing past it, and is five sixths that occurrence — a \
-         concatenation of one, not a finding"
+         concatenation of one, not a finding",
     );
 }
 
@@ -141,25 +152,17 @@ fn an_idiom_sized_family_does_not_unseat_its_umbrella() {
 }
 
 // The inverse boundary (#339's sibling window): a family wholly made of
-// another family's occurrences — two per-binding shapes repeating inside
-// every window occurrence, nowhere else — is that window's fine
-// structure. The window is the finding, and electing it out would
-// publish the fragments in its place.
+// another family's occurrences is that window's fine structure.
 #[test]
 fn a_window_wholly_containing_the_enclosed_family_is_kept() {
-    assert_eq!(
-        elected(&[
-            (PRODUCT_HASH, 0, 0, 480),
-            (PRODUCT_HASH, 1, 0, 480),
-            (SUM_HASH, 0, 10, 240),
-            (SUM_HASH, 0, 242, 470),
-            (SUM_HASH, 1, 10, 240),
-            (SUM_HASH, 1, 242, 470),
-        ]),
-        vec![vec![0, 1, 2, 3, 4, 5]],
+    assert_two_file_election(
+        (PRODUCT_HASH, 0, 480),
+        [(SUM_HASH, 10, 240), (SUM_HASH, 242, 470)],
+        true,
+        vec![0, 1, 2, 3, 4, 5],
         "every occurrence of the nested shape sits inside a window \
          occurrence, so the window is the duplication and the shapes \
-         are its fine structure"
+         are its fine structure",
     );
 }
 

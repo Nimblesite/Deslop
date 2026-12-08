@@ -107,6 +107,22 @@ fn javascript_renamed_map_reduce_arrow_is_nearly_identical() -> Result<()> {
     assert_bucketed_clone("js-type2-pipeline", 8, &["invoices.js", "orders.js"], false)
 }
 
+/// Runs a near-miss fixture at floor 10, verifies the spanning cluster obeys
+/// the proven-rename contract, and confirms `unrelated` is never clustered.
+fn assert_near_miss_rename(
+    name: &str,
+    spanning: &[&str],
+    unrelated: &str,
+    exclusion_reason: &str,
+) -> Result<()> {
+    let root = fixture(name);
+    let report = run_report(&root, 10)?;
+    let clone = expect_cluster_spanning(&report, spanning)?;
+    assert_proven_rename_contract(&root, clone, name)?;
+    assert_never_clustered(&report, unrelated, exclusion_reason);
+    Ok(())
+}
+
 #[test]
 fn javascript_near_miss_extra_guard_is_a_proven_rename() -> Result<()> {
     // A four-way rename (`records`→`entries`, `flagged`→`alerts`,
@@ -116,40 +132,26 @@ fn javascript_near_miss_extra_guard_is_a_proven_rename() -> Result<()> {
     // `reserved`, `reorderPoint`, `sku`, `deficit`, `push`), so the
     // mapping is corroborated and the extra guard costs confidence
     // without costing the verdict.
-    let root = fixture("js-type3-guard");
-    let report = run_report(&root, 10)?;
-    let clone = expect_cluster_spanning(&report, &["inventoryScan.js", "stockScan.js"])?;
-    assert_proven_rename_contract(&root, clone, "js-type3-guard")?;
-    assert_never_clustered(
-        &report,
+    assert_near_miss_rename(
+        "js-type3-guard",
+        &["inventoryScan.js", "stockScan.js"],
         "formatLabel.js",
         "the unrelated label formatter must never join the near-miss cluster",
-    );
-    Ok(())
+    )
 }
 
 #[test]
 fn javascript_near_miss_extra_statement_keeps_shared_subtree_and_excludes_unrelated() -> Result<()>
 {
-    let root = fixture("js-type3-stmt");
-    let report = run_report(&root, 10)?;
     // The two URL-decode loops share an inner subtree that still clusters
-    // even though one copy writes two extra map entries.
-    let clone = expect_cluster_spanning(&report, &["parseHeaders.js", "parseQuery.js"])?;
-    // The reported view is the enclosing function, which contains the
-    // extra map writes. The byte-level near-miss contract proves it is a
-    // real shared-subtree clone whose bytes differ ([FUSED-SHARED-SUBTREE],
-    // gh #408) — a Merkle-exact fragment selected in its place would be
-    // byte-identical and fail `assert_rename_is_not_a_copy`.
-    assert_proven_rename_contract(&root, clone, "js-type3-stmt")?;
-    // The unrelated random-token generator in the same directory must never
-    // be pulled into a clone cluster.
-    assert_never_clustered(
-        &report,
+    // even though one copy writes two extra map entries ([FUSED-SHARED-SUBTREE],
+    // gh #408). The unrelated random-token generator must never join.
+    assert_near_miss_rename(
+        "js-type3-stmt",
+        &["parseHeaders.js", "parseQuery.js"],
         "randomToken.js",
         "an unrelated function must not join the near-miss cluster",
-    );
-    Ok(())
+    )
 }
 
 #[test]

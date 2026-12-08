@@ -19,7 +19,10 @@ const TWO_FUNCTIONS: [(usize, usize); 2] = [(10, 40), (50, 90)];
 const SAME_FILE_TESTS: [(usize, usize); 2] = [(0, 100), (120, 220)];
 const REPEATED_BLOCKS: [(usize, usize); 4] = [(10, 40), (50, 90), (130, 160), (170, 210)];
 
-fn published_same_file(first: &[(usize, usize)], second: &[(usize, usize)]) -> Vec<Cluster> {
+fn published_same_file(
+    first: &[(usize, usize)],
+    second: &[(usize, usize)],
+) -> Result<Vec<Cluster>, deslop_core::CoreError> {
     let mut registry = FileRegistry::new();
     let file = registry.register(REPEATED_FILE.into());
     let views = [first, second].map(|spans| spans.iter().map(|span| (file, *span)).collect());
@@ -28,28 +31,32 @@ fn published_same_file(first: &[(usize, usize)], second: &[(usize, usize)]) -> V
 
 /// Requires the two same-file views to publish as two findings, `second`
 /// ranked first.
-fn assert_two_distinct_views(first: &[(usize, usize)], second: &[(usize, usize)]) {
-    let clusters = published_same_file(first, second);
+fn assert_two_distinct_views(
+    first: &[(usize, usize)],
+    second: &[(usize, usize)],
+) -> Result<(), deslop_core::CoreError> {
+    let clusters = published_same_file(first, second)?;
     assert_eq!(clusters.len(), DISTINCT_VIEWS);
     assert_eq!(spans(&clusters), vec![second.to_vec(), first.to_vec()]);
+    Ok(())
 }
 
 /// [PIPELINE-CLUSTER-SUBSUME] One broad occurrence cannot stand in for two copies.
 #[test]
-fn one_enclosing_window_does_not_erase_two_distinct_copies() {
-    assert_two_distinct_views(&BROAD_PAIR, &THREE_COPIES);
+fn one_enclosing_window_does_not_erase_two_distinct_copies() -> Result<(), deslop_core::CoreError> {
+    assert_two_distinct_views(&BROAD_PAIR, &THREE_COPIES)
 }
 
 /// [PIPELINE-CLUSTER-SUBSUME] Equal counts still need a one-to-one pairing.
 #[test]
-fn equal_counts_do_not_hide_a_split_and_merge() {
-    assert_two_distinct_views(&SPLIT_PAIR, &MERGED_PAIR);
+fn equal_counts_do_not_hide_a_split_and_merge() -> Result<(), deslop_core::CoreError> {
+    assert_two_distinct_views(&SPLIT_PAIR, &MERGED_PAIR)
 }
 
 /// [PIPELINE-CLUSTER-SUBSUME] A window that holds the same two copies in
 /// every file is that duplication read at a coarser grain (gh #232).
 #[test]
-fn a_window_holding_two_copies_in_every_file_absorbs_them() {
+fn a_window_holding_two_copies_in_every_file_absorbs_them() -> Result<(), deslop_core::CoreError> {
     let mut registry = FileRegistry::new();
     let files = WIDE_FILES.map(|name| registry.register(name.into()));
     let wide: View = files.iter().map(|file| (*file, WIDE_SPAN)).collect();
@@ -57,9 +64,10 @@ fn a_window_holding_two_copies_in_every_file_absorbs_them() {
         .iter()
         .flat_map(|file| TWO_FUNCTIONS.map(|span| (*file, span)))
         .collect();
-    let clusters = published_across(&[wide, narrow]);
+    let clusters = published_across(&[wide, narrow])?;
     assert_eq!(clusters.len(), 1);
     assert_eq!(spans(&clusters), vec![vec![WIDE_SPAN; WIDE_FILES.len()]]);
+    Ok(())
 }
 
 /// [PIPELINE-CLUSTER-SUBSUME] Two windows in one file that each hold two
@@ -67,36 +75,40 @@ fn a_window_holding_two_copies_in_every_file_absorbs_them() {
 /// repeated inside one window, which the corpus register judges CLEARLY
 /// IN (vite `hmr.spec.ts`, blocks repeated inside each of two tests).
 #[test]
-fn two_same_file_windows_each_holding_two_copies_keep_them() {
-    let clusters = published_same_file(&SAME_FILE_TESTS, &REPEATED_BLOCKS);
+fn two_same_file_windows_each_holding_two_copies_keep_them() -> Result<(), deslop_core::CoreError> {
+    let clusters = published_same_file(&SAME_FILE_TESTS, &REPEATED_BLOCKS)?;
     assert_eq!(clusters.len(), DISTINCT_VIEWS);
     let mut published = spans(&clusters);
     published.sort();
     let mut expected = vec![SAME_FILE_TESTS.to_vec(), REPEATED_BLOCKS.to_vec()];
     expected.sort();
     assert_eq!(published, expected);
+    Ok(())
 }
 
 /// [PIPELINE-CLUSTER-SUBSUME] Reordered nested copies are still one finding.
 #[test]
-fn distinct_nested_same_file_copies_collapse_in_position_order() {
-    let clusters = published_same_file(&NESTING_PAIR, &REVERSED_NESTED_PAIR);
+fn distinct_nested_same_file_copies_collapse_in_position_order(
+) -> Result<(), deslop_core::CoreError> {
+    let clusters = published_same_file(&NESTING_PAIR, &REVERSED_NESTED_PAIR)?;
     assert_eq!(clusters.len(), 1);
     assert_eq!(spans(&clusters), vec![NESTING_PAIR.to_vec()]);
+    Ok(())
 }
 
 /// [PIPELINE-CLUSTER-SUBSUME] Strict enclosure collapses. The nested
 /// view re-describes the enclosing duplication; publishing both shows
 /// the same duplicate twice and double-counts it in the metrics.
 #[test]
-fn a_nested_view_collapses_into_the_view_that_encloses_it() {
-    let clusters = published([(0, 200), (0, 200)], [(10, 50), (10, 50)]);
+fn a_nested_view_collapses_into_the_view_that_encloses_it() -> Result<(), deslop_core::CoreError> {
+    let clusters = published([(0, 200), (0, 200)], [(10, 50), (10, 50)])?;
     assert_eq!(
         spans(&clusters),
         vec![vec![(0, 200), (0, 200)]],
         "the enclosing 200-byte view is the duplication; the nested window \
          re-describes it"
     );
+    Ok(())
 }
 
 /// [PIPELINE-CLUSTER-SUBSUME] The crossed case collapses. Two views of
@@ -105,14 +117,15 @@ fn a_nested_view_collapses_into_the_view_that_encloses_it() {
 /// other — yet each occurrence still pairs by containment with one of
 /// the other's, which is what makes them one duplication.
 #[test]
-fn two_crossed_views_of_one_whole_file_duplicate_collapse() {
-    let clusters = published([(0, 238), (0, 234)], [(0, 237), (0, 235)]);
+fn two_crossed_views_of_one_whole_file_duplicate_collapse() -> Result<(), deslop_core::CoreError> {
+    let clusters = published([(0, 238), (0, 234)], [(0, 237), (0, 235)])?;
     assert_eq!(
         clusters.len(),
         1,
         "one whole-file duplicate described twice must publish once, got {:?}",
         spans(&clusters)
     );
+    Ok(())
 }
 
 /// [PIPELINE-CLUSTER-SUBSUME] Every shape that must NOT collapse.
@@ -147,7 +160,7 @@ struct TouchingCase {
 }
 
 #[test]
-fn regions_that_merely_touch_are_all_published() {
+fn regions_that_merely_touch_are_all_published() -> Result<(), deslop_core::CoreError> {
     let cases = [
         TouchingCase {
             why: "half-overlapping regions are two duplicates, not one described twice",
@@ -175,7 +188,7 @@ fn regions_that_merely_touch_are_all_published() {
         },
     ];
     for case in cases {
-        let clusters = published([case.first, case.first], [case.second, case.second]);
+        let clusters = published([case.first, case.first], [case.second, case.second])?;
         let mut expected: Vec<Vec<(usize, usize)>> = case
             .expected
             .iter()
@@ -194,4 +207,5 @@ fn regions_that_merely_touch_are_all_published() {
             case.why
         );
     }
+    Ok(())
 }

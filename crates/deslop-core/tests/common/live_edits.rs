@@ -1,16 +1,37 @@
 //! Shared black-box plumbing for live edit equivalence and cost suites.
 
-use std::{fs, path::Path};
+use std::{collections::BTreeMap, fs, path::Path};
 
-use anyhow::{Context, Result};
+use anyhow::{anyhow, Context, Result};
 use deslop_core::{live::AnalysisSession, report::Report};
 use serde_json::Value;
 
-use super::{CaptureSubscriber, CapturedEvents};
+use super::{live_session, CaptureSubscriber, CapturedEvents};
 
 /// The report field that records cache reuse, the one permitted difference
 /// between a live and a cold report.
 const CACHE_STATS_FIELD: &str = "cache_stats";
+/// Tracing message emitted at the end of every pipeline stage.
+pub(crate) const STAGE_MESSAGE: &str = "cluster stage complete";
+
+/// Parses one numeric field from a captured tracing event's key/value map.
+pub(crate) fn parse_u64_field(values: &BTreeMap<String, String>, name: &str) -> Result<u64> {
+    values
+        .get(name)
+        .ok_or_else(|| anyhow!("record has no {name}: {values:?}"))?
+        .parse()
+        .with_context(|| format!("{name} is not a count"))
+}
+
+/// Reads the last `input` count logged by `stage` in `captured`.
+pub(crate) fn stage_input(captured: &CapturedEvents, stage: &str) -> Result<u64> {
+    let event = captured
+        .events(STAGE_MESSAGE)?
+        .into_iter()
+        .rfind(|entry| entry.values.get("stage").map(String::as_str) == Some(stage))
+        .ok_or_else(|| anyhow!("no {stage} record: {:?}", captured.all()))?;
+    parse_u64_field(&event.values, "input")
+}
 
 /// Runs `pass` under a capturing subscriber and returns its value and events.
 pub(crate) fn observed<T>(pass: impl FnOnce() -> Result<T>) -> Result<(T, CapturedEvents)> {
@@ -18,6 +39,25 @@ pub(crate) fn observed<T>(pass: impl FnOnce() -> Result<T>) -> Result<(T, Captur
     let subscriber = CaptureSubscriber::new(captured.clone());
     let value = tracing::subscriber::with_default(subscriber, pass)?;
     Ok((value, captured))
+}
+
+/// Runs `pass` under a capturing subscriber and extracts a metric via `read`.
+pub(crate) fn observed_with<T, M>(
+    pass: impl FnOnce() -> Result<T>,
+    read: impl FnOnce(&CapturedEvents) -> Result<M>,
+) -> Result<(T, M)> {
+    let (value, captured) = observed(pass)?;
+    Ok((value, read(&captured)?))
+}
+
+/// Measures `read` on a cold workspace holding only `source` in `file`.
+pub(crate) fn lone_file_cost<M>(
+    file: &str,
+    source: &str,
+    read: impl FnOnce(&CapturedEvents) -> Result<M>,
+) -> Result<M> {
+    let alone = lone_file_workspace(file, source)?;
+    observed_with(|| live_session(alone.path()), read).map(|(_, metric)| metric)
 }
 
 /// Asserts that `files` remain together in one whole reported cluster.

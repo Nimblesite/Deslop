@@ -20,17 +20,41 @@ pub(in crate::content) struct ModalBijection {
 }
 
 impl ModalBijection {
-    /// Builds the two modal maps over one pair's identifier positions.
-    pub(in crate::content) fn over(identifiers: &[(u64, u64)]) -> Self {
-        Self {
-            forward: modal_partners(identifiers.iter().map(|(left, right)| (*left, *right))),
-            backward: modal_partners(identifiers.iter().map(|(left, right)| (*right, *left))),
+    /// Builds both modal maps from one pre-aggregated pair-count table.
+    /// Because [`BTreeMap`] iterates in ascending `(left, right)` order, both
+    /// forward (`left -> right`) and backward (`right -> left`) scans visit
+    /// partner candidates in strictly ascending key order, preserving exact
+    /// smallest-partner tie-breaking while allocating one map instead of six.
+    pub(in crate::content) fn from_counts(counts: &BTreeMap<(u64, u64), usize>) -> Self {
+        let mut fwd_modes: BTreeMap<u64, (u64, usize)> = BTreeMap::new();
+        let mut bwd_modes: BTreeMap<u64, (u64, usize)> = BTreeMap::new();
+        for (&(left, right), &count) in counts {
+            record_mode(&mut fwd_modes, left, right, count);
+            record_mode(&mut bwd_modes, right, left, count);
         }
+        Self {
+            forward: fwd_modes.into_iter().map(|(k, (p, _))| (k, p)).collect(),
+            backward: bwd_modes.into_iter().map(|(k, (p, _))| (k, p)).collect(),
+        }
+    }
+
+    /// True when the bijection contains no mappings.
+    pub(in crate::content) fn is_empty(&self) -> bool {
+        self.forward.is_empty()
     }
 
     /// True when the pair is the modal partner in both directions.
     pub(in crate::content) fn explains(&self, (left, right): &(u64, u64)) -> bool {
         self.forward.get(left) == Some(right) && self.backward.get(right) == Some(left)
+    }
+}
+
+/// Updates the modal partner for `key`, breaking ties toward the earliest
+/// (smallest) partner seen.
+fn record_mode(modes: &mut BTreeMap<u64, (u64, usize)>, key: u64, partner: u64, count: usize) {
+    let best = modes.entry(key).or_insert((partner, count));
+    if count > best.1 {
+        *best = (partner, count);
     }
 }
 
@@ -53,10 +77,11 @@ impl Corroboration {
     /// Reads the ledger of one pair's aligned identifier positions.
     pub(in crate::content) fn over(identifiers: &[(u64, u64)]) -> Self {
         let substitutions = substituted_pairs(identifiers);
-        let bijection = ModalBijection::over(&substitutions);
+        let counts = pair_counts(substitutions.iter().copied());
+        let bijection = ModalBijection::from_counts(&counts);
         Self {
             consistent: substitutions.iter().all(|pair| bijection.explains(pair)),
-            counts: pair_counts(substitutions.into_iter()),
+            counts,
         }
     }
 
@@ -68,22 +93,4 @@ impl Corroboration {
             && self.counts.get(&keys).copied().unwrap_or_default()
                 >= RENAME_CORROBORATION_MIN_OCCURRENCES
     }
-}
-
-/// Modal partner per key: the partner seen most often. Counting and
-/// folding run over [`BTreeMap`]s in ascending order and replacement
-/// requires a strictly greater count, so ties resolve to the smallest
-/// partner key and the map is deterministic across runs.
-fn modal_partners(pairs: impl Iterator<Item = (u64, u64)>) -> BTreeMap<u64, u64> {
-    let mut modes: BTreeMap<u64, (u64, usize)> = BTreeMap::new();
-    for ((key, partner), count) in pair_counts(pairs) {
-        let best = modes.entry(key).or_insert((partner, count));
-        if count > best.1 {
-            *best = (partner, count);
-        }
-    }
-    modes
-        .into_iter()
-        .map(|(key, (partner, _))| (key, partner))
-        .collect()
 }

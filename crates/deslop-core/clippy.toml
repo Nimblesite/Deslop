@@ -1,0 +1,11 @@
+# [DECISION-WORKER-POOL]: the persistent pool in
+# `state::worker_pool` is deslop-core's only source of threads. A fresh thread
+# set per batch is what spawned about 290,000 threads on a large table.
+disallowed-methods = [
+    { path = "std::thread::spawn", reason = "run work on state::worker_pool via shard::map_chunks ([DECISION-WORKER-POOL])" },
+    { path = "std::thread::scope", reason = "run work on state::worker_pool via shard::map_chunks ([DECISION-WORKER-POOL])" },
+    { path = "std::thread::Builder::spawn", reason = "run work on state::worker_pool via shard::map_chunks ([DECISION-WORKER-POOL])" },
+    { path = "rayon::spawn", reason = "rayon's global pool is a second thread source; use state::worker_pool ([DECISION-WORKER-POOL])" },
+    { path = "rayon::scope", reason = "rayon's global pool is a second thread source; use state::worker_pool ([DECISION-WORKER-POOL])" },
+    { path = "rayon::join", reason = "rayon's global pool is a second thread source; use state::worker_pool ([DECISION-WORKER-POOL])" },
+]

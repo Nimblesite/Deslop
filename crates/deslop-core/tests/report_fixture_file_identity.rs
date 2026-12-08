@@ -21,7 +21,7 @@ use crate::common;
 const FIRST_FN: &str = "def load_alpha(cfg):\n    path = cfg.root + \"/alpha.json\"\n    data = read_json(path)\n    return data[\"alpha\"]\n";
 const SECOND_FN: &str = "def load_beta(cfg):\n    target = cfg.root + \"/beta.json\"\n    rows = read_json(target)\n    return rows[\"gamma\"]\n";
 
-fn rendered_same_file_report(scan_root: &std::path::Path) -> deslop_core::Report {
+fn rendered_same_file_report(scan_root: &std::path::Path) -> Result<deslop_core::Report> {
     let mut fixture = ReportFixture::new(scan_root, "python");
     let cluster = fixture.cluster(
         "same-file-pair",
@@ -44,7 +44,7 @@ fn only_cluster(report: &deslop_core::Report) -> Result<&ReportCluster> {
 #[test]
 fn same_file_cluster_is_one_file_with_distinct_member_spans() -> Result<()> {
     let tmp = tempfile::tempdir()?;
-    let report = rendered_same_file_report(tmp.path());
+    let report = rendered_same_file_report(tmp.path())?;
     assert_eq!(
         report.files_analysed, 1,
         "one path is one file, however many cluster members it carries"
@@ -83,7 +83,7 @@ fn same_file_cluster_is_one_file_with_distinct_member_spans() -> Result<()> {
 #[test]
 fn same_file_metrics_count_the_path_once() -> Result<()> {
     let tmp = tempfile::tempdir()?;
-    let report = rendered_same_file_report(tmp.path());
+    let report = rendered_same_file_report(tmp.path())?;
     let rows: Vec<(std::path::PathBuf, u64)> = report
         .metrics
         .per_file
@@ -102,7 +102,7 @@ fn same_file_metrics_count_the_path_once() -> Result<()> {
 #[test]
 fn same_file_cluster_reports_mass_only() -> Result<()> {
     let tmp = tempfile::tempdir()?;
-    let report = rendered_same_file_report(tmp.path());
+    let report = rendered_same_file_report(tmp.path())?;
     let cluster = only_cluster(&report)?;
     assert_eq!(cluster.canonical_node_count, 24);
     assert_eq!(cluster.occurrence_count, 2);
