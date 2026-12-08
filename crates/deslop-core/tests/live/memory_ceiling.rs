@@ -11,7 +11,7 @@ use anyhow::{anyhow, Context, Result};
 use crate::common::{
     live_edits::{
         assert_clustered_files, comparable, copies_workspace, inventory_source, observed,
-        save_round, COPY_FILES, EDITED_FILE, EDIT_ROUNDS,
+        parse_u64_field, save_round, stage_input, COPY_FILES, EDITED_FILE, EDIT_ROUNDS,
     },
     live_session, CapturedEvents,
 };
@@ -20,7 +20,6 @@ const CONFIG_FILE: &str = ".deslop.toml";
 /// The smallest ceiling a config may name: every process holds more.
 const SMALLEST_CEILING_MIB: u64 = 1;
 const CEILING_MESSAGE: &str = "live memory ceiling reached";
-const STAGE_MESSAGE: &str = "cluster stage complete";
 const PAIRING_STAGE: &str = "candidate_pairs";
 const CEILING_KEY: &str = "tuning.live.memory_ceiling_mib";
 
@@ -32,14 +31,7 @@ fn write_ceiling(root: &Path, ceiling: u64) -> Result<()> {
 
 /// Records the last pass fed to pairing.
 fn paired_records(captured: &CapturedEvents) -> Result<u64> {
-    captured
-        .events(STAGE_MESSAGE)?
-        .iter()
-        .rfind(|event| event.values.get("stage").map(String::as_str) == Some(PAIRING_STAGE))
-        .and_then(|event| event.values.get("input"))
-        .ok_or_else(|| anyhow!("no {PAIRING_STAGE} record"))?
-        .parse()
-        .context("pairing input is not a count")
+    stage_input(captured, PAIRING_STAGE)
 }
 
 /// `(footprint_mib, ceiling_mib)` of every ceiling record the pass logged.
@@ -49,15 +41,10 @@ fn ceiling_records(captured: &CapturedEvents) -> Result<Vec<(u64, u64)>> {
         .iter()
         .filter(|event| event.message() == Some(CEILING_MESSAGE))
         .map(|event| {
-            let field = |name: &str| -> Result<u64> {
-                event
-                    .values
-                    .get(name)
-                    .ok_or_else(|| anyhow!("{CEILING_MESSAGE} lacks {name}"))?
-                    .parse()
-                    .with_context(|| format!("{name} is not a count"))
-            };
-            Ok((field("footprint_mib")?, field("ceiling_mib")?))
+            Ok((
+                parse_u64_field(&event.values, "footprint_mib")?,
+                parse_u64_field(&event.values, "ceiling_mib")?,
+            ))
         })
         .collect()
 }

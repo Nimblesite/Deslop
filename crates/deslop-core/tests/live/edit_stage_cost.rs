@@ -6,54 +6,30 @@
 
 use std::fs;
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result};
 
 use crate::common::{
     copy_fixture,
     live_edits::{
-        assert_clustered_files, copies_workspace, inventory_source, lone_file_workspace,
-        observed as observe, save_round, COPY_FILES, EDITED_FILE, EDIT_ROUNDS,
+        assert_clustered_files, copies_workspace, inventory_source, lone_file_cost, observed_with,
+        save_round, stage_input, COPY_FILES, EDITED_FILE, EDIT_ROUNDS,
     },
     live_session, CapturedEvents,
 };
 
 const FIXTURE: &str = "csharp-small";
 const CLONE_FILES: [&str; 2] = ["Alpha.cs", "Beta.cs"];
-const STAGE_MESSAGE: &str = "cluster stage complete";
 /// The measuring stages, in pipeline order: two per pair, one per cluster.
 const MEASURING_STAGES: [&str; 3] = ["shared_subtree_rescue", "pair_content_gate", "ranked_build"];
 
 /// The `input` each measuring stage recorded in the last pass, in stage order.
 fn measured_inputs(captured: &CapturedEvents) -> Result<[u64; 3]> {
-    let events = captured.events(STAGE_MESSAGE)?;
-    let input = |stage: &str| -> Result<u64> {
-        events
-            .iter()
-            .rfind(|event| event.values.get("stage").map(String::as_str) == Some(stage))
-            .and_then(|event| event.values.get("input"))
-            .ok_or_else(|| anyhow!("no {stage} record: {:?}", captured.all()))?
-            .parse()
-            .with_context(|| format!("{stage} input is not a count"))
-    };
     let [rescue, gate, ranked] = MEASURING_STAGES;
-    Ok([input(rescue)?, input(gate)?, input(ranked)?])
-}
-
-/// Runs `pass` under a capturing subscriber; returns its value and the measuring stages' inputs.
-fn observed<T>(pass: impl FnOnce() -> Result<T>) -> Result<(T, [u64; 3])> {
-    let (value, captured) = observe(pass)?;
-    Ok((value, measured_inputs(&captured)?))
-}
-
-/// The measuring work a workspace holding only `source` costs from cold.
-fn cold_cost_of(source: &str) -> Result<[u64; 3]> {
-    let alone = lone_file_workspace(EDITED_FILE, source)?;
-    observed(|| live_session(alone.path())).map(|(_, inputs)| inputs)
-}
-
-/// Asserts the report still carries the fixture's clone pair, whole.
-fn assert_clone_pair_reported(report: &deslop_core::report::Report, when: &str) {
-    assert_clustered_files(report, &CLONE_FILES, when);
+    Ok([
+        stage_input(captured, rescue)?,
+        stage_input(captured, gate)?,
+        stage_input(captured, ranked)?,
+    ])
 }
 
 #[test]
@@ -63,8 +39,8 @@ fn an_edit_to_one_file_measures_only_that_files_pairs() -> Result<()> {
     fs::write(root.join(EDITED_FILE), inventory_source(0)).context("write inventory")?;
 
     // Interaction 1: the cold pass measures the clone pair, so the stages are not blind.
-    let (mut session, cold) = observed(|| live_session(root))?;
-    assert_clone_pair_reported(&session.report(), "cold");
+    let (mut session, cold) = observed_with(|| live_session(root), measured_inputs)?;
+    assert_clustered_files(&session.report(), &CLONE_FILES, "cold");
     for (stage, input) in MEASURING_STAGES.iter().zip(cold) {
         assert!(
             input > 0,
@@ -75,14 +51,16 @@ fn an_edit_to_one_file_measures_only_that_files_pairs() -> Result<()> {
     // Interactions 2..: each save measures no more pairs than the edited file holds alone.
     for round in 1..=EDIT_ROUNDS {
         let before = session.generation();
-        let ((), edit) =
-            observed(|| save_round(&mut session, root, EDITED_FILE, inventory_source, round))?;
-        let alone = cold_cost_of(&inventory_source(round))?;
+        let ((), edit) = observed_with(
+            || save_round(&mut session, root, EDITED_FILE, inventory_source, round),
+            measured_inputs,
+        )?;
+        let alone = lone_file_cost(EDITED_FILE, &inventory_source(round), measured_inputs)?;
         assert!(
             session.generation() > before,
             "round {round}: a real edit publishes a generation"
         );
-        assert_clone_pair_reported(&session.report(), "after edit");
+        assert_clustered_files(&session.report(), &CLONE_FILES, "after edit");
         for (((stage, edited), lone), whole) in
             MEASURING_STAGES.iter().zip(edit).zip(alone).zip(cold)
         {
@@ -98,45 +76,27 @@ fn an_edit_to_one_file_measures_only_that_files_pairs() -> Result<()> {
 /// The copy-recovery stage, whose `input` is the shape families it walked.
 const RECOVERY_STAGE: &str = "shape_families_and_copy_recovery";
 
-/// The families the last pass's recovery stage walked.
-fn recovery_input(captured: &CapturedEvents) -> Result<u64> {
-    captured
-        .events(STAGE_MESSAGE)?
-        .iter()
-        .rfind(|event| event.values.get("stage").map(String::as_str) == Some(RECOVERY_STAGE))
-        .and_then(|event| event.values.get("input"))
-        .ok_or_else(|| anyhow!("no {RECOVERY_STAGE} record"))?
-        .parse()
-        .context("recovery input is not a count")
-}
-
-/// Runs `pass` under a capturing subscriber; returns its value and the recovery stage's input.
-fn observed_recovery<T>(pass: impl FnOnce() -> Result<T>) -> Result<(T, u64)> {
-    let (value, captured) = observe(pass)?;
-    Ok((value, recovery_input(&captured)?))
-}
-
 #[test]
 fn an_edit_to_one_file_walks_only_the_copy_families_it_touches() -> Result<()> {
+    let read = |captured: &CapturedEvents| stage_input(captured, RECOVERY_STAGE);
     let workspace = copies_workspace()?;
     let root = workspace.path();
-    let (mut session, cold) = observed_recovery(|| live_session(root))?;
+    let (mut session, cold) = observed_with(|| live_session(root), read)?;
     assert!(
         cold > 0,
         "cold recovery must walk the three-copy family, or this test is blind"
     );
     for round in 1..=EDIT_ROUNDS {
-        let ((), edited) = observed_recovery(|| {
-            save_round(&mut session, root, EDITED_FILE, inventory_source, round)
-        })?;
-        let alone = lone_file_workspace(EDITED_FILE, &inventory_source(round))?;
-        let (_, lone) = observed_recovery(|| live_session(alone.path()))?;
+        let ((), edited) = observed_with(
+            || save_round(&mut session, root, EDITED_FILE, inventory_source, round),
+            read,
+        )?;
+        let lone = lone_file_cost(EDITED_FILE, &inventory_source(round), read)?;
         assert!(
             edited <= lone,
             "round {round}: recovery walked {edited} families for an edit to a file that holds {lone} alone; the cold workspace walked {cold}"
         );
-        let report = session.report();
-        assert_clustered_files(&report, &COPY_FILES, &format!("round {round}"));
+        assert_clustered_files(&session.report(), &COPY_FILES, &format!("round {round}"));
     }
     Ok(())
 }
