@@ -60,7 +60,7 @@ fn leading_call(cell: &CallSequence) -> Option<&[CallShape]> {
 
 /// True when the members share one ordered call header and every invariant
 /// position is only a bound adapter into a later varying position.
-fn sequence_is_scenario_scaffolding(sequences: &[&[CallShape]]) -> bool {
+pub(super) fn sequence_is_scenario_scaffolding(sequences: &[&[CallShape]]) -> bool {
     let Some(first) = sequences.first() else {
         return false;
     };

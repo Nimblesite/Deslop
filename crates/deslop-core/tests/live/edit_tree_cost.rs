@@ -81,3 +81,74 @@ fn an_edit_to_one_file_parses_only_the_trees_it_re_measures() -> Result<()> {
     }
     Ok(())
 }
+
+/// #616: editing a file that shares an LSH band bucket with untouched siblings
+/// (without welding into their clusters) must not re-parse those untouched
+/// siblings' trees.
+#[test]
+fn editing_a_file_in_a_shared_bucket_does_not_reparse_untouched_siblings() -> Result<()> {
+    // Untouched siblings share an exact copy cluster AND a common token
+    // vocabulary with Z_Edited so Z_Edited collides in LSH band buckets with
+    // them without joining their copy cluster.
+    const SIBLING_BODY: &str = "\
+        public int ComputeLedger(int[] values, int floor, int cap)\n\
+        {\n\
+            var total = 0;\n\
+            foreach (var v in values)\n\
+            {\n\
+                if (v > floor && v < cap) { total = total + v * 3; }\n\
+                else if (v >= cap) { total = total + cap * 2; }\n\
+                else { total = total + floor; }\n\
+            }\n\
+            return total - floor;\n\
+        }\n";
+    const SIBLINGS: [&str; 6] = [
+        "B_Sibling.cs",
+        "C_Sibling.cs",
+        "D_Sibling.cs",
+        "E_Sibling.cs",
+        "F_Sibling.cs",
+        "G_Sibling.cs",
+    ];
+    let workspace = tempfile::tempdir().context("tempdir")?;
+    let root = workspace.path();
+    for name in SIBLINGS {
+        let stem = name.trim_end_matches(".cs");
+        std::fs::write(
+            root.join(name),
+            format!("namespace Sib{stem}\n{{\n    public class {stem}\n    {{\n{SIBLING_BODY}    }}\n}}\n"),
+        )?;
+    }
+    let edited_src = |round: u8| {
+        let extra = "            score = score + 1;\n".repeat(usize::from(round));
+        format!(
+            "namespace EditedTail\n{{\n    public class ZEdited\n    {{\n\
+             \x20       public int DistinctHelper(int[] values, int floor, int cap, int seed)\n\
+             \x20       {{\n\
+             \x20           var score = seed * 7 + floor - cap;\n\
+             \x20           foreach (var v in values) {{ score = score + v; }}\n\
+             {extra}\
+             \x20           if (score > cap) {{ return score - floor; }}\n\
+             \x20           return score;\n\
+             \x20       }}\n    }}\n}}\n"
+        )
+    };
+    std::fs::write(root.join("Z_Edited.cs"), edited_src(0))?;
+
+    let (mut session, (cold_parsed, _)) = observed_with(|| live_session(root), tree_counts)?;
+    assert!(cold_parsed >= 6, "cold pass must parse the 6 sibling trees");
+    assert_clustered_files(&session.report(), &SIBLINGS, "cold");
+
+    for round in 1..=EDIT_ROUNDS {
+        let ((), (edit_parsed, _)) = observed_with(
+            || save_round(&mut session, root, "Z_Edited.cs", edited_src, round),
+            tree_counts,
+        )?;
+        assert!(
+            edit_parsed <= 2,
+            "round {round}: editing Z_Edited.cs parsed {edit_parsed} trees (cold={cold_parsed}); untouched siblings must stay unparsed"
+        );
+        assert_clustered_files(&session.report(), &SIBLINGS, &format!("round {round}"));
+    }
+    Ok(())
+}

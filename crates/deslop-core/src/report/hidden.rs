@@ -282,10 +282,15 @@ mod tests {
             });
         }
         let shape_families = vec![family.clone()];
-        let clusters: Vec<Cluster> = (0..SIBLING_CLUSTERS)
-            .map(|idx| Cluster {
+        let clusters: Vec<Cluster> = family
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .take(SIBLING_CLUSTERS)
+            .enumerate()
+            .map(|(idx, pair)| Cluster {
                 id: format!("c{idx}"),
-                members: vec![family[idx * 2].clone(), family[idx * 2 + 1].clone()],
+                members: pair.to_vec(),
                 mass: 32,
                 kind: ClusterKind::NearlyIdentical,
                 shape_family: Some(0),

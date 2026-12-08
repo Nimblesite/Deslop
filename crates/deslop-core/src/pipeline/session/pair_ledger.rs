@@ -18,7 +18,7 @@ use crate::{
     lsh::{BandCollisionSource, SignatureIndex},
     pair::{
         candidate_pairs_after_edit, sourced_candidate_pairs, CandidatePair, EditedCorpus,
-        RetiredKeys, SourcedKey, SourcedPairs,
+        EditedPairs, RetiredKeys, SourcedKey, SourcedPairs,
     },
     state::FileId,
 };
@@ -139,27 +139,30 @@ impl PipelineSession {
         previous: Option<PairLedger>,
         changes: &StoreChanges,
         signatures: &SignatureIndex<'_>,
-    ) -> LivePairs {
+    ) -> Result<LivePairs, crate::CoreError> {
         let spans = self.store.spans();
         let Some(previous) = previous else {
-            return self.live_pairs_from_scratch(spans, signatures);
+            return Ok(self.live_pairs_from_scratch(spans, signatures));
         };
         let (carried_pairs, verdicts) = previous.carry(&spans, &changes.touched);
-        let (sourced, re_paired) = self.pairs_after_edit(carried_pairs, changes, signatures);
+        let EditedPairs {
+            sourced,
+            fed,
+            unsettled,
+        } = self.pairs_after_edit(carried_pairs, changes, signatures)?;
         let ledger = PairLedger::new(spans, &sourced.pairs, &sourced.sources);
-        let fed = re_paired.len();
         let carried = CarriedVerdicts::new(
             verdicts,
             changes.touched.clone(),
-            re_paired,
+            unsettled,
             self.store.fingerprints(),
         );
-        LivePairs {
+        Ok(LivePairs {
             pairs: sourced.pairs,
             ledger,
             fed,
             carried: Some(carried),
-        }
+        })
     }
 
     /// The cold build of a session that takes edits: every bucket
@@ -193,7 +196,7 @@ impl PipelineSession {
         carried: Vec<SourcedKey>,
         changes: &StoreChanges,
         signatures: &SignatureIndex<'_>,
-    ) -> (SourcedPairs, Vec<usize>) {
+    ) -> Result<EditedPairs, crate::CoreError> {
         let corpus = EditedCorpus {
             fingerprints: self.store.fingerprints(),
             signatures,

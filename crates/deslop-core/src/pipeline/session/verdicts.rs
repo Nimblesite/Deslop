@@ -357,13 +357,19 @@ impl CarriedVerdicts {
     }
 
     /// Settles the gate's unsettled set once recovery has added
-    /// `recovered`: the endpoints of every recovered pair that came or
-    /// went join the re-paired records.
+    /// `recovered`: unchanged-to-unchanged recovered pairs that came or
+    /// went join the unsettled records.
     fn recovery_ran(&mut self, recovered: &[(usize, usize)], fingerprints: &[Fingerprint]) {
         let before: HashSet<&(usize, usize)> = self.verdicts.recovered.iter().collect();
         let now: HashSet<&(usize, usize)> = recovered.iter().collect();
+        let is_unchanged = |index: usize| {
+            fingerprints
+                .get(index)
+                .is_some_and(|record| !self.changed.contains(&record.file_id))
+        };
         let moved = before
             .symmetric_difference(&now)
+            .filter(|&&(left, right)| is_unchanged(*left) && is_unchanged(*right))
             .flat_map(|(left, right)| [*left, *right]);
         let records = self
             .re_paired

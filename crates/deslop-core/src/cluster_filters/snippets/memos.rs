@@ -187,6 +187,7 @@ impl ParseCache {
         if map.len() < BODY_DIGEST_MEMO_MAX {
             let _previous = map.insert(key, computed);
         }
+        drop(map);
         Some(computed)
     }
 
@@ -204,6 +205,7 @@ impl ParseCache {
         if map.len() < SHAPE_FAMILY_VERDICT_MEMO_MAX {
             let _previous = map.insert(key, computed);
         }
+        drop(map);
         computed
     }
 

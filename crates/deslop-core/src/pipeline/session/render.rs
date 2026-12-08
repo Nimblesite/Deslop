@@ -347,7 +347,7 @@ impl PipelineSession {
                 carried: None,
             });
         }
-        let live = self.live_pairs(previous, changes, signatures);
+        let live = self.live_pairs(previous, changes, signatures)?;
         Ok(PairingOutcome {
             pairs: live.pairs,
             embedding_outcome,

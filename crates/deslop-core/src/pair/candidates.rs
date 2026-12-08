@@ -35,7 +35,7 @@ mod builder;
 mod delta;
 
 pub(crate) use delta::{
-    candidate_pairs_after_edit, EditedCorpus, RetiredKeys, SourcedKey, SourcedPairs,
+    candidate_pairs_after_edit, EditedCorpus, EditedPairs, RetiredKeys, SourcedKey, SourcedPairs,
 };
 
 #[cfg(test)]
