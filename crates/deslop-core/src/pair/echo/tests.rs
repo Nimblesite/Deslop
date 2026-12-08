@@ -394,3 +394,100 @@ fn copies_a_star_never_paired_still_share_their_statement() -> Result<(), &'stat
     }
     Ok(())
 }
+
+/// Three declarations where the shared interior sits at the exact same
+/// byte range as an enclosing wrapper node in two of them (e.g. a Go
+/// `call_expression` wrapped by `expression_list` on an assignment RHS).
+const WRAPPED_OUTERS: [ByteRange; 3] = [range(0, 100), range(200, 300), range(400, 500)];
+const WRAPPED_INNERS: [ByteRange; 3] = [range(20, 60), range(220, 260), range(420, 460)];
+const WRAPPED_OUTER_NODES: usize = 82;
+const WRAPPED_INNER_NODES: usize = 30;
+const WRAPPED_SHELL_NODES: usize = 31;
+const WRAPPED_OUTER_HASH: u8 = 10;
+const WRAPPED_INNER_HASH: u8 = 11;
+const WRAPPED_SHELL_HASH: u8 = 12;
+
+/// [FUSED-SHARED-SUBTREE-SAME-FILE] [FUSED-SHARED-SUBTREE-INDEX] A wrapper
+/// sharing one exact byte range with a copied interior must never overwrite
+/// that interior's family membership, regardless of exact-pair arrival order.
+#[test]
+fn same_range_wrapper_never_erases_inner_family_member() -> Result<(), &'static str> {
+    let mut registry = FileRegistry::new();
+    let file = registry.register(FILE.into());
+    let fingerprints = wrapped_interior_corpus(file);
+    let forward = [
+        exact_pair(0, 1, WRAPPED_INNER_NODES),
+        exact_pair(0, 2, WRAPPED_INNER_NODES),
+        exact_pair(3, 4, WRAPPED_SHELL_NODES),
+    ];
+    for pairs in [forward.to_vec(), forward.iter().rev().copied().collect()] {
+        let clones = ExactClones::within_one_file(&pairs, &fingerprints);
+        let at = |index: usize| fingerprints.get(index).ok_or(OUTSIDE_CORPUS);
+        assert_eq!(
+            clones.enclosed_nodes(at(6)?, at(7)?),
+            WRAPPED_INNER_NODES,
+            "the wrapped interior in declaration 2 must still match declaration 1's unwrapped copy"
+        );
+        assert_eq!(
+            clones.enclosed_nodes(at(7)?, at(6)?),
+            WRAPPED_INNER_NODES,
+            "the lookup must be symmetric when the wrapped side comes first"
+        );
+    }
+    Ok(())
+}
+
+/// Builds `[inner0, inner1, inner2, shell0, shell2, outer0, outer1, outer2]`
+/// where `shell0` and `shell2` share exact byte ranges with `inner0` and `inner2`.
+fn wrapped_interior_corpus(file: crate::state::FileId) -> Vec<Fingerprint> {
+    vec![
+        fingerprint(
+            file,
+            WRAPPED_INNERS[0],
+            WRAPPED_INNER_NODES,
+            WRAPPED_INNER_HASH,
+        ),
+        fingerprint(
+            file,
+            WRAPPED_INNERS[1],
+            WRAPPED_INNER_NODES,
+            WRAPPED_INNER_HASH,
+        ),
+        fingerprint(
+            file,
+            WRAPPED_INNERS[2],
+            WRAPPED_INNER_NODES,
+            WRAPPED_INNER_HASH,
+        ),
+        fingerprint(
+            file,
+            WRAPPED_INNERS[0],
+            WRAPPED_SHELL_NODES,
+            WRAPPED_SHELL_HASH,
+        ),
+        fingerprint(
+            file,
+            WRAPPED_INNERS[2],
+            WRAPPED_SHELL_NODES,
+            WRAPPED_SHELL_HASH,
+        ),
+        fingerprint(
+            file,
+            WRAPPED_OUTERS[0],
+            WRAPPED_OUTER_NODES,
+            WRAPPED_OUTER_HASH,
+        ),
+        fingerprint(
+            file,
+            WRAPPED_OUTERS[1],
+            WRAPPED_OUTER_NODES,
+            WRAPPED_OUTER_HASH,
+        ),
+        fingerprint(
+            file,
+            WRAPPED_OUTERS[2],
+            WRAPPED_OUTER_NODES,
+            WRAPPED_OUTER_HASH,
+        ),
+    ]
+}
