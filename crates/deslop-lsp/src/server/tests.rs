@@ -55,13 +55,15 @@ struct Editor {
     _workspace: tempfile::TempDir,
 }
 
-/// A session over an empty workspace, already initialised, with one extra
-/// route that never answers.
-fn session() -> TestResult<(Session, ClientSocket, tempfile::TempDir)> {
+/// A session over an empty workspace, already initialised, past its first
+/// report ([LIVE-COLD-START] has its own tests), with one extra route that
+/// never answers.
+async fn session() -> TestResult<(Session, ClientSocket, tempfile::TempDir)> {
     let workspace = tempfile::tempdir()?;
     let root = workspace.path().to_path_buf();
     let (session, socket) =
         connect(move |client| LspBackend::new_with_defaults(client, root, MIN_NODES))?;
+    timeout(NEVER, session.backend().service().wait_first_report()).await??;
     session.phase.set(Phase::Initialized);
     session
         .dispatcher
@@ -72,8 +74,8 @@ fn session() -> TestResult<(Session, ClientSocket, tempfile::TempDir)> {
 }
 
 /// Serves a fresh session over an in-memory pipe.
-fn editor() -> TestResult<Editor> {
-    let (session, socket, workspace) = session()?;
+async fn editor() -> TestResult<Editor> {
+    let (session, socket, workspace) = session().await?;
     Ok(serve(session, socket, workspace))
 }
 
@@ -115,8 +117,24 @@ impl Editor {
     async fn shut_down(&mut self, id: i64) -> TestResult<Message> {
         let request = Message::request(RequestId::Number(id), SHUTDOWN_METHOD, Value::Null);
         self.writer.write_message(&request).await?;
-        Ok(timeout(NEVER, read_message(&mut self.reader)).await??)
+        next_reply(&mut self.reader).await
     }
+}
+
+/// The next frame that is not a server notification. The first pass pushes
+/// `deslop/analysisState` notifications that precede any reply.
+async fn next_reply<R: tokio::io::AsyncRead + Unpin>(
+    reader: &mut BufReader<R>,
+) -> TestResult<Message> {
+    timeout(NEVER, async {
+        loop {
+            let frame = read_message(reader).await?;
+            if frame.method.is_none() || frame.id.is_some() {
+                return Ok(frame);
+            }
+        }
+    })
+    .await?
 }
 
 /// The error code `session` answers request `id` for `method` with, if any.
@@ -128,7 +146,7 @@ async fn error_code(session: &Session, id: i64, method: &str) -> Option<i32> {
 
 #[tokio::test]
 async fn a_closed_stream_ends_the_session_while_work_is_still_running() -> TestResult {
-    let editor = editor()?;
+    let editor = editor().await?;
     editor.start_endless_work().await?;
     let Editor {
         reader,
@@ -152,7 +170,7 @@ async fn a_closed_stream_ends_the_session_while_work_is_still_running() -> TestR
 
 #[tokio::test]
 async fn traffic_before_the_stream_closes_is_answered() -> TestResult {
-    let mut editor = editor()?;
+    let mut editor = editor().await?;
     let answer = editor.shut_down(SECOND_ID).await?;
 
     assert_eq!(answer.id, Some(RequestId::Number(SECOND_ID)));
@@ -171,7 +189,7 @@ async fn traffic_before_the_stream_closes_is_answered() -> TestResult {
 
 #[tokio::test]
 async fn exit_ends_the_loop_while_work_is_still_running() -> TestResult {
-    let editor = editor()?;
+    let editor = editor().await?;
     editor.start_endless_work().await?;
     editor.notify(EXIT_METHOD).await?;
 
@@ -186,7 +204,7 @@ async fn exit_ends_the_loop_while_work_is_still_running() -> TestResult {
 
 #[tokio::test]
 async fn exit_after_shutdown_is_the_orderly_ending() -> TestResult {
-    let mut editor = editor()?;
+    let mut editor = editor().await?;
     let _answer = editor.shut_down(FIRST_ID).await?;
     editor.notify(EXIT_METHOD).await?;
 
@@ -196,12 +214,12 @@ async fn exit_after_shutdown_is_the_orderly_ending() -> TestResult {
 
 #[tokio::test]
 async fn a_cancelled_request_is_answered_as_cancelled() -> TestResult {
-    let mut editor = editor()?;
+    let mut editor = editor().await?;
     editor.start_endless_work().await?;
     let cancel = Message::notification("$/cancelRequest", json!({ "id": FIRST_ID }));
     editor.writer.write_message(&cancel).await?;
 
-    let answer = timeout(NEVER, read_message(&mut editor.reader)).await??;
+    let answer = next_reply(&mut editor.reader).await?;
 
     assert_eq!(answer.id, Some(RequestId::Number(FIRST_ID)));
     assert_eq!(
@@ -214,7 +232,7 @@ async fn a_cancelled_request_is_answered_as_cancelled() -> TestResult {
 
 #[tokio::test]
 async fn a_request_before_initialize_is_refused_and_one_after_shutdown_is_invalid() -> TestResult {
-    let (session, _socket, _workspace) = session()?;
+    let (session, _socket, _workspace) = session().await?;
     session.phase.set(Phase::Uninitialized);
     assert_eq!(
         error_code(&session, FIRST_ID, ENDLESS_METHOD).await,
@@ -232,7 +250,7 @@ async fn a_request_before_initialize_is_refused_and_one_after_shutdown_is_invali
 
 #[tokio::test]
 async fn an_unknown_request_is_method_not_found() -> TestResult {
-    let (session, _socket, _workspace) = session()?;
+    let (session, _socket, _workspace) = session().await?;
     assert_eq!(
         error_code(&session, FIRST_ID, UNKNOWN_METHOD).await,
         Some(crate::jsonrpc::METHOD_NOT_FOUND),
@@ -243,7 +261,7 @@ async fn an_unknown_request_is_method_not_found() -> TestResult {
 
 #[tokio::test]
 async fn dropping_the_session_releases_the_backend() -> TestResult {
-    let (session, socket, _workspace) = session()?;
+    let (session, socket, _workspace) = session().await?;
     let backend = Arc::downgrade(&session.backend);
     assert!(backend.upgrade().is_some(), "the session holds its backend");
 
@@ -260,7 +278,7 @@ async fn dropping_the_session_releases_the_backend() -> TestResult {
 
 #[tokio::test]
 async fn a_request_waits_for_the_notifications_read_before_it() -> TestResult {
-    let mut editor = editor()?;
+    let mut editor = editor().await?;
     editor.notify("initialized").await?;
     let request = Message::request(RequestId::Number(SECOND_ID), SHUTDOWN_METHOD, Value::Null);
     editor.writer.write_message(&request).await?;
@@ -290,7 +308,7 @@ async fn a_request_waits_for_the_notifications_read_before_it() -> TestResult {
 /// analysis pass in flight; the opened file's own pass waits behind it.
 #[tokio::test]
 async fn an_editor_read_is_answered_while_an_edit_is_still_being_analysed() -> TestResult {
-    let (session, socket, workspace) = session()?;
+    let (session, socket, workspace) = session().await?;
     let uri = crate::backend::path_to_uri(&workspace.path().join(EDITED_FILE))
         .ok_or("the edited file has a file URI")?;
     let analysis = session.backend().service().session();
@@ -371,7 +389,7 @@ async fn write_frame<W: AsyncWrite + Unpin>(writer: &mut W, message: &Message) -
 
 #[tokio::test]
 async fn a_refused_oversized_frame_leaves_the_session_serving_the_next_request() -> TestResult {
-    let (session, socket, _workspace) = session()?;
+    let (session, socket, _workspace) = session().await?;
     let (ours, theirs) = duplex(PIPE_BYTES);
     let (server_reader, server_writer) = split(theirs);
     let (reader, mut writer) = split(ours);
@@ -380,7 +398,7 @@ async fn a_refused_oversized_frame_leaves_the_session_serving_the_next_request()
 
     write_oversized_frame(&mut writer).await?;
     write_frame(&mut writer, &shutdown).await?;
-    let answer = timeout(NEVER, read_message(&mut BufReader::new(reader))).await?;
+    let answer = next_reply(&mut BufReader::new(reader)).await;
 
     let answer = answer.map_err(|error| {
         format!("one refused frame must not end the session, but the stream closed: {error}")
