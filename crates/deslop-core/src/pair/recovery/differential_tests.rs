@@ -314,7 +314,10 @@ fn verify_table_rows(
         },
         "{label}: unexpected welds {welded} (min {min_welds}, exact {exact_welds})"
     );
-    let pairs_in_reach = members.len().saturating_mul(members.len().saturating_sub(1)) / 2;
+    let pairs_in_reach = members
+        .len()
+        .saturating_mul(members.len().saturating_sub(1))
+        / 2;
     assert!(
         probed.saturating_mul(probe_divisor) < pairs_in_reach,
         "{label}: probes {probed} must stay < 1/{probe_divisor} of {pairs_in_reach}"
