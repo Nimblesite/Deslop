@@ -88,15 +88,12 @@ impl SignatureSegment {
     }
 
     /// Removes the records in `range`, then drops every signature no
-    /// record refers to once they outnumber the records, so a segment
-    /// never holds more signatures than a plain one would
-    /// ([LIVE-SCHEDULER-HEAP-STEADY]).
+    /// record refers to, so an edit that replaces a file's records leaves
+    /// none of the old signatures behind ([LIVE-SCHEDULER-HEAP-STEADY]).
     pub fn drain(&mut self, range: Range<usize>) {
         let stop = range.end.min(self.ids.len());
         drop(self.ids.drain(range.start.min(stop)..stop));
-        if self.pool.len() > self.ids.len() {
-            self.compact();
-        }
+        self.compact();
         self.ids.shrink_to_fit();
     }
 
@@ -126,6 +123,9 @@ impl SignatureSegment {
     /// survivors keep their order and no second copy of them is made.
     fn compact(&mut self) {
         let remap = self.live_positions();
+        if remap.iter().all(Option::is_some) {
+            return;
+        }
         let mut slot = 0_usize;
         self.pool.retain(|_| {
             let live = remap.get(slot).is_some_and(Option::is_some);
