@@ -263,7 +263,7 @@ fn log_corpus_built(
             .iter()
             .map(crate::lsh::SignatureSegment::distinct)
             .sum::<usize>()
-            .saturating_mul(1024)
+            .saturating_mul(std::mem::size_of::<crate::lsh::Signature>())
             / (1024 * 1024),
         source_mib = corpus
             .sources
