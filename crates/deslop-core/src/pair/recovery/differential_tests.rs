@@ -242,6 +242,86 @@ const DIFF_ICON_ROWS: usize = 300;
 /// Data-row differential test row count (`>= PARALLEL_GROUP_MEMBERS`).
 const DIFF_DATA_ROWS: usize = 260;
 
+/// One planted row in a generated table: an exact copy of another row, or a
+/// hand-written edited copy.
+enum Plant {
+    /// Row `to` becomes a byte-identical copy of row `from`.
+    Copy { from: usize, to: usize },
+    /// Row `at` is replaced by `text`.
+    Text { at: usize, text: &'static str },
+}
+
+/// A generated table with planted copies and the weld and probe bounds the
+/// indexed walk must meet on it.
+struct PlantedTable {
+    /// Generated row count.
+    rows: usize,
+    /// Source of every unplanted row.
+    row: fn(usize) -> String,
+    /// Copies planted over generated rows.
+    plants: &'static [Plant],
+    /// Welds the walk must find.
+    min_welds: usize,
+    /// Whether `min_welds` is exact rather than a floor.
+    exact_welds: bool,
+    /// Probes must stay under `1 / probe_divisor` of the pairs in reach.
+    probe_divisor: usize,
+    /// Case name for assertion messages.
+    label: &'static str,
+}
+
+impl PlantedTable {
+    /// Builds the rows, plants the copies and checks the indexed walk.
+    fn verify(&self) -> Result<(), String> {
+        let mut owned: Vec<String> = (0..self.rows).map(self.row).collect();
+        for plant in self.plants {
+            let (at, text) = match plant {
+                Plant::Copy { from, to } => (*to, owned.get(*from).cloned().ok_or("missing row")?),
+                Plant::Text { at, text } => (*at, (*text).to_owned()),
+            };
+            if let Some(slot) = owned.get_mut(at) {
+                *slot = text;
+            }
+        }
+        verify_table_rows(
+            &owned,
+            self.min_welds,
+            self.exact_welds,
+            self.probe_divisor,
+            self.label,
+        )
+    }
+}
+
+/// Parses `owned`, verifies indexed recovery matches sequential bit-for-bit,
+/// and enforces weld count and probe-budget bounds.
+fn verify_table_rows(
+    owned: &[String],
+    min_welds: usize,
+    exact_welds: bool,
+    probe_divisor: usize,
+    label: &str,
+) -> Result<(), String> {
+    let refs: Vec<&str> = owned.iter().map(String::as_str).collect();
+    let corpus = RealCorpus::from_rust(&refs)?;
+    let members: Vec<usize> = (0..corpus.fingerprints.len()).collect();
+    let (welded, probed) = corpus.verify_indexed_matches_sequential(&members)?;
+    assert!(
+        if exact_welds {
+            welded == min_welds
+        } else {
+            welded >= min_welds
+        },
+        "{label}: unexpected welds {welded} (min {min_welds}, exact {exact_welds})"
+    );
+    let pairs_in_reach = members.len().saturating_mul(members.len().saturating_sub(1)) / 2;
+    assert!(
+        probed.saturating_mul(probe_divisor) < pairs_in_reach,
+        "{label}: probes {probed} must stay < 1/{probe_divisor} of {pairs_in_reach}"
+    );
+    Ok(())
+}
+
 /// [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND] Large icon-table shape
 /// (`300 >= PARALLEL_GROUP_MEMBERS` real parsed rows) with unique non-welding
 /// rows and planted exact + near-copy rows matches sequential gate bit-for-bit
@@ -249,39 +329,32 @@ const DIFF_DATA_ROWS: usize = 260;
 #[test]
 fn indexed_recovery_icon_table_300_rows_matches_sequential_with_minimal_probes(
 ) -> Result<(), String> {
-    let mut owned: Vec<String> = (0..DIFF_ICON_ROWS)
-        .map(|row| {
+    PlantedTable {
+        rows: DIFF_ICON_ROWS,
+        row: |row| {
             format!(
                 "pub const ICON_{row:04}: Icon = Icon::new(0x{:06x}, \"ic_{row:04}\", \"fam_{row:04}\");",
                 0xe000 + row
             )
-        })
-        .collect();
-    // Plant exact copy (row 200 == row 10) and near-copy literal edit (row 250 ~ row 50).
-    let copy_src = owned.get(10).cloned().ok_or("missing row 10")?;
-    if let Some(slot) = owned.get_mut(200) {
-        *slot = copy_src;
+        },
+        // Exact copy (row 200 == row 10) and near-copy literal edit (row 250 ~ row 50).
+        plants: &[
+            Plant::Copy { from: 10, to: 200 },
+            Plant::Text {
+                at: 50,
+                text: "pub const ICON_0050: Icon = Icon::new(0x00e032, \"material_outlined_home_icon_v1\", \"material_icons_family_v1\");",
+            },
+            Plant::Text {
+                at: 250,
+                text: "pub const ICON_0050: Icon = Icon::new(0x00e032, \"material_outlined_home_icon_v2\", \"material_icons_family_v1\");",
+            },
+        ],
+        min_welds: 2,
+        exact_welds: true,
+        probe_divisor: 100,
+        label: "icon-table",
     }
-    if let Some(slot) = owned.get_mut(50) {
-        *slot = "pub const ICON_0050: Icon = Icon::new(0x00e032, \"material_outlined_home_icon_v1\", \"material_icons_family_v1\");".to_owned();
-    }
-    if let Some(slot) = owned.get_mut(250) {
-        *slot = "pub const ICON_0050: Icon = Icon::new(0x00e032, \"material_outlined_home_icon_v2\", \"material_icons_family_v1\");".to_owned();
-    }
-    let refs: Vec<&str> = owned.iter().map(String::as_str).collect();
-    let corpus = RealCorpus::from_rust(&refs)?;
-    let members: Vec<usize> = (0..corpus.fingerprints.len()).collect();
-    let (welded, probed) = corpus.verify_indexed_matches_sequential(&members)?;
-    assert_eq!(
-        welded, 2,
-        "must recover exactly the two planted icon copies"
-    );
-    let pairs_in_reach = DIFF_ICON_ROWS * (DIFF_ICON_ROWS - 1) / 2;
-    assert!(
-        probed * 100 < pairs_in_reach,
-        "icon-table probes {probed} must be <1% of pairs_in_reach {pairs_in_reach}"
-    );
-    Ok(())
+    .verify()
 }
 
 /// [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND] Large multi-string data-row
@@ -291,35 +364,27 @@ fn indexed_recovery_icon_table_300_rows_matches_sequential_with_minimal_probes(
 #[test]
 fn indexed_recovery_data_rows_260_rows_matches_sequential_with_subquadratic_probes(
 ) -> Result<(), String> {
-    let mut owned: Vec<String> = (0..DIFF_DATA_ROWS)
-        .map(|row| {
+    PlantedTable {
+        rows: DIFF_DATA_ROWS,
+        row: |row| {
             format!(
                 "fn row_{row:04}() -> [&'static str; 4] {{ [\"k{row:04}_a\", \"k{row:04}_b\", \"k{row:04}_c\", \"k{row:04}_d\"] }}"
             )
-        })
-        .collect();
-    // Plant exact copy (row 180 == row 20) and 1-of-4 literal edited copy (row 240 ~ row 40).
-    let copy_src = owned.get(20).cloned().ok_or("missing row 20")?;
-    if let Some(slot) = owned.get_mut(180) {
-        *slot = copy_src;
+        },
+        // Exact copy (row 180 == row 20) and 1-of-4 literal edited copy (row 240 ~ row 40).
+        plants: &[
+            Plant::Copy { from: 20, to: 180 },
+            Plant::Text {
+                at: 240,
+                text: "fn row_0040() -> [&'static str; 4] { [\"k0040_a\", \"k0040_b\", \"k0040_c\", \"k0040_edited\"] }",
+            },
+        ],
+        min_welds: 2,
+        exact_welds: false,
+        probe_divisor: 10,
+        label: "data-rows",
     }
-    if let Some(slot) = owned.get_mut(240) {
-        *slot = "fn row_0040() -> [&'static str; 4] { [\"k0040_a\", \"k0040_b\", \"k0040_c\", \"k0040_edited\"] }".to_owned();
-    }
-    let refs: Vec<&str> = owned.iter().map(String::as_str).collect();
-    let corpus = RealCorpus::from_rust(&refs)?;
-    let members: Vec<usize> = (0..corpus.fingerprints.len()).collect();
-    let (welded, probed) = corpus.verify_indexed_matches_sequential(&members)?;
-    assert!(
-        welded >= 2,
-        "must recover both planted exact and edited data-row copies (got {welded})"
-    );
-    let pairs_in_reach = DIFF_DATA_ROWS * (DIFF_DATA_ROWS - 1) / 2;
-    assert!(
-        probed * 10 < pairs_in_reach,
-        "data-row probes {probed} must stay well below pairs_in_reach {pairs_in_reach}"
-    );
-    Ok(())
+    .verify()
 }
 
 /// [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND] Long hex-literal table shape
@@ -329,35 +394,31 @@ fn indexed_recovery_data_rows_260_rows_matches_sequential_with_subquadratic_prob
 #[test]
 fn indexed_recovery_long_hex_literal_table_rarest_shingles_match_sequential() -> Result<(), String>
 {
-    let mut owned: Vec<String> = (0..DIFF_DATA_ROWS)
-        .map(|row| {
+    PlantedTable {
+        rows: DIFF_DATA_ROWS,
+        row: |row| {
             format!(
                 "pub const KEY_{row:04}: u64 = key_entry(0x00000000{:03x}, \"label_{row:04}\");",
                 row * 16 + 7
             )
-        })
-        .collect();
-    // Plant near-copy hex literal pair differing only in the last digit (`0x00100000030` vs `...31`).
-    if let Some(slot) = owned.get_mut(15) {
-        *slot = "pub const KEY_0015: u64 = key_entry(0x00100000030, \"label_shared\");".to_owned();
+        },
+        // Near-copy hex literal pair differing only in the last digit (`0x00100000030` vs `...31`).
+        plants: &[
+            Plant::Text {
+                at: 15,
+                text: "pub const KEY_0015: u64 = key_entry(0x00100000030, \"label_shared\");",
+            },
+            Plant::Text {
+                at: 215,
+                text: "pub const KEY_0215: u64 = key_entry(0x00100000031, \"label_shared\");",
+            },
+        ],
+        min_welds: 1,
+        exact_welds: false,
+        probe_divisor: 10,
+        label: "hex-literal",
     }
-    if let Some(slot) = owned.get_mut(215) {
-        *slot = "pub const KEY_0215: u64 = key_entry(0x00100000031, \"label_shared\");".to_owned();
-    }
-    let refs: Vec<&str> = owned.iter().map(String::as_str).collect();
-    let corpus = RealCorpus::from_rust(&refs)?;
-    let members: Vec<usize> = (0..corpus.fingerprints.len()).collect();
-    let (welded, probed) = corpus.verify_indexed_matches_sequential(&members)?;
-    assert!(
-        welded >= 1,
-        "rarest-first shingle prefix must still recover the near-copy hex literal pair"
-    );
-    let pairs_in_reach = DIFF_DATA_ROWS * (DIFF_DATA_ROWS - 1) / 2;
-    assert!(
-        probed * 10 < pairs_in_reach,
-        "rarest-first shingle prefix probes {probed} must stay well below {pairs_in_reach}"
-    );
-    Ok(())
+    .verify()
 }
 
 /// Per-class row count for the dual-class keyboard-window differential test.
@@ -392,16 +453,7 @@ fn indexed_recovery_dual_class_keyboard_windows_stay_below_ten_percent_probes() 
                 owned.push(body);
             }
         }
-        let refs: Vec<&str> = owned.iter().map(String::as_str).collect();
-        let corpus = RealCorpus::from_rust(&refs)?;
-        let members: Vec<usize> = (0..corpus.fingerprints.len()).collect();
-        let (_welded, probed) = corpus.verify_indexed_matches_sequential(&members)?;
-        let total = members.len();
-        let pairs_in_reach = total * (total - 1) / 2;
-        assert!(
-            probed * 10 < pairs_in_reach,
-            "rows={rows_per_window}: probes {probed} must stay <10% of {pairs_in_reach}"
-        );
+        verify_table_rows(&owned, 0, false, 10, &format!("rows={rows_per_window}"))?;
     }
     Ok(())
 }
