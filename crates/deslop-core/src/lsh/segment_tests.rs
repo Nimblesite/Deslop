@@ -113,3 +113,58 @@ fn inserts_and_removals_match_a_plain_list_and_never_store_more_than_it_would() 
         "an emptied segment keeps no signature"
     );
 }
+
+/// Number of per-file batches fed into one segment during a cold-shard merge.
+const SHARD_BATCHES: usize = 64;
+/// Distinct signatures per batch.
+const BATCH_RECORDS: usize = 3;
+/// Repeated signatures spliced in the zero-reallocation test.
+const REPEATED_SPLICE_LEN: usize = 3;
+
+/// Builds one synthetic file batch of `BATCH_RECORDS` distinct signatures.
+fn distinct_batch(batch: usize) -> Vec<Signature> {
+    let base = u32::try_from(batch.saturating_mul(BATCH_RECORDS)).unwrap_or(0);
+    (0..BATCH_RECORDS)
+        .map(|offset| signature(base.saturating_add(u32::try_from(offset).unwrap_or(0))))
+        .collect()
+}
+
+#[test]
+fn extend_uses_amortised_growth_and_matches_from_signatures() {
+    let mut built = SignatureSegment::default();
+    let mut plain = Vec::new();
+    let mut reallocs = 0_usize;
+    let mut last_ptr = built.pool_ptr();
+    for batch in 0..SHARD_BATCHES {
+        let incoming = distinct_batch(batch);
+        plain.extend(incoming.iter().copied());
+        built.extend(incoming);
+        if built.pool_ptr() != last_ptr {
+            reallocs = reallocs.saturating_add(1);
+            last_ptr = built.pool_ptr();
+        }
+    }
+    assert!(
+        reallocs < SHARD_BATCHES / 2,
+        "extend must grow geometrically across batches ({reallocs}/{SHARD_BATCHES})"
+    );
+    built.shrink_to_fit();
+    let direct = SignatureSegment::from_signatures(plain.clone());
+    assert_eq!(read_back(&built), read_back(&direct));
+    assert_eq!(built.distinct(), plain.len());
+    assert_eq!(built.pool_capacity(), built.distinct());
+}
+
+#[test]
+fn splice_with_known_signatures_does_not_reallocate_pool() {
+    let mut state = SEED;
+    let initial = drawn(&mut state, RECORDS, DISTINCT_VALUES);
+    let mut segment = SignatureSegment::from_signatures(initial);
+    let pool_ptr = segment.pool_ptr();
+    let pool_cap = segment.pool_capacity();
+    let repeated = vec![signature(0), signature(1), signature(2)];
+    segment.splice(RECORDS / 2, repeated);
+    assert_eq!(segment.pool_ptr(), pool_ptr);
+    assert_eq!(segment.pool_capacity(), pool_cap);
+    assert_eq!(segment.len(), RECORDS.saturating_add(REPEATED_SPLICE_LEN));
+}
