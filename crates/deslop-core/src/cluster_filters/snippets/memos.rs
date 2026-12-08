@@ -98,7 +98,6 @@ fn memo_shared<T: ?Sized>(
 
 impl ParseCache {
     /// Returns an already-resident CST for `file_id` without parsing or evicting.
-    #[cfg(test)]
     pub(in super::super) fn cached_tree(
         &self,
         file_id: crate::state::FileId,

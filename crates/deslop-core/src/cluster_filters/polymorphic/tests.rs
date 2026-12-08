@@ -357,8 +357,8 @@ fn parallel_contract_index_matches_serial_build() {
         ];
         assert!(serial.declares(&[b"Impl0".to_vec()], b"handle"));
         assert!(serial.declares(&[b"Impl0".to_vec()], b"own_0"));
-        assert!(serial.declares(&[last.clone()], &own_last));
-        assert!(!serial.declares(&[last.clone()], b"missing"));
+        assert!(serial.declares(std::slice::from_ref(&last), &own_last));
+        assert!(!serial.declares(std::slice::from_ref(&last), b"missing"));
         for build in 0..BUILDS_PER_COUNT {
             let parallel = ContractIndex::build(&sources, &languages, DART, &ParseCache::new());
             for (base, method) in questions {
