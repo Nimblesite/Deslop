@@ -103,13 +103,18 @@ impl AbsorbTarget<'_> {
                 return;
             }
         }
-        self.corpus.signatures.push(signatures);
+        self.corpus
+            .signatures
+            .push(crate::lsh::SignatureSegment::from_signatures(signatures));
         self.segment_open = true;
     }
 
     /// Closes the open segment: the next absorbed file opens a fresh
     /// one. Called once per shard boundary.
     fn close_segment(&mut self) {
+        if let Some(segment) = self.corpus.signatures.last_mut() {
+            segment.shrink_to_fit();
+        }
         self.segment_open = false;
     }
 }
@@ -363,7 +368,11 @@ pub(super) fn absorb_file_work(
         .per_file
         .push((work.file_id, work.fingerprints.len()));
     corpus.fingerprints.extend(work.fingerprints);
-    corpus.signatures.push(work.signatures);
+    corpus
+        .signatures
+        .push(crate::lsh::SignatureSegment::from_signatures(
+            work.signatures,
+        ));
     corpus.boilerplate_ranges.extend(work.boilerplate);
     let _previous_source = corpus.sources.insert(work.file_id, work.source);
     let _ = work.language;

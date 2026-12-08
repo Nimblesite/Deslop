@@ -10,7 +10,7 @@ use crate::{
     embedding::{cosine_similarity, EmbeddingProvider},
     error::CoreError,
     lsh::estimate_jaccard,
-    overlap::{OverlapMeasurer, RescueContext, SharedFactsMemo},
+    overlap::{OverlapMeasurer, RescueContext, SharedExactMemo, SharedFactsMemo},
     pair::{
         CandidatePair, PairScore, EMBEDDING_SUPPORT_FLOOR, LSH_ONLY_MIN_JACCARD,
         SHARED_SUBTREE_MIN_OVERLAP,
@@ -21,6 +21,10 @@ use crate::{
 /// An explicit comparison measures the whole endpoints the caller named,
 /// never the interior-window scope ([FUSED-PAIR-SIGNALS]).
 const WHOLE_ENDPOINTS: bool = false;
+/// Explicit evidence measures every axis, rename and literal share included.
+const FULL_EVIDENCE: bool = true;
+/// The cluster-kind fold measures only the axes that decide the kind.
+const KIND_EVIDENCE: bool = false;
 
 mod admission;
 use admission::AdmissionFacts;
@@ -81,7 +85,13 @@ impl PipelineSession {
         let trees = self.trees_for_pair(pair)?;
         let mut axes = PairAxes::new(&trees, self, self.comparison_anchor_pairs());
         let embedding_cos = self.embedding_cos(pair, provider)?;
-        let measurements = self.measure_axes(pair, &mut axes, embedding_cos, WHOLE_ENDPOINTS);
+        let measurements = self.measure_axes(
+            pair,
+            &mut axes,
+            embedding_cos,
+            WHOLE_ENDPOINTS,
+            FULL_EVIDENCE,
+        );
         Ok(self.build_evidence(pair, measurements))
     }
 
@@ -109,33 +119,11 @@ impl PipelineSession {
     /// embedding pass already measured ([CLONE-KIND-FOLD]). `interior`
     /// is the content scope of two windows strictly inside a function
     /// ([FUSED-CONTENT-GATE-INTERIOR]), which only a span admitted here
-    /// rather than at discovery pays.
+    /// rather than at discovery pays. `full` adds the rename
+    /// axes and literal share explicit evidence shows; the cluster-kind fold
+    /// skips them once whole-pair agreement and contradiction already fix
+    /// the exact [`crate::buckets::ClusterKind`].
     fn measure_axes(
-        &self,
-        pair: &ResolvedPair<'_>,
-        axes: &mut PairAxes<'_>,
-        embedding_cos: f64,
-        interior: bool,
-    ) -> Measurements {
-        self.measure_axes_impl(pair, axes, embedding_cos, interior, true)
-    }
-
-    /// Kind-classification twin of [`Self::measure_axes`] that skips rename
-    /// axes and literal-share computation when whole-pair agreement and
-    /// contradiction already fix the exact [`crate::buckets::ClusterKind`].
-    fn measure_axes_for_kind(
-        &self,
-        pair: &ResolvedPair<'_>,
-        axes: &mut PairAxes<'_>,
-        embedding_cos: f64,
-        interior: bool,
-    ) -> Measurements {
-        self.measure_axes_impl(pair, axes, embedding_cos, interior, false)
-    }
-
-    /// Shared pair-axis measurement for explicit evidence (`full = true`) and
-    /// cluster-kind folding (`full = false`).
-    fn measure_axes_impl(
         &self,
         pair: &ResolvedPair<'_>,
         axes: &mut PairAxes<'_>,
@@ -411,28 +399,37 @@ impl<'corpus> PairAxes<'corpus> {
         session: &'corpus PipelineSession,
         pairs: &[CandidatePair],
     ) -> Self {
-        Self::fresh(trees, Arc::new(AxesShared::new(trees, session, pairs)))
+        Self::fresh(
+            trees,
+            Arc::new(AxesShared::new(trees, session, pairs)),
+            SharedExactMemo::default(),
+        )
     }
 
     /// Empty memos over an index already built: one set per worker.
-    fn fresh(trees: &'corpus dyn crate::ast::TreeSource, shared: Arc<AxesShared<'corpus>>) -> Self {
+    fn fresh(
+        trees: &'corpus dyn crate::ast::TreeSource,
+        shared: Arc<AxesShared<'corpus>>,
+        shared_exact: SharedExactMemo,
+    ) -> Self {
         Self {
-            overlap: OverlapMeasurer::new(trees),
+            overlap: OverlapMeasurer::with_shared_exact(trees, shared_exact),
             content: ContentMeasurer::default(),
             shared,
         }
     }
 
-    /// Fresh worker memos sharing read-only pre-warmed content frontiers and
-    /// endpoint facts (zero `HashMap` cloning across parallel fold workers).
+    /// Fresh worker memos sharing read-only pre-warmed content frontiers,
+    /// endpoint facts, and rescued exact alignments (zero `HashMap` cloning).
     fn with_shared_fold(
         trees: &'corpus dyn crate::ast::TreeSource,
         shared: Arc<AxesShared<'corpus>>,
         shared_content: SharedContentMemo,
         shared_facts: SharedFactsMemo,
+        shared_exact: SharedExactMemo,
     ) -> Self {
         Self {
-            overlap: OverlapMeasurer::with_shared_facts(trees, shared_facts),
+            overlap: OverlapMeasurer::with_shared_fold(trees, shared_facts, shared_exact),
             content: ContentMeasurer::with_shared(shared_content),
             shared,
         }

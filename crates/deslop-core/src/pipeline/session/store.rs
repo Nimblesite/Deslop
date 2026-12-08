@@ -22,7 +22,11 @@ use super::{
     anchors::ComparisonAnchors,
     pair_ledger::{FileSpan, StoreChanges},
 };
-use crate::{fingerprint::Fingerprint, lsh::Signature, state::FileId};
+use crate::{
+    fingerprint::Fingerprint,
+    lsh::{Signature, SignatureSegment},
+    state::FileId,
+};
 
 /// Shrinks `vec` to its live length whenever it retains unused capacity
 /// ([LIVE-SCHEDULER-HEAP-STEADY]).
@@ -73,7 +77,7 @@ pub(super) struct CorpusStore {
     /// order — so a parallel build never merges the multi-GB
     /// population into one vector
     /// ([PERF-FLUTTER-TODO-MEMORY]).
-    signatures: Vec<Vec<Signature>>,
+    signatures: Vec<SignatureSegment>,
     /// Discovery's exact-copy anchors over these fingerprints.
     anchors: ComparisonAnchors,
     /// [PIPELINE-INCREMENTAL-ANALYSIS-PAIRS] What changed since the last
@@ -89,12 +93,12 @@ impl CorpusStore {
     pub(super) fn from_flat_parts(
         entries: Vec<StoreEntry>,
         fingerprints: Vec<Fingerprint>,
-        signatures: Vec<Vec<Signature>>,
+        signatures: impl IntoIterator<Item = impl Into<SignatureSegment>>,
     ) -> Self {
         Self {
             entries,
             fingerprints,
-            signatures,
+            signatures: signatures.into_iter().map(Into::into).collect(),
             anchors: ComparisonAnchors::default(),
             changes: StoreChanges::default(),
         }
@@ -171,9 +175,8 @@ impl CorpusStore {
         self.fingerprints.reserve_exact(fingerprints.len());
         drop(self.fingerprints.splice(offset..offset, fingerprints));
         reclaim_vec_slack(&mut self.fingerprints);
-        // An incremental upsert splices into the file's owning segment;
-        // a file whose segment is unknown (first live edit on a
-        // segment store) appends a fresh one in sort position.
+        // An incremental upsert splices into the segment its offset
+        // touches; only an empty store opens a fresh one.
         self.splice_signatures(offset, signatures);
         self.entries.insert(position, entry);
     }
@@ -220,9 +223,7 @@ impl CorpusStore {
     /// The signature population as an indexed view over the segments.
     /// The view borrows this store.
     pub(super) fn signatures(&self) -> crate::lsh::SignatureIndex<'_> {
-        crate::lsh::SignatureIndex::from_segments(
-            self.signatures.iter().map(std::vec::Vec::as_slice),
-        )
+        crate::lsh::SignatureIndex::from_stored(&self.signatures)
     }
 
     /// Drops `count` signatures at flat `offset` — a contiguous run
@@ -234,9 +235,7 @@ impl CorpusStore {
     /// ([LIVE-SCHEDULER-HEAP-STEADY]).
     fn drain_signatures(&mut self, offset: usize, count: usize) {
         if let Some((segment, within)) = self.segment_mut_holding(offset) {
-            let stop = within.saturating_add(count).min(segment.len());
-            drop(segment.drain(within..stop));
-            reclaim_vec_slack(segment);
+            segment.drain(within..within.saturating_add(count));
         }
         self.signatures.retain(|segment| !segment.is_empty());
         reclaim_vec_slack(&mut self.signatures);
@@ -245,7 +244,7 @@ impl CorpusStore {
     /// The segment containing flat `offset`, and the offset within it.
     /// A file's records are contiguous inside one segment — upserts and
     /// removals always land on file boundaries.
-    fn segment_mut_holding(&mut self, offset: usize) -> Option<(&mut Vec<Signature>, usize)> {
+    fn segment_mut_holding(&mut self, offset: usize) -> Option<(&mut SignatureSegment, usize)> {
         let mut cursor = 0_usize;
         for segment in &mut self.signatures {
             let end = cursor.saturating_add(segment.len());
@@ -271,16 +270,32 @@ impl CorpusStore {
         if incoming.is_empty() {
             return;
         }
-        match self.segment_mut_holding(offset) {
-            Some((segment, within)) => {
-                segment.reserve_exact(incoming.len());
-                drop(segment.splice(within..within, incoming));
-                reclaim_vec_slack(segment);
-            }
-            // Past every segment: a brand-new file at the end of the
-            // sort order takes a fresh segment.
-            None => self.signatures.push(incoming),
+        match self.segment_mut_taking(offset) {
+            Some((segment, within)) => segment.splice(within, incoming),
+            None => self
+                .signatures
+                .push(SignatureSegment::from_signatures(incoming)),
         }
+    }
+
+    /// The segment an insertion at flat `offset` joins, and the offset
+    /// within it: the earliest one the offset touches, its end included.
+    /// A file on a segment boundary therefore always rejoins the same
+    /// segment, and the last file never opens one of its own, so which
+    /// segments exist follows the files held and never the order they
+    /// were edited in: a segment per edit order would each pool its own
+    /// copy of signatures the others share ([LSH-SIGNATURE-INTERN],
+    /// [LIVE-SCHEDULER-HEAP-STEADY]). `None` only when no segment exists.
+    fn segment_mut_taking(&mut self, offset: usize) -> Option<(&mut SignatureSegment, usize)> {
+        let mut cursor = 0_usize;
+        for segment in &mut self.signatures {
+            let end = cursor.saturating_add(segment.len());
+            if offset <= end {
+                return Some((segment, offset.saturating_sub(cursor)));
+            }
+            cursor = end;
+        }
+        None
     }
 
     /// Entry position of `file_id`, if the file is live.

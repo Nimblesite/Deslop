@@ -22,15 +22,26 @@
 //! never written down — have no lexical enclosing type to resolve, so
 //! they fail open: no proof, no suppression, no false negative.
 
-use std::{
-    collections::{HashMap, HashSet, VecDeque},
-    hash::BuildHasher,
-};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+#[cfg(test)]
+use std::hash::BuildHasher;
 
 use tree_sitter::Node;
 
-use super::{function_kinds, snippets::ParseCache};
+mod job;
+pub(super) use job::ContractBuildJob;
+
+use super::{
+    function_kinds,
+    snippets::{parse_language_source, ParseCache},
+};
 use crate::{ast::named_children, state::FileId};
+
+/// Files processed per claimed chunk in [`ContractBuildJob`].
+const CONTRACT_CHUNK_FILES: usize = 16;
+
+/// Extracted declarer rows for one file: `(type_name, bases, members)`.
+type DeclarerRow = (Vec<u8>, Vec<Vec<u8>>, Vec<Vec<u8>>);
 
 /// Node kinds that declare a type whose members can be forced to a
 /// shared signature.
@@ -110,29 +121,54 @@ pub(super) struct ContractIndex {
 }
 
 impl ContractIndex {
-    /// Indexes every file in the report written in `language`. Files in
-    /// other languages are skipped: a Python `Sink` and a C# `Sink` are
-    /// unrelated contracts, and parsing either with the other's grammar
-    /// would poison the shared per-file tree cache.
-    pub(super) fn build<S: BuildHasher>(
+    /// An empty index declaring no types.
+    fn empty() -> Self {
+        Self {
+            types: HashMap::new(),
+        }
+    }
+
+    /// Merges ordered per-chunk declarer rows into one index.
+    fn from_chunks(chunks: Vec<Vec<DeclarerRow>>) -> Self {
+        let mut index = Self::empty();
+        for (name, bases, members) in chunks.into_iter().flatten() {
+            let facts = index.types.entry(name).or_default();
+            facts.bases.extend(bases);
+            facts.members.extend(members);
+        }
+        index
+    }
+
+    /// Cooperative multi-worker contract-index build helper for differential tests.
+    #[cfg(test)]
+    pub(super) fn build<S: BuildHasher + Sync>(
         sources: &HashMap<FileId, Vec<u8>>,
         file_languages: &HashMap<FileId, &'static str, S>,
         language: &'static str,
         cache: &ParseCache,
+    ) -> std::sync::Arc<Self> {
+        let slots = [0_usize, 1, 2, 3];
+        let _results = crate::shard::map_chunks(
+            slots.chunks(1),
+            4,
+            || (),
+            |(), _: &[usize]| cache.contracts(sources, file_languages, language),
+        );
+        cache.contracts(sources, file_languages, language)
+    }
+
+    /// Serial contract-index builder for differential parity tests.
+    #[cfg(test)]
+    pub(super) fn build_serial(
+        files: &[(FileId, &[u8])],
+        language: &'static str,
+        cache: &ParseCache,
     ) -> Self {
-        let mut index = Self {
-            types: HashMap::new(),
-        };
-        for (file_id, source) in sources {
-            if file_languages.get(file_id) != Some(&language) {
-                continue;
-            }
-            let parsed = cache.tree_for(*file_id, language, source);
-            if let Some(tree) = parsed {
-                index.index_tree(tree.root_node(), source, language);
-            }
-        }
-        index
+        let rows: Vec<Vec<DeclarerRow>> = files
+            .iter()
+            .map(|&(file_id, source)| extract_file_declarers(file_id, source, language, cache))
+            .collect();
+        Self::from_chunks(rows)
     }
 
     /// True when `method` is declared by any transitive base of `bases`.
@@ -155,34 +191,49 @@ impl ContractIndex {
         }
         false
     }
-
-    /// Records every declarer in one file's CST.
-    fn index_tree(&mut self, root: Node<'_>, source: &[u8], language: &'static str) {
-        let mut stack = vec![root];
-        while let Some(node) = stack.pop() {
-            if is_declarer(node.kind()) {
-                self.record(node, source, language);
-            }
-            stack.extend(named_children(node));
-        }
-    }
-
-    /// Merges one declarer's bases and member names into the index.
-    fn record(&mut self, declarer: Node<'_>, source: &[u8], language: &'static str) {
-        let Some(name) = declared_type_name(declarer, source) else {
-            return;
-        };
-        let facts = self.types.entry(name.to_vec()).or_default();
-        facts.bases.extend(declared_bases(declarer, source));
-        for member in member_names(declarer, source, language) {
-            let _existing = facts.members.insert(member);
-        }
-    }
 }
 
 /// True for a node kind that declares a type or a contract.
 fn is_declarer(kind: &str) -> bool {
     CONTAINER_KINDS.contains(&kind) || DECLARER_ONLY_KINDS.contains(&kind)
+}
+
+/// Extracts every declarer's `(name, bases, members)` from one file, reusing a
+/// cached tree when resident and otherwise parsing directly without LRU churn.
+fn extract_file_declarers(
+    file_id: FileId,
+    source: &[u8],
+    language: &'static str,
+    cache: &ParseCache,
+) -> Vec<DeclarerRow> {
+    if let Some(tree) = cache.cached_tree(file_id) {
+        return collect_tree_declarers(tree.root_node(), source, language);
+    }
+    parse_language_source(language, source)
+        .map_or_default(|tree| collect_tree_declarers(tree.root_node(), source, language))
+}
+
+/// Walks `root` to collect `(name, bases, members)` rows for every declarer.
+fn collect_tree_declarers(
+    root: Node<'_>,
+    source: &[u8],
+    language: &'static str,
+) -> Vec<DeclarerRow> {
+    let mut rows = Vec::new();
+    let mut stack = vec![root];
+    while let Some(node) = stack.pop() {
+        if is_declarer(node.kind()) {
+            if let Some(name) = declared_type_name(node, source) {
+                rows.push((
+                    name.to_vec(),
+                    declared_bases(node, source),
+                    member_names(node, source, language),
+                ));
+            }
+        }
+        stack.extend(named_children(node));
+    }
+    rows
 }
 
 /// The nearest type declaration `function` is declared inside, or `None`
@@ -296,4 +347,88 @@ pub(super) fn function_name_node(function: Node<'_>) -> Option<Node<'_>> {
     named_children(signature)
         .into_iter()
         .find_map(|child| child.child_by_field_name("name"))
+}
+
+/// Order-independent contract facts one file contributes to [`ContractIndex`].
+#[derive(Default, PartialEq, Eq)]
+struct CanonicalTypeFacts {
+    /// Distinct simple names of declared bases.
+    bases: BTreeSet<Vec<u8>>,
+    /// Distinct simple names of declared members.
+    members: BTreeSet<Vec<u8>>,
+}
+
+/// Extracts canonical contract facts for one source file in `language`.
+fn file_contract_facts(
+    language: &'static str,
+    source: &[u8],
+) -> BTreeMap<Vec<u8>, CanonicalTypeFacts> {
+    let Some(tree) = parse_language_source(language, source) else {
+        return BTreeMap::new();
+    };
+    let mut facts: BTreeMap<Vec<u8>, CanonicalTypeFacts> = BTreeMap::new();
+    for (name, bases, members) in collect_tree_declarers(tree.root_node(), source, language) {
+        let entry = facts.entry(name).or_default();
+        entry.bases.extend(bases);
+        entry.members.extend(members);
+    }
+    facts
+}
+
+/// Languages whose corpus-wide [`ContractIndex`] changed when one file
+/// transitioned from `before` to `after` (#616).
+///
+/// Editing a method body without adding, removing, or renaming any declared
+/// type, base, or member returns an empty list so unchanged polymorphic
+/// verdicts stay provably sound across live edits.
+pub(crate) fn contract_languages_changed(
+    before: Option<(&'static str, &[u8])>,
+    after: Option<(&'static str, &[u8])>,
+) -> Vec<&'static str> {
+    if let (Some((old_lang, old_src)), Some((new_lang, new_src))) = (before, after) {
+        if old_lang == new_lang {
+            let changed =
+                file_contract_facts(old_lang, old_src) != file_contract_facts(new_lang, new_src);
+            return if changed { vec![new_lang] } else { Vec::new() };
+        }
+    }
+    [before, after]
+        .into_iter()
+        .flatten()
+        .filter_map(|(lang, src)| (!file_contract_facts(lang, src).is_empty()).then_some(lang))
+        .collect()
+}
+
+#[cfg(test)]
+mod diff_tests {
+    use super::contract_languages_changed;
+
+    #[test]
+    fn body_only_edit_leaves_contract_languages_clean() {
+        let before = b"class Foo(Base):\n    def work(self, x):\n        return x + 1\n";
+        let after = b"class Foo(Base):\n    def work(self, x):\n        return x * 9\n";
+        assert_eq!(
+            contract_languages_changed(Some(("python", before)), Some(("python", after))),
+            Vec::<&str>::new()
+        );
+    }
+
+    #[test]
+    fn method_rename_and_file_deletion_mark_contract_language_dirty() {
+        let before = b"class Base:\n    def record_entry(self):\n        pass\n";
+        let renamed = b"class Base:\n    def archived_entry(self):\n        pass\n";
+        assert_eq!(
+            contract_languages_changed(Some(("python", before)), Some(("python", renamed))),
+            vec!["python"]
+        );
+        assert_eq!(
+            contract_languages_changed(Some(("python", before)), None),
+            vec!["python"]
+        );
+        let free_fn = b"def helper(x):\n    return x + 1\n";
+        assert_eq!(
+            contract_languages_changed(Some(("python", free_fn)), None),
+            Vec::<&str>::new()
+        );
+    }
 }

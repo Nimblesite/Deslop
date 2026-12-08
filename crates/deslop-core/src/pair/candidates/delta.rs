@@ -29,12 +29,25 @@ use super::{
 };
 use crate::{
     fingerprint::Fingerprint,
-    lsh::{
-        band_key, emit_sorted_star, BandKey, Signature, SignatureLookup, SignatureSlot, BANDS,
-        ROWS_PER_BAND,
-    },
+    lsh::{band_key, emit_sorted_star, BandKey, Signature, SignatureLookup, SignatureSlot, BANDS},
     state::FileId,
 };
+
+#[path = "delta/scan.rs"]
+mod scan;
+
+/// Result of incremental candidate pairing after an edit: surviving pairs,
+/// count of records fed to re-pairing, and unchanged record indices whose
+/// unchanged-to-unchanged incident pair set actually changed.
+#[derive(Debug, Default)]
+pub(crate) struct EditedPairs {
+    /// Kept pairs with source bitmasks in `(left, right)` order.
+    pub(crate) sourced: SourcedPairs,
+    /// Records whose pairs were recomputed (changed records plus moved unchanged).
+    pub(crate) fed: usize,
+    /// Unchanged record indices whose unchanged-to-unchanged pairs entered or left.
+    pub(crate) unsettled: Vec<usize>,
+}
 
 /// A kept pair as `(left, right, source bits)`, `left < right`.
 pub(crate) type SourcedKey = (usize, usize, u64);
@@ -117,10 +130,10 @@ impl<S: BuildHasher> EditedCorpus<'_, S> {
 /// the previous kept pairs re-indexed into this corpus, sorted, none
 /// touching a changed file — and the dirty buckets alone. Returns the
 /// pairs and the records that were re-paired, in index order.
-pub(crate) fn candidate_pairs_after_edit<S: BuildHasher>(
+pub(crate) fn candidate_pairs_after_edit<S: BuildHasher + Sync>(
     corpus: &EditedCorpus<'_, S>,
     carried: Vec<SourcedKey>,
-) -> (SourcedPairs, Vec<usize>) {
+) -> Result<EditedPairs, crate::CoreError> {
     let builder = PairBuilder::new(
         corpus.fingerprints,
         corpus.signatures,
@@ -133,8 +146,8 @@ pub(crate) fn candidate_pairs_after_edit<S: BuildHasher>(
     let mut book = SourceBook::new(carried);
     restar_structural(corpus, &builder, &changed, &mut book);
     let structural_scanned = book.scanned;
-    restar_bands(corpus, &builder, &changed, &mut book);
-    book.finish(&builder, structural_scanned)
+    restar_bands(corpus, &builder, &changed, &mut book)?;
+    book.finish(corpus, &builder, &changed, structural_scanned)
 }
 
 /// Re-stars every structural bucket a changed record left or joined.
@@ -154,21 +167,23 @@ fn restar_structural<S: BuildHasher>(
     }
 }
 
-/// Re-stars every band group a changed record left or joined.
-fn restar_bands<S: BuildHasher>(
+/// Re-stars every band group a changed record left or joined, discovered in
+/// one parallel pass over the signature store.
+fn restar_bands<S: BuildHasher + Sync>(
     corpus: &EditedCorpus<'_, S>,
     builder: &PairBuilder<'_, S>,
     changed: &[usize],
     book: &mut SourceBook,
-) {
+) -> Result<(), crate::CoreError> {
     let rule = |members: &[usize], emit: &mut dyn FnMut(usize, usize)| {
         emit_sorted_star(members, emit);
     };
-    for band in 0..BANDS {
-        for group in band_groups(corpus, band, changed) {
+    for (band, groups) in scan::collect_dirty_band_groups(corpus, changed)? {
+        for group in groups {
             book.restar(corpus, builder, band_source(band), &group, &rule);
         }
     }
+    Ok(())
 }
 
 /// The members of every structural bucket a changed record left or
@@ -193,36 +208,9 @@ fn structural_groups<S: BuildHasher>(
     buckets.into_values().collect()
 }
 
-/// The members of every `band` group a changed record left or joined,
-/// each group in index order. Rows are filtered on the key's first row
-/// before the full key is built.
-fn band_groups<S: BuildHasher>(
-    corpus: &EditedCorpus<'_, S>,
-    band: usize,
-    changed: &[usize],
-) -> Vec<Vec<usize>> {
-    let dirty = dirty_band_keys(corpus, band, changed);
-    let first_rows: HashSet<SignatureSlot> = dirty.iter().filter_map(first_row).collect();
-    let row = band.saturating_mul(ROWS_PER_BAND);
-    let members = (0..corpus.signatures.len())
-        .filter_map(|index| Some((index, corpus.signatures.signature(index)?)))
-        .filter(|(_, signature)| {
-            signature
-                .get(row)
-                .is_some_and(|value| first_rows.contains(value))
-        })
-        .map(|(index, signature)| (index, band_key(signature, band)))
-        .filter(|(_, key)| dirty.contains(key));
-    let mut groups: BTreeMap<BandKey, Vec<usize>> = BTreeMap::new();
-    for (index, key) in members {
-        groups.entry(key).or_default().push(index);
-    }
-    groups.into_values().collect()
-}
-
 /// The `band` keys of the records the edit removed and of every record
 /// the changed files now hold.
-fn dirty_band_keys<S: BuildHasher>(
+pub(super) fn dirty_band_keys<S: BuildHasher>(
     corpus: &EditedCorpus<'_, S>,
     band: usize,
     changed: &[usize],
@@ -238,7 +226,7 @@ fn dirty_band_keys<S: BuildHasher>(
 }
 
 /// A band key's first row, the cheap filter applied before a member's full key is built.
-fn first_row(key: &BandKey) -> Option<SignatureSlot> {
+pub(super) fn first_row(key: &BandKey) -> Option<SignatureSlot> {
     key.first_chunk::<{ size_of::<SignatureSlot>() }>()
         .map(|bytes| SignatureSlot::from_le_bytes(*bytes))
 }
@@ -330,32 +318,66 @@ impl SourceBook {
         }
     }
 
-    /// Every pair some source still emits, constructed and in key order.
-    fn finish<S: BuildHasher>(
+    /// Every pair some source still emits, constructed and in key order,
+    /// alongside the unchanged record indices whose unchanged-to-unchanged
+    /// pair set changed.
+    fn finish<S: BuildHasher + Sync>(
         self,
+        corpus: &EditedCorpus<'_, S>,
         builder: &PairBuilder<'_, S>,
+        changed: &[usize],
         structural_scanned: u64,
-    ) -> (SourcedPairs, Vec<usize>) {
+    ) -> Result<EditedPairs, crate::CoreError> {
+        let unsettled = self.moved_unchanged_endpoints(corpus);
+        let fed = changed.len().saturating_add(unsettled.len());
         tracing::info!(
-            re_paired = self.members.len(),
+            re_paired = fed,
+            dirty_members = self.members.len(),
+            unsettled = unsettled.len(),
             structural_scanned,
             "pairs: re-paired after edit"
         );
-        let mut re_paired: Vec<usize> = self.members.iter().copied().collect();
-        re_paired.sort_unstable();
         let lsh_scanned = self.scanned.saturating_sub(structural_scanned);
-        let (pairs, sources): (Vec<CandidatePair>, Vec<u64>) = self
-            .live_rows()
-            .into_iter()
-            .filter_map(|(left, right, mask)| builder.admit((left, right)).map(|pair| (pair, mask)))
-            .unzip();
+        let rows = self.live_rows();
+        let sourced = scan::resolve_live_rows(&rows, builder)?;
         tracing::info!(
             footprint_mib = crate::observe::footprint_mib(),
-            kept = pairs.len(),
+            kept = sourced.pairs.len(),
             lsh_scanned,
             "pairs: post-lsh"
         );
-        (SourcedPairs { pairs, sources }, re_paired)
+        Ok(EditedPairs {
+            sourced,
+            fed,
+            unsettled,
+        })
+    }
+
+    /// Unchanged record indices whose unchanged-to-unchanged incident pairs
+    /// entered (`added` with non-zero mask) or vanished (`carried` with mask 0).
+    /// Pairs touching a changed file never enter `ExactClones` for an unchanged
+    /// file pair and never alter an unchanged family's membership unnoticed.
+    fn moved_unchanged_endpoints<S: BuildHasher>(
+        &self,
+        corpus: &EditedCorpus<'_, S>,
+    ) -> Vec<usize> {
+        let mut endpoints: Vec<usize> = self
+            .carried
+            .iter()
+            .filter(|(_, _, mask)| *mask == 0)
+            .flat_map(|&(left, right, _)| [left, right])
+            .chain(
+                self.added
+                    .iter()
+                    .filter(|&(&(left, right), &mask)| {
+                        mask != 0 && !corpus.is_changed(left) && !corpus.is_changed(right)
+                    })
+                    .flat_map(|(&(left, right), _)| [left, right]),
+            )
+            .collect();
+        endpoints.sort_unstable();
+        endpoints.dedup();
+        endpoints
     }
 
     /// The rows some source still emits, in key order.

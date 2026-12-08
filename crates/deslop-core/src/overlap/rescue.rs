@@ -155,10 +155,7 @@ impl<'a, S: BuildHasher, L: BuildHasher> RescueContext<'a, S, L> {
 /// The `None` arm is compile-time dead: the literal is non-zero, and
 /// [`std::num::NonZeroUsize::new`] is the only stable way to say so in a
 /// `const` without `unsafe`.
-const MIN_SHARD_WORK: NonZeroUsize = match NonZeroUsize::new(4_096) {
-    Some(floor) => floor,
-    None => NonZeroUsize::MIN,
-};
+const MIN_SHARD_WORK: NonZeroUsize = crate::shard::floor(4_096);
 
 /// Candidate pairs per claimed chunk. Small enough that a worker which
 /// draws a run of expensive endpoints cannot hold the stage open, large

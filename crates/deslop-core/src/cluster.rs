@@ -139,10 +139,7 @@ const MIN_REPORTABLE_MEMBERS: usize = 2;
 /// Fewest fused clusters per worker worth sharding the fold for: below
 /// it the thread spawn and a worker's cold memo set cost more than the
 /// clusters it would fold ([`crate::shard::worker_count`]).
-const FOLD_SHARD_MIN_CLUSTERS: NonZeroUsize = match NonZeroUsize::new(256) {
-    Some(floor) => floor,
-    None => NonZeroUsize::MIN,
-};
+const FOLD_SHARD_MIN_CLUSTERS: NonZeroUsize = crate::shard::floor(256);
 
 /// Fused clusters per claimed chunk: small enough that one family of
 /// hundreds of members cannot hold the stage open on one worker, large

@@ -31,12 +31,13 @@ use std::{
 };
 
 use super::{
-    all_occurrences_overlap, log_subsumption, strictly_encloses,
-    survivor::{outranks, same_region_survivor, Preference},
+    log_subsumption,
+    straddle::{remove_straddlers, straddling_pairs},
+    survivor::{outranks, same_region_survivor_prepared, Preference, PreparedView},
     tally::SubsumeTally,
     Cluster,
 };
-use crate::{cluster::copied_runs::copied_union, state::FileId};
+use crate::state::FileId;
 
 /// The views over one file set, in rank order, with the same-region
 /// preference between every pair that has one.
@@ -48,6 +49,9 @@ pub(super) struct Region<'a> {
     /// Whether each view names every file once, so geometric straddles
     /// have an unambiguous occurrence pairing.
     unique_files: Vec<bool>,
+    /// Per-view `(min_start, max_end)` in the file set's shared anchor file,
+    /// reused by both initial edge sweep and straddle-pair sweep.
+    anchor_spans: Option<Vec<(usize, usize)>>,
     /// `beaters[view]`: views that re-describe `view` and outrank it.
     beaters: Vec<Vec<usize>>,
     /// `beaten[view]`: views that `view` re-describes and outranks.
@@ -55,8 +59,48 @@ pub(super) struct Region<'a> {
 }
 
 impl<'a> Region<'a> {
-    /// Evaluates every pair of `views` once and records who outranks whom.
+    /// Evaluates every potentially overlapping pair of `views` via a 1D
+    /// interval sweep over the file set's anchor file, pruning pairs whose
+    /// anchor-file spans cannot touch ([PIPELINE-CLUSTER-SUBSUME], #700/#616).
     pub(super) fn new(
+        views: Vec<&'a Cluster>,
+        tally: &mut SubsumeTally,
+        sources: &'a HashMap<FileId, Vec<u8>>,
+    ) -> Self {
+        let prepared: Vec<PreparedView<'a>> =
+            views.iter().map(|view| PreparedView::new(view)).collect();
+        let unique_files = prepared.iter().map(|view| view.unique_files).collect();
+        let count = views.len();
+        let spans = anchor_sweep_spans(&prepared);
+        let anchor_spans = spans.as_ref().map(|sorted| {
+            let mut by_view = vec![(0_usize, 0_usize); count];
+            for &(start, end, idx) in sorted {
+                if let Some(slot) = by_view.get_mut(idx) {
+                    *slot = (start, end);
+                }
+            }
+            by_view
+        });
+        let mut region = Self {
+            views,
+            sources,
+            unique_files,
+            anchor_spans,
+            beaters: vec![Vec::new(); count],
+            beaten: vec![Vec::new(); count],
+        };
+        if let Some(spans) = spans {
+            region.connect_sweep(&spans, &prepared, tally);
+        } else {
+            region.connect_all(&prepared, tally);
+        }
+        region.sort_edges();
+        region
+    }
+
+    /// Reference `O(N^2)` construction for differential parity tests.
+    #[cfg(test)]
+    pub(super) fn new_brute_force_for_test(
         views: Vec<&'a Cluster>,
         tally: &mut SubsumeTally,
         sources: &'a HashMap<FileId, Vec<u8>>,
@@ -64,35 +108,93 @@ impl<'a> Region<'a> {
         let count = views.len();
         let unique_files = views
             .iter()
-            .map(|view| one_occurrence_per_file(&view.members))
+            .map(|view| super::survivor::PreparedView::new(view).unique_files)
             .collect();
         let mut region = Self {
             views,
             sources,
             unique_files,
+            anchor_spans: None,
             beaters: vec![Vec::new(); count],
             beaten: vec![Vec::new(); count],
         };
         for first in 0..count {
             for second in first.saturating_add(1)..count {
-                region.connect(first, second, tally);
+                if let Some((left, right)) = region.pair(first, second) {
+                    let pref = super::survivor::same_region_survivor(left, right);
+                    tally.evaluated(pref);
+                    region.record_preference(first, second, pref);
+                }
             }
         }
         region
     }
 
-    /// Records the survivor of `first` and `second`, when they describe
-    /// the same duplication.
-    fn connect(&mut self, first: usize, second: usize, tally: &mut SubsumeTally) {
-        let Some((left, right)) = self.pair(first, second) else {
+    /// Sweep-line over `spans` sorted by `(min_start, max_end, index)`.
+    fn connect_sweep(
+        &mut self,
+        spans: &[(usize, usize, usize)],
+        prepared: &[PreparedView<'a>],
+        tally: &mut SubsumeTally,
+    ) {
+        for (pos, &(_, left_end, left_idx)) in spans.iter().enumerate() {
+            for &(right_start, _, right_idx) in
+                spans.get(pos.saturating_add(1)..).unwrap_or_default()
+            {
+                if right_start > left_end {
+                    break;
+                }
+                let (first, second) = if left_idx < right_idx {
+                    (left_idx, right_idx)
+                } else {
+                    (right_idx, left_idx)
+                };
+                self.connect_prepared(first, second, prepared, tally);
+            }
+        }
+    }
+
+    /// Fallback all-pairs connection when views do not share a common anchor file.
+    fn connect_all(&mut self, prepared: &[PreparedView<'a>], tally: &mut SubsumeTally) {
+        for first in 0..prepared.len() {
+            for second in first.saturating_add(1)..prepared.len() {
+                self.connect_prepared(first, second, prepared, tally);
+            }
+        }
+    }
+
+    /// Records the survivor of `first` and `second` from pre-sorted views.
+    fn connect_prepared(
+        &mut self,
+        first: usize,
+        second: usize,
+        prepared: &[PreparedView<'a>],
+        tally: &mut SubsumeTally,
+    ) {
+        let Some((left, right)) = prepared.get(first).zip(prepared.get(second)) else {
             return;
         };
-        let preference = same_region_survivor(left, right);
+        let preference = same_region_survivor_prepared(left, right);
         tally.evaluated(preference);
+        self.record_preference(first, second, preference);
+    }
+
+    /// Inserts the directed edge implied by `preference`.
+    fn record_preference(&mut self, first: usize, second: usize, preference: Preference) {
         match preference {
             Preference::First => self.edge(first, second),
             Preference::Second => self.edge(second, first),
             Preference::Neither => {}
+        }
+    }
+
+    /// Keeps adjacency lists in deterministic index order after sweep insertion.
+    fn sort_edges(&mut self) {
+        for list in &mut self.beaters {
+            list.sort_unstable();
+        }
+        for list in &mut self.beaten {
+            list.sort_unstable();
         }
     }
 
@@ -122,135 +224,42 @@ impl<'a> Region<'a> {
     }
 
     /// Both clusters, when both positions exist.
-    fn pair(&self, first: usize, second: usize) -> Option<(&'a Cluster, &'a Cluster)> {
+    pub(super) fn pair(&self, first: usize, second: usize) -> Option<(&'a Cluster, &'a Cluster)> {
         Some((*self.views.get(first)?, *self.views.get(second)?))
     }
 
     /// Whether each occurrence of this view has a distinct file identity.
-    fn unambiguous(&self, view: usize) -> bool {
+    pub(super) fn unambiguous(&self, view: usize) -> bool {
         self.unique_files.get(view).copied().unwrap_or(false)
     }
 
-    /// [PIPELINE-CLUSTER-SUBSUME-STRADDLE] Which overlapping window lacks
-    /// copied-overhang evidence when a third view lies inside both.
-    /// Same-file repeated members have no unambiguous geometric pairing.
-    fn straddle(&self, first: usize, second: usize) -> Option<Straddle> {
-        let (left, right) = self.pair(first, second)?;
-        if copied_union(&left.members, &right.members, self.sources) {
-            return None;
-        }
-        if !self.has_straddle_core(first, second, left, right) {
-            return None;
-        }
-        Straddle::from_support(
-            self.has_exclusive_copy(first, second, left, right),
-            self.has_exclusive_copy(second, first, right, left),
-        )
+    /// Ranked views in this file-set region.
+    pub(super) fn views(&self) -> &[&'a Cluster] {
+        &self.views
     }
 
-    /// Geometric overlap plus an admitted copy strictly inside both windows.
-    fn has_straddle_core(
-        &self,
-        first: usize,
-        second: usize,
-        left: &Cluster,
-        right: &Cluster,
-    ) -> bool {
-        self.unambiguous(first)
-            && self.unambiguous(second)
-            && all_occurrences_overlap(&left.members, &right.members)
-            && all_occurrences_overlap(&right.members, &left.members)
-            && self.has_nested_core(first, second, left, right)
+    /// Corpus source bytes for copied-union straddle checks.
+    pub(super) const fn sources(&self) -> &'a HashMap<FileId, Vec<u8>> {
+        self.sources
     }
 
-    /// Whether a third view is nested in both candidate windows.
-    fn has_nested_core(
-        &self,
-        first: usize,
-        second: usize,
-        left: &Cluster,
-        right: &Cluster,
-    ) -> bool {
-        self.views.iter().enumerate().any(|(index, core)| {
-            index != first
-                && index != second
-                && self.unambiguous(index)
-                && strictly_encloses(&left.members, &core.members)
-                && strictly_encloses(&right.members, &core.members)
-        })
-    }
-
-    /// Whether a clone proves copied content outside the rival window.
-    fn has_exclusive_copy(
-        &self,
-        outer_index: usize,
-        rival_index: usize,
-        outer: &Cluster,
-        rival: &Cluster,
-    ) -> bool {
-        self.views.iter().enumerate().any(|(index, witness)| {
-            index != outer_index
-                && index != rival_index
-                && self.unambiguous(index)
-                && exclusive_clone(outer, rival, witness)
-        })
+    /// Per-view anchor-file `(min_start, max_end)` bounds when all views share one.
+    pub(super) fn anchor_spans(&self) -> Option<&[(usize, usize)]> {
+        self.anchor_spans.as_deref()
     }
 }
 
-/// A real clone covers only bytes the rival window does not include.
-fn exclusive_clone(outer: &Cluster, rival: &Cluster, witness: &Cluster) -> bool {
-    witness.kind.is_clone()
-        && strictly_encloses(&outer.members, &witness.members)
-        && witness
-            .members
-            .iter()
-            .all(|member| rival.members.iter().all(|other| !member.overlaps(other)))
-}
-
-/// Which straddling window lacks independently copied overhang content.
-#[derive(Clone, Copy)]
-enum Straddle {
-    /// Only the first window lacks copied-overhang evidence.
-    First,
-    /// Only the second window lacks copied-overhang evidence.
-    Second,
-    /// Neither window has copied-overhang evidence.
-    Both,
-}
-
-impl Straddle {
-    /// Converts the two copied-overhang verdicts into removals.
-    fn from_support(first: bool, second: bool) -> Option<Self> {
-        match (first, second) {
-            (true, true) => None,
-            (true, false) => Some(Self::Second),
-            (false, true) => Some(Self::First),
-            (false, false) => Some(Self::Both),
-        }
+/// Bounding spans in the shared anchor file sorted by `(start, end, index)`,
+/// or `None` when the views do not share a common anchor file.
+fn anchor_sweep_spans(prepared: &[PreparedView<'_>]) -> Option<Vec<(usize, usize, usize)>> {
+    let anchor = prepared.first()?.sorted.first()?.file_id;
+    let mut spans = Vec::with_capacity(prepared.len());
+    for (idx, view) in prepared.iter().enumerate() {
+        let (start, end) = view.file_span(anchor)?;
+        spans.push((start, end, idx));
     }
-
-    /// Returns the positions that must leave the published set.
-    fn removed(self, first: usize, second: usize) -> [Option<usize>; 2] {
-        match self {
-            Self::First => [Some(first), None],
-            Self::Second => [Some(second), None],
-            Self::Both => [Some(first), Some(second)],
-        }
-    }
-
-    /// Names the trace decision for the removal.
-    fn decision(self) -> &'static str {
-        match self {
-            Self::Both => "drop_both_straddle",
-            Self::First | Self::Second => "drop_unsupported_straddle",
-        }
-    }
-}
-
-/// One member per file makes overlap map each occurrence to one counterpart.
-fn one_occurrence_per_file(members: &[crate::fingerprint::Fingerprint]) -> bool {
-    let mut files = BTreeSet::new();
-    members.iter().all(|member| files.insert(member.file_id))
+    spans.sort_unstable();
+    Some(spans)
 }
 
 /// Resolves one region: the positions of its published views, in rank
@@ -266,45 +275,6 @@ pub(super) fn resolve(region: &Region<'_>, tally: &mut SubsumeTally) -> Vec<usiz
         tally.straddle_round(pairs.len());
         for (first, second, verdict) in pairs {
             remove_straddlers(region, &mut straddled, first, second, verdict);
-        }
-    }
-}
-
-/// Every pair of published views that straddles a third view, in rank
-/// order.
-fn straddling_pairs(region: &Region<'_>, published: &[usize]) -> Vec<(usize, usize, Straddle)> {
-    let mut pairs = Vec::new();
-    for (position, first) in published.iter().enumerate() {
-        let later = published
-            .get(position.saturating_add(1)..)
-            .unwrap_or_default();
-        for second in later {
-            if let Some(verdict) = region.straddle(*first, *second) {
-                pairs.push((*first, *second, verdict));
-            }
-        }
-    }
-    pairs
-}
-
-/// Removes unsupported straddlers; a supported complete copy remains.
-fn remove_straddlers(
-    region: &Region<'_>,
-    straddled: &mut [bool],
-    first: usize,
-    second: usize,
-    verdict: Straddle,
-) {
-    if let Some((left, right)) = region.pair(first, second) {
-        let (survivor, discarded) = match verdict {
-            Straddle::Second => (left, right),
-            Straddle::First | Straddle::Both => (right, left),
-        };
-        log_subsumption(survivor, discarded, verdict.decision());
-    }
-    for index in verdict.removed(first, second).into_iter().flatten() {
-        if let Some(slot) = straddled.get_mut(index) {
-            *slot = true;
         }
     }
 }

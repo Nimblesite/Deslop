@@ -83,6 +83,12 @@ impl SubsumeTally {
         self.report("cross-cluster subsumption complete", Some(survivors));
     }
 
+    /// Total pairs evaluated so far (work-counter perf gates, #700/#616).
+    #[cfg(test)]
+    pub(super) const fn evaluated_count(&self) -> u64 {
+        self.evaluated
+    }
+
     /// One aggregate record; counts and durations only.
     fn report(&self, message: &'static str, survivors: Option<usize>) {
         tracing::info!(

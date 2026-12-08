@@ -10,7 +10,7 @@
 //! corpus state — the audited flatten-per-render copy duplicated
 //! ~157 MiB of signature bytes alone on the benchmark corpus.
 
-use std::time::Instant;
+use std::{collections::HashSet, time::Instant};
 
 use super::{
     super::{
@@ -62,12 +62,19 @@ impl PipelineSession {
     ) -> Result<Report, CoreError> {
         let previous = self.pair_ledger.take();
         let changes = self.store.take_changes();
+        let dirty_contracts = std::mem::take(&mut self.dirty_contract_languages);
         // [LIVE-SCHEDULER-MEMORY-CEILING] Over the ceiling the previous
         // ledger is dropped here, before the pass allocates anything.
         let shed = self.over_memory_ceiling();
         let previous = previous.filter(|_| !shed);
-        let (report, ledger) =
-            self.render_pass(config, last_pass_stats, previous, shed, &changes)?;
+        let (report, ledger) = self.render_pass(
+            config,
+            last_pass_stats,
+            previous,
+            shed,
+            &changes,
+            dirty_contracts,
+        )?;
         self.pair_ledger = ledger;
         Ok(report)
     }
@@ -98,6 +105,7 @@ impl PipelineSession {
         previous: Option<PairLedger>,
         shed: bool,
         changes: &StoreChanges,
+        dirty_contracts: HashSet<&'static str>,
     ) -> Result<(Report, Option<PairLedger>), CoreError> {
         // [PIPELINE-INCREMENTAL-ANALYSIS-REUSE] Per-language signatures
         // arrive with the store — built at parse/load time, or attached
@@ -110,12 +118,6 @@ impl PipelineSession {
         // construction — no materialised pair vector, no per-pair
         // candidate objects for pairs the survival gate refuses.
         let mut ledger = StageLedger::default();
-        // One parse cache for the whole render: the noise split, the
-        // ranked build, and the report materialisation all key member
-        // analyses by `(file, range)`, so sharing the cache makes each
-        // analysis a single computation per run
-        // ([PERF-FLUTTER-TODO-CORPUS]).
-        let parse_cache = ParseCache::new();
         // [PIPELINE-INCREMENTAL-ANALYSIS-TREES] Trees parse on first use, so
         // an edit parses only the files whose pairs it re-measures.
         let trees = LazyTrees::new(&self.sources, &self.file_languages, &self.parsers);
@@ -126,7 +128,18 @@ impl PipelineSession {
             pair_ledger,
             fed,
             carried,
+            carried_noise,
         } = self.build_candidate_pairs(config, &signatures, previous, shed, changes, &trees)?;
+        // One parse cache for the whole render: the noise split, the
+        // ranked build, and the report materialisation all key member
+        // analyses by `(file, range)`, so sharing the cache makes each
+        // analysis a single computation per run ([PERF-FLUTTER-TODO-CORPUS]).
+        // Edit-taking sessions also carry noise/banner verdicts across edits (#616).
+        let parse_cache = if pair_ledger.is_some() {
+            ParseCache::carrying(carried_noise, changes.touched.clone(), dirty_contracts)
+        } else {
+            ParseCache::new()
+        };
         self.store.anchors().publish(&pairs, fingerprints);
         ledger.record("candidate_pairs", fed, pairs.len(), stage_started);
         // Rescue annotates exact high-overlap candidates before ranking
@@ -186,35 +199,64 @@ impl PipelineSession {
             "render complete"
         );
         ledger.log_summary();
-        let report = render_report(ReportInputs {
-            clusters: &clusters,
-            shape_families: &shape_families,
+        // The report reads clusters and sources, never the measuring
+        // state: the trees, the pair judge and the pre-rank clusters go
+        // before it is built, so the two never share the pass's peak
+        // ([LIVE-SCHEDULER-HEAP-PASS-PEAK]).
+        drop(judge);
+        drop(fused_clusters);
+        drop(informational_candidates);
+        drop(trees);
+        let report = self.render_final_report(
+            &clusters,
+            &shape_families,
+            embedding_outcome.provenance,
+            last_pass_stats,
+            &parse_cache,
+        )?;
+        let pair_ledger =
+            pair_ledger.map(|ledger| ledger.with_noise_cache(parse_cache.take_carried_noise()));
+        Ok((report, pair_ledger))
+    }
+
+    /// Assembles [`ReportInputs`] and renders the final ranked [`Report`].
+    fn render_final_report(
+        &self,
+        clusters: &[crate::cluster::Cluster],
+        shape_families: &[Vec<crate::fingerprint::Fingerprint>],
+        embedding_provenance: Option<crate::report::EmbeddingProvenance>,
+        cache_stats: CacheStats,
+        parse_cache: &ParseCache,
+    ) -> Result<Report, CoreError> {
+        let files_skipped = self
+            .skipped_files
+            .iter()
+            .map(|(path, reason)| crate::report::SkippedFile {
+                path: super::store::relative_path_key(path, &self.root)
+                    .display()
+                    .to_string(),
+                reason: reason.clone(),
+            })
+            .collect();
+        render_report(ReportInputs {
+            clusters,
+            shape_families,
             registry: &self.registry,
             file_languages: &self.file_languages,
             files_analysed: self.files_analysed,
-            files_skipped: self
-                .skipped_files
-                .iter()
-                .map(|(path, reason)| crate::report::SkippedFile {
-                    path: super::store::relative_path_key(path, &self.root)
-                        .display()
-                        .to_string(),
-                    reason: reason.clone(),
-                })
-                .collect(),
+            files_skipped,
             min_nodes: self.min_nodes,
             scan_root: &self.root,
             exclusion: &self.exclusion,
             parsers: &self.parsers,
-            embedding_provenance: embedding_outcome.provenance,
-            cache_stats: last_pass_stats,
+            embedding_provenance,
+            cache_stats,
             sources: &self.sources,
             analysed_lines: &self.analysed_lines,
             boilerplate_ranges: &self.boilerplate_ranges,
             diff: self.diff_scope.as_ref(),
-            parse_cache: &parse_cache,
-        })?;
-        Ok((report, pair_ledger))
+            parse_cache,
+        })
     }
 
     /// Runs the per-edge content gate, transitive closure and
@@ -293,7 +335,7 @@ impl PipelineSession {
         // ranked from exactly the occurrences it kept. A component the
         // noise filters do not suppress is handed on untouched.
         let stage_started = Instant::now();
-        let noise_input = fused_clusters.len();
+        let noise_total = fused_clusters.len();
         let fused_clusters = split_noise_verbatim_families(
             &fused_clusters,
             fingerprints,
@@ -301,6 +343,7 @@ impl PipelineSession {
             &self.file_languages,
             parse_cache,
         )?;
+        let noise_input = parse_cache.noise_splits_evaluated().unwrap_or(noise_total);
         ledger.record(
             "noise_verbatim_split",
             noise_input,
@@ -345,15 +388,17 @@ impl PipelineSession {
                 pair_ledger: None,
                 fed: signatures.len(),
                 carried: None,
+                carried_noise: None,
             });
         }
-        let live = self.live_pairs(previous, changes, signatures);
+        let live = self.live_pairs(previous, changes, signatures)?;
         Ok(PairingOutcome {
             pairs: live.pairs,
             embedding_outcome,
             pair_ledger: Some(live.ledger),
             fed: live.fed,
             carried: live.carried,
+            carried_noise: live.carried_noise,
         })
     }
 }
@@ -371,6 +416,8 @@ struct PairingOutcome {
     fed: usize,
     /// The previous render's per-pair verdicts this pass may reuse.
     carried: Option<CarriedVerdicts>,
+    /// The previous render's carried noise and banner verdicts (#616).
+    carried_noise: Option<crate::cluster_filters::CarriedNoiseCache>,
 }
 
 /// [CLONE-NOISE-VERBATIM-SUBGROUP-FAMILY] Stamps each admitted component

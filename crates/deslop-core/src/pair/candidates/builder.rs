@@ -88,6 +88,10 @@ pub(super) struct PairBuilder<'corpus, S: BuildHasher> {
     /// a pair suffers every time it collides in another band (a
     /// retained pair averages a dozen emissions on a corpus-scale run
     /// — pushing every one again is gigabytes of dead entries).
+    /// A key the guards refused is not remembered: refusal is a pure
+    /// function of the pair, so a later band re-derives it, where
+    /// remembering tens of millions of refused keys cost more heap than
+    /// every kept pair together ([PERF-FLUTTER-TODO-MEMORY]).
     kept_keys: std::collections::HashSet<u64>,
     /// Which sources emitted each kept pair, when the caller asked
     /// ([PIPELINE-INCREMENTAL-ANALYSIS-PAIRS]); `None` keeps the batch build as lean as before.
@@ -134,6 +138,12 @@ impl<'corpus, S: BuildHasher> PairBuilder<'corpus, S> {
             kept_keys: std::collections::HashSet::new(),
             sources: None,
         }
+    }
+
+    /// Keys the builder remembers having decided.
+    #[cfg(test)]
+    pub(super) fn remembered_keys(&self) -> usize {
+        self.kept_keys.len()
     }
 
     /// Records which sources emit each kept pair, for the live session's
@@ -342,11 +352,12 @@ impl<'corpus, S: BuildHasher> PairBuilder<'corpus, S> {
     pub(super) fn add_zero_evidence(&mut self, band: Option<usize>, left: usize, right: usize) {
         let key = packed_key(order(left, right));
         let source = band.map_or(0, band_source);
-        if !self.kept_keys.insert(key) {
+        if self.kept_keys.contains(&key) {
             self.note_source(key, source);
             return;
         }
         if let Some(pair) = self.admit(order(left, right)) {
+            let _new = self.kept_keys.insert(key);
             self.retain(key, pair, source);
         }
     }

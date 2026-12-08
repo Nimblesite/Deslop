@@ -87,6 +87,20 @@ fn source_paths(files: &[DiscoveredFile], buffers: &OpenBuffers) -> BTreeSet<Pat
         .collect()
 }
 
+/// Records any language whose corpus-wide contract facts changed (#616).
+fn record_contract_change(
+    dirty: &mut HashSet<&'static str>,
+    tracking: bool,
+    before: Option<(&'static str, &[u8])>,
+    after: Option<(&'static str, &[u8])>,
+) {
+    if tracking {
+        dirty.extend(crate::cluster_filters::contract_languages_changed(
+            before, after,
+        ));
+    }
+}
+
 impl PipelineSession {
     /// Applies one changed path: delete, update, or add. Reports whether
     /// the corpus actually moved, so a pass made entirely of paths the
@@ -182,9 +196,16 @@ impl PipelineSession {
         let _prev_lines = self.analysed_lines.insert(file_id, lines);
         let path_key = super::store::relative_path_key(&absolute, &self.root);
         self.store.upsert(file_id, path_key, cached);
-        let _prev_source = self.sources.insert(file_id, source);
+        let prev_source = self.sources.insert(file_id, source);
         let _prev_path = self.live_paths.insert(file_id, absolute);
-        let _prev_lang = self.file_languages.insert(file_id, language);
+        let prev_lang = self.file_languages.insert(file_id, language);
+        let after = self.sources.get(&file_id).map(|b| (language, b.as_slice()));
+        record_contract_change(
+            &mut self.dirty_contract_languages,
+            self.pair_ledger.is_some(),
+            prev_lang.zip(prev_source.as_deref()),
+            after,
+        );
         self.files_analysed = self.live_paths.len();
         Ok(CorpusEffect::Mutated)
     }
@@ -388,8 +409,14 @@ impl PipelineSession {
         let _removed_path = self.live_paths.remove(file_id);
         let _released = self.registry.release(file_id);
         let _removed_records = self.store.remove(file_id);
-        let _removed_source = self.sources.remove(&file_id);
-        let _removed_lang = self.file_languages.remove(&file_id);
+        let removed_source = self.sources.remove(&file_id);
+        let removed_lang = self.file_languages.remove(&file_id);
+        record_contract_change(
+            &mut self.dirty_contract_languages,
+            self.pair_ledger.is_some(),
+            removed_lang.zip(removed_source.as_deref()),
+            None,
+        );
         let _removed_lines = self.analysed_lines.remove(&file_id);
         self.boilerplate_ranges
             .retain(|range| range.file_id != file_id);
@@ -427,15 +454,9 @@ impl PipelineSession {
         self.extension_to_language.get(&extension).copied()
     }
 
-    /// Resolves `path` against the workspace root so relative paths
-    /// from a watcher are handled identically to absolute paths.
-    /// Canonicalises so symlinks resolve the same way as the canonical
-    /// [`self.root`] — without this the macOS `/var/...` →
-    /// `/private/var/...` symlink pair leaves watcher paths missing
-    /// the registry entries they should match ([#141 MCP-SAFETY]).
-    /// For paths whose leaf no longer exists (deletions) we
-    /// canonicalise the parent and rejoin the leaf so removals still
-    /// hit the registry.
+    /// Resolves `path` against `self.root` and canonicalises symlinks so macOS
+    /// `/var` vs `/private/var` watcher paths match the registry ([#141 MCP-SAFETY]).
+    /// Missing leaves canonicalise their parent so deletions still hit the registry.
     pub(super) fn canonicalise_reference(&self, path: &Path) -> PathBuf {
         let joined = crate::paths::absolute_under(&self.root, path);
         canonicalise_path(&joined, |candidate| std::fs::canonicalize(candidate))
@@ -448,18 +469,12 @@ impl PipelineSession {
         &self,
         embedding: &EmbeddingSettings<'a>,
     ) -> PipelineConfig<'a> {
-        PipelineConfig {
-            root: self.root.clone(),
-            min_nodes: self.min_nodes,
-            config_path: self.config_path.clone(),
-            embedding: EmbeddingSettings {
-                mode: embedding.mode,
-                provider: embedding.provider,
-                batch_yield: embedding.batch_yield,
-                progress: embedding.progress,
-            },
-            incremental: self.effective_incremental(),
-        }
+        self.pipeline_config(EmbeddingSettings {
+            mode: embedding.mode,
+            provider: embedding.provider,
+            batch_yield: embedding.batch_yield,
+            progress: embedding.progress,
+        })
     }
 
     /// Builds a [`PipelineConfig`] that owns the provider reference

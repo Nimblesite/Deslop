@@ -160,3 +160,70 @@ fn a_bucket_spanning_files_owes_every_member_a_cross_file_pair() {
         .collect();
     assert_eq!(structural_pairs(&fingerprints), SPANNING_PAIRS.to_vec());
 }
+
+/// Overlapping windows of one file: every pair of them is refused.
+const REFUSED_WINDOWS: usize = 64;
+/// Bands each pair collides in.
+const COLLIDING_BANDS: usize = 3;
+
+/// Window `position` of `file`: every window starts at byte zero, so any
+/// two overlap, and each has its own hash.
+fn overlapping_window(file: FileId, position: usize) -> Fingerprint {
+    let mut hash = [0_u8; 32];
+    hash[..8].copy_from_slice(&u64::try_from(position).unwrap_or(u64::MAX).to_le_bytes());
+    Fingerprint {
+        hash,
+        file_id: file,
+        byte_range: ByteRange {
+            start: 0,
+            end: MEMBER_BYTES.saturating_add(position),
+        },
+        node_count: NODE_COUNT,
+    }
+}
+
+/// [PERF-FLUTTER-TODO-MEMORY] The builder remembers the pairs it kept and
+/// nothing else: a refused pair colliding in band after band is refused
+/// again each time and never takes a seat in the seen set, and a kept
+/// pair colliding again is kept once.
+#[test]
+fn refused_band_collisions_are_never_remembered() {
+    let mut registry = FileRegistry::new();
+    let windows = registry.register("windows.cs".into());
+    let other = registry.register("other.cs".into());
+    let mut fingerprints: Vec<Fingerprint> = (0..REFUSED_WINDOWS)
+        .map(|position| overlapping_window(windows, position))
+        .collect();
+    fingerprints.push(overlapping_window(other, REFUSED_WINDOWS));
+    let signatures = vec![ZEROED_SIGNATURE; fingerprints.len()];
+    let index = SignatureIndex::from_segments([signatures.as_slice()]);
+    let mut builder = super::builder::PairBuilder::<std::hash::RandomState>::new(
+        &fingerprints,
+        &index,
+        None,
+        CROSS_LANGUAGE_OFF,
+    );
+    let mut refused_emissions = 0_usize;
+    for band in 0..COLLIDING_BANDS {
+        for left in 0..REFUSED_WINDOWS {
+            for right in left.saturating_add(1)..REFUSED_WINDOWS {
+                builder.add_zero_evidence(Some(band), left, right);
+                refused_emissions = refused_emissions.saturating_add(1);
+            }
+        }
+        builder.add_zero_evidence(Some(band), 0, REFUSED_WINDOWS);
+    }
+    assert_eq!(
+        refused_emissions, 6048,
+        "63 * 64 / 2 window pairs in each of 3 bands"
+    );
+    assert_eq!(keys(&builder.kept), vec![(0, REFUSED_WINDOWS)]);
+    assert_eq!(
+        builder.remembered_keys(),
+        1,
+        "only the kept cross-file pair is remembered"
+    );
+    let (resolved, sources) = builder.finish();
+    assert_eq!(keys(&resolved), vec![(0, REFUSED_WINDOWS)]);
+    assert!(sources.is_none(), "source tracking was never asked for");
+}

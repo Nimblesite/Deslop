@@ -191,3 +191,154 @@ fn byte_identical_overrides_are_not_convicted() {
          pair is genuine copy-paste and must keep surfacing"
     );
 }
+
+/// Work-counter gate (#700): when member 0 and member 1 have different
+/// function names, polymorphic filtering must stop at member 1 and must not
+/// hash any function body.
+#[test]
+fn polymorphic_filter_short_circuits_on_first_name_mismatch_without_body_digests() {
+    const FAMILY_MEMBERS: usize = 32;
+    const MAX_SUBJECTS: usize = 2;
+    let bodies: Vec<String> = (0..FAMILY_MEMBERS)
+        .map(|idx| {
+            format!(
+                "class Example{idx} extends StatelessWidget {{\n\
+                 \x20 @override\n\
+                 \x20 Widget method_{idx}(BuildContext context) {{\n\
+                 \x20   return Text(\"v{idx}\");\n\
+                 \x20 }}\n\
+                 }}\n"
+            )
+        })
+        .collect();
+    let component = Component::across_files(&bodies);
+    let cache = ParseCache::new();
+    assert_eq!(component.verdict(&cache), None);
+    assert!(
+        cache.subject_entries() <= MAX_SUBJECTS,
+        "expected <= {MAX_SUBJECTS} subject resolutions, got {}",
+        cache.subject_entries()
+    );
+    assert_eq!(
+        cache.body_digest_entries(),
+        0,
+        "body digests must not be computed before names agree"
+    );
+}
+
+/// Work-counter gate (#700): once two same-named members show differing body
+/// digests, remaining members need no body digest walks.
+#[test]
+fn polymorphic_filter_stops_hashing_bodies_after_first_difference() {
+    const FAMILY_MEMBERS: usize = 16;
+    const EXPECTED_BODY_WALKS: usize = 2;
+    let bodies: Vec<String> = (0..FAMILY_MEMBERS)
+        .map(|idx| {
+            let expr = if idx == 0 {
+                "Text(\"alpha\")".to_owned()
+            } else {
+                format!("Column(children: [Text(\"v{idx}\")])")
+            };
+            widget_scaffold(&expr)
+        })
+        .collect();
+    let component = Component::across_files(&bodies);
+    let cache = ParseCache::new();
+    assert_eq!(component.verdict(&cache), Some(NoiseFilter::Polymorphic));
+    assert_eq!(
+        cache.body_digest_entries(),
+        EXPECTED_BODY_WALKS,
+        "only the first differing pair needs body digests"
+    );
+}
+
+/// Work-counter gate (#700/#616): when every subject carries an override marker
+/// or when any subject has no declared base (free function), the polymorphic
+/// filter already knows its answer and must never trigger a corpus-wide
+/// `ContractIndex` build.
+#[test]
+fn polymorphic_override_and_free_functions_skip_contract_index_build() {
+    let override_component = stamped_component(widget_scaffold);
+    let override_cache = ParseCache::new();
+    assert_eq!(
+        override_component.verdict(&override_cache),
+        Some(NoiseFilter::Polymorphic)
+    );
+    assert_eq!(
+        override_cache.contract_index_count(),
+        0,
+        "all-@override clusters already prove a contract without building ContractIndex"
+    );
+
+    let free_bodies: Vec<String> = STAMPED_BODIES
+        .iter()
+        .map(|body| {
+            format!("Widget build(BuildContext context) {{ return MaterialApp(home: {body}); }}\n")
+        })
+        .collect();
+    let free_component = Component::across_files(&free_bodies);
+    let free_cache = ParseCache::new();
+    assert_eq!(free_component.verdict(&free_cache), None);
+    assert_eq!(
+        free_cache.contract_index_count(),
+        0,
+        "free functions have no bases and must fail before building ContractIndex"
+    );
+}
+
+/// Differential parity test (#700/#616): parallel `ContractIndex::build` across
+/// >= 40 files produces identical transitive `declares` answers as serial build.
+#[test]
+fn parallel_contract_index_matches_serial_build() {
+    use super::super::contract_index::ContractIndex;
+    const FILE_COUNT: usize = 48;
+    let mut registry = FileRegistry::new();
+    let mut sources = HashMap::new();
+    let mut languages = HashMap::new();
+    let base_id = registry.register("base_contract.dart".into());
+    let _prev = sources.insert(
+        base_id,
+        b"abstract class RootContract { void handle(); }\n".to_vec(),
+    );
+    let _lang = languages.insert(base_id, DART);
+    let mid_id = registry.register("mid_contract.dart".into());
+    let _prev = sources.insert(
+        mid_id,
+        b"abstract class MidContract extends RootContract { void render(); }\n".to_vec(),
+    );
+    let _lang = languages.insert(mid_id, DART);
+    for idx in 0..FILE_COUNT {
+        let fid = registry.register(format!("impl_{idx}.dart").into());
+        let src = format!(
+            "class Impl{idx} extends MidContract {{ void handle() {{}} void own_{idx}() {{}} }}\n"
+        );
+        let _prev = sources.insert(fid, src.into_bytes());
+        let _lang = languages.insert(fid, DART);
+    }
+    let parallel = ContractIndex::build(&sources, &languages, DART, &ParseCache::new());
+    let mut files: Vec<(FileId, &[u8])> = sources
+        .iter()
+        .map(|(fid, src)| (*fid, src.as_slice()))
+        .collect();
+    files.sort_unstable_by_key(|(fid, _)| *fid);
+    let serial = ContractIndex::build_serial(&files, DART, &ParseCache::new());
+    for (base, method) in [
+        (b"MidContract".as_slice(), b"handle".as_slice()),
+        (b"MidContract".as_slice(), b"render".as_slice()),
+        (b"MidContract".as_slice(), b"missing".as_slice()),
+        (b"Impl12".as_slice(), b"handle".as_slice()),
+        (b"Impl12".as_slice(), b"own_12".as_slice()),
+        (b"Impl12".as_slice(), b"own_99".as_slice()),
+    ] {
+        let bases = vec![base.to_vec()];
+        assert_eq!(
+            parallel.declares(&bases, method),
+            serial.declares(&bases, method),
+            "parallel vs serial mismatch for base={} method={}",
+            String::from_utf8_lossy(base),
+            String::from_utf8_lossy(method)
+        );
+    }
+    assert!(parallel.declares(&[b"Impl12".to_vec()], b"handle"));
+    assert!(!parallel.declares(&[b"Impl12".to_vec()], b"missing"));
+}

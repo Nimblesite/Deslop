@@ -11,7 +11,11 @@ use crate::{
     report::Report,
     state::{FileId, LivePaths},
 };
-use std::{collections::HashMap, path::PathBuf, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+    sync::Arc,
+};
 
 /// The configuration every session constructor assembles from the same
 /// five inputs.
@@ -191,6 +195,7 @@ impl PipelineSession {
             registry,
             store,
             pair_ledger: None,
+            dirty_contract_languages: HashSet::new(),
             takes_edits,
             sources: corpus.sources,
             live_paths,

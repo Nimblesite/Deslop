@@ -137,6 +137,12 @@ impl<V> NodeBudgetMap<V> {
 #[derive(Debug, Clone)]
 pub(crate) struct SharedFactsMemo(Arc<HashMap<EndpointKey, core::EndpointFacts>>);
 
+/// Shared read-only exact alignments rescued during the rescue pass, built once
+/// per render and read by every worker without per-worker copying or eviction
+/// ([FUSED-SHARED-SUBTREE-MEMO], #700).
+#[derive(Debug, Clone, Default)]
+pub(crate) struct SharedExactMemo(Arc<HashMap<PairKey, f64>>);
+
 /// Most exact-overlap results one measurer retains. The memo exists so a
 /// structural pair appearing at many byte offsets costs one alignment;
 /// a new generation replaces a full cache so later pairs can also be
@@ -191,6 +197,8 @@ pub struct OverlapMeasurer<'corpus> {
     tree_index: &'corpus dyn crate::ast::TreeSource,
     /// Read-only pre-warmed facts shared across parallel fold workers.
     shared_facts: Option<SharedFactsMemo>,
+    /// Read-only rescued exact alignments shared across all fold workers.
+    shared_exact: Option<SharedExactMemo>,
     /// Per-endpoint resolved state, bounded by [`ENDPOINT_MEMO_MAX_NODES`].
     endpoints: NodeBudgetMap<Option<Arc<EndpointView>>>,
     /// Per-endpoint subtrees for the core pairing
@@ -234,6 +242,7 @@ impl<'corpus> OverlapMeasurer<'corpus> {
         Self {
             tree_index: trees,
             shared_facts: None,
+            shared_exact: None,
             endpoints: NodeBudgetMap::default(),
             cores: NodeBudgetMap::default(),
             facts: NodeBudgetMap::default(),
@@ -245,16 +254,53 @@ impl<'corpus> OverlapMeasurer<'corpus> {
         }
     }
 
-    /// Builds a measurer sharing a read-only pre-warmed facts map across
-    /// parallel fold workers without duplicating `HashMap` storage.
-    pub(crate) fn with_shared_facts(
+    /// Builds a measurer sharing read-only rescued exact alignments.
+    pub(crate) fn with_shared_exact(
+        trees: &'corpus dyn crate::ast::TreeSource,
+        shared_exact: SharedExactMemo,
+    ) -> Self {
+        Self {
+            shared_exact: Some(shared_exact),
+            ..Self::new(trees)
+        }
+    }
+
+    /// Builds a measurer sharing read-only pre-warmed facts and rescued exact
+    /// alignments across parallel fold workers without duplicating `HashMap` storage.
+    pub(crate) fn with_shared_fold(
         trees: &'corpus dyn crate::ast::TreeSource,
         shared_facts: SharedFactsMemo,
+        shared_exact: SharedExactMemo,
     ) -> Self {
         Self {
             shared_facts: Some(shared_facts),
+            shared_exact: Some(shared_exact),
             ..Self::new(trees)
         }
+    }
+
+    /// Builds one read-only map of rescued exact alignments (`score >= floor`,
+    /// distinct Merkle hashes) shared by every worker of the render (#700).
+    pub(crate) fn build_shared_exact(
+        pairs: &[crate::pair::CandidatePair],
+        fingerprints: &[Fingerprint],
+    ) -> SharedExactMemo {
+        let mut map = HashMap::new();
+        for pair in pairs {
+            let score = pair.shared_subtree_overlap;
+            if !(SHARED_SUBTREE_MIN_OVERLAP..=1.0).contains(&score) {
+                continue;
+            }
+            if let Some((left, right)) = fingerprints
+                .get(pair.left)
+                .zip(fingerprints.get(pair.right))
+            {
+                if left.hash != right.hash {
+                    let _prev = map.insert(pair_key(left, right), score);
+                }
+            }
+        }
+        SharedExactMemo(Arc::new(map))
     }
 
     /// Pre-computes per-endpoint facts (`resolvable`, `single_emitted`,
@@ -311,13 +357,22 @@ impl<'corpus> OverlapMeasurer<'corpus> {
             return 0.0;
         };
         let key = pair_key(left, right);
-        if let Some(&cached) = self.exact_results.get(&key) {
-            bump(&mut self.stats.exact_hits);
+        if let Some(cached) = self.cached_exact(&key) {
             return cached;
         }
         let result = self.measure_views(&left_view, &right_view);
         self.remember_exact(key, result);
         result
+    }
+
+    /// Looks up `key` in the shared rescued map first, then the local memo.
+    fn cached_exact(&mut self, key: &PairKey) -> Option<f64> {
+        if let Some(shared) = self.shared_exact.as_ref() {
+            if let Some(hit) = memo_hit(&shared.0, key, &mut self.stats.exact_hits) {
+                return Some(hit);
+            }
+        }
+        memo_hit(&self.exact_results, key, &mut self.stats.exact_hits)
     }
 
     /// Overlap for the rescue's floor comparison
@@ -334,6 +389,7 @@ impl<'corpus> OverlapMeasurer<'corpus> {
 
     /// [FUSED-SHARED-SUBTREE-MEMO] Rescue scores at or above its floor
     /// are exact alignments unless equal hashes took the trivial path.
+    #[cfg(test)]
     pub(crate) fn remember_rescued_exact(
         &mut self,
         left: &Fingerprint,
@@ -392,7 +448,7 @@ impl<'corpus> OverlapMeasurer<'corpus> {
 
     /// Exact results and reusable below-rescue bounds share one lookup.
     fn cached_bounded_overlap(&mut self, key: PairKey) -> Option<f64> {
-        if let Some(exact) = memo_hit(&self.exact_results, &key, &mut self.stats.exact_hits) {
+        if let Some(exact) = self.cached_exact(&key) {
             return Some(exact);
         }
         memo_hit(&self.bound_results, &key, &mut self.stats.bound_hits)

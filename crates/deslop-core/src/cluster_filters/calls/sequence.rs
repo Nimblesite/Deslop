@@ -19,24 +19,48 @@ pub(super) fn is_literal_variation_call_sequence(
     snippets: &[Snippet<'_>],
     cache: &ParseCache,
 ) -> bool {
-    let cells: Option<Vec<Arc<CallSequence>>> = snippets
-        .iter()
-        .map(|snippet| cache.call_sequence(snippet, || Some(call_sequence(snippet))))
-        .collect();
-    let Some(cells) = cells else {
+    let Some(cells) = compatible_call_sequences(snippets, cache) else {
         return false;
     };
-    if !cells.iter().all(|cell| cell.statements_admissible) {
-        return false;
-    }
     let sequences: Option<Vec<&[CallShape]>> =
         cells.iter().map(|cell| cell.shapes.as_deref()).collect();
     sequences.is_some_and(|sequences| sequence_is_scenario_scaffolding(&sequences))
 }
 
+/// Resolves member call sequences lazily, stopping at the first inadmissible,
+/// empty, or first-call-mismatching member.
+fn compatible_call_sequences(
+    snippets: &[Snippet<'_>],
+    cache: &ParseCache,
+) -> Option<Vec<Arc<CallSequence>>> {
+    let (first_snippet, rest) = snippets.split_first()?;
+    let first = cache.call_sequence(first_snippet, || Some(call_sequence(first_snippet)))?;
+    let first_head = leading_call(&first)?;
+    let mut cells = Vec::with_capacity(snippets.len());
+    cells.push(Arc::clone(&first));
+    for snippet in rest {
+        let cell = cache.call_sequence(snippet, || Some(call_sequence(snippet)))?;
+        let head = leading_call(&cell)?;
+        if !same_call_headers(head, first_head) {
+            return None;
+        }
+        cells.push(cell);
+    }
+    Some(cells)
+}
+
+/// First call slot of an admissible non-empty sequence; any valid shared prefix
+/// has length at least one, so disagreement here rules out the whole cluster.
+fn leading_call(cell: &CallSequence) -> Option<&[CallShape]> {
+    cell.statements_admissible
+        .then_some(cell.shapes.as_deref())
+        .flatten()
+        .and_then(|shapes| shapes.get(..1))
+}
+
 /// True when the members share one ordered call header and every invariant
 /// position is only a bound adapter into a later varying position.
-fn sequence_is_scenario_scaffolding(sequences: &[&[CallShape]]) -> bool {
+pub(super) fn sequence_is_scenario_scaffolding(sequences: &[&[CallShape]]) -> bool {
     let Some(first) = sequences.first() else {
         return false;
     };

@@ -80,7 +80,7 @@ pub struct FingerprintCorpus {
     /// ([PERF-FLUTTER-TODO-MEMORY]). The normalised trees are
     /// deliberately **not** retained: their only later consumers
     /// parse them from `sources` on demand ([PIPELINE-INCREMENTAL-ANALYSIS-TREES]).
-    pub signatures: Vec<Vec<crate::lsh::Signature>>,
+    pub signatures: Vec<crate::lsh::SignatureSegment>,
     /// `(file id, fingerprint count)` per **processed** file, in the
     /// same ascending `(path, file id)` order — the store's entry list,
     /// which the session zips with the sorted discovery list.
@@ -261,9 +261,9 @@ fn log_corpus_built(
         signature_mib = corpus
             .signatures
             .iter()
-            .map(std::vec::Vec::len)
+            .map(crate::lsh::SignatureSegment::distinct)
             .sum::<usize>()
-            .saturating_mul(1024)
+            .saturating_mul(std::mem::size_of::<crate::lsh::Signature>())
             / (1024 * 1024),
         source_mib = corpus
             .sources

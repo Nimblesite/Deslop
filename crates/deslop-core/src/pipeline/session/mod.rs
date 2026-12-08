@@ -22,7 +22,7 @@ mod store;
 mod verdicts;
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -95,6 +95,9 @@ pub struct PipelineSession {
     /// [PIPELINE-INCREMENTAL-ANALYSIS-PAIRS] The pairs the last render kept, when a live
     /// edit may re-pair incrementally from them.
     pair_ledger: Option<pair_ledger::PairLedger>,
+    /// Languages whose corpus-wide contract declarations changed since the last
+    /// render, invalidating carried polymorphic verdicts for those languages (#616).
+    pub(super) dirty_contract_languages: HashSet<&'static str>,
     /// [PIPELINE-INCREMENTAL-ANALYSIS-PAIRS] Whether this session takes
     /// edits and so keeps a pair ledger. A one-shot run never reads one,
     /// so it pairs on the lean batch path.
@@ -343,6 +346,7 @@ impl PipelineSession {
         self.ignore_matcher = ignore_matcher;
         self.store.forget_anchors();
         self.pair_ledger = None;
+        self.dirty_contract_languages.clear();
         Ok(())
     }
 }

@@ -17,7 +17,7 @@ use crate::{
     content::{ContentMeasurer, SharedContentMemo},
     embedding::pairs::EmbeddingPair,
     fingerprint::Fingerprint,
-    overlap::{OverlapMeasurer, RescueContext, SharedFactsMemo},
+    overlap::{OverlapMeasurer, RescueContext, SharedExactMemo, SharedFactsMemo},
     pair::{
         CandidatePair, CROSS_LANGUAGE_MIN_JACCARD, FUSED_THRESHOLD, SHARED_SUBTREE_MIN_JACCARD,
         SHARED_SUBTREE_MIN_OVERLAP,
@@ -119,10 +119,9 @@ pub(crate) struct ClusterKindMeasurer<'corpus> {
     shared: Arc<AxesShared<'corpus>>,
     /// Normalised trees, for a worker's fresh overlap measurer.
     trees: &'corpus dyn crate::ast::TreeSource,
-    /// Rescue alignments at or above the floor, as `(left, right,
-    /// score)`, replayed into every fresh memo set so no worker repeats
-    /// an alignment the rescue already ran ([FUSED-SHARED-SUBTREE-MEMO]).
-    rescued: Vec<(usize, usize, f64)>,
+    /// Read-only rescued exact alignments shared across every worker without
+    /// per-worker copying or eviction ([FUSED-SHARED-SUBTREE-MEMO], #700).
+    shared_exact: SharedExactMemo,
     /// Idle memo sets. A measurement leases one and hands it back, so
     /// the fold's workers never queue behind a single measurer; a worker
     /// that finds the pool empty starts a fresh set.
@@ -156,7 +155,7 @@ impl<'corpus> ClusterKindMeasurer<'corpus> {
             fingerprints,
             shared: Arc::new(AxesShared::with_rescue(trees, rescue)),
             trees,
-            rescued: rescued_exact_seed(pairs),
+            shared_exact: OverlapMeasurer::build_shared_exact(pairs, fingerprints),
             pool: Mutex::new(Vec::new()),
             kinds: Mutex::new(PairKindMemo::default()),
             embedding_cosines: embedding_pairs
@@ -308,7 +307,7 @@ impl<'corpus> ClusterKindMeasurer<'corpus> {
     ) -> Option<Measurements> {
         (!self.ruled_out_by_overlap_bound(pair, axes, cosine)).then(|| {
             self.session
-                .measure_axes_for_kind(pair, axes, cosine, interior)
+                .measure_axes(pair, axes, cosine, interior, super::KIND_EVIDENCE)
         })
     }
 
@@ -334,39 +333,27 @@ impl<'corpus> ClusterKindMeasurer<'corpus> {
 
     /// A memo set that already knows every alignment the rescue ran.
     fn fresh_axes(&self) -> PairAxes<'corpus> {
-        let mut axes = PairAxes::fresh(self.trees, Arc::clone(&self.shared));
-        self.seed_rescued(&mut axes);
-        axes
+        PairAxes::fresh(
+            self.trees,
+            Arc::clone(&self.shared),
+            self.shared_exact.clone(),
+        )
     }
 
-    /// A worker memo set sharing read-only pre-warmed content frontiers and
-    /// endpoint facts alongside the rescue's exact alignments.
+    /// A worker memo set sharing read-only pre-warmed content frontiers,
+    /// endpoint facts, and the rescue's exact alignments.
     fn fresh_axes_with_shared(
         &self,
         shared_content: SharedContentMemo,
         shared_facts: SharedFactsMemo,
     ) -> PairAxes<'corpus> {
-        let mut axes = PairAxes::with_shared_fold(
+        PairAxes::with_shared_fold(
             self.trees,
             Arc::clone(&self.shared),
             shared_content,
             shared_facts,
-        );
-        self.seed_rescued(&mut axes);
-        axes
-    }
-
-    /// Replays rescue alignments into `axes` so workers never repeat them.
-    fn seed_rescued(&self, axes: &mut PairAxes<'corpus>) {
-        for &(left, right, score) in &self.rescued {
-            if let Some((left, right)) = self
-                .fingerprints
-                .get(left)
-                .zip(self.fingerprints.get(right))
-            {
-                axes.overlap.remember_rescued_exact(left, right, score);
-            }
-        }
+            self.shared_exact.clone(),
+        )
     }
 
     /// A below-floor bound cannot rescue the pair or meet the configured
@@ -412,18 +399,6 @@ impl<'corpus> ClusterKindMeasurer<'corpus> {
             FUSED_THRESHOLD
         }
     }
-}
-
-/// The rescue alignments worth replaying: only scores that cleared the
-/// floor; lower scores may be bounds and are never valid answers for
-/// ranked classification. `remember_rescued_exact` applies the exact
-/// rule; this keeps the replay list to the pairs it can accept.
-fn rescued_exact_seed(pairs: &[CandidatePair]) -> Vec<(usize, usize, f64)> {
-    pairs
-        .iter()
-        .filter(|pair| pair.shared_subtree_overlap >= SHARED_SUBTREE_MIN_OVERLAP)
-        .map(|pair| (pair.left, pair.right, pair.shared_subtree_overlap))
-        .collect()
 }
 
 impl ClusterKindJudge for ClusterKindMeasurer<'_> {

@@ -169,7 +169,8 @@ fn store_walked_families(
         if let Some(out) = walks.get_mut(*slot) {
             *out = Some(FamilyWalk {
                 family: *index,
-                pairs: groups.into_iter().flatten().collect(),
+                // One exact allocation ([LIVE-SCHEDULER-HEAP-PASS-PEAK]).
+                pairs: groups.concat(),
                 walked: true,
             });
         }

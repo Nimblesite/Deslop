@@ -90,11 +90,16 @@ impl<'a> ReportHide<'a> {
     /// generator's banner. No source, no plugin for the language, or no
     /// tree all mean "not generated": the file stays visible.
     fn is_generated_output(&self, file: &MemberFile<'_>) -> bool {
+        if let Some(cached) = self.parse_cache.reuse_generated_banner(file.id) {
+            return cached;
+        }
         let plugin = parser_for_language(self.parsers, file.language);
-        file.source.zip(plugin).is_some_and(|(source, parser)| {
+        let generated = file.source.zip(plugin).is_some_and(|(source, parser)| {
             self.tree(file.id, parser, source)
                 .is_some_and(|tree| opens_with_generated_banner(tree.root_node(), source, parser))
-        })
+        });
+        self.parse_cache.record_generated_banner(file.id, generated);
+        generated
     }
 
     /// The file's tree: the render-stage cache's when it parses this

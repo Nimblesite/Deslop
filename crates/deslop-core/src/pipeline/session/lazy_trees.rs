@@ -85,11 +85,22 @@ impl<'a> LazyTrees<'a> {
         let _first = self.recalled.set(runs);
     }
 
-    /// Every function-run answer this render gave.
+    /// Every function-run answer known after this render: the ones it gave
+    /// and the recalled ones it had no cause to ask again. An answer about
+    /// an unchanged file stays true whether or not this render's pairs
+    /// reached it, so dropping the unasked ones made the carried set, and
+    /// the heap under it, follow which pairs the last edit re-measured
+    /// ([LIVE-SCHEDULER-HEAP-STEADY]).
     pub(super) fn function_runs(&self) -> FunctionRuns {
-        self.answered
+        let mut runs = self
+            .answered
             .lock()
-            .map_or_default(|mut answered| std::mem::take(&mut *answered))
+            .map_or_default(|mut answered| std::mem::take(&mut *answered));
+        for (key, run) in self.recalled.get().into_iter().flatten() {
+            let _known = runs.entry(*key).or_insert(*run);
+        }
+        runs.shrink_to_fit();
+        runs
     }
 
     /// Files this source can parse.

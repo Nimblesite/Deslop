@@ -22,7 +22,7 @@ mod fold_fragment;
 mod hidden;
 use hidden::{
     absorb_shape_only_into_visible_clones, log_hidden_cluster, materialise_with_visibility,
-    NOISE_TOTALS_RUN_STAGE,
+    MaterialisedCluster, NOISE_TOTALS_RUN_STAGE,
 };
 
 /// The render-stage parse cache, re-exported where [`ReportInputs`]
@@ -133,28 +133,68 @@ pub struct ReportInputs<'a, S: BuildHasher> {
 }
 
 /// [PERF-FLUTTER-TODO-REPORT] Materialises every cluster with its
-/// visibility decision across worker threads sharing one parse cache —
-/// the render-stage convictions run the same filters the noise split
-/// shards, and ran here on one thread for a quarter of an hour on the
-/// Flutter corpus. Results come back in input order, so the report is
-/// the same whatever the workers' timing.
+/// visibility decision across worker threads sharing one parse cache,
+/// scheduling clusters in minimum-member-file locality order so the
+/// bounded CST LRU stays hot while returning results in exact input order.
 fn materialise_all<'a, S: BuildHasher + Sync>(
     inputs: &ReportInputs<'a, S>,
     report_sources: &ReportSources<'a>,
     hide: &ReportHide<'_>,
-) -> Result<Vec<(ReportCluster, bool)>, crate::CoreError> {
+) -> Result<Vec<MaterialisedCluster>, crate::CoreError> {
+    let mut order: Vec<usize> = (0..inputs.clusters.len()).collect();
+    order.sort_by_key(|&idx| {
+        inputs
+            .clusters
+            .get(idx)
+            .and_then(|cluster| cluster.members.iter().map(|member| member.file_id).min())
+    });
     let (chunks, _states) = crate::shard::map_chunks(
-        inputs.clusters.chunks(NOISE_CHUNK_CLUSTERS),
-        noise_workers(inputs.clusters.len()),
+        order.chunks(NOISE_CHUNK_CLUSTERS),
+        noise_workers(order.len()),
         || (),
-        |(), chunk: &[Cluster]| {
+        |(), chunk: &[usize]| {
             chunk
                 .iter()
-                .map(|cluster| materialise_with_visibility(cluster, inputs, report_sources, hide))
-                .collect::<Vec<(ReportCluster, bool)>>()
+                .filter_map(|&idx| {
+                    inputs.clusters.get(idx).map(|cluster| {
+                        (
+                            idx,
+                            materialise_with_visibility(cluster, inputs, report_sources, hide),
+                        )
+                    })
+                })
+                .collect::<Vec<(usize, MaterialisedCluster)>>()
         },
     )?;
-    Ok(chunks.into_iter().flatten().collect())
+    let mut slots: Vec<Option<MaterialisedCluster>> =
+        (0..inputs.clusters.len()).map(|_| None).collect();
+    for (idx, item) in chunks.into_iter().flatten() {
+        if let Some(slot) = slots.get_mut(idx) {
+            *slot = Some(item);
+        }
+    }
+    collect_complete_slots("report_materialise", slots)
+}
+
+/// Unwraps every slot in order, returning [`crate::CoreError::IncompleteShardedStage`]
+/// rather than silently dropping a missing entry and misaligning later zips.
+pub(crate) fn collect_complete_slots<T>(
+    stage: &'static str,
+    slots: Vec<Option<T>>,
+) -> Result<Vec<T>, crate::CoreError> {
+    let expected = slots.len();
+    let mut out = Vec::with_capacity(expected);
+    for slot in slots {
+        let Some(item) = slot else {
+            return Err(crate::CoreError::IncompleteShardedStage {
+                stage,
+                expected,
+                filled: out.len(),
+            });
+        };
+        out.push(item);
+    }
+    Ok(out)
 }
 
 /// Converts closure components to the canonical report.
@@ -167,16 +207,17 @@ pub fn render_report<S: BuildHasher + Sync>(
     inputs: ReportInputs<'_, S>,
 ) -> Result<Report, crate::CoreError> {
     let started = Instant::now();
-    let report_sources = ReportSources::new(inputs.sources);
+    let report_sources =
+        ReportSources::with_paths(inputs.sources, inputs.registry, inputs.scan_root);
     let hide = ReportHide::new(inputs.exclusion, inputs.parsers, inputs.parse_cache);
     let mut materialised = materialise_all(&inputs, &report_sources, &hide)?;
-    for (cluster, hidden) in &materialised {
+    for (cluster, hidden, _) in &materialised {
         if *hidden {
             log_hidden_cluster(cluster, "noise or role gate");
         }
     }
     fold_fragment::hide_fragments_of_convicted_families(&inputs, &mut materialised);
-    // Every render-stage noise check has now run: `cluster_is_hidden` in
+    // Every render-stage noise check has now run: `cluster_visibility` in
     // the loop above and the fragment pass are the only render-stage
     // callers of the noise filters. Without this the render stage's
     // convictions were recorded into the shared counters and discarded
@@ -187,15 +228,15 @@ pub fn render_report<S: BuildHasher + Sync>(
         .clusters
         .iter()
         .zip(&materialised)
-        .filter_map(|(cluster, (_, hidden))| (!hidden).then_some(cluster))
+        .filter_map(|(cluster, (_, hidden, _))| (!hidden).then_some(cluster))
         .collect();
     let clusters_hidden = materialised
         .iter()
-        .filter(|(cluster, hidden)| *hidden && cluster.kind.is_clone())
+        .filter(|(cluster, hidden, _)| *hidden && cluster.kind.is_clone())
         .count();
     let mut clusters: Vec<ReportCluster> = materialised
         .into_iter()
-        .filter_map(|(cluster, hidden)| if hidden { None } else { Some(cluster) })
+        .filter_map(|(cluster, hidden, _)| if hidden { None } else { Some(cluster) })
         .collect();
     rank_by_mass(&mut clusters);
     let mut metrics = compute_repo_metrics(&MetricsInputs {
@@ -276,5 +317,34 @@ fn stamp_file_languages<S: BuildHasher>(
         row.language = languages
             .get(&row.path)
             .map(|language| (*language).to_owned());
+    }
+}
+
+#[cfg(test)]
+mod slot_tests {
+    use super::collect_complete_slots;
+    use crate::CoreError;
+
+    #[test]
+    fn complete_slots_preserve_order() {
+        let filled = collect_complete_slots("test_stage", vec![Some(10_usize), Some(20), Some(30)]);
+        assert_eq!(filled.ok(), Some(vec![10, 20, 30]));
+    }
+
+    #[test]
+    fn missing_slot_returns_incomplete_sharded_stage_error() {
+        let outcome =
+            collect_complete_slots("report_materialise", vec![Some(1_usize), None, Some(3)]);
+        assert!(
+            matches!(
+                outcome,
+                Err(CoreError::IncompleteShardedStage {
+                    stage: "report_materialise",
+                    expected: 3,
+                    filled: 1,
+                })
+            ),
+            "expected IncompleteShardedStage for missing slot, got {outcome:?}"
+        );
     }
 }

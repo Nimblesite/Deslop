@@ -290,6 +290,25 @@ fn seeded_score_does_not_answer_unresolved_endpoint() -> Result<(), String> {
     Ok(())
 }
 
+/// The pair's two endpoints plus the largest other fingerprint in the
+/// left endpoint's file: a three-member fold with one interior partner.
+fn fold_members(
+    session: &PipelineSession,
+    pair: &CandidatePair,
+    left: &Fingerprint,
+) -> Result<[usize; 3], String> {
+    let interior = session
+        .store
+        .fingerprints()
+        .iter()
+        .enumerate()
+        .filter(|(index, fingerprint)| *index != pair.left && fingerprint.file_id == left.file_id)
+        .max_by_key(|(_, fingerprint)| fingerprint.node_count)
+        .map(|(index, _)| index)
+        .ok_or("a second fingerprint in the left file")?;
+    Ok([pair.left, pair.right, interior])
+}
+
 /// [FUSED-SHARED-SUBTREE-MEMO] A fold reads each member's own facts once,
 /// however many partners the member is measured against.
 #[test]
@@ -302,15 +321,7 @@ fn a_fold_resolves_each_member_once() -> Result<(), String> {
         exact: _,
         endpoints: [left, _right],
     } = ranked_fixture()?;
-    let fingerprints = session.store.fingerprints();
-    let interior = fingerprints
-        .iter()
-        .enumerate()
-        .filter(|(index, fingerprint)| *index != pair.left && fingerprint.file_id == left.file_id)
-        .max_by_key(|(_, fingerprint)| fingerprint.node_count)
-        .map(|(index, _)| index)
-        .ok_or("a second fingerprint in the left file")?;
-    let members = [pair.left, pair.right, interior];
+    let members = fold_members(&session, &pair, &left)?;
     let judge = judge_over(&session, &trees, &[pair]);
     let groups = judge.groups(&members);
     let axes = judge.lease();
@@ -321,5 +332,93 @@ fn a_fold_resolves_each_member_once() -> Result<(), String> {
         axes.overlap.stats().endpoint_facts
     );
     assert!(axes.overlap.stats().endpoint_facts >= ONE_HIT);
+    Ok(())
+}
+
+/// Work-counter gate (#700): rescued exact alignments live in one shared
+/// read-only map instead of being copied into every worker's bounded 16k memo,
+/// so an early rescued pair is never evicted when the corpus holds >16k rescued
+/// pairs.
+#[test]
+fn shared_rescued_map_retains_all_entries_past_worker_memo_cap() -> Result<(), String> {
+    const OVERFLOW_RESCUED: usize = 16_500;
+    let Ranked {
+        session,
+        trees,
+        pair,
+        exact,
+        endpoints: [left, right],
+    } = ranked_fixture()?;
+    let mut fingerprints = session.store.fingerprints().to_vec();
+    let base_idx = fingerprints.len();
+    for idx in 0..=OVERFLOW_RESCUED {
+        let mut hash = [0_u8; 32];
+        let bytes = idx.to_le_bytes();
+        if let Some(slot) = hash.get_mut(..bytes.len()) {
+            slot.copy_from_slice(&bytes);
+        }
+        fingerprints.push(Fingerprint {
+            hash,
+            file_id: left.file_id,
+            byte_range: left.byte_range,
+            node_count: left.node_count,
+        });
+    }
+    let mut pairs = Vec::with_capacity(OVERFLOW_RESCUED + 1);
+    pairs.push(pair);
+    for idx in 0..OVERFLOW_RESCUED {
+        pairs.push(CandidatePair {
+            left: base_idx + idx,
+            right: base_idx + idx + 1,
+            shared_subtree_overlap: SHARED_SUBTREE_MIN_OVERLAP,
+            ..BASE_PAIR
+        });
+    }
+    let rescue = crate::overlap::RescueContext::new(
+        &pairs,
+        &fingerprints,
+        &trees,
+        &session.sources,
+        &session.file_languages,
+        usize::try_from(session.min_nodes).unwrap_or(usize::MAX),
+    );
+    let judge = ClusterKindMeasurer::new(&session, &fingerprints, &trees, &[], &pairs, rescue);
+    let mut axes = judge.lease();
+    assert_eq!(
+        axes.overlap.overlap(&left, &right).to_bits(),
+        exact.to_bits()
+    );
+    assert_eq!(
+        axes.overlap.stats().alignments,
+        NO_ALIGNMENTS,
+        "early rescued pair must survive >16k rescued pairs without re-aligning"
+    );
+    assert_eq!(axes.overlap.stats().exact_hits, ONE_HIT);
+    Ok(())
+}
+
+/// Parity gate ([FUSED-SHARED-SUBTREE-MEMO], #700): folding with the shared
+/// rescued exact map produces the exact same groups and kinds as folding
+/// without any seeded rescue scores (measuring alignments from scratch).
+#[test]
+fn fold_with_shared_exact_memo_matches_unseeded_fold() -> Result<(), String> {
+    use crate::cluster::ClusterKindJudge;
+    let Ranked {
+        session,
+        trees,
+        pair,
+        exact: _,
+        endpoints: [left, _right],
+    } = ranked_fixture()?;
+    let members = fold_members(&session, &pair, &left)?;
+    let seeded_judge = judge_over(&session, &trees, &[pair]);
+    let mut unseeded_pair = pair;
+    unseeded_pair.shared_subtree_overlap = NO_SIGNAL;
+    let unseeded_judge = judge_over(&session, &trees, &[unseeded_pair]);
+    assert_eq!(
+        seeded_judge.groups(&members),
+        unseeded_judge.groups(&members),
+        "shared rescued exact memo must agree bit-for-bit with unseeded fold"
+    );
     Ok(())
 }

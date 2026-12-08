@@ -33,6 +33,17 @@ use std::{
 
 use deslop_index::shard_order::{order_chunk_results, order_worker_outcomes, Claimed};
 
+/// A stage's sharding floor as a constant. [`NonZeroUsize::new`] hands
+/// back an `Option`, and a `const` cannot `?` it, so every stage would
+/// otherwise spell the same four-line `match`; a literal zero settles on
+/// the smallest floor rather than failing the build.
+pub(crate) const fn floor(min_per_worker: usize) -> NonZeroUsize {
+    match NonZeroUsize::new(min_per_worker) {
+        Some(floor) => floor,
+        None => NonZeroUsize::MIN,
+    }
+}
+
 /// How many worker threads a sharded stage runs for `items` units of
 /// work, given the fewest units that make a worker worth spawning.
 ///

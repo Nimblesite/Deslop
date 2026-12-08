@@ -26,10 +26,7 @@ use crate::{
 };
 
 /// Minimum members per worker when sharding frontier resolution & key extraction.
-const KEY_SHARD_MIN_MEMBERS: NonZeroUsize = match NonZeroUsize::new(64) {
-    Some(floor) => floor,
-    None => NonZeroUsize::MIN,
-};
+const KEY_SHARD_MIN_MEMBERS: NonZeroUsize = crate::shard::floor(64);
 /// Members per claimed chunk during parallel frontier resolution & key extraction.
 const KEY_CHUNK_MEMBERS: usize = 64;
 

@@ -14,9 +14,13 @@
 //! rows directly because those rows already fill the 32-byte bucket key.
 
 mod banding;
+mod segment;
+#[cfg(test)]
+mod segment_tests;
 
 pub(crate) use banding::{band_key, emit_sorted_star, equal_run_end};
 pub use banding::{for_each_band_collision, for_each_band_collision_in_band, BandCollisionSource};
+pub use segment::SignatureSegment;
 
 /// Signature length. Product of [`BANDS`] and [`ROWS_PER_BAND`]; a 128-length
 /// signature gives a band-collision probability curve that starts rising
@@ -70,13 +74,40 @@ pub const ZEROED_SIGNATURE: Signature = [0; SIGNATURE_LEN];
 /// consumer reads through this view.
 pub struct SignatureIndex<'a> {
     /// The segments, in index order. Owned reference list so a view can
-    /// be built from a locally assembled set of segment slices.
-    /// Read directly by the [`banding`] pass, which walks segments as
-    /// slices.
-    segments: Vec<&'a [Signature]>,
+    /// be built from a locally assembled set of segments.
+    segments: Vec<SegmentRef<'a>>,
     /// Cumulative start offset per segment; `offsets[k]` is the global
     /// index where segment `k` begins.
     offsets: Vec<usize>,
+}
+
+/// One segment of a [`SignatureIndex`]: a plain slice, or a stored
+/// segment that holds each distinct signature once
+/// ([LSH-SIGNATURE-INTERN]).
+#[derive(Clone, Copy)]
+enum SegmentRef<'a> {
+    /// One signature per record, contiguous.
+    Plain(&'a [Signature]),
+    /// One pool position per record.
+    Interned(&'a SignatureSegment),
+}
+
+impl<'a> SegmentRef<'a> {
+    /// Records in the segment.
+    fn len(self) -> usize {
+        match self {
+            Self::Plain(slice) => slice.len(),
+            Self::Interned(segment) => segment.len(),
+        }
+    }
+
+    /// The signature of the record at `within`.
+    fn get(self, within: usize) -> Option<&'a Signature> {
+        match self {
+            Self::Plain(slice) => slice.get(within),
+            Self::Interned(segment) => segment.get(within),
+        }
+    }
 }
 
 impl std::fmt::Debug for SignatureIndex<'_> {
@@ -89,10 +120,20 @@ impl std::fmt::Debug for SignatureIndex<'_> {
 }
 
 impl<'a> SignatureIndex<'a> {
-    /// Builds the view over `segments`, precomputing the offsets.
+    /// Builds the view over plain `segments`, precomputing the offsets.
     #[must_use]
     pub fn from_segments(segments: impl IntoIterator<Item = &'a [Signature]>) -> Self {
-        let segments: Vec<&'a [Signature]> = segments.into_iter().collect();
+        Self::over(segments.into_iter().map(SegmentRef::Plain).collect())
+    }
+
+    /// Builds the view over stored `segments` ([LSH-SIGNATURE-INTERN]).
+    #[must_use]
+    pub fn from_stored(segments: impl IntoIterator<Item = &'a SignatureSegment>) -> Self {
+        Self::over(segments.into_iter().map(SegmentRef::Interned).collect())
+    }
+
+    /// The view over `segments`, with each segment's start offset.
+    fn over(segments: Vec<SegmentRef<'a>>) -> Self {
         let mut offsets = Vec::with_capacity(segments.len().saturating_add(1));
         let mut running = 0_usize;
         offsets.push(0);
@@ -101,6 +142,18 @@ impl<'a> SignatureIndex<'a> {
             offsets.push(running);
         }
         Self { segments, offsets }
+    }
+
+    /// Every signature with its global index, in index order.
+    pub(crate) fn each(&self) -> impl Iterator<Item = (usize, &'a Signature)> + '_ {
+        self.segments
+            .iter()
+            .zip(&self.offsets)
+            .flat_map(|(segment, &start)| {
+                (0..segment.len()).filter_map(move |within| {
+                    Some((start.saturating_add(within), segment.get(within)?))
+                })
+            })
     }
 
     /// Builds the view over a single contiguous slice — the natural
@@ -132,7 +185,7 @@ impl<'a> SignatureIndex<'a> {
         let start = self.offsets.get(segment).copied().unwrap_or(0);
         self.segments
             .get(segment)
-            .and_then(|slice| slice.get(index.saturating_sub(start)))
+            .and_then(|stored| stored.get(index.saturating_sub(start)))
     }
 }
 
