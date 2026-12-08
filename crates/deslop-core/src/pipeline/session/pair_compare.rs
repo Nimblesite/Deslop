@@ -21,6 +21,10 @@ use crate::{
 /// An explicit comparison measures the whole endpoints the caller named,
 /// never the interior-window scope ([FUSED-PAIR-SIGNALS]).
 const WHOLE_ENDPOINTS: bool = false;
+/// Explicit evidence measures every axis, rename and literal share included.
+const FULL_EVIDENCE: bool = true;
+/// The cluster-kind fold measures only the axes that decide the kind.
+const KIND_EVIDENCE: bool = false;
 
 mod admission;
 use admission::AdmissionFacts;
@@ -81,7 +85,13 @@ impl PipelineSession {
         let trees = self.trees_for_pair(pair)?;
         let mut axes = PairAxes::new(&trees, self, self.comparison_anchor_pairs());
         let embedding_cos = self.embedding_cos(pair, provider)?;
-        let measurements = self.measure_axes(pair, &mut axes, embedding_cos, WHOLE_ENDPOINTS);
+        let measurements = self.measure_axes(
+            pair,
+            &mut axes,
+            embedding_cos,
+            WHOLE_ENDPOINTS,
+            FULL_EVIDENCE,
+        );
         Ok(self.build_evidence(pair, measurements))
     }
 
@@ -109,33 +119,11 @@ impl PipelineSession {
     /// embedding pass already measured ([CLONE-KIND-FOLD]). `interior`
     /// is the content scope of two windows strictly inside a function
     /// ([FUSED-CONTENT-GATE-INTERIOR]), which only a span admitted here
-    /// rather than at discovery pays.
+    /// rather than at discovery pays. `full` adds the rename
+    /// axes and literal share explicit evidence shows; the cluster-kind fold
+    /// skips them once whole-pair agreement and contradiction already fix
+    /// the exact [`crate::buckets::ClusterKind`].
     fn measure_axes(
-        &self,
-        pair: &ResolvedPair<'_>,
-        axes: &mut PairAxes<'_>,
-        embedding_cos: f64,
-        interior: bool,
-    ) -> Measurements {
-        self.measure_axes_impl(pair, axes, embedding_cos, interior, true)
-    }
-
-    /// Kind-classification twin of [`Self::measure_axes`] that skips rename
-    /// axes and literal-share computation when whole-pair agreement and
-    /// contradiction already fix the exact [`crate::buckets::ClusterKind`].
-    fn measure_axes_for_kind(
-        &self,
-        pair: &ResolvedPair<'_>,
-        axes: &mut PairAxes<'_>,
-        embedding_cos: f64,
-        interior: bool,
-    ) -> Measurements {
-        self.measure_axes_impl(pair, axes, embedding_cos, interior, false)
-    }
-
-    /// Shared pair-axis measurement for explicit evidence (`full = true`) and
-    /// cluster-kind folding (`full = false`).
-    fn measure_axes_impl(
         &self,
         pair: &ResolvedPair<'_>,
         axes: &mut PairAxes<'_>,

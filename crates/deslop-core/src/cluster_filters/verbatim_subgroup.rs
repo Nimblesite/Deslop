@@ -253,10 +253,7 @@ fn decide<S: BuildHasher>(
 /// The `None` arm is compile-time dead: the literal is non-zero, and
 /// [`std::num::NonZeroUsize::new`] is the only stable way to say so in a
 /// `const` without `unsafe`.
-const NOISE_SHARD_MIN_CLUSTERS: NonZeroUsize = match NonZeroUsize::new(512) {
-    Some(floor) => floor,
-    None => NonZeroUsize::MIN,
-};
+const NOISE_SHARD_MIN_CLUSTERS: NonZeroUsize = crate::shard::floor(512);
 
 /// Clusters per claimed chunk. Large enough that a worker's tree LRU
 /// stays hot across a run of same-file clusters, small enough that one

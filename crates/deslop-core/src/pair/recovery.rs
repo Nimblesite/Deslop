@@ -55,10 +55,7 @@ const _: () = assert!(STRUCTURAL_COPY_EVIDENCE.1 < EMBEDDING_SUPPORT_FLOOR);
 const MIN_RECOVERY_MEMBERS: usize = 3;
 /// Fewest incomplete families per worker worth sharding recovery for
 /// ([`crate::shard::worker_count`]).
-const RECOVERY_SHARD_MIN_FAMILIES: NonZeroUsize = match NonZeroUsize::new(64) {
-    Some(floor) => floor,
-    None => NonZeroUsize::MIN,
-};
+const RECOVERY_SHARD_MIN_FAMILIES: NonZeroUsize = crate::shard::floor(64);
 /// Incomplete families per claimed chunk: one family of thousands of
 /// same-hash members must not hold the stage open on one worker.
 const RECOVERY_CHUNK_FAMILIES: usize = 8;

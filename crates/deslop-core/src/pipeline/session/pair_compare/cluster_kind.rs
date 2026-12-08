@@ -307,7 +307,7 @@ impl<'corpus> ClusterKindMeasurer<'corpus> {
     ) -> Option<Measurements> {
         (!self.ruled_out_by_overlap_bound(pair, axes, cosine)).then(|| {
             self.session
-                .measure_axes_for_kind(pair, axes, cosine, interior)
+                .measure_axes(pair, axes, cosine, interior, super::KIND_EVIDENCE)
         })
     }
 

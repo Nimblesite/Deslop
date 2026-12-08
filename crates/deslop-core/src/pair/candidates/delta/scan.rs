@@ -19,17 +19,11 @@ use crate::{
 };
 
 /// Minimum signatures per worker to shard the single-pass dirty-band scan.
-const BAND_SCAN_SHARD_MIN: NonZeroUsize = match NonZeroUsize::new(16_384) {
-    Some(floor) => floor,
-    None => NonZeroUsize::MIN,
-};
+const BAND_SCAN_SHARD_MIN: NonZeroUsize = crate::shard::floor(16_384);
 /// Signatures claimed per chunk during parallel dirty-band scanning.
 const BAND_SCAN_CHUNK: usize = 8_192;
 /// Minimum live rows per worker to shard candidate pair reconstruction.
-const ADMIT_SHARD_MIN: NonZeroUsize = match NonZeroUsize::new(8_192) {
-    Some(floor) => floor,
-    None => NonZeroUsize::MIN,
-};
+const ADMIT_SHARD_MIN: NonZeroUsize = crate::shard::floor(8_192);
 /// Live rows claimed per chunk during parallel candidate pair reconstruction.
 const ADMIT_CHUNK: usize = 4_096;
 /// 64-bit words in each band's 4096-bit first-row bloom filter (512 B/band).

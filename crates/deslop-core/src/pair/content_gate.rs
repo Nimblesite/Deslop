@@ -26,10 +26,7 @@ use verdict::GateVerdict;
 /// ([`crate::shard::worker_count`]); every verdict is independent, so
 /// the kept edges are the same in the same order on any worker count
 /// ([PIPELINE-DETERMINISM]).
-const GATE_SHARD_MIN_PAIRS: NonZeroUsize = match NonZeroUsize::new(8_192) {
-    Some(floor) => floor,
-    None => NonZeroUsize::MIN,
-};
+const GATE_SHARD_MIN_PAIRS: NonZeroUsize = crate::shard::floor(8_192);
 /// Candidate edges per claimed chunk.
 const GATE_CHUNK_PAIRS: usize = 4_096;
 /// Structural overlap at which normalised shape saturates the content guard.
