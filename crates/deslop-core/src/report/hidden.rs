@@ -28,6 +28,16 @@ use crate::{
     state::FileId,
 };
 
+/// Noise-filter evaluation state recorded during `materialise_all` so
+/// downstream passes never re-evaluate a hidden cluster's noise conviction.
+#[derive(Clone, Copy)]
+pub(crate) enum ConvictionState {
+    /// Noise filters were skipped because every occurrence was report-hidden.
+    Unchecked,
+    /// Noise filters ran and produced this conviction (`None` = not noise).
+    Evaluated(Option<NoiseFilter>),
+}
+
 /// Decides whether one cluster must be dropped from the ranked report.
 ///
 /// The cheap test runs first: a cluster whose every occurrence sits in a
@@ -45,24 +55,29 @@ use crate::{
 ///   every other shape-only pattern a filter convicts. Each filter
 ///   guards its own verbatim escape hatch, so a byte-identical copy
 ///   survives its filter.
-pub(crate) fn cluster_is_hidden<S: BuildHasher>(
+///
+/// Returns `(hidden, ConvictionState)` so downstream passes reuse the
+/// evaluated conviction without re-running noise filters (#700).
+pub(crate) fn cluster_visibility<S: BuildHasher>(
     cluster: &crate::cluster::Cluster,
     report_cluster: &ReportCluster,
     inputs: &ReportInputs<'_, S>,
     parse_cache: &ParseCache,
-) -> bool {
+) -> (bool, ConvictionState) {
     let occurrences_all_hidden = !report_cluster.occurrences.is_empty()
         && report_cluster.occurrences.iter().all(|occ| occ.hidden);
     if occurrences_all_hidden {
-        return true;
+        return (true, ConvictionState::Unchecked);
     }
-    noise_conviction(cluster, inputs, parse_cache).is_some()
+    let conviction = noise_conviction(cluster, inputs, parse_cache);
+    let hidden = conviction.is_some()
         || is_single_file_declaration_family(
             cluster,
             inputs.sources,
             inputs.file_languages,
             parse_cache,
-        )
+        );
+    (hidden, ConvictionState::Evaluated(conviction))
 }
 
 /// The noise filter that convicts `cluster`: its own members' pattern, or
@@ -157,6 +172,9 @@ fn same_shape_members(
         .collect()
 }
 
+/// One materialised cluster alongside its visibility flag and noise conviction state.
+pub(crate) type MaterialisedCluster = (ReportCluster, bool, ConvictionState);
+
 /// Materialises one cluster and its visibility decision together, so
 /// the metrics count exactly the clusters the report renders.
 pub(crate) fn materialise_with_visibility<'a, S: BuildHasher>(
@@ -164,7 +182,7 @@ pub(crate) fn materialise_with_visibility<'a, S: BuildHasher>(
     inputs: &ReportInputs<'_, S>,
     report_sources: &ReportSources<'a>,
     hide: &ReportHide<'_>,
-) -> (ReportCluster, bool) {
+) -> MaterialisedCluster {
     let report_cluster = cluster_to_report(
         cluster,
         inputs.registry,
@@ -173,8 +191,9 @@ pub(crate) fn materialise_with_visibility<'a, S: BuildHasher>(
         hide,
         report_sources,
     );
-    let hidden = cluster_is_hidden(cluster, &report_cluster, inputs, inputs.parse_cache);
-    (report_cluster, hidden)
+    let (hidden, conviction) =
+        cluster_visibility(cluster, &report_cluster, inputs, inputs.parse_cache);
+    (report_cluster, hidden, conviction)
 }
 
 /// The stage label stamped on the run-cumulative noise totals emitted
@@ -209,10 +228,10 @@ pub(crate) fn log_hidden_cluster(cluster: &ReportCluster, why: &str) {
 /// `python_issue_100_kwargs_ctor`).
 pub(crate) fn absorb_shape_only_into_visible_clones(
     clusters: &[Cluster],
-    materialised: &mut [(ReportCluster, bool)],
+    materialised: &mut [MaterialisedCluster],
 ) {
     let holders = visible_clones_by_file_set(clusters, materialised);
-    for (cluster, (report, hidden)) in clusters.iter().zip(materialised.iter_mut()) {
+    for (cluster, (report, hidden, _)) in clusters.iter().zip(materialised.iter_mut()) {
         if *hidden || cluster.kind.is_clone() {
             continue;
         }
@@ -231,12 +250,12 @@ pub(crate) fn absorb_shape_only_into_visible_clones(
 /// over its own files.
 fn visible_clones_by_file_set<'a>(
     clusters: &'a [Cluster],
-    materialised: &[(ReportCluster, bool)],
+    materialised: &[MaterialisedCluster],
 ) -> BTreeMap<Vec<FileId>, Vec<&'a Cluster>> {
     clusters
         .iter()
         .zip(materialised)
-        .filter(|(cluster, (_, hidden))| !hidden && cluster.kind.is_clone())
+        .filter(|(cluster, (_, hidden, _))| !hidden && cluster.kind.is_clone())
         .fold(BTreeMap::new(), |mut groups, (cluster, _)| {
             groups
                 .entry(file_set(&cluster.members))

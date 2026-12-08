@@ -15,7 +15,9 @@ use std::{
 };
 
 use super::{
-    body_shape::OwnedShapeToken, calls::CallShape, contract_index::ContractIndex,
+    body_shape::OwnedShapeToken,
+    calls::CallShape,
+    contract_index::{ContractBuildJob, ContractIndex},
     polymorphic::OwnedSubject,
 };
 use crate::{
@@ -78,11 +80,9 @@ pub struct ParseCache {
     /// Parsed CSTs with their LRU order, bounded by
     /// [`PARSE_TREE_SOURCE_BUDGET_BYTES`].
     trees: Mutex<tree_store::TreeStore>,
-    /// Lazily-built corpus-wide contract index per language
-    /// ([CLONE-NOISE-POLYMORPHIC-CONTRACT]). Built only when a cluster
-    /// reaches the contract question, so a report with no same-named
-    /// cross-file candidate never pays for it.
-    contracts: Mutex<HashMap<&'static str, Arc<ContractIndex>>>,
+    /// Lazily-built cooperative corpus-wide contract index per language
+    /// ([CLONE-NOISE-POLYMORPHIC-CONTRACT]).
+    contracts: Mutex<HashMap<&'static str, Arc<ContractBuildJob>>>,
     /// Kind membership per `(file, byte range)`, fused into one walk
     /// ([PERF-FLUTTER-TODO-CORPUS]). A corpus-scale report asks the
     /// same member ranges repeatedly — across clusters and across the
@@ -331,36 +331,31 @@ impl ParseCache {
     }
 
     /// Returns the corpus-wide contract index for `language`, building it
-    /// on first request from every same-language file in the report and
-    /// reusing the per-file trees this cache already holds.
+    /// cooperatively across all arriving worker threads without holding a
+    /// mutex across file parses (#700/#616).
     pub(super) fn contracts<S: BuildHasher>(
         &self,
         sources: &HashMap<FileId, Vec<u8>>,
         file_languages: &HashMap<FileId, &'static str, S>,
         language: &'static str,
     ) -> Arc<ContractIndex> {
-        // [PERF-FLUTTER-TODO-PAIRS] Built with the memo held, unlike
-        // every other cell here. A build walks and parses *every*
-        // same-language file in the corpus, so the usual
-        // check-then-compute-then-store would let each worker in the
-        // sharded noise split find the memo empty at the same moment and
-        // run its own full-corpus parse — the same index, once per core.
-        // Holding the lock makes the first asker build it and the rest
-        // wait for that one. The build reaches back into the tree cache,
-        // which is a different lock and never reaches back here, so
-        // holding this one across it cannot deadlock.
-        let mut memo = locked(&self.contracts);
-        if let Some(index) = memo.get(language) {
-            return Arc::clone(index);
-        }
-        let built = Arc::new(ContractIndex::build(
-            sources,
-            file_languages,
-            language,
-            self,
-        ));
-        let _previous = memo.insert(language, Arc::clone(&built));
-        built
+        let job = {
+            let mut memo = locked(&self.contracts);
+            if let Some(existing) = memo.get(language) {
+                Arc::clone(existing)
+            } else {
+                let mut files: Vec<FileId> = sources
+                    .keys()
+                    .copied()
+                    .filter(|file_id| file_languages.get(file_id) == Some(&language))
+                    .collect();
+                files.sort_unstable();
+                let created = Arc::new(ContractBuildJob::new(files));
+                let _previous = memo.insert(language, Arc::clone(&created));
+                created
+            }
+        };
+        job.help_and_wait(sources, language, self)
     }
 }
 

@@ -33,6 +33,8 @@ pub(crate) struct ReportSources<'a> {
     sources: &'a HashMap<FileId, Vec<u8>>,
     /// Line index built from the same bytes.
     line_indices: LineIndices,
+    /// Precomputed scan-root-relative paths keyed by file id (#700).
+    relative_paths: HashMap<FileId, PathBuf>,
 }
 
 /// One source and its matching line index.
@@ -54,7 +56,31 @@ impl<'a> ReportSources<'a> {
         Self {
             sources,
             line_indices,
+            relative_paths: HashMap::new(),
         }
+    }
+
+    /// Indexes every source and precomputes scan-root-relative paths once per file.
+    pub(crate) fn with_paths(
+        sources: &'a HashMap<FileId, Vec<u8>>,
+        registry: &FileRegistry,
+        scan_root: &Path,
+    ) -> Self {
+        let mut built = Self::new(sources);
+        built.relative_paths = sources
+            .keys()
+            .filter_map(|&file_id| {
+                registry
+                    .path(file_id)
+                    .map(|path| (file_id, relative_to_scan_root(path, scan_root)))
+            })
+            .collect();
+        built
+    }
+
+    /// Precomputed relative path for `file_id`, when available.
+    fn relative_path(&self, file_id: FileId) -> Option<&Path> {
+        self.relative_paths.get(&file_id).map(PathBuf::as_path)
     }
 
     /// Returns the indexes used by the metrics pass.
@@ -150,18 +176,33 @@ fn occurrence<S: BuildHasher>(
     sources: &ReportSources<'_>,
 ) -> ReportOccurrence {
     let file_id = member.file_id;
-    let absolute = registry.path(file_id).map(Path::to_path_buf);
+    let absolute = registry.path(file_id);
     let language = file_languages.get(&file_id).copied().unwrap_or("");
     let source = sources.source(file_id);
     let hidden = hide.hides(&MemberFile {
         id: file_id,
-        path: absolute.as_deref(),
+        path: absolute,
         language,
         source: source.map(|item| item.bytes),
     });
+    if let Some(rel) = sources.relative_path(file_id) {
+        let (start_line, end_line) = source.map_or((0, 0), |item| {
+            byte_range_to_line_range(item.line_index, member.byte_range)
+        });
+        return ReportOccurrence {
+            path: rel.to_path_buf(),
+            start_byte: member.byte_range.start,
+            end_byte: member.byte_range.end,
+            start_line,
+            end_line,
+            hidden,
+            in_diff: None,
+            language: language.to_owned(),
+        };
+    }
     located_occurrence(
         &Located {
-            absolute: absolute.as_deref(),
+            absolute,
             range: member.byte_range,
             line_index: source.map(|item| item.line_index),
             hidden,

@@ -22,13 +22,14 @@
 //! never written down — have no lexical enclosing type to resolve, so
 //! they fail open: no proof, no suppression, no false negative.
 
-use std::{
-    collections::{HashMap, HashSet, VecDeque},
-    hash::BuildHasher,
-    num::NonZeroUsize,
-};
+use std::collections::{HashMap, HashSet, VecDeque};
+#[cfg(test)]
+use std::hash::BuildHasher;
 
 use tree_sitter::Node;
+
+mod job;
+pub(super) use job::ContractBuildJob;
 
 use super::{
     function_kinds,
@@ -36,14 +37,7 @@ use super::{
 };
 use crate::{ast::named_children, state::FileId};
 
-/// Minimum same-language files before sharding [`ContractIndex::build`] across workers.
-const CONTRACT_PARALLEL_MIN_FILES: usize = 32;
-/// Minimum files per worker when sharding [`ContractIndex::build`].
-const CONTRACT_MIN_FILES_PER_WORKER: NonZeroUsize = match NonZeroUsize::new(8) {
-    Some(floor) => floor,
-    None => NonZeroUsize::MIN,
-};
-/// Files processed per claimed chunk in [`ContractIndex::build`].
+/// Files processed per claimed chunk in [`ContractBuildJob`].
 const CONTRACT_CHUNK_FILES: usize = 16;
 
 /// Extracted declarer rows for one file: `(type_name, bases, members)`.
@@ -127,78 +121,54 @@ pub(super) struct ContractIndex {
 }
 
 impl ContractIndex {
-    /// Indexes every file in the report written in `language`. Files in
-    /// other languages are skipped: a Python `Sink` and a C# `Sink` are
-    /// unrelated contracts, and parsing either with the other's grammar
-    /// would poison the shared per-file tree cache.
-    pub(super) fn build<S: BuildHasher>(
-        sources: &HashMap<FileId, Vec<u8>>,
-        file_languages: &HashMap<FileId, &'static str, S>,
-        language: &'static str,
-        cache: &ParseCache,
-    ) -> Self {
-        let mut files: Vec<(FileId, &[u8])> = sources
-            .iter()
-            .filter(|(file_id, _)| file_languages.get(*file_id) == Some(&language))
-            .map(|(file_id, source)| (*file_id, source.as_slice()))
-            .collect();
-        files.sort_unstable_by_key(|(file_id, _)| *file_id);
-        if files.len() >= CONTRACT_PARALLEL_MIN_FILES {
-            if let Ok(index) = Self::build_parallel(&files, language, cache) {
-                return index;
-            }
+    /// An empty index declaring no types.
+    fn empty() -> Self {
+        Self {
+            types: HashMap::new(),
         }
-        Self::build_serial(&files, language, cache)
     }
 
-    /// Serial contract-index builder for small corpora and differential tests.
-    pub(super) fn build_serial(
-        files: &[(FileId, &[u8])],
-        language: &'static str,
-        cache: &ParseCache,
-    ) -> Self {
-        let mut index = Self {
-            types: HashMap::new(),
-        };
-        for &(file_id, source) in files {
-            let parsed = cache.tree_for(file_id, language, source);
-            if let Some(tree) = parsed {
-                index.index_tree(tree.root_node(), source, language);
-            }
-        }
-        index
-    }
-
-    /// Parallel contract-index builder sharding file parses across workers
-    /// without thrashing [`ParseCache`]'s bounded tree LRU (#700/#616).
-    fn build_parallel(
-        files: &[(FileId, &[u8])],
-        language: &'static str,
-        cache: &ParseCache,
-    ) -> Result<Self, crate::CoreError> {
-        let workers = crate::shard::worker_count(files.len(), CONTRACT_MIN_FILES_PER_WORKER);
-        let (chunks, _states) = crate::shard::map_chunks(
-            files.chunks(CONTRACT_CHUNK_FILES),
-            workers,
-            || (),
-            |(), chunk: &[(FileId, &[u8])]| {
-                chunk
-                    .iter()
-                    .flat_map(|&(file_id, source)| {
-                        extract_file_declarers(file_id, source, language, cache)
-                    })
-                    .collect::<Vec<DeclarerRow>>()
-            },
-        )?;
-        let mut index = Self {
-            types: HashMap::new(),
-        };
+    /// Merges ordered per-chunk declarer rows into one index.
+    fn from_chunks(chunks: Vec<Vec<DeclarerRow>>) -> Self {
+        let mut index = Self::empty();
         for (name, bases, members) in chunks.into_iter().flatten() {
             let facts = index.types.entry(name).or_default();
             facts.bases.extend(bases);
             facts.members.extend(members);
         }
-        Ok(index)
+        index
+    }
+
+    /// Cooperative multi-worker contract-index build helper for differential tests.
+    #[cfg(test)]
+    pub(super) fn build<S: BuildHasher + Sync>(
+        sources: &HashMap<FileId, Vec<u8>>,
+        file_languages: &HashMap<FileId, &'static str, S>,
+        language: &'static str,
+        cache: &ParseCache,
+    ) -> std::sync::Arc<Self> {
+        let slots = [0_usize, 1, 2, 3];
+        let _results = crate::shard::map_chunks(
+            slots.chunks(1),
+            4,
+            || (),
+            |(), _: &[usize]| cache.contracts(sources, file_languages, language),
+        );
+        cache.contracts(sources, file_languages, language)
+    }
+
+    /// Serial contract-index builder for differential parity tests.
+    #[cfg(test)]
+    pub(super) fn build_serial(
+        files: &[(FileId, &[u8])],
+        language: &'static str,
+        cache: &ParseCache,
+    ) -> Self {
+        let rows: Vec<Vec<DeclarerRow>> = files
+            .iter()
+            .map(|&(file_id, source)| extract_file_declarers(file_id, source, language, cache))
+            .collect();
+        Self::from_chunks(rows)
     }
 
     /// True when `method` is declared by any transitive base of `bases`.
@@ -220,29 +190,6 @@ impl ContractIndex {
             queue.extend(facts.bases.iter().map(Vec::as_slice));
         }
         false
-    }
-
-    /// Records every declarer in one file's CST.
-    fn index_tree(&mut self, root: Node<'_>, source: &[u8], language: &'static str) {
-        let mut stack = vec![root];
-        while let Some(node) = stack.pop() {
-            if is_declarer(node.kind()) {
-                self.record(node, source, language);
-            }
-            stack.extend(named_children(node));
-        }
-    }
-
-    /// Merges one declarer's bases and member names into the index.
-    fn record(&mut self, declarer: Node<'_>, source: &[u8], language: &'static str) {
-        let Some(name) = declared_type_name(declarer, source) else {
-            return;
-        };
-        let facts = self.types.entry(name.to_vec()).or_default();
-        facts.bases.extend(declared_bases(declarer, source));
-        for member in member_names(declarer, source, language) {
-            let _existing = facts.members.insert(member);
-        }
     }
 }
 
