@@ -416,6 +416,31 @@ fn every_pin_gets_its_verdict_through_the_noise_bank() {
     }
 }
 
+/// One whole-file member per body, registered as `<stem>_<index>.py`.
+fn whole_file_members(
+    stem: &str,
+    bodies: impl Iterator<Item = String>,
+) -> (HashMap<FileId, Vec<u8>>, Vec<Fingerprint>) {
+    let mut registry = FileRegistry::new();
+    let mut sources = HashMap::new();
+    let members = bodies
+        .enumerate()
+        .map(|(idx, body)| {
+            let file_id = registry.register(PathBuf::from(format!("{stem}_{idx}.py")));
+            let bytes = body.into_bytes();
+            let end = bytes.len();
+            let _prev = sources.insert(file_id, bytes);
+            Fingerprint {
+                hash: [0_u8; 32],
+                file_id,
+                byte_range: ByteRange { start: 0, end },
+                node_count: MEMBER_NODES,
+            }
+        })
+        .collect();
+    (sources, members)
+}
+
 /// Work-counter gate (#700): `is_literal_variation_call_cluster` must stop at
 /// the first disagreeing member instead of walking every member of a large
 /// family when member 0 and member 1 already rule out both single-call and
@@ -424,26 +449,11 @@ fn every_pin_gets_its_verdict_through_the_noise_bank() {
 fn literal_variation_call_short_circuits_large_disagreeing_cluster() -> Result<(), &'static str> {
     const FAMILY_MEMBERS: usize = 32;
     const MAX_PROBED: usize = 2;
-    let mut registry = FileRegistry::new();
-    let mut sources = HashMap::new();
-    let mut members = Vec::with_capacity(FAMILY_MEMBERS);
-    for idx in 0..FAMILY_MEMBERS {
-        let file_id = registry.register(PathBuf::from(format!("member_{idx}.py")));
-        let body = if idx == 0 {
-            "def f0():\n    x = 1 + 2\n    return x\n".to_owned()
-        } else {
-            format!("def f{idx}():\n    other_{idx}(\"v{idx}\")\n")
-        };
-        let bytes = body.into_bytes();
-        let end = bytes.len();
-        let _prev = sources.insert(file_id, bytes);
-        members.push(Fingerprint {
-            hash: [0_u8; 32],
-            file_id,
-            byte_range: ByteRange { start: 0, end },
-            node_count: MEMBER_NODES,
-        });
-    }
+    let bodies = (0..FAMILY_MEMBERS).map(|idx| match idx {
+        0 => "def f0():\n    x = 1 + 2\n    return x\n".to_owned(),
+        _ => format!("def f{idx}():\n    other_{idx}(\"v{idx}\")\n"),
+    });
+    let (sources, members) = whole_file_members("member", bodies);
     let cache = ParseCache::new();
     let snippets = super::super::collect_snippets(&members, &sources, PYTHON, &cache)
         .ok_or("collect snippets")?;
@@ -525,21 +535,8 @@ fn short_circuit_call_sequence_matches_eager_reference_on_mixed_clusters(
     ];
 
     for &(label, bodies, expected) in cases {
-        let mut registry = FileRegistry::new();
-        let mut sources = HashMap::new();
-        let mut members = Vec::with_capacity(bodies.len());
-        for (idx, body) in bodies.iter().enumerate() {
-            let file_id = registry.register(PathBuf::from(format!("case_{idx}.py")));
-            let bytes = (*body).as_bytes().to_vec();
-            let end = bytes.len();
-            let _prev = sources.insert(file_id, bytes);
-            members.push(Fingerprint {
-                hash: [0_u8; 32],
-                file_id,
-                byte_range: ByteRange { start: 0, end },
-                node_count: MEMBER_NODES,
-            });
-        }
+        let bodies = bodies.iter().map(|body| (*body).to_owned());
+        let (sources, members) = whole_file_members("case", bodies);
         let cache = ParseCache::new();
         let snippets = super::super::collect_snippets(&members, &sources, PYTHON, &cache)
             .ok_or("collect snippets")?;

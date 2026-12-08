@@ -7,7 +7,7 @@
 
 use std::{
     collections::{HashMap, HashSet},
-    hash::BuildHasher,
+    hash::{BuildHasher, Hash},
     sync::{
         atomic::{AtomicUsize, Ordering},
         Mutex,
@@ -316,28 +316,15 @@ impl ParseCache {
         members: &[Fingerprint],
         language: &'static str,
     ) -> CarriedNoiseHit {
-        let Some(pass) = self.carried.as_ref() else {
-            return CarriedNoiseHit::Miss;
-        };
-        let Some(previous) = pass.previous.as_ref() else {
-            return CarriedNoiseHit::Miss;
-        };
-        if !pass.contract_clean(language) || !pass.members_unchanged(members) {
-            return CarriedNoiseHit::Miss;
-        }
-        let Some(&verdict) = previous.is_noise.get(&digest) else {
-            return CarriedNoiseHit::Miss;
-        };
-        let _prev = locked(&pass.next_noise).insert(digest, verdict);
-        CarriedNoiseHit::Hit(verdict)
+        self.unchanged(members)
+            .filter(|(pass, _)| pass.contract_clean(language))
+            .and_then(|(pass, previous)| carry(&previous.is_noise, &pass.next_noise, digest))
+            .map_or(CarriedNoiseHit::Miss, CarriedNoiseHit::Hit)
     }
 
     /// Records a freshly evaluated `is_noise_pattern` verdict for the next render.
     pub(super) fn record_noise_verdict(&self, digest: [u8; 32], verdict: Option<NoiseFilter>) {
-        let Some(pass) = self.carried.as_ref() else {
-            return;
-        };
-        let _prev = locked(&pass.next_noise).insert(digest, verdict);
+        self.record(|pass| &pass.next_noise, digest, verdict);
     }
 
     /// Reuses a carried `is_single_file_declaration_family` verdict when unchanged.
@@ -346,22 +333,13 @@ impl ParseCache {
         digest: [u8; 32],
         members: &[Fingerprint],
     ) -> Option<bool> {
-        let pass = self.carried.as_ref()?;
-        let previous = pass.previous.as_ref()?;
-        if !pass.members_unchanged(members) {
-            return None;
-        }
-        let &verdict = previous.decl_family.get(&digest)?;
-        let _prev = locked(&pass.next_decl).insert(digest, verdict);
-        Some(verdict)
+        let (pass, previous) = self.unchanged(members)?;
+        carry(&previous.decl_family, &pass.next_decl, digest)
     }
 
     /// Records a freshly evaluated `is_single_file_declaration_family` verdict.
     pub(super) fn record_decl_family(&self, digest: [u8; 32], verdict: bool) {
-        let Some(pass) = self.carried.as_ref() else {
-            return;
-        };
-        let _prev = locked(&pass.next_decl).insert(digest, verdict);
+        self.record(|pass| &pass.next_decl, digest, verdict);
     }
 
     /// Reuses a carried `escapes_as_copy` verdict when every member file is unchanged.
@@ -371,41 +349,59 @@ impl ParseCache {
         members: &[Fingerprint],
         filter: NoiseFilter,
     ) -> Option<bool> {
-        let pass = self.carried.as_ref()?;
-        let previous = pass.previous.as_ref()?;
-        if !pass.members_unchanged(members) {
-            return None;
-        }
-        let &verdict = previous.escapes.get(&(digest, filter))?;
-        let _prev = locked(&pass.next_escapes).insert((digest, filter), verdict);
-        Some(verdict)
+        let (pass, previous) = self.unchanged(members)?;
+        carry(&previous.escapes, &pass.next_escapes, (digest, filter))
     }
 
     /// Records a freshly evaluated `escapes_as_copy` verdict.
     pub(super) fn record_escapes(&self, digest: [u8; 32], filter: NoiseFilter, verdict: bool) {
-        let Some(pass) = self.carried.as_ref() else {
-            return;
-        };
-        let _prev = locked(&pass.next_escapes).insert((digest, filter), verdict);
+        self.record(|pass| &pass.next_escapes, (digest, filter), verdict);
     }
 
     /// Reuses a carried `ReportHide::is_generated_output` verdict for an unchanged file.
     pub(crate) fn reuse_generated_banner(&self, file_id: FileId) -> Option<bool> {
-        let pass = self.carried.as_ref()?;
-        let previous = pass.previous.as_ref()?;
-        if pass.changed_files.contains(&file_id) {
-            return None;
-        }
-        let &generated = previous.generated_banners.get(&file_id)?;
-        let _prev = locked(&pass.next_banners).insert(file_id, generated);
-        Some(generated)
+        let (pass, previous) = self.unchanged(&[])?;
+        (!pass.changed_files.contains(&file_id))
+            .then(|| carry(&previous.generated_banners, &pass.next_banners, file_id))?
     }
 
     /// Records a freshly evaluated `ReportHide::is_generated_output` verdict.
     pub(crate) fn record_generated_banner(&self, file_id: FileId, generated: bool) {
-        let Some(pass) = self.carried.as_ref() else {
-            return;
-        };
-        let _prev = locked(&pass.next_banners).insert(file_id, generated);
+        self.record(|pass| &pass.next_banners, file_id, generated);
     }
+
+    /// This render's carried pass beside the previous render's verdicts,
+    /// when there is one and none of `members` lives in a changed file.
+    fn unchanged(
+        &self,
+        members: &[Fingerprint],
+    ) -> Option<(&CarriedNoisePass, &CarriedNoiseCache)> {
+        let pass = self.carried.as_ref()?;
+        let previous = pass.previous.as_ref()?;
+        pass.members_unchanged(members).then_some((pass, previous))
+    }
+
+    /// Stores a fresh verdict in the map `slot` names, for the next render.
+    fn record<K: Eq + Hash, V>(
+        &self,
+        slot: impl FnOnce(&CarriedNoisePass) -> &Mutex<HashMap<K, V>>,
+        key: K,
+        verdict: V,
+    ) {
+        if let Some(pass) = self.carried.as_ref() {
+            let _prev = locked(slot(pass)).insert(key, verdict);
+        }
+    }
+}
+
+/// Copies the previous render's verdict for `key` into the next render's
+/// map and returns it; a key the previous render never answered is a miss.
+fn carry<K: Copy + Eq + Hash, V: Copy>(
+    previous: &HashMap<K, V>,
+    next: &Mutex<HashMap<K, V>>,
+    key: K,
+) -> Option<V> {
+    let &verdict = previous.get(&key)?;
+    let _prev = locked(next).insert(key, verdict);
+    Some(verdict)
 }

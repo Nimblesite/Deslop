@@ -290,6 +290,25 @@ fn seeded_score_does_not_answer_unresolved_endpoint() -> Result<(), String> {
     Ok(())
 }
 
+/// The pair's two endpoints plus the largest other fingerprint in the
+/// left endpoint's file: a three-member fold with one interior partner.
+fn fold_members(
+    session: &PipelineSession,
+    pair: &CandidatePair,
+    left: &Fingerprint,
+) -> Result<[usize; 3], String> {
+    let interior = session
+        .store
+        .fingerprints()
+        .iter()
+        .enumerate()
+        .filter(|(index, fingerprint)| *index != pair.left && fingerprint.file_id == left.file_id)
+        .max_by_key(|(_, fingerprint)| fingerprint.node_count)
+        .map(|(index, _)| index)
+        .ok_or("a second fingerprint in the left file")?;
+    Ok([pair.left, pair.right, interior])
+}
+
 /// [FUSED-SHARED-SUBTREE-MEMO] A fold reads each member's own facts once,
 /// however many partners the member is measured against.
 #[test]
@@ -302,15 +321,7 @@ fn a_fold_resolves_each_member_once() -> Result<(), String> {
         exact: _,
         endpoints: [left, _right],
     } = ranked_fixture()?;
-    let fingerprints = session.store.fingerprints();
-    let interior = fingerprints
-        .iter()
-        .enumerate()
-        .filter(|(index, fingerprint)| *index != pair.left && fingerprint.file_id == left.file_id)
-        .max_by_key(|(_, fingerprint)| fingerprint.node_count)
-        .map(|(index, _)| index)
-        .ok_or("a second fingerprint in the left file")?;
-    let members = [pair.left, pair.right, interior];
+    let members = fold_members(&session, &pair, &left)?;
     let judge = judge_over(&session, &trees, &[pair]);
     let groups = judge.groups(&members);
     let axes = judge.lease();
@@ -399,15 +410,7 @@ fn fold_with_shared_exact_memo_matches_unseeded_fold() -> Result<(), String> {
         exact: _,
         endpoints: [left, _right],
     } = ranked_fixture()?;
-    let fingerprints = session.store.fingerprints();
-    let interior = fingerprints
-        .iter()
-        .enumerate()
-        .filter(|(index, fp)| *index != pair.left && fp.file_id == left.file_id)
-        .max_by_key(|(_, fp)| fp.node_count)
-        .map(|(index, _)| index)
-        .ok_or("a second fingerprint in the left file")?;
-    let members = [pair.left, pair.right, interior];
+    let members = fold_members(&session, &pair, &left)?;
     let seeded_judge = judge_over(&session, &trees, &[pair]);
     let mut unseeded_pair = pair;
     unseeded_pair.shared_subtree_overlap = NO_SIGNAL;

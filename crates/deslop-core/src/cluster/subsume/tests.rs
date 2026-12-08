@@ -208,105 +208,88 @@ fn two_member_clusters(f1: FileId, f2: FileId, f3: FileId) -> Vec<Cluster> {
         .collect()
 }
 
+/// Every range in every file, file-major: the member order a cluster
+/// repeating the same ranges across its files spells out by hand.
+fn across(files: &[FileId], ranges: &[(usize, usize)]) -> Vec<Span> {
+    files
+        .iter()
+        .flat_map(|&file| ranges.iter().map(move |&(start, end)| (file, start, end)))
+        .collect()
+}
+
 fn multi_member_clusters(f1: FileId, f2: FileId, f3: FileId) -> Vec<Cluster> {
-    let build = |id: &str, spans: &[Span], mass: u64, kind: ClusterKind| {
-        let members = spans.iter().map(|&(f, s, e)| make_fp(f, s, e)).collect();
-        make_cluster(id, members, mass, kind)
+    use ClusterKind::{Identical, NearlyIdentical, SameBehavior, StructuralOnly};
+    let (pair, trio) = ([f1, f2], [f1, f2, f3]);
+    let tri_multi = |first: (usize, usize), second: (usize, usize)| {
+        let mut spans = vec![(f1, first.0, first.1), (f1, second.0, second.1)];
+        spans.extend(across(&[f2, f3], &[first]));
+        spans
     };
-    vec![
-        build(
+    let shape_inner = vec![(f1, 1110, 1150), (f1, 1200, 1240), (f2, 1110, 1150)];
+    let specs: Vec<(&str, Vec<Span>, u64, ClusterKind)> = vec![
+        (
             "fine",
-            &[
-                (f1, 410, 450),
-                (f1, 500, 540),
-                (f2, 410, 450),
-                (f2, 500, 540),
-            ],
+            across(&pair, &[(410, 450), (500, 540)]),
             120,
-            ClusterKind::Identical,
+            Identical,
         ),
-        build(
+        (
             "multi_wide",
-            &[
-                (f1, 700, 760),
-                (f1, 900, 960),
-                (f2, 700, 760),
-                (f2, 900, 960),
-            ],
+            across(&pair, &[(700, 760), (900, 960)]),
             110,
-            ClusterKind::SameBehavior,
+            SameBehavior,
         ),
-        build(
+        (
             "multi_inner",
-            &[
-                (f1, 710, 750),
-                (f1, 910, 950),
-                (f2, 710, 750),
-                (f2, 910, 950),
-            ],
+            across(&pair, &[(710, 750), (910, 950)]),
             80,
-            ClusterKind::SameBehavior,
+            SameBehavior,
         ),
-        build(
-            "shape_inner",
-            &[(f1, 1110, 1150), (f1, 1200, 1240), (f2, 1110, 1150)],
-            40,
-            ClusterKind::StructuralOnly,
-        ),
+        ("shape_inner", shape_inner, 40, StructuralOnly),
         // 3-file views with nested, multi-occurrence, and straddling cases.
-        build(
-            "tri_outer",
-            &[(f1, 100, 300), (f2, 100, 300), (f3, 100, 300)],
-            210,
-            ClusterKind::Identical,
-        ),
-        build(
-            "tri_inner",
-            &[(f1, 120, 220), (f2, 120, 220), (f3, 120, 220)],
-            120,
-            ClusterKind::Identical,
-        ),
-        build(
+        ("tri_outer", across(&trio, &[(100, 300)]), 210, Identical),
+        ("tri_inner", across(&trio, &[(120, 220)]), 120, Identical),
+        (
             "tri_straddle_a",
-            &[(f1, 500, 620), (f2, 500, 620), (f3, 500, 620)],
+            across(&trio, &[(500, 620)]),
             100,
-            ClusterKind::NearlyIdentical,
+            NearlyIdentical,
         ),
-        build(
+        (
             "tri_straddle_b",
-            &[(f1, 560, 680), (f2, 560, 680), (f3, 560, 680)],
+            across(&trio, &[(560, 680)]),
             100,
-            ClusterKind::NearlyIdentical,
+            NearlyIdentical,
         ),
-        build(
+        (
             "tri_straddle_core",
-            &[(f1, 570, 610), (f2, 570, 610), (f3, 570, 610)],
+            across(&trio, &[(570, 610)]),
             50,
-            ClusterKind::Identical,
+            Identical,
         ),
-        build(
+        (
             "tri_multi_outer",
-            &[
-                (f1, 800, 860),
-                (f1, 900, 960),
-                (f2, 800, 860),
-                (f3, 800, 860),
-            ],
+            tri_multi((800, 860), (900, 960)),
             150,
-            ClusterKind::SameBehavior,
+            SameBehavior,
         ),
-        build(
+        (
             "tri_multi_inner",
-            &[
-                (f1, 810, 850),
-                (f1, 910, 950),
-                (f2, 810, 850),
-                (f3, 810, 850),
-            ],
+            tri_multi((810, 850), (910, 950)),
             90,
-            ClusterKind::SameBehavior,
+            SameBehavior,
         ),
-    ]
+    ];
+    specs
+        .into_iter()
+        .map(|(id, spans, mass, kind)| {
+            let members = spans
+                .into_iter()
+                .map(|(f, s, e)| make_fp(f, s, e))
+                .collect();
+            make_cluster(id, members, mass, kind)
+        })
+        .collect()
 }
 
 fn mixed_region_clusters(f1: FileId, f2: FileId, f3: FileId) -> Vec<Cluster> {
