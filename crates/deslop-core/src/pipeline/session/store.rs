@@ -175,9 +175,8 @@ impl CorpusStore {
         self.fingerprints.reserve_exact(fingerprints.len());
         drop(self.fingerprints.splice(offset..offset, fingerprints));
         reclaim_vec_slack(&mut self.fingerprints);
-        // An incremental upsert splices into the file's owning segment;
-        // a file whose segment is unknown (first live edit on a
-        // segment store) appends a fresh one in sort position.
+        // An incremental upsert splices into the segment its offset
+        // touches; only an empty store opens a fresh one.
         self.splice_signatures(offset, signatures);
         self.entries.insert(position, entry);
     }
@@ -271,14 +270,32 @@ impl CorpusStore {
         if incoming.is_empty() {
             return;
         }
-        match self.segment_mut_holding(offset) {
+        match self.segment_mut_taking(offset) {
             Some((segment, within)) => segment.splice(within, incoming),
-            // Past every segment: a brand-new file at the end of the
-            // sort order takes a fresh segment.
             None => self
                 .signatures
                 .push(SignatureSegment::from_signatures(incoming)),
         }
+    }
+
+    /// The segment an insertion at flat `offset` joins, and the offset
+    /// within it: the earliest one the offset touches, its end included.
+    /// A file on a segment boundary therefore always rejoins the same
+    /// segment, and the last file never opens one of its own, so which
+    /// segments exist follows the files held and never the order they
+    /// were edited in: a segment per edit order would each pool its own
+    /// copy of signatures the others share ([LSH-SIGNATURE-INTERN],
+    /// [LIVE-SCHEDULER-HEAP-STEADY]). `None` only when no segment exists.
+    fn segment_mut_taking(&mut self, offset: usize) -> Option<(&mut SignatureSegment, usize)> {
+        let mut cursor = 0_usize;
+        for segment in &mut self.signatures {
+            let end = cursor.saturating_add(segment.len());
+            if offset <= end {
+                return Some((segment, offset.saturating_sub(cursor)));
+            }
+            cursor = end;
+        }
+        None
     }
 
     /// Entry position of `file_id`, if the file is live.

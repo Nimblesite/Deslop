@@ -77,7 +77,14 @@ impl SignatureSegment {
     }
 
     /// Inserts `signatures` before the record at `within`.
+    ///
+    /// The pool takes room for exactly the incoming run and hands back what
+    /// the shared signatures left unused, so its capacity follows its
+    /// contents and never the order edits arrived in
+    /// ([LIVE-SCHEDULER-HEAP-STEADY]).
     pub fn splice(&mut self, within: usize, signatures: Vec<Signature>) {
+        let held = self.pool.len();
+        self.pool.reserve_exact(signatures.len());
         let ids: Vec<u32> = signatures
             .into_iter()
             .map(|signature| self.intern(&signature))
@@ -85,6 +92,10 @@ impl SignatureSegment {
         let at = within.min(self.ids.len());
         self.ids.reserve_exact(ids.len());
         drop(self.ids.splice(at..at, ids));
+        self.pool.shrink_to_fit();
+        if self.pool.len() > held {
+            self.lookup.shrink_to_fit();
+        }
     }
 
     /// Removes the records in `range`, then drops every signature no
