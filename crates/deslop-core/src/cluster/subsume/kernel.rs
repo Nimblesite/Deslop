@@ -49,6 +49,9 @@ pub(super) struct Region<'a> {
     /// Whether each view names every file once, so geometric straddles
     /// have an unambiguous occurrence pairing.
     unique_files: Vec<bool>,
+    /// Per-view `(min_start, max_end)` in the file set's shared anchor file,
+    /// reused by both initial edge sweep and straddle-pair sweep.
+    anchor_spans: Option<Vec<(usize, usize)>>,
     /// `beaters[view]`: views that re-describe `view` and outrank it.
     beaters: Vec<Vec<usize>>,
     /// `beaten[view]`: views that `view` re-describes and outranks.
@@ -68,14 +71,25 @@ impl<'a> Region<'a> {
             views.iter().map(|view| PreparedView::new(view)).collect();
         let unique_files = prepared.iter().map(|view| view.unique_files).collect();
         let count = views.len();
+        let spans = anchor_sweep_spans(&prepared);
+        let anchor_spans = spans.as_ref().map(|sorted| {
+            let mut by_view = vec![(0_usize, 0_usize); count];
+            for &(start, end, idx) in sorted {
+                if let Some(slot) = by_view.get_mut(idx) {
+                    *slot = (start, end);
+                }
+            }
+            by_view
+        });
         let mut region = Self {
             views,
             sources,
             unique_files,
+            anchor_spans,
             beaters: vec![Vec::new(); count],
             beaten: vec![Vec::new(); count],
         };
-        if let Some(spans) = anchor_sweep_spans(&prepared) {
+        if let Some(spans) = spans {
             region.connect_sweep(&spans, &prepared, tally);
         } else {
             region.connect_all(&prepared, tally);
@@ -100,6 +114,7 @@ impl<'a> Region<'a> {
             views,
             sources,
             unique_files,
+            anchor_spans: None,
             beaters: vec![Vec::new(); count],
             beaten: vec![Vec::new(); count],
         };
@@ -226,6 +241,11 @@ impl<'a> Region<'a> {
     /// Corpus source bytes for copied-union straddle checks.
     pub(super) const fn sources(&self) -> &'a HashMap<FileId, Vec<u8>> {
         self.sources
+    }
+
+    /// Per-view anchor-file `(min_start, max_end)` bounds when all views share one.
+    pub(super) fn anchor_spans(&self) -> Option<&[(usize, usize)]> {
+        self.anchor_spans.as_deref()
     }
 }
 

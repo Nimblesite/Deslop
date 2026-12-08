@@ -43,11 +43,41 @@ impl Straddle {
     }
 }
 
-/// Every pair of published views that straddles a third view, in rank order.
+/// Every pair of published views that straddles a third view, in rank order,
+/// using the anchor-file sweep when available so disjoint published views never
+/// pay `O(n^2)` straddle checks (#700/#616).
 pub(super) fn straddling_pairs(
     region: &Region<'_>,
     published: &[usize],
 ) -> Vec<(usize, usize, Straddle)> {
+    let Some(spans) = region.anchor_spans() else {
+        return straddling_pairs_all(region, published);
+    };
+    let mut ordered: Vec<(usize, usize, usize)> = published
+        .iter()
+        .filter_map(|&view| spans.get(view).map(|&(start, end)| (start, end, view)))
+        .collect();
+    ordered.sort_unstable();
+    let mut pairs = Vec::new();
+    for (pos, &(_, left_end, left_view)) in ordered.iter().enumerate() {
+        for &(right_start, _, right_view) in
+            ordered.get(pos.saturating_add(1)..).unwrap_or_default()
+        {
+            if right_start > left_end {
+                break;
+            }
+            let (first, second) = (left_view.min(right_view), left_view.max(right_view));
+            if let Some(verdict) = detect_straddle(region, first, second) {
+                pairs.push((first, second, verdict));
+            }
+        }
+    }
+    pairs.sort_unstable_by_key(|&(first, second, _)| (first, second));
+    pairs
+}
+
+/// Fallback all-pairs straddle scan when views do not share a common anchor file.
+fn straddling_pairs_all(region: &Region<'_>, published: &[usize]) -> Vec<(usize, usize, Straddle)> {
     let mut pairs = Vec::new();
     for (position, first) in published.iter().enumerate() {
         let later = published

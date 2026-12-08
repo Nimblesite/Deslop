@@ -208,7 +208,7 @@ fn two_member_clusters(f1: FileId, f2: FileId, f3: FileId) -> Vec<Cluster> {
         .collect()
 }
 
-fn multi_member_clusters(f1: FileId, f2: FileId) -> Vec<Cluster> {
+fn multi_member_clusters(f1: FileId, f2: FileId, f3: FileId) -> Vec<Cluster> {
     let build = |id: &str, spans: &[Span], mass: u64, kind: ClusterKind| {
         let members = spans.iter().map(|&(f, s, e)| make_fp(f, s, e)).collect();
         make_cluster(id, members, mass, kind)
@@ -253,12 +253,65 @@ fn multi_member_clusters(f1: FileId, f2: FileId) -> Vec<Cluster> {
             40,
             ClusterKind::StructuralOnly,
         ),
+        // 3-file views with nested, multi-occurrence, and straddling cases.
+        build(
+            "tri_outer",
+            &[(f1, 100, 300), (f2, 100, 300), (f3, 100, 300)],
+            210,
+            ClusterKind::Identical,
+        ),
+        build(
+            "tri_inner",
+            &[(f1, 120, 220), (f2, 120, 220), (f3, 120, 220)],
+            120,
+            ClusterKind::Identical,
+        ),
+        build(
+            "tri_straddle_a",
+            &[(f1, 500, 620), (f2, 500, 620), (f3, 500, 620)],
+            100,
+            ClusterKind::NearlyIdentical,
+        ),
+        build(
+            "tri_straddle_b",
+            &[(f1, 560, 680), (f2, 560, 680), (f3, 560, 680)],
+            100,
+            ClusterKind::NearlyIdentical,
+        ),
+        build(
+            "tri_straddle_core",
+            &[(f1, 570, 610), (f2, 570, 610), (f3, 570, 610)],
+            50,
+            ClusterKind::Identical,
+        ),
+        build(
+            "tri_multi_outer",
+            &[
+                (f1, 800, 860),
+                (f1, 900, 960),
+                (f2, 800, 860),
+                (f3, 800, 860),
+            ],
+            150,
+            ClusterKind::SameBehavior,
+        ),
+        build(
+            "tri_multi_inner",
+            &[
+                (f1, 810, 850),
+                (f1, 910, 950),
+                (f2, 810, 850),
+                (f3, 810, 850),
+            ],
+            90,
+            ClusterKind::SameBehavior,
+        ),
     ]
 }
 
 fn mixed_region_clusters(f1: FileId, f2: FileId, f3: FileId) -> Vec<Cluster> {
     let mut clusters = two_member_clusters(f1, f2, f3);
-    clusters.extend(multi_member_clusters(f1, f2));
+    clusters.extend(multi_member_clusters(f1, f2, f3));
     clusters
 }
 

@@ -385,3 +385,37 @@ fn shared_rescued_map_retains_all_entries_past_worker_memo_cap() -> Result<(), S
     assert_eq!(axes.overlap.stats().exact_hits, ONE_HIT);
     Ok(())
 }
+
+/// Parity gate ([FUSED-SHARED-SUBTREE-MEMO], #700): folding with the shared
+/// rescued exact map produces the exact same groups and kinds as folding
+/// without any seeded rescue scores (measuring alignments from scratch).
+#[test]
+fn fold_with_shared_exact_memo_matches_unseeded_fold() -> Result<(), String> {
+    use crate::cluster::ClusterKindJudge;
+    let Ranked {
+        session,
+        trees,
+        pair,
+        exact: _,
+        endpoints: [left, _right],
+    } = ranked_fixture()?;
+    let fingerprints = session.store.fingerprints();
+    let interior = fingerprints
+        .iter()
+        .enumerate()
+        .filter(|(index, fp)| *index != pair.left && fp.file_id == left.file_id)
+        .max_by_key(|(_, fp)| fp.node_count)
+        .map(|(index, _)| index)
+        .ok_or("a second fingerprint in the left file")?;
+    let members = [pair.left, pair.right, interior];
+    let seeded_judge = judge_over(&session, &trees, &[pair]);
+    let mut unseeded_pair = pair;
+    unseeded_pair.shared_subtree_overlap = NO_SIGNAL;
+    let unseeded_judge = judge_over(&session, &trees, &[unseeded_pair]);
+    assert_eq!(
+        seeded_judge.groups(&members),
+        unseeded_judge.groups(&members),
+        "shared rescued exact memo must agree bit-for-bit with unseeded fold"
+    );
+    Ok(())
+}
