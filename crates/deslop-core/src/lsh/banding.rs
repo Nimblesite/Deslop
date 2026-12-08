@@ -70,9 +70,12 @@ pub fn for_each_band_collision_in_band(
 /// index order — the per-band pass of [`for_each_band_collision`],
 /// walking each segment as a slice.
 fn fill_band_tags(signatures: &SignatureIndex<'_>, band: usize, tagged: &mut Vec<(u64, u32)>) {
-    for (index, signature) in signatures.each() {
-        let key = band_key(signature, band);
-        tagged.push((truncated_band_hash(&key), index_to_tag(index)));
+    for (segment, start) in signatures.segments.iter().zip(&signatures.offsets) {
+        for (within, signature) in segment.iter().enumerate() {
+            let key = band_key(signature, band);
+            let index = start.saturating_add(within);
+            tagged.push((truncated_band_hash(&key), index_to_tag(index)));
+        }
     }
 }
 
