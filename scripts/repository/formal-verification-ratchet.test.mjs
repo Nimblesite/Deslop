@@ -12,6 +12,7 @@ import {
   checkHarnessRss,
   checkMonotonicUpgrade,
   checkRatchet,
+  isPending,
   loadMergeBaseRatchet,
   parseLeanStatementHashes,
   parsePeakRssMb,
@@ -185,4 +186,28 @@ test("[FORMAL-VERIFICATION-RATCHET] parses macOS/Linux peak RSS and rejects null
   assert.ok(checkHarnessRss(entry, null)?.includes("failed to parse peak RSS"));
   assert.ok(checkHarnessRss(entry, 600)?.includes("exceeded cap"));
   assert.equal(checkHarnessRss(entry, 512), null);
+});
+
+test("[FORMAL-VERIFICATION-RATCHET] a verified harness never returns to pending, and a pending one must link its issue", () => {
+  const harness = { name: "h1", domain: "d1", domain_bound: 4, max_rss_mb: 512 };
+  const pending = { ...harness, status: "pending", issue: "https://github.com/Nimblesite/Deslop/issues/698" };
+  const meta = { pins: { lean: "leanprover/lean4:v4.25.0", kani: "0.68.0" }, allowed_lean_axioms: [], min_lean_theorems: 1, lean_theorems: [], min_kani_harnesses: 1 };
+  assert.equal(isPending(pending), true);
+  assert.equal(isPending(harness), false);
+  const downgraded = checkMonotonicUpgrade({ ...meta, kani_harnesses: [harness] }, { ...meta, kani_harnesses: [pending] });
+  assert.ok(downgraded.some((msg) => msg.includes("went from verified back to pending")));
+  assert.deepEqual(checkMonotonicUpgrade({ ...meta, kani_harnesses: [pending] }, { ...meta, kani_harnesses: [harness] }), []);
+  const dir = stageCopy();
+  try {
+    const file = join(dir, ".github/formal-verification-ratchet.json");
+    const data = JSON.parse(readFileSync(file, "utf8"));
+    data.kani_harnesses[0].status = "pending";
+    data.kani_harnesses[1].status = "skipped";
+    writeFileSync(file, JSON.stringify(data, null, 2));
+    const result = checkRatchet(dir);
+    assert.ok(result.failures.some((msg) => msg.includes(`Pending Kani harness ${data.kani_harnesses[0].name} must link its tracking issue`)));
+    assert.ok(result.failures.some((msg) => msg.includes(`${data.kani_harnesses[1].name} status must be absent`)));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

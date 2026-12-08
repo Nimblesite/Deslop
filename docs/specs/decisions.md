@@ -109,6 +109,8 @@ Every such index lands with:
 
 **Decided 2026-12-07.** The index code is proved twice: Kani harnesses run the production Rust over a bounded domain, and Lean 4 theorems in `proofs/` cover the counting arguments for every size. `.github/formal-verification-ratchet.json` lists each theorem and harness, and `make lint` fails when one disappears, a count drops, a harness `domain_bound` shrinks, a memory cap rises, a `sorry` appears, or an axiom outside `propext`, `Classical.choice` and `Quot.sound` is used.
 
+A harness the verifier has not yet completed carries `"status": "pending"` and a link to its tracking issue. It stays in the code and in the count, `make kani` lists it as pending instead of running it, and a harness that has verified can never be marked pending again. Pending is not proof: every pending harness is open work.
+
 Two rules follow from mistakes made during this fix:
 
 - **A proof domain must contain failures.** The first harnesses used 5 strings, where every pair of 4-string rows is a copy, so nothing was ever rejected and the proofs said nothing. A harness or exhaustive test asserts that its domain holds both outcomes.

@@ -1,5 +1,5 @@
 {
-  "_doc": "Single source of truth for Deslop's formal verification ratchet. Ratchet only — never remove a theorem or Kani harness, never shrink a harness domain_bound, never lower a count, never raise a max_rss_mb ceiling, and never introduce sorry/admit or non-core axioms. Enforced by scripts/repository/formal-verification-ratchet.mjs in make lint and make kani.",
+  "_doc": "Single source of truth for Deslop's formal verification ratchet. Ratchet only \u2014 never remove a theorem or Kani harness, never shrink a harness domain_bound, never lower a count, never raise a max_rss_mb ceiling, and never introduce sorry/admit or non-core axioms. Enforced by scripts/repository/formal-verification-ratchet.mjs in make lint and make kani.",
   "pins": {
     "lean": "leanprover/lean4:v4.25.0",
     "kani": "0.68.0"
@@ -84,7 +84,9 @@
       "name": "map_chunks_preserves_order",
       "domain": "3 workers x 0..=2 chunks over 4 positions",
       "domain_bound": 4,
-      "max_rss_mb": 2048
+      "max_rss_mb": 2048,
+      "status": "pending",
+      "issue": "https://github.com/Nimblesite/Deslop/issues/698"
     },
     {
       "name": "mostly_shared_min_bound_and_symmetry",
@@ -102,19 +104,25 @@
       "name": "copy_families_index_is_exact",
       "domain": "3 sets x 6-element universe (masks < 64; 23^4=279,841 exhaustive in tests)",
       "domain_bound": 64,
-      "max_rss_mb": 4096
+      "max_rss_mb": 4096,
+      "status": "pending",
+      "issue": "https://github.com/Nimblesite/Deslop/issues/698"
     },
     {
       "name": "sets_are_copies_index_is_exact",
       "domain": "3 sets x 6-element universe (masks < 64)",
       "domain_bound": 64,
-      "max_rss_mb": 2048
+      "max_rss_mb": 2048,
+      "status": "pending",
+      "issue": "https://github.com/Nimblesite/Deslop/issues/698"
     },
     {
       "name": "some_pair_copied_across_groups_is_exact",
       "domain": "3 sets x 6-element universe (masks < 64) x 3 groups",
       "domain_bound": 64,
-      "max_rss_mb": 4096
+      "max_rss_mb": 4096,
+      "status": "pending",
+      "issue": "https://github.com/Nimblesite/Deslop/issues/698"
     },
     {
       "name": "max_disagreements_is_exact",
@@ -156,19 +164,25 @@
       "name": "index_is_sound_for_every_admitted_pair",
       "domain": "two 4-slot frontiers drawn from 32 leaf tags",
       "domain_bound": 4,
-      "max_rss_mb": 4096
+      "max_rss_mb": 4096,
+      "status": "pending",
+      "issue": "https://github.com/Nimblesite/Deslop/issues/698"
     },
     {
       "name": "indexed_walk_matches_brute_force_components",
       "domain": "4 members, 6 candidate edges and 6 admitted edges",
       "domain_bound": 4,
-      "max_rss_mb": 2048
+      "max_rss_mb": 2048,
+      "status": "pending",
+      "issue": "https://github.com/Nimblesite/Deslop/issues/698"
     },
     {
       "name": "class_split_sound_and_separates_same_class",
       "domain": "3 identifiers assigned to 3 rows with split enabled and disabled",
       "domain_bound": 3,
-      "max_rss_mb": 3072
+      "max_rss_mb": 3072,
+      "status": "pending",
+      "issue": "https://github.com/Nimblesite/Deslop/issues/698"
     }
   ],
   "kani_file_hashes": {

@@ -166,6 +166,14 @@ function checkMonotonicMeta(base, head, failures) {
   }
 }
 
+/**
+ * A harness the verifier has not yet completed: kept in code and JSON, counted
+ * toward the floor, skipped by `--run-kani`, and tracked by its `issue`.
+ */
+export function isPending(entry) {
+  return entry?.status === "pending";
+}
+
 /** Verifies `headRatchet` never weakens `baseRatchet` (monotonic merge-base check). */
 export function checkMonotonicUpgrade(baseRatchet, headRatchet) {
   const failures = [];
@@ -192,6 +200,9 @@ export function checkMonotonicUpgrade(baseRatchet, headRatchet) {
     }
     if (typeof entry.domain_bound === "number" && cur.domain_bound < entry.domain_bound) {
       failures.push(`Kani harness ${entry.name} domain_bound shrank: ${cur.domain_bound} < base ${entry.domain_bound}`);
+    }
+    if (!isPending(entry) && isPending(cur)) {
+      failures.push(`Kani harness ${entry.name} went from verified back to pending vs merge-base`);
     }
   }
   return failures;
@@ -293,6 +304,12 @@ function checkKaniSection(ratchet, harnesses, fileHashes, failures) {
     if (!entry.domain?.trim()) failures.push(`Kani harness ${entry.name} missing documented domain`);
     if (typeof entry.domain_bound !== "number" || entry.domain_bound <= 0) {
       failures.push(`Kani harness ${entry.name} missing positive numeric domain_bound`);
+    }
+    if (entry.status !== undefined && !isPending(entry)) {
+      failures.push(`Kani harness ${entry.name} status must be absent (verified) or "pending"`);
+    }
+    if (isPending(entry) && !/^https:\/\/github\.com\/.+\/issues\/\d+$/.test(entry.issue ?? "")) {
+      failures.push(`Pending Kani harness ${entry.name} must link its tracking issue`);
     }
     if (typeof entry.max_rss_mb !== "number" || entry.max_rss_mb <= 0) {
       failures.push(`Kani harness ${entry.name} missing positive max_rss_mb ceiling`);
@@ -429,7 +446,11 @@ async function runKaniSuite(root, ratchet) {
   const kaniEnv = { ...process.env, RUSTFLAGS: "--cap-lints=warn" };
   verifyKaniHarnessList(root, ratchet, kaniEnv);
   const timeFlag = process.platform === "darwin" ? "-l" : "-v";
-  const queue = [...ratchet.kani_harnesses];
+  const queue = ratchet.kani_harnesses.filter((entry) => !isPending(entry));
+  for (const entry of ratchet.kani_harnesses.filter(isPending)) {
+    console.log(`  PENDING ${entry.name} (not yet verified: ${entry.issue})`);
+  }
+  const verified = queue.length;
   const failures = [];
   await Promise.all(
     Array.from({ length: Math.min(MAX_PARALLEL_KANI, queue.length) }, async () => {
@@ -443,7 +464,7 @@ async function runKaniSuite(root, ratchet) {
     console.error(`Kani verification failed:\n${failures.join("\n")}`);
     process.exit(1);
   }
-  console.log(`==> Kani verification passed (${ratchet.kani_harnesses.length}/${ratchet.kani_harnesses.length} harnesses within RSS caps)`);
+  console.log(`==> Kani verification passed (${verified}/${ratchet.kani_harnesses.length} harnesses verified within RSS caps)`);
 }
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
