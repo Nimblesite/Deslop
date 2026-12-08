@@ -25,6 +25,12 @@ impl<T> RangeIndex<T> {
     /// Orders `entries` for range queries.
     pub(super) fn new(mut entries: Vec<(ByteRange, T)>) -> Self {
         entries.sort_by_key(|(range, _)| (range.start, range.end));
+        Self::from_sorted(entries)
+    }
+
+    /// Builds the prefix reach table over `entries` already ordered by
+    /// `(range.start, range.end)`.
+    pub(super) fn from_sorted(entries: Vec<(ByteRange, T)>) -> Self {
         let reach = entries
             .iter()
             .scan(0, |furthest, (range, _)| {
