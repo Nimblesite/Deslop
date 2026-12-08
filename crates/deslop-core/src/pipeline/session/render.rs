@@ -186,6 +186,14 @@ impl PipelineSession {
             "render complete"
         );
         ledger.log_summary();
+        // The report reads clusters and sources, never the measuring
+        // state: the trees, the pair judge and the pre-rank clusters go
+        // before it is built, so the two never share the pass's peak
+        // ([LIVE-SCHEDULER-HEAP-PASS-PEAK]).
+        drop(judge);
+        drop(fused_clusters);
+        drop(informational_candidates);
+        drop(trees);
         let report = render_report(ReportInputs {
             clusters: &clusters,
             shape_families: &shape_families,
