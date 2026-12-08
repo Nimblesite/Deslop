@@ -6,8 +6,8 @@ use super::PipelineSession;
 use crate::{
     ast::NormalizedNode,
     buckets::{CONTENT_PROMOTE_FLOOR, CONTENT_SUPPORT_FLOOR},
-    content::{ContentContradiction, ContentMeasurer, PairScope, SharedContentMemo},
-    embedding::{cosine_similarity, EmbeddingProvider},
+    content::{ContentMeasurer, PairScope, SharedContentMemo},
+    embedding::EmbeddingProvider,
     error::CoreError,
     lsh::estimate_jaccard,
     overlap::{OverlapMeasurer, RescueContext, SharedExactMemo, SharedFactsMemo},
@@ -35,8 +35,11 @@ use comment_free::CommentSpans;
 mod core_need;
 mod endpoints;
 use endpoints::{ResolvedEndpoint, ResolvedPair};
+mod measurements;
+use measurements::{valid_cosine, CoreCopy, Measurements};
 mod text_identity;
 pub(super) use text_identity::same_source_bytes_and_language;
+#[cfg(test)]
 use text_identity::SourceIdentity;
 
 impl PipelineSession {
@@ -434,76 +437,4 @@ impl<'corpus> PairAxes<'corpus> {
             shared,
         }
     }
-}
-
-/// Pair axes and raw-content populations before admission gates.
-#[derive(Clone, Copy)]
-struct Measurements {
-    /// Three bounded shape/semantic axes.
-    score: PairScore,
-    /// Keep the complete measured content, including rename proof and missing evidence.
-    content: crate::content::ContentEvidence,
-    /// [FUSED-SHARED-SUBTREE-CORE] Whether the aligned core is a copy,
-    /// including the bounded Async-suffix call-edit case.
-    core: CoreCopy,
-    /// Scope and container checks measured by the original rescue implementation.
-    rescue_scope: bool,
-    /// Exact Merkle identity.
-    merkle_equal: bool,
-    /// How far the two raw source ranges are the same text.
-    text: SourceIdentity,
-    /// [FUSED-CONTENT-GATE-LITERAL-BOUND] One literal carries an endpoint
-    /// and the two texts differ.
-    literal_bound: bool,
-}
-
-/// A copied core may additionally prove a bounded async call-selector edit.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum CoreCopy {
-    /// No copied aligned core was measured.
-    Absent,
-    /// The core is a copy without an async selector edit.
-    Copied,
-    /// The copied core contains a measured async selector edit.
-    AsyncEdited,
-}
-
-impl CoreCopy {
-    /// Builds only valid states from the shared core verdict.
-    fn from(copy: bool, contradiction: ContentContradiction) -> Self {
-        match (copy, contradiction) {
-            (false, _) => Self::Absent,
-            (true, ContentContradiction::CallTargetAsyncEdit) => Self::AsyncEdited,
-            (true, _) => Self::Copied,
-        }
-    }
-
-    /// Whether the aligned core passed the shared content rule.
-    fn is_copy(self) -> bool {
-        self != Self::Absent
-    }
-
-    /// Whether that passing core also proved the bounded async edit.
-    fn has_async_edit(self) -> bool {
-        self == Self::AsyncEdited
-    }
-}
-
-/// Validates two provider vectors and measures their canonical cosine.
-fn valid_cosine(provider: &dyn EmbeddingProvider, vectors: &[Vec<f32>]) -> Result<f64, CoreError> {
-    let dimensions = provider.spec().dimensions;
-    let [left, right] = vectors else {
-        return Err(CoreError::Embedding {
-            message: "pair comparison provider returned invalid vectors".to_owned(),
-        });
-    };
-    let valid = [left, right].into_iter().all(|vector| {
-        vector.len() == dimensions && vector.iter().all(|component| component.is_finite())
-    });
-    if valid {
-        return Ok(cosine_similarity(left, right));
-    }
-    Err(CoreError::Embedding {
-        message: "pair comparison provider returned invalid vectors".to_owned(),
-    })
 }
