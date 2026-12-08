@@ -47,22 +47,29 @@ fn rejection_message_for(tool: &str, arguments: &Value) -> Result<String> {
 /// The hint, element by element: the rejected method, the JSON-RPC code
 /// users can grep their LSP logs for, and the VSIX reinstall as the fix.
 fn ensure_version_mismatch_hint(message: &str, method: &str) -> Result<()> {
-    ensure!(
-        message.contains(method),
-        "error must name the rejected method so users can match logs: {message}"
-    );
-    ensure!(
-        message.contains("-32601"),
-        "error must echo the JSON-RPC code so users can grep their LSP logs: {message}"
-    );
-    ensure!(
-        message.contains("VSIX"),
-        "error must point at the VSIX reinstall as the fix: {message}"
-    );
-    ensure!(
-        !message.contains("ipc rpc error: {"),
-        "error must not fall through to the generic catch-all: {message}"
-    );
+    for (needle, expected, reason) in [
+        (
+            method,
+            true,
+            "name the rejected method so users can match logs",
+        ),
+        (
+            "-32601",
+            true,
+            "echo the JSON-RPC code so users can grep their LSP logs",
+        ),
+        ("VSIX", true, "point at the VSIX reinstall as the fix"),
+        (
+            "ipc rpc error: {",
+            false,
+            "not fall through to the generic catch-all",
+        ),
+    ] {
+        ensure!(
+            message.contains(needle) == expected,
+            "error must {reason}: {message}"
+        );
+    }
     Ok(())
 }
 
