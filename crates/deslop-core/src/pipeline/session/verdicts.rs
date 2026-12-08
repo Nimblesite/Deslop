@@ -334,26 +334,30 @@ impl CarriedVerdicts {
         rows.get(position).map(|row| row.2)
     }
 
-    /// `pairs` split into those the rescue must measure and those whose
-    /// previous outcome still holds, applied.
-    fn split_settled(
+    /// Partitions `pairs` in place so pairs that must be measured sit in
+    /// `pairs[..fresh]` and settled pairs carry their previous outcomes in
+    /// `pairs[fresh..]` — zero auxiliary allocation ([LIVE-SCHEDULER-HEAP-PASS-PEAK]).
+    fn partition_settled(
         &self,
-        pairs: Vec<CandidatePair>,
+        pairs: &mut [CandidatePair],
         fingerprints: &[Fingerprint],
-    ) -> (Vec<CandidatePair>, Vec<CandidatePair>) {
-        let mut fresh = Vec::with_capacity(pairs.len());
-        let mut settled = Vec::new();
-        for mut pair in pairs {
-            match self.rescue(&pair, fingerprints) {
-                Some((overlap, verified)) => {
+    ) -> usize {
+        let mut fresh = 0_usize;
+        for index in 0..pairs.len() {
+            let outcome = pairs
+                .get(index)
+                .and_then(|pair| self.rescue(pair, fingerprints));
+            if let Some((overlap, verified)) = outcome {
+                if let Some(pair) = pairs.get_mut(index) {
                     pair.shared_subtree_overlap = overlap;
                     pair.verified_async_core = verified;
-                    settled.push(pair);
                 }
-                None => fresh.push(pair),
+            } else {
+                pairs.swap(fresh, index);
+                fresh = fresh.saturating_add(1);
             }
         }
-        (fresh, settled)
+        fresh
     }
 
     /// Settles the gate's unsettled set once recovery has added
@@ -400,20 +404,15 @@ impl VerdictPass {
     }
 
     /// Applies every still-valid rescue outcome to `pairs` and moves the
-    /// pairs that must be measured to the front. Returns their count.
+    /// pairs that must be measured to the front in place. Returns their count.
     pub(super) fn settle_rescue(
         &self,
-        pairs: &mut Vec<CandidatePair>,
+        pairs: &mut [CandidatePair],
         fingerprints: &[Fingerprint],
     ) -> usize {
-        let Some(carried) = self.carried.as_ref() else {
-            return pairs.len();
-        };
-        let (mut fresh, settled) = carried.split_settled(std::mem::take(pairs), fingerprints);
-        let measured = fresh.len();
-        fresh.extend(settled);
-        *pairs = fresh;
-        measured
+        self.carried.as_ref().map_or(pairs.len(), |carried| {
+            carried.partition_settled(pairs, fingerprints)
+        })
     }
 
     /// Records every pair's rescue outcome.
@@ -532,7 +531,7 @@ impl PipelineSession {
     /// Returns how many it measured.
     pub(super) fn rescue_carrying(
         &self,
-        pairs: &mut Vec<CandidatePair>,
+        pairs: &mut [CandidatePair],
         trees: &dyn crate::ast::TreeSource,
         context: &RescueContext<'_, RandomState, RandomState>,
         pass: &mut VerdictPass,

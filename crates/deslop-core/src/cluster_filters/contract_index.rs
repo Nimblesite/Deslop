@@ -25,12 +25,29 @@
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     hash::BuildHasher,
+    num::NonZeroUsize,
 };
 
 use tree_sitter::Node;
 
-use super::{function_kinds, snippets::ParseCache};
+use super::{
+    function_kinds,
+    snippets::{parse_language_source, ParseCache},
+};
 use crate::{ast::named_children, state::FileId};
+
+/// Minimum same-language files before sharding [`ContractIndex::build`] across workers.
+const CONTRACT_PARALLEL_MIN_FILES: usize = 32;
+/// Minimum files per worker when sharding [`ContractIndex::build`].
+const CONTRACT_MIN_FILES_PER_WORKER: NonZeroUsize = match NonZeroUsize::new(8) {
+    Some(floor) => floor,
+    None => NonZeroUsize::MIN,
+};
+/// Files processed per claimed chunk in [`ContractIndex::build`].
+const CONTRACT_CHUNK_FILES: usize = 16;
+
+/// Extracted declarer rows for one file: `(type_name, bases, members)`.
+type DeclarerRow = (Vec<u8>, Vec<Vec<u8>>, Vec<Vec<u8>>);
 
 /// Node kinds that declare a type whose members can be forced to a
 /// shared signature.
@@ -120,19 +137,68 @@ impl ContractIndex {
         language: &'static str,
         cache: &ParseCache,
     ) -> Self {
+        let mut files: Vec<(FileId, &[u8])> = sources
+            .iter()
+            .filter(|(file_id, _)| file_languages.get(*file_id) == Some(&language))
+            .map(|(file_id, source)| (*file_id, source.as_slice()))
+            .collect();
+        files.sort_unstable_by_key(|(file_id, _)| *file_id);
+        if files.len() >= CONTRACT_PARALLEL_MIN_FILES {
+            if let Ok(index) = Self::build_parallel(&files, language, cache) {
+                return index;
+            }
+        }
+        Self::build_serial(&files, language, cache)
+    }
+
+    /// Serial contract-index builder for small corpora and differential tests.
+    pub(super) fn build_serial(
+        files: &[(FileId, &[u8])],
+        language: &'static str,
+        cache: &ParseCache,
+    ) -> Self {
         let mut index = Self {
             types: HashMap::new(),
         };
-        for (file_id, source) in sources {
-            if file_languages.get(file_id) != Some(&language) {
-                continue;
-            }
-            let parsed = cache.tree_for(*file_id, language, source);
+        for &(file_id, source) in files {
+            let parsed = cache.tree_for(file_id, language, source);
             if let Some(tree) = parsed {
                 index.index_tree(tree.root_node(), source, language);
             }
         }
         index
+    }
+
+    /// Parallel contract-index builder sharding file parses across workers
+    /// without thrashing [`ParseCache`]'s bounded tree LRU (#700/#616).
+    fn build_parallel(
+        files: &[(FileId, &[u8])],
+        language: &'static str,
+        cache: &ParseCache,
+    ) -> Result<Self, crate::CoreError> {
+        let workers = crate::shard::worker_count(files.len(), CONTRACT_MIN_FILES_PER_WORKER);
+        let (chunks, _states) = crate::shard::map_chunks(
+            files.chunks(CONTRACT_CHUNK_FILES),
+            workers,
+            || (),
+            |(), chunk: &[(FileId, &[u8])]| {
+                chunk
+                    .iter()
+                    .flat_map(|&(file_id, source)| {
+                        extract_file_declarers(file_id, source, language, cache)
+                    })
+                    .collect::<Vec<DeclarerRow>>()
+            },
+        )?;
+        let mut index = Self {
+            types: HashMap::new(),
+        };
+        for (name, bases, members) in chunks.into_iter().flatten() {
+            let facts = index.types.entry(name).or_default();
+            facts.bases.extend(bases);
+            facts.members.extend(members);
+        }
+        Ok(index)
     }
 
     /// True when `method` is declared by any transitive base of `bases`.
@@ -183,6 +249,44 @@ impl ContractIndex {
 /// True for a node kind that declares a type or a contract.
 fn is_declarer(kind: &str) -> bool {
     CONTAINER_KINDS.contains(&kind) || DECLARER_ONLY_KINDS.contains(&kind)
+}
+
+/// Extracts every declarer's `(name, bases, members)` from one file, reusing a
+/// cached tree when resident and otherwise parsing directly without LRU churn.
+fn extract_file_declarers(
+    file_id: FileId,
+    source: &[u8],
+    language: &'static str,
+    cache: &ParseCache,
+) -> Vec<DeclarerRow> {
+    if let Some(tree) = cache.cached_tree(file_id) {
+        return collect_tree_declarers(tree.root_node(), source, language);
+    }
+    parse_language_source(language, source)
+        .map_or_default(|tree| collect_tree_declarers(tree.root_node(), source, language))
+}
+
+/// Walks `root` to collect `(name, bases, members)` rows for every declarer.
+fn collect_tree_declarers(
+    root: Node<'_>,
+    source: &[u8],
+    language: &'static str,
+) -> Vec<DeclarerRow> {
+    let mut rows = Vec::new();
+    let mut stack = vec![root];
+    while let Some(node) = stack.pop() {
+        if is_declarer(node.kind()) {
+            if let Some(name) = declared_type_name(node, source) {
+                rows.push((
+                    name.to_vec(),
+                    declared_bases(node, source),
+                    member_names(node, source, language),
+                ));
+            }
+        }
+        stack.extend(named_children(node));
+    }
+    rows
 }
 
 /// The nearest type declaration `function` is declared inside, or `None`

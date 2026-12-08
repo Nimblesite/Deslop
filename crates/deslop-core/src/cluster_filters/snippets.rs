@@ -307,10 +307,7 @@ impl ParseCache {
         // ([PERF-FLUTTER-TODO-PAIRS]). Two workers racing the same file
         // parse it twice and store the same tree — wasted work, never a
         // wrong answer.
-        let parsed = grammar_for(language)
-            .as_ref()
-            .and_then(|grammar| parse_source(language, grammar, source).ok())
-            .map(Arc::new);
+        let parsed = parse_language_source(language, source).map(Arc::new);
         locked(&self.trees).insert(file_id, source.len(), parsed.clone());
         parsed
     }
@@ -434,6 +431,16 @@ pub(crate) fn collect_snippets<'a>(
 /// `None` when the language has no registered grammar here.
 pub(crate) fn parse_for(snippet: &Snippet<'_>) -> Option<Arc<tree_sitter::Tree>> {
     snippet.tree.clone()
+}
+
+/// Parses `source` with the registered tree-sitter grammar for `language`.
+pub(super) fn parse_language_source(
+    language: &'static str,
+    source: &[u8],
+) -> Option<tree_sitter::Tree> {
+    grammar_for(language)
+        .as_ref()
+        .and_then(|grammar| parse_source(language, grammar, source).ok())
 }
 
 /// Maps a language id to its tree-sitter grammar.

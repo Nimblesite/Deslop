@@ -323,3 +323,65 @@ fn a_fold_resolves_each_member_once() -> Result<(), String> {
     assert!(axes.overlap.stats().endpoint_facts >= ONE_HIT);
     Ok(())
 }
+
+/// Work-counter gate (#700): rescued exact alignments live in one shared
+/// read-only map instead of being copied into every worker's bounded 16k memo,
+/// so an early rescued pair is never evicted when the corpus holds >16k rescued
+/// pairs.
+#[test]
+fn shared_rescued_map_retains_all_entries_past_worker_memo_cap() -> Result<(), String> {
+    const OVERFLOW_RESCUED: usize = 16_500;
+    let Ranked {
+        session,
+        trees,
+        pair,
+        exact,
+        endpoints: [left, right],
+    } = ranked_fixture()?;
+    let mut fingerprints = session.store.fingerprints().to_vec();
+    let base_idx = fingerprints.len();
+    for idx in 0..=OVERFLOW_RESCUED {
+        let mut hash = [0_u8; 32];
+        let bytes = idx.to_le_bytes();
+        if let Some(slot) = hash.get_mut(..bytes.len()) {
+            slot.copy_from_slice(&bytes);
+        }
+        fingerprints.push(Fingerprint {
+            hash,
+            file_id: left.file_id,
+            byte_range: left.byte_range,
+            node_count: left.node_count,
+        });
+    }
+    let mut pairs = Vec::with_capacity(OVERFLOW_RESCUED + 1);
+    pairs.push(pair);
+    for idx in 0..OVERFLOW_RESCUED {
+        pairs.push(CandidatePair {
+            left: base_idx + idx,
+            right: base_idx + idx + 1,
+            shared_subtree_overlap: SHARED_SUBTREE_MIN_OVERLAP,
+            ..BASE_PAIR
+        });
+    }
+    let rescue = crate::overlap::RescueContext::new(
+        &pairs,
+        &fingerprints,
+        &trees,
+        &session.sources,
+        &session.file_languages,
+        usize::try_from(session.min_nodes).unwrap_or(usize::MAX),
+    );
+    let judge = ClusterKindMeasurer::new(&session, &fingerprints, &trees, &[], &pairs, rescue);
+    let mut axes = judge.lease();
+    assert_eq!(
+        axes.overlap.overlap(&left, &right).to_bits(),
+        exact.to_bits()
+    );
+    assert_eq!(
+        axes.overlap.stats().alignments,
+        NO_ALIGNMENTS,
+        "early rescued pair must survive >16k rescued pairs without re-aligning"
+    );
+    assert_eq!(axes.overlap.stats().exact_hits, ONE_HIT);
+    Ok(())
+}

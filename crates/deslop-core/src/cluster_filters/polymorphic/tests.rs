@@ -251,3 +251,94 @@ fn polymorphic_filter_stops_hashing_bodies_after_first_difference() {
         "only the first differing pair needs body digests"
     );
 }
+
+/// Work-counter gate (#700/#616): when every subject carries an override marker
+/// or when any subject has no declared base (free function), the polymorphic
+/// filter already knows its answer and must never trigger a corpus-wide
+/// `ContractIndex` build.
+#[test]
+fn polymorphic_override_and_free_functions_skip_contract_index_build() {
+    let override_component = stamped_component(widget_scaffold);
+    let override_cache = ParseCache::new();
+    assert_eq!(
+        override_component.verdict(&override_cache),
+        Some(NoiseFilter::Polymorphic)
+    );
+    assert_eq!(
+        override_cache.contract_index_count(),
+        0,
+        "all-@override clusters already prove a contract without building ContractIndex"
+    );
+
+    let free_bodies: Vec<String> = STAMPED_BODIES
+        .iter()
+        .map(|body| {
+            format!("Widget build(BuildContext context) {{ return MaterialApp(home: {body}); }}\n")
+        })
+        .collect();
+    let free_component = Component::across_files(&free_bodies);
+    let free_cache = ParseCache::new();
+    assert_eq!(free_component.verdict(&free_cache), None);
+    assert_eq!(
+        free_cache.contract_index_count(),
+        0,
+        "free functions have no bases and must fail before building ContractIndex"
+    );
+}
+
+/// Differential parity test (#700/#616): parallel `ContractIndex::build` across
+/// >= 40 files produces identical transitive `declares` answers as serial build.
+#[test]
+fn parallel_contract_index_matches_serial_build() {
+    use super::super::contract_index::ContractIndex;
+    const FILE_COUNT: usize = 48;
+    let mut registry = FileRegistry::new();
+    let mut sources = HashMap::new();
+    let mut languages = HashMap::new();
+    let base_id = registry.register("base_contract.dart".into());
+    let _prev = sources.insert(
+        base_id,
+        b"abstract class RootContract { void handle(); }\n".to_vec(),
+    );
+    let _lang = languages.insert(base_id, DART);
+    let mid_id = registry.register("mid_contract.dart".into());
+    let _prev = sources.insert(
+        mid_id,
+        b"abstract class MidContract extends RootContract { void render(); }\n".to_vec(),
+    );
+    let _lang = languages.insert(mid_id, DART);
+    for idx in 0..FILE_COUNT {
+        let fid = registry.register(format!("impl_{idx}.dart").into());
+        let src = format!(
+            "class Impl{idx} extends MidContract {{ void handle() {{}} void own_{idx}() {{}} }}\n"
+        );
+        let _prev = sources.insert(fid, src.into_bytes());
+        let _lang = languages.insert(fid, DART);
+    }
+    let parallel = ContractIndex::build(&sources, &languages, DART, &ParseCache::new());
+    let mut files: Vec<(FileId, &[u8])> = sources
+        .iter()
+        .map(|(fid, src)| (*fid, src.as_slice()))
+        .collect();
+    files.sort_unstable_by_key(|(fid, _)| *fid);
+    let serial = ContractIndex::build_serial(&files, DART, &ParseCache::new());
+    for (base, method) in [
+        (b"MidContract".as_slice(), b"handle".as_slice()),
+        (b"MidContract".as_slice(), b"render".as_slice()),
+        (b"MidContract".as_slice(), b"missing".as_slice()),
+        (b"Impl12".as_slice(), b"handle".as_slice()),
+        (b"Impl12".as_slice(), b"own_12".as_slice()),
+        (b"Impl12".as_slice(), b"own_99".as_slice()),
+    ] {
+        let bases = vec![base.to_vec()];
+        assert_eq!(
+            parallel.declares(&bases, method),
+            serial.declares(&bases, method),
+            "parallel vs serial mismatch for base={} method={}",
+            String::from_utf8_lossy(base),
+            String::from_utf8_lossy(method)
+        );
+    }
+    assert!(parallel.declares(&[b"Impl12".to_vec()], b"handle"));
+    assert!(!parallel.declares(&[b"Impl12".to_vec()], b"missing"));
+}

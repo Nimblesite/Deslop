@@ -97,6 +97,18 @@ fn memo_shared<T: ?Sized>(
 }
 
 impl ParseCache {
+    /// Returns an already-resident CST for `file_id` without parsing or evicting.
+    pub(in super::super) fn cached_tree(
+        &self,
+        file_id: crate::state::FileId,
+    ) -> Option<Arc<tree_sitter::Tree>> {
+        let lookup = locked(&self.trees).hit(file_id);
+        match lookup {
+            super::tree_store::Lookup::Remembered(cached) => cached,
+            super::tree_store::Lookup::Absent => None,
+        }
+    }
+
     /// The enclosing-call [`CallShape`] for `snippet`'s range,
     /// memoised ([PERF-FLUTTER-TODO-CORPUS]).
     pub(crate) fn call_shape(
@@ -255,5 +267,11 @@ impl ParseCache {
         locked(&self.noise)
             .get(filter.label())
             .map_or(0, |counters| counters.calls)
+    }
+
+    /// Number of languages whose corpus-wide contract index was built (#700/#616).
+    #[cfg(test)]
+    pub(crate) fn contract_index_count(&self) -> usize {
+        locked(&self.contracts).len()
     }
 }

@@ -10,7 +10,7 @@ use crate::{
     embedding::{cosine_similarity, EmbeddingProvider},
     error::CoreError,
     lsh::estimate_jaccard,
-    overlap::{OverlapMeasurer, RescueContext, SharedFactsMemo},
+    overlap::{OverlapMeasurer, RescueContext, SharedExactMemo, SharedFactsMemo},
     pair::{
         CandidatePair, PairScore, EMBEDDING_SUPPORT_FLOOR, LSH_ONLY_MIN_JACCARD,
         SHARED_SUBTREE_MIN_OVERLAP,
@@ -411,28 +411,37 @@ impl<'corpus> PairAxes<'corpus> {
         session: &'corpus PipelineSession,
         pairs: &[CandidatePair],
     ) -> Self {
-        Self::fresh(trees, Arc::new(AxesShared::new(trees, session, pairs)))
+        Self::fresh(
+            trees,
+            Arc::new(AxesShared::new(trees, session, pairs)),
+            SharedExactMemo::default(),
+        )
     }
 
     /// Empty memos over an index already built: one set per worker.
-    fn fresh(trees: &'corpus dyn crate::ast::TreeSource, shared: Arc<AxesShared<'corpus>>) -> Self {
+    fn fresh(
+        trees: &'corpus dyn crate::ast::TreeSource,
+        shared: Arc<AxesShared<'corpus>>,
+        shared_exact: SharedExactMemo,
+    ) -> Self {
         Self {
-            overlap: OverlapMeasurer::new(trees),
+            overlap: OverlapMeasurer::with_shared_exact(trees, shared_exact),
             content: ContentMeasurer::default(),
             shared,
         }
     }
 
-    /// Fresh worker memos sharing read-only pre-warmed content frontiers and
-    /// endpoint facts (zero `HashMap` cloning across parallel fold workers).
+    /// Fresh worker memos sharing read-only pre-warmed content frontiers,
+    /// endpoint facts, and rescued exact alignments (zero `HashMap` cloning).
     fn with_shared_fold(
         trees: &'corpus dyn crate::ast::TreeSource,
         shared: Arc<AxesShared<'corpus>>,
         shared_content: SharedContentMemo,
         shared_facts: SharedFactsMemo,
+        shared_exact: SharedExactMemo,
     ) -> Self {
         Self {
-            overlap: OverlapMeasurer::with_shared_facts(trees, shared_facts),
+            overlap: OverlapMeasurer::with_shared_fold(trees, shared_facts, shared_exact),
             content: ContentMeasurer::with_shared(shared_content),
             shared,
         }

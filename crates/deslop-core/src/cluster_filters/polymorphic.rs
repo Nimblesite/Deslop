@@ -94,6 +94,17 @@ pub(super) fn is_polymorphic_signature_cluster<S: BuildHasher>(
     if !bodies_differ(snippets, &subjects, cache) {
         return false;
     }
+    if subjects
+        .iter()
+        .all(|subject| subject.overrides || subject.abstract_declaration)
+    {
+        return true;
+    }
+    if subjects.iter().any(|subject| {
+        !subject.overrides && !subject.abstract_declaration && subject.bases.is_empty()
+    }) {
+        return false;
+    }
     let Some(language) = snippets.first().map(|snippet| snippet.language) else {
         return false;
     };
