@@ -61,6 +61,36 @@ pub(crate) fn apply_pair_content_gate<L>(
 where
     L: BuildHasher + Sync,
 {
+    let kept = admitted_chunks(
+        pairs,
+        fingerprints,
+        trees,
+        sources,
+        languages,
+        cache,
+        carried,
+    )?;
+    // The survivors refill the list they came from: no second list is
+    // held beside it at the pass's peak ([LIVE-SCHEDULER-HEAP-PASS-PEAK]).
+    pairs.clear();
+    pairs.extend(kept.into_iter().flatten());
+    pairs.shrink_to_fit();
+    Ok(())
+}
+
+/// The pairs of each chunk of `pairs` the gate admits, in chunk order.
+fn admitted_chunks<L>(
+    pairs: &[CandidatePair],
+    fingerprints: &[Fingerprint],
+    trees: &dyn crate::ast::TreeSource,
+    sources: &HashMap<FileId, Vec<u8>>,
+    languages: &HashMap<FileId, &'static str, L>,
+    cache: &ParseCache,
+    carried: &(dyn Fn(&CandidatePair) -> Option<bool> + Sync),
+) -> Result<Vec<Vec<CandidatePair>>, crate::CoreError>
+where
+    L: BuildHasher + Sync,
+{
     let shared = GateShared::new(pairs, fingerprints, trees, sources, languages, cache);
     let workers = crate::shard::worker_count(pairs.len(), GATE_SHARD_MIN_PAIRS);
     let (kept, _gates) = crate::shard::map_chunks(
@@ -75,8 +105,7 @@ where
                 .collect::<Vec<CandidatePair>>()
         },
     )?;
-    *pairs = kept.into_iter().flatten().collect();
-    Ok(())
+    Ok(kept)
 }
 
 #[cfg(test)]

@@ -221,6 +221,9 @@ pub(crate) fn recover_copy_pairs_reusing<W: CopyWeld + Send>(
         probed = probed.total(),
         "copy edges recovered"
     );
+    // Exact room: doubling the carried pair list here would borrow it twice
+    // over at the pass's peak ([LIVE-SCHEDULER-HEAP-PASS-PEAK]).
+    pairs.reserve_exact(recovered);
     pairs.extend(
         by_family
             .iter()
