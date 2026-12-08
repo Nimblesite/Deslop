@@ -173,7 +173,7 @@
   ],
   "kani_file_hashes": {
     "crates/deslop-index/src/copy_families/proofs.rs": "3f757d15ccb7c0ac9b7d030e69b74f686112c96c7a5784524a145fa1b815276c",
-    "crates/deslop-index/src/disjoint_sets.rs": "01c08536ed5f29cd97f340ba441cb8bbe632e6578e398bc26e6411ef416a4849",
+    "crates/deslop-index/src/disjoint_sets.rs": "9d082cfce3f0636040056f324a993987b2e98482656f9d53bfd0fd1e99d80da7",
     "crates/deslop-index/src/gate_math/proofs.rs": "e5d75141a7f70480ac8ef7a5f7cbbeb36a2106fd01b90ee7e591199faa971dc0",
     "crates/deslop-index/src/posting_bucket.rs": "dbfeb088308a42cafb295b77b67c970f8d12bc4f6b7cb9e6386cc1dcebf11062",
     "crates/deslop-index/src/recovery_index/proofs.rs": "acac4189636fc43939ec5604c6350d2a164ac032580f0c76646efa66d2bb9fc0",

@@ -105,7 +105,7 @@ mod tests {
         }
     }
 
-    /// [REVIEW-DSU-ROOT-ORDER] Pins the 0.52.1 left-root rule: `union(left, right)`
+    /// [DECISION-INDEX-EXACT] Pins the 0.52.1 left-root rule: `union(left, right)`
     /// always makes `find(left)` the surviving representative.
     #[test]
     fn union_preserves_left_root_contract() {

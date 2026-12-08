@@ -557,7 +557,7 @@ fn root_order_welds(left: usize, right: usize) -> Option<CandidatePair> {
     welded.then(|| candidate((left, right)))
 }
 
-/// [REVIEW-DSU-ROOT-ORDER] Pins component-slot ordering across untouched and
+/// [DECISION-INDEX-EXACT] Pins component-slot ordering across untouched and
 /// touched components when a later bridge welds all of them.
 #[test]
 fn indexed_walk_preserves_left_root_component_order() {

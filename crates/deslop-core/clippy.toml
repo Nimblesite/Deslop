@@ -1,4 +1,4 @@
-# [REVIEW-THREAD-GATE] [DECISION-WORKER-POOL]: the persistent pool in
+# [DECISION-WORKER-POOL]: the persistent pool in
 # `state::worker_pool` is deslop-core's only source of threads. A fresh thread
 # set per batch is what spawned about 290,000 threads on a large table.
 disallowed-methods = [

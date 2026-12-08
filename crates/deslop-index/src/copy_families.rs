@@ -49,7 +49,7 @@ pub struct PairCopyOutcome {
 }
 
 /// A row proven to hold at least [`MIN_COPY_STRINGS`] sorted strings, making
-/// prefix extraction infallible ([REVIEW-PREFIX-SILENT-SKIP]).
+/// prefix extraction infallible ([CLONE-NOISE-DATA-ROWS-COPY-SPLIT]).
 #[derive(Clone, Copy)]
 pub(super) struct Eligible<'a, T> {
     /// Every string in the row, strictly sorted.

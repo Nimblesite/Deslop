@@ -135,7 +135,7 @@ impl Chain {
 }
 
 /// Flat O(1)-merge slot-ordered family store using `usize` indices
-/// ([REVIEW-SLOT-U32-SENTINEL]).
+/// ([CLONE-NOISE-DATA-ROWS-COPY-SPLIT]).
 struct FamilySlots {
     /// Next member in the same family, or [`NONE_IDX`] at the tail.
     next_member: InlineVec<usize, INLINE_SLOT_CAP>,

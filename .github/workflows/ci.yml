@@ -419,6 +419,9 @@ jobs:
       NODE_V8_COVERAGE: coverage/repository/raw
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The formal-verification ratchet test compares against the merge-base with main.
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.100.1"

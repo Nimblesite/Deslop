@@ -38,7 +38,7 @@ const DROP_DEPTH: usize = 5000;
 
 /// Runs `work` on one thread whose stack is `stack_bytes`. An overflow aborts
 /// the test process, so a returned value proves the work fitted. A one-thread
-/// pool keeps the crate inside the thread gate ([REVIEW-THREAD-GATE]).
+/// pool keeps the crate inside the thread gate ([DECISION-WORKER-POOL]).
 fn on_stack<T: Send>(stack_bytes: usize, work: impl FnOnce() -> T + Send) -> Result<T> {
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(1)
