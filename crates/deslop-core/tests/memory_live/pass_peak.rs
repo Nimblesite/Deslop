@@ -161,6 +161,7 @@ fn saving_a_live_seed_uses_bounded_heap() -> Result<()> {
     let path = deslop_core::paths::cache_dir(root).join(deslop_core::live::LIVE_REPORT_FILE_NAME);
     let saved: serde_json::Value =
         serde_json::from_reader(std::io::BufReader::new(std::fs::File::open(path)?))?;
+    drop(workspace);
     assert_eq!(saved, serde_json::to_value(seeded.report().as_ref())?);
     assert!(
         borrowed < WRITE_HEAP_BUDGET,
