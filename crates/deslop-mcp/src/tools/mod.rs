@@ -228,6 +228,9 @@ pub fn backend_to_rpc(err: crate::backend::BackendError) -> JsonRpcError {
             ErrorCode::InvalidParams,
             format!("no cluster with id {id:?}"),
         ),
+        BackendError::AnalysisInProgress(message) => {
+            jsonrpc_error(ErrorCode::AnalysisInProgress, message)
+        }
         BackendError::LspNotRunning { socket_path } => lsp_not_running_rpc(&socket_path),
         other => jsonrpc_error(ErrorCode::BackendError, other.to_string()),
     }

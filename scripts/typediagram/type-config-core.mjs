@@ -466,6 +466,7 @@ export const CORE_TYPE_CONFIG = {
       UnsupportedLanguage: "-32_002",
       PathOutsideRoot: "-32_003",
       BackendError: "-32_004",
+      AnalysisInProgress: "-32_005",
     },
     variantDocs: {
       ParseError: "Invalid JSON received by the server.",
@@ -477,6 +478,7 @@ export const CORE_TYPE_CONFIG = {
       UnsupportedLanguage: "`find-similar` received a language id the session does not know ([MCP-TOOL-FINDSIMILAR]).",
       PathOutsideRoot: "Path argument resolved outside the workspace root ([MCP-SAFETY]).",
       BackendError: "Tool call failed at the `LiveApi` / session layer.",
+      AnalysisInProgress: "The LSP is running its first analysis and has no completed report yet.",
     },
   },
   SchemaDocPayload: {

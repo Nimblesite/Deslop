@@ -28,6 +28,16 @@ pub(super) fn dispatch(
     service: &Arc<LiveService>,
     handle: &Handle,
 ) -> Result<Value, Value> {
+    match service.first_report_status() {
+        None => {
+            return Err(rpc_error(
+                deslop_core::wire_generated::ErrorCode::AnalysisInProgress as i32,
+                crate::jsonrpc::FIRST_ANALYSIS_IN_PROGRESS,
+            ))
+        }
+        Some(Err(message)) => return Err(rpc_error(INTERNAL_ERROR, message)),
+        Some(Ok(())) => {}
+    }
     match method {
         "report/get" => dispatch_report_get(service, handle),
         "report/forFile" => dispatch_report_for_file(params, service, handle),

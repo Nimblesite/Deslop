@@ -63,6 +63,9 @@ pub enum BackendError {
         /// Absolute path the MCP backend tried to connect to.
         socket_path: PathBuf,
     },
+    /// The LSP is running but has not completed its first analysis.
+    #[error("{0}")]
+    AnalysisInProgress(String),
     /// The IPC exchange with the LSP failed in transit: a broken pipe, a
     /// frame that is not JSON, or a JSON-RPC `error` envelope
     /// ([MCP-IPC-TRANSPORT]).

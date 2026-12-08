@@ -137,19 +137,23 @@ After the **initial** full pipeline pass, after every **cold-pass install** (the
 
 **Format:** canonical `Report` JSON — identical schema to `deslop --output report.json`.
 
-**Use:** the file is an **LSP-private startup cache**, not an IPC channel. On the next LSP startup, [LIVE-CACHE-SEED] (`AnalysisSession::try_seeded_from_cache`) loads it so the editor sees clusters within milliseconds while the cold full pass runs in the background.
+**Use:** the file is an **LSP-private startup cache**, not an IPC channel. On the next LSP startup, [LIVE-CACHE-SEED] (`AnalysisSession::open_for_refresh`) loads it so the editor sees clusters within milliseconds while the cold full pass runs in the background.
 
 ### [LIVE-CACHE-SEED] A session answers from the last run's report while the real pass runs
 
 A cold pass over a large workspace takes seconds, and an editor that shows nothing for those seconds looks broken. So a starting session seeds itself from `{root}/.deslop/cache/live-report.json` — the report the previous session left behind — and answers queries from it immediately, while the real pass runs in the background and replaces it.
 
-The seed is a **cache, never a result**. It is offered only at startup, it is never written back by the session that read it, and the first completed pass overwrites every cluster it supplied. A seed that cannot be read at all is not an error: the session simply starts empty and waits for its own pass. `AnalysisSession::try_seeded_from_cache` implements it; [LIVE-CACHE-SEED-KEY] states the compatibility a seed must satisfy before it may be served, and [LIVE-CLUSTER-OFFSET-FRESHNESS] states what a seeded cluster may claim about how current it is.
+The seed is a **cache, never a result**. It is offered only at startup, it is never written back by the session that read it, and the first completed pass overwrites every cluster it supplied. A seed that cannot be read at all is not an error: the session simply starts empty and waits for its own pass. `AnalysisSession::open_for_refresh` implements it; [LIVE-CACHE-SEED-KEY] states the compatibility a seed must satisfy before it may be served, and [LIVE-CLUSTER-OFFSET-FRESHNESS] states what a seeded cluster may claim about how current it is.
 
 ### [LIVE-CACHE-SEED-READINESS] Cached startup is not completed analysis
 
 A cached report may appear while the real pipeline is being built, but queuing changes into a seed-only session must not announce `Idle` as though an analysis pass completed. Cold-pass `Idle` means the real pipeline has been installed and changes already deferred into `AnalysisSession::pending_changes` have been replayed. It does not promise an empty watcher or debounce queue: a later batch follows the normal scheduler lifecycle. `live/scheduler.rs` and `deslop-lsp/src/cache_seed.rs` implement this ordering; deterministic scheduler tests in `live/scheduler/tests.rs` pin deferred delivery and the final state transition.
 
 The LSP retains its latest startup state, including the exact error message when a cold refresh fails. A late `initialized` notification receives that retained outcome instead of interpreting an inactive pass as successful `Idle`. Retaining and publishing startup state use the same order, so a late initial notification cannot overwrite a newer startup outcome with an older one. `deslop-lsp/src/cache_seed/tests/readiness.rs` pins the failed-refresh ordering.
+
+### [LIVE-COLD-START] Reach the server during the first scan
+
+With no matching saved report, the language server opens its IPC endpoint and answers the editor handshake while the first analysis runs in the background. MCP report queries return `-32005` until a measured report is available. A failed first pass retains its diagnostic for subsequent queries. Only an absent endpoint carries instructions to start the server. The first published report is generation one, including when the scan genuinely finds no duplicates. Edits received during the first scan are replayed before the resulting report is served.
 
 ### [LIVE-CACHE-SEED-KEY] A seed must have been produced by this run's settings
 

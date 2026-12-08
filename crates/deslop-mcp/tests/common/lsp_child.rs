@@ -11,7 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{anyhow, ensure, Context, Result};
 use deslop_test_support::workspace_bin;
 use serde_json::{json, Value};
 use tempfile::TempDir;
@@ -19,7 +19,7 @@ use tempfile::TempDir;
 use super::{copied_fixture, POLL_INTERVAL, SOCKET_TIMEOUT};
 
 /// Spawns the LSP binary, drives the LSP `initialize`+`initialized`
-/// handshake, and returns the running process.
+/// handshake, and returns the process once its first report is ready.
 pub fn spawn_lsp_and_initialize(root: &Path) -> Result<Child> {
     spawn_lsp_with_args(root, &[])
 }
@@ -27,7 +27,7 @@ pub fn spawn_lsp_and_initialize(root: &Path) -> Result<Child> {
 /// Spawns the LSP binary with extra startup flags (e.g.
 /// `--ipc-transport tcp`, [LIVE-IPC-TCP]), drives the LSP
 /// `initialize`+`initialized` handshake, and returns the running
-/// process.
+/// process after its first report is ready.
 pub fn spawn_lsp_with_args(root: &Path, extra_args: &[&str]) -> Result<Child> {
     let bin = workspace_bin("deslop-lsp");
     let mut child = Command::new(bin)
@@ -41,6 +41,7 @@ pub fn spawn_lsp_with_args(root: &Path, extra_args: &[&str]) -> Result<Child> {
     let mut stdin = child.stdin.take().context("lsp stdin")?;
     let mut stdout = BufReader::new(child.stdout.take().context("lsp stdout")?);
     lsp_handshake(&mut stdin, &mut stdout).context("lsp handshake")?;
+    wait_for_analysis_state(&mut stdout, "idle").context("first report ready")?;
     child.stdin = Some(stdin);
     // Nothing in this suite reads the notifications the LSP keeps
     // publishing after the handshake; keep draining them so the pipe
@@ -83,7 +84,11 @@ pub(super) fn drain_in_background<R: io::Read + Send + 'static>(mut reader: R) {
     let _drain = thread::spawn(move || io::copy(&mut reader, &mut io::sink()));
 }
 
-fn lsp_handshake(stdin: &mut ChildStdin, stdout: &mut BufReader<ChildStdout>) -> Result<()> {
+/// Drives and validates the initialize/initialized editor handshake.
+pub(crate) fn lsp_handshake(
+    stdin: &mut ChildStdin,
+    stdout: &mut BufReader<ChildStdout>,
+) -> Result<()> {
     let init = json!({
         "jsonrpc": "2.0",
         "id": 1,
@@ -91,13 +96,50 @@ fn lsp_handshake(stdin: &mut ChildStdin, stdout: &mut BufReader<ChildStdout>) ->
         "params": { "processId": null, "rootUri": null, "capabilities": {} }
     });
     write_lsp_frame(stdin, &serde_json::to_string(&init)?)?;
-    let _response = read_lsp_frame(stdout)?;
+    let response = loop {
+        let frame = read_lsp_frame(stdout)?;
+        if frame.get("id") == init.get("id") {
+            break frame;
+        }
+        ensure!(
+            frame.get("method").is_some(),
+            "unexpected initialization frame: {frame}"
+        );
+    };
+    ensure!(
+        response
+            .pointer("/result/serverInfo/name")
+            .and_then(Value::as_str)
+            == Some("deslop-lsp"),
+        "initialize must identify the running Deslop language server: {response}"
+    );
     let initialized = json!({
         "jsonrpc": "2.0",
         "method": "initialized",
         "params": {}
     });
     write_lsp_frame(stdin, &serde_json::to_string(&initialized)?)
+}
+
+/// Waits on the server's published state rather than assuming initialization means ready.
+pub(crate) fn wait_for_analysis_state(
+    reader: &mut BufReader<ChildStdout>,
+    target: &str,
+) -> Result<()> {
+    loop {
+        let frame = read_lsp_frame(reader)?;
+        if frame.get("method").and_then(Value::as_str) != Some("deslop/analysisState") {
+            continue;
+        }
+        let state = frame.pointer("/params/state").and_then(Value::as_str);
+        if state == Some(target) {
+            return Ok(());
+        }
+        ensure!(
+            state != Some("errored"),
+            "analysis failed before {target}: {frame}"
+        );
+    }
 }
 
 fn write_lsp_frame(stdin: &mut ChildStdin, payload: &str) -> Result<()> {

@@ -1,5 +1,7 @@
 //! The base-protocol handlers of [`LspBackend`] ([LSP-CAPABILITIES]).
 
+use std::sync::Arc;
+
 use deslop_core::live::{read_analysed_buffers, read_report_snapshot, report_for_file_in, LiveApi};
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOptions, CodeActionParams, CodeActionProviderCapability,
@@ -92,7 +94,13 @@ impl LspBackend {
         // [CI-DESLOP]: the threshold is a CLI-only gate; its sole
         // live-surface effect is one non-blocking warning when the budget
         // is smashed. Nothing else in the editor changes.
-        crate::threshold_warning::push_threshold_warning(&self.client, &self.service).await;
+        let service = Arc::clone(&self.service);
+        let client = self.client.clone();
+        let _threshold = tokio::spawn(async move {
+            if service.wait_first_report().await.is_ok() {
+                crate::threshold_warning::push_threshold_warning(&client, &service).await;
+            }
+        });
         self.diagnostics.refresh(&self.client).await;
     }
 

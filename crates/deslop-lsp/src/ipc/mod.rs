@@ -245,6 +245,9 @@ fn run_subscribe_loop(
     id: &Value,
     channels: &Channels<'_>,
 ) {
+    // Subscribe before reading the head so a first report committed while
+    // writing the acknowledgement cannot disappear between the two frames.
+    let reports = channels.report_changed.subscribe();
     let initial_generation = channels.handle.block_on(async {
         let session = channels.service.session();
         let guard = session.lock().await;
@@ -256,7 +259,7 @@ fn run_subscribe_loop(
     );
     if write_frame(writer, &ack).is_ok() {
         let departed = watch_departure(reader, channels.handle);
-        forward_until_departed(writer, departed, channels);
+        forward_until_departed(writer, departed, channels.handle, reports);
     }
     let _closed = writer.shutdown(std::net::Shutdown::Both);
 }
@@ -279,10 +282,10 @@ fn watch_departure(mut reader: BufReader<IpcStream>, handle: &Handle) -> oneshot
 fn forward_until_departed(
     writer: &mut IpcStream,
     mut departure: oneshot::Receiver<()>,
-    channels: &Channels<'_>,
+    handle: &Handle,
+    mut receiver: broadcast::Receiver<ReportChangedNotification>,
 ) {
-    let mut receiver = channels.report_changed.subscribe();
-    while let Some(next) = channels.handle.block_on(async {
+    while let Some(next) = handle.block_on(async {
         tokio::select! {
             _gone = &mut departure => None,
             next = receiver.recv() => Some(next),

@@ -8,7 +8,9 @@
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 
 use async_trait::async_trait;
-use tokio::sync::Mutex;
+use tokio::sync::{watch, Mutex};
+
+mod readiness;
 
 use super::{
     embedding_refresh::{run_embedding_refresh, EmbeddingRefreshJob},
@@ -124,6 +126,8 @@ pub trait LiveApi: Send + Sync + std::fmt::Debug {
 pub struct LiveService {
     /// Shared session lock.
     inner: Arc<Mutex<AnalysisSession>>,
+    /// [LIVE-COLD-START] None until a first result exists; retains startup failures.
+    first_report: watch::Sender<Option<Result<(), String>>>,
     /// The last [`DELTA_HISTORY_GENERATIONS`] filed report snapshots, keyed
     /// by generation, that `report/delta` diffs against ([LIVE-DELTA-HISTORY]).
     previous_reports: Arc<Mutex<BTreeMap<u64, Arc<Report>>>>,
@@ -136,11 +140,7 @@ impl LiveService {
     /// Constructs a new service wrapping `session`.
     #[must_use]
     pub fn new(session: Arc<Mutex<AnalysisSession>>) -> Self {
-        Self {
-            inner: session,
-            previous_reports: Arc::new(Mutex::new(BTreeMap::new())),
-            ollama_endpoint: crate::embedding::DEFAULT_OLLAMA_ENDPOINT.to_owned(),
-        }
+        Self::with_first_report(session, true)
     }
 
     /// Overrides the Ollama endpoint used by `embedding/listModels`.
@@ -234,14 +234,9 @@ impl LiveApi for LiveService {
         if since == current_gen {
             return None;
         }
-        let history = self.previous_reports.lock().await;
-        let prev = history
-            .get(&since)
-            .map(|report| (since, report.as_ref().clone()));
-        drop(history);
+        let prev = self.previous_reports.lock().await.get(&since).cloned();
         let mut delta = ReportDelta::between(
-            prev.as_ref()
-                .map(|(generation, report)| (*generation, report)),
+            prev.as_deref().map(|report| (since, report)),
             current_gen,
             current_report.as_ref(),
         );
@@ -354,6 +349,9 @@ async fn remember(
     generation: u64,
     report: Arc<Report>,
 ) {
+    if generation == 0 {
+        return; // No report has ever been published at generation zero.
+    }
     let mut history = previous_reports.lock().await;
     let _previous = history.insert(generation, report);
     while history.len() > DELTA_HISTORY_GENERATIONS {

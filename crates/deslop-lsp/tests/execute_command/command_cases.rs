@@ -19,7 +19,7 @@ use super::{
     harness::{
         advertised_commands, assert_production_model_rows, assert_show_document,
         drain_client_frames, execute_in_process, execute_raw_in_process, only_show_request,
-        response_error,
+        requests_in, response_error,
     },
     BETA_FILE, CLUSTERS_REMOVED_POINTER, COMMAND_FIELD, NOTIFIED_GENERATION_POINTER,
     NOTIFIED_REMOVED_POINTER,
@@ -45,7 +45,7 @@ pub(super) async fn assert_open_report_command(
 ) -> Result<()> {
     let (response, shows) =
         execute_in_process(service, socket, json!({ (COMMAND_FIELD): OPEN_REPORT })).await?;
-    assert_eq!(shows.len(), 1, "expected one showDocument");
+    assert_eq!(requests_in(&shows), 1, "expected one showDocument");
     assert_show_document(only_show_request(&shows)?, "deslop://report");
     assert_eq!(at_pointer(&response, "/command"), OPEN_REPORT);
     Ok(())
@@ -60,7 +60,10 @@ async fn rendered_in_process(
 ) -> Result<String> {
     let (response, shows) =
         execute_in_process(service, socket, json!({ (COMMAND_FIELD): command })).await?;
-    assert!(shows.is_empty(), "{command} must not open documents");
+    assert!(
+        requests_in(&shows) == 0,
+        "{command} must not open documents"
+    );
     response
         .as_str()
         .map(str::to_owned)
@@ -184,7 +187,7 @@ pub(super) async fn assert_open_cluster_command(
         json!({ (COMMAND_FIELD): OPEN_CLUSTER, "arguments": ["abc123"] }),
     )
     .await?;
-    assert_eq!(shows.len(), 1, "expected one cluster open");
+    assert_eq!(requests_in(&shows), 1, "expected one cluster open");
     assert_show_document(only_show_request(&shows)?, "deslop://cluster/abc123");
     assert_eq!(at_pointer(&response, "/shown"), true);
     Ok(())
@@ -200,7 +203,7 @@ pub(super) async fn assert_toggle_incremental_command(
         json!({ (COMMAND_FIELD): TOGGLE_INCREMENTAL }),
     )
     .await?;
-    assert!(shows.is_empty(), "toggle must not open documents");
+    assert!(requests_in(&shows) == 0, "toggle must not open documents");
     assert_eq!(at_pointer(&response, "/incremental"), false);
     Ok(())
 }
@@ -215,7 +218,10 @@ pub(super) async fn assert_pick_embedding_model_command(
         json!({ (COMMAND_FIELD): PICK_EMBEDDING_MODEL }),
     )
     .await?;
-    assert!(shows.is_empty(), "model picker must not open documents");
+    assert!(
+        requests_in(&shows) == 0,
+        "model picker must not open documents"
+    );
     assert_production_model_rows(json_array(&response, "/models")?);
     Ok(())
 }
@@ -231,7 +237,7 @@ pub(super) async fn assert_open_cluster_invalid_id(
     )
     .await?;
     assert!(
-        requests.is_empty(),
+        requests_in(&requests) == 0,
         "invalid cluster command must not contact the client"
     );
     let error = response_error(response)?;
@@ -256,7 +262,7 @@ pub(super) async fn assert_unknown_command(
     )
     .await?;
     assert!(
-        requests.is_empty(),
+        requests_in(&requests) == 0,
         "unknown command must not contact the client"
     );
     assert_eq!(response_error(response)?.code, METHOD_NOT_FOUND);
@@ -269,7 +275,7 @@ pub(super) async fn assert_refresh_report_command(
 ) -> Result<()> {
     let (response, shows) =
         execute_in_process(service, socket, json!({ (COMMAND_FIELD): REFRESH_REPORT })).await?;
-    assert!(shows.is_empty(), "refresh must not open documents");
+    assert!(requests_in(&shows) == 0, "refresh must not open documents");
     assert_eq!(at_pointer(&response, "/command"), REFRESH_REPORT);
     assert!(response.pointer("/generation").is_some());
     assert!(response.pointer("/clustersAdded").is_some());

@@ -1,4 +1,4 @@
-//! Cache-seeded LSP startup for.
+//! Background first-pass analysis and startup state delivery.
 
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
@@ -20,8 +20,8 @@ use crate::notifications::{AnalysisStateLspNotification, ReportChangedLspNotific
 const LIVE_EMBEDDING_BATCH_SLEEP: Duration = Duration::from_millis(10);
 
 /// [LIVE-CACHE-SEED-READINESS] Retains the cold pass state for late connections.
-pub(crate) fn new_startup_state(seeded: bool) -> Arc<Mutex<AnalysisState>> {
-    let state = if seeded {
+pub(crate) fn new_startup_state(running: bool) -> Arc<Mutex<AnalysisState>> {
+    let state = if running {
         AnalysisState::Running {
             started_at_ms: now_ms(),
         }
@@ -29,31 +29,6 @@ pub(crate) fn new_startup_state(seeded: bool) -> Arc<Mutex<AnalysisState>> {
         AnalysisState::Idle
     };
     Arc::new(Mutex::new(state))
-}
-
-/// Opens a live session, preferring `.deslop/cache/live-report.json`
-/// when it is present and valid.
-pub(crate) fn open_session(
-    root: PathBuf,
-    min_nodes: u32,
-    incremental: bool,
-    config_path: Option<PathBuf>,
-    provider: Arc<dyn EmbeddingProvider>,
-    mode: EmbeddingMode,
-) -> Result<(AnalysisSession, bool), LiveError> {
-    let cached = AnalysisSession::try_seeded_from_cache(
-        root.clone(),
-        min_nodes,
-        incremental,
-        config_path.clone(),
-        Arc::clone(&provider),
-        mode,
-    );
-    if let Some(session) = cached {
-        return Ok((session, true));
-    }
-    AnalysisSession::new_with_mode(root, min_nodes, incremental, config_path, provider, mode)
-        .map(|session| (session, false))
 }
 
 /// Starts the cold analysis pass without blocking cache-backed queries.
@@ -72,7 +47,7 @@ async fn finish_refresh(
 ) {
     match result {
         Ok((pipeline, report)) => commit_refresh(task, pipeline, report).await,
-        Err(error) => report_refresh_error(&task.client, &task.startup_state, &error).await,
+        Err(error) => fail_refresh(&task, &error).await,
     }
 }
 
@@ -166,10 +141,11 @@ async fn commit_refresh(task: RefreshTask, pipeline: PipelineSession, report: de
     let (previous_generation, previous_report, generation, delta) = match installed {
         Ok(installed) => installed,
         Err(error) => {
-            report_refresh_error(&task.client, &task.startup_state, &error).await;
+            fail_refresh(&task, &error).await;
             return;
         }
     };
+    task.service.finish_first_report(Ok(()));
     task.service
         .remember_snapshot(previous_generation, previous_report)
         .await;
@@ -183,6 +159,12 @@ async fn commit_refresh(task: RefreshTask, pipeline: PipelineSession, report: de
         .await;
     // [LIVE-CACHE-SEED-READINESS] Installation and deferred replay are complete.
     publish_state(&task.client, &task.startup_state, AnalysisState::Idle).await;
+}
+
+/// Wakes first-report readers with the same error the editor sees.
+async fn fail_refresh(task: &RefreshTask, error: &LiveError) {
+    task.service.finish_first_report(Err(error.to_string()));
+    report_refresh_error(&task.client, &task.startup_state, error).await;
 }
 
 /// Logs the refresh failure and pushes an `errored` analysis-state
@@ -204,11 +186,8 @@ async fn report_refresh_error(
 }
 
 /// Pushes the current [`AnalysisState`] to a freshly-connected editor
-/// from `initialized()`. Closes the startup race where the cold pass's
-/// `running`/`idle` broadcasts predate the VSIX notification handlers:
-/// a fresh (non-seeded) session has already finished its blocking scan,
-/// so it reports `Idle`; a seeded session still running its cold pass
-/// reports `Running`; a failed cold pass retains `Errored` and its message.
+/// from `initialized()`. A late editor receives the current running, idle or
+/// failed outcome even when it missed all earlier startup notifications.
 pub(crate) async fn push_initial_state(client: &Client, startup_state: &Mutex<AnalysisState>) {
     let state = startup_state.lock().await;
     push_state(client, state.clone()).await;

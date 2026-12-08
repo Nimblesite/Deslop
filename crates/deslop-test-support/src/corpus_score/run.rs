@@ -68,9 +68,8 @@ pub struct WrittenScorecard {
 /// the order the runs happened.
 #[must_use]
 pub fn report_stem(run_name: &str, moment: SystemTime) -> String {
-    let stamp = humantime::format_rfc3339_seconds(moment)
-        .to_string()
-        .replace(':', FILE_NAME_TIME_SEPARATOR);
+    let stamp =
+        crate::utc_stamp::rfc3339_utc_seconds(moment).replace(':', FILE_NAME_TIME_SEPARATOR);
     format!("{run_name}-{stamp}")
 }
 

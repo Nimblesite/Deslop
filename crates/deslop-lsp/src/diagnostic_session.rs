@@ -10,7 +10,7 @@ use std::{
 };
 
 use deslop_core::{
-    live::{read_report_snapshot, report_for_file_in, ReportChangedNotification},
+    live::{read_report_snapshot, report_for_file_in, LiveService, ReportChangedNotification},
     report::Report,
 };
 use lsp_types::{Diagnostic, InitializeParams, MessageType};
@@ -30,6 +30,8 @@ pub(crate) struct DiagnosticSession {
     settings: RwLock<DiagnosticSettings>,
     /// Latest committed analysis snapshot.
     report: Arc<RwLock<Arc<Report>>>,
+    /// First-pass publication gate shared with editor and MCP readers.
+    service: Arc<LiveService>,
     /// Root used to resolve reported paths.
     root: PathBuf,
     /// Last payload per file, for changed publications and clearing removed findings.
@@ -40,10 +42,15 @@ pub(crate) struct DiagnosticSession {
 
 impl DiagnosticSession {
     /// Uses the analysis snapshot without ever acquiring the analysis mutex.
-    pub(crate) fn new(root: PathBuf, report: Arc<RwLock<Arc<Report>>>) -> Arc<Self> {
+    pub(crate) fn new(
+        root: PathBuf,
+        report: Arc<RwLock<Arc<Report>>>,
+        service: Arc<LiveService>,
+    ) -> Arc<Self> {
         Arc::new(Self {
             settings: RwLock::new(DiagnosticSettings::default()),
             report,
+            service,
             root,
             published: Mutex::new(BTreeMap::new()),
             refresh_supported: AtomicBool::new(false),
@@ -108,6 +115,11 @@ impl DiagnosticSession {
 
     /// Refreshes publication without running analysis ([SEVERITY-CONFIG]).
     pub(crate) async fn refresh(&self, client: &Client) {
+        // [LIVE-COLD-START] A refresh tells the editor it can pull findings now.
+        // The first commit will wake the watcher when that is actually true.
+        if self.service.first_report_status() != Some(Ok(())) {
+            return;
+        }
         self.publish_workspace(client).await;
         if self.refresh_supported.load(Ordering::Relaxed) {
             client.workspace_diagnostic_refresh().await;

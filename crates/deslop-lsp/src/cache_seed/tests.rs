@@ -16,22 +16,25 @@ const IDLE_STATE: &str = "idle";
 const RUNNING_STATE: &str = "running";
 const ERRORED_STATE: &str = "errored";
 
-#[test]
-fn open_session_reports_cache_seed_status() -> Result<(), Box<dyn std::error::Error>> {
+#[tokio::test]
+async fn open_session_reports_cache_seed_status() -> Result<(), Box<dyn std::error::Error>> {
     let temp = tempfile::tempdir()?;
-    write_fixture(temp.path())?;
-
-    let (_fresh, _provider, seeded) = open_fixture_session(temp.path())?;
-    assert!(
-        !seeded,
-        "first open must run a fresh analysis when no state file exists"
-    );
-
-    let (_cached, _provider, seeded) = open_fixture_session(temp.path())?;
+    persist_first_pass(temp.path()).await?;
+    let (_cached, _provider, seeded) = open_fixture_session(temp.path());
     assert!(
         seeded,
         "second open must load the valid state file written by the first session"
     );
+    Ok(())
+}
+
+/// Drives the same first cold pass and installation that produce a reusable seed.
+async fn persist_first_pass(root: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let fixture = refresh_fixture(root, new_startup_state(true))?;
+    assert!(!fixture.seeded, "a fresh workspace has no saved report");
+    assert_eq!(fixture.task.session.lock().await.generation(), 0);
+    let (pipeline, report) = initialise_in_background(&fixture.task).await?;
+    commit_refresh(fixture.task, pipeline, report).await;
     Ok(())
 }
 
@@ -230,7 +233,7 @@ fn refresh_fixture(
     startup_state: Arc<Mutex<AnalysisState>>,
 ) -> Result<RefreshFixture, Box<dyn std::error::Error>> {
     write_fixture(root)?;
-    let (session, provider, seeded) = open_fixture_session(root)?;
+    let (session, provider, seeded) = open_fixture_session(root);
     let session = Arc::new(Mutex::new(session));
     let (client, socket) = initialized_loopback_client();
     let (report_changed, report_changed_rx) = tokio::sync::broadcast::channel(8);
@@ -258,19 +261,17 @@ fn refresh_fixture(
 /// Opens a live session over the fixture repo at `root` with the settings
 /// every cache-seed test shares — min-nodes 30, fingerprint cache on, no
 /// explicit config, embeddings off — plus its provider and seeded flag.
-fn open_fixture_session(
-    root: &Path,
-) -> Result<(AnalysisSession, Arc<dyn EmbeddingProvider>, bool), LiveError> {
+fn open_fixture_session(root: &Path) -> (AnalysisSession, Arc<dyn EmbeddingProvider>, bool) {
     let provider: Arc<dyn EmbeddingProvider> = Arc::new(StubProvider::new());
-    let (session, seeded) = open_session(
+    let (session, seeded) = AnalysisSession::open_for_refresh(
         root.to_path_buf(),
         FIXTURE_MIN_NODES,
         true,
         None,
         Arc::clone(&provider),
         EmbeddingMode::Off,
-    )?;
-    Ok((session, provider, seeded))
+    );
+    (session, provider, seeded)
 }
 
 fn write_fixture(root: &Path) -> std::io::Result<()> {
