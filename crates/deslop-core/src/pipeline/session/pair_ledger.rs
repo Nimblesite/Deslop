@@ -14,6 +14,7 @@ use super::{
     PipelineSession,
 };
 use crate::{
+    cluster_filters::CarriedNoiseCache,
     fingerprint::Fingerprint,
     lsh::{BandCollisionSource, SignatureIndex},
     pair::{
@@ -65,6 +66,8 @@ pub(super) struct PairLedger {
     pairs: Vec<SourcedKey>,
     /// Per-pair measurements of the render that kept these pairs.
     verdicts: Verdicts,
+    /// Carried noise-split, noise-filter, and generated-banner verdicts (#616).
+    noise_cache: Option<CarriedNoiseCache>,
 }
 
 impl PairLedger {
@@ -78,6 +81,7 @@ impl PairLedger {
                 .map(|(pair, source)| (pair.left, pair.right, *source))
                 .collect(),
             verdicts: Verdicts::default(),
+            noise_cache: None,
         }
     }
 
@@ -90,9 +94,21 @@ impl PairLedger {
         }
     }
 
-    /// The pairs and per-pair measurements between unchanged files,
-    /// re-indexed into layout `now`.
-    fn carry(self, now: &[FileSpan], changed: &HashSet<FileId>) -> (Vec<SourcedKey>, Verdicts) {
+    /// Attaches the render's carried noise and banner cache for the next edit (#616).
+    pub(super) fn with_noise_cache(self, noise_cache: Option<CarriedNoiseCache>) -> Self {
+        Self {
+            noise_cache,
+            ..self
+        }
+    }
+
+    /// The pairs, per-pair measurements, and carried noise cache for unchanged
+    /// files, re-indexed into layout `now`.
+    fn carry(
+        self,
+        now: &[FileSpan],
+        changed: &HashSet<FileId>,
+    ) -> (Vec<SourcedKey>, Verdicts, Option<CarriedNoiseCache>) {
         let offsets: HashMap<FileId, usize> =
             now.iter().map(|span| (span.file_id, span.offset)).collect();
         let spans = self.spans;
@@ -108,7 +124,7 @@ impl PairLedger {
             .iter()
             .filter_map(|&(left, right, source)| Some((remap(left)?, remap(right)?, source)))
             .collect();
-        (pairs, self.verdicts.remapped(&remap))
+        (pairs, self.verdicts.remapped(&remap), self.noise_cache)
     }
 }
 
@@ -129,6 +145,8 @@ pub(super) struct LivePairs {
     pub(super) fed: usize,
     /// The previous render's per-pair verdicts, when this pass may reuse them.
     pub(super) carried: Option<CarriedVerdicts>,
+    /// The previous render's carried noise and banner verdicts (#616).
+    pub(super) carried_noise: Option<CarriedNoiseCache>,
 }
 
 impl PipelineSession {
@@ -144,7 +162,7 @@ impl PipelineSession {
         let Some(previous) = previous else {
             return Ok(self.live_pairs_from_scratch(spans, signatures));
         };
-        let (carried_pairs, verdicts) = previous.carry(&spans, &changes.touched);
+        let (carried_pairs, verdicts, carried_noise) = previous.carry(&spans, &changes.touched);
         let EditedPairs {
             sourced,
             fed,
@@ -162,6 +180,7 @@ impl PipelineSession {
             ledger,
             fed,
             carried: Some(carried),
+            carried_noise,
         })
     }
 
@@ -179,6 +198,7 @@ impl PipelineSession {
             ledger,
             fed,
             carried: None,
+            carried_noise: None,
         }
     }
 

@@ -22,7 +22,7 @@
 //! never written down — have no lexical enclosing type to resolve, so
 //! they fail open: no proof, no suppression, no false negative.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 #[cfg(test)]
 use std::hash::BuildHasher;
 
@@ -347,4 +347,88 @@ pub(super) fn function_name_node(function: Node<'_>) -> Option<Node<'_>> {
     named_children(signature)
         .into_iter()
         .find_map(|child| child.child_by_field_name("name"))
+}
+
+/// Order-independent contract facts one file contributes to [`ContractIndex`].
+#[derive(Default, PartialEq, Eq)]
+struct CanonicalTypeFacts {
+    /// Distinct simple names of declared bases.
+    bases: BTreeSet<Vec<u8>>,
+    /// Distinct simple names of declared members.
+    members: BTreeSet<Vec<u8>>,
+}
+
+/// Extracts canonical contract facts for one source file in `language`.
+fn file_contract_facts(
+    language: &'static str,
+    source: &[u8],
+) -> BTreeMap<Vec<u8>, CanonicalTypeFacts> {
+    let Some(tree) = parse_language_source(language, source) else {
+        return BTreeMap::new();
+    };
+    let mut facts: BTreeMap<Vec<u8>, CanonicalTypeFacts> = BTreeMap::new();
+    for (name, bases, members) in collect_tree_declarers(tree.root_node(), source, language) {
+        let entry = facts.entry(name).or_default();
+        entry.bases.extend(bases);
+        entry.members.extend(members);
+    }
+    facts
+}
+
+/// Languages whose corpus-wide [`ContractIndex`] changed when one file
+/// transitioned from `before` to `after` (#616).
+///
+/// Editing a method body without adding, removing, or renaming any declared
+/// type, base, or member returns an empty list so unchanged polymorphic
+/// verdicts stay provably sound across live edits.
+pub(crate) fn contract_languages_changed(
+    before: Option<(&'static str, &[u8])>,
+    after: Option<(&'static str, &[u8])>,
+) -> Vec<&'static str> {
+    if let (Some((old_lang, old_src)), Some((new_lang, new_src))) = (before, after) {
+        if old_lang == new_lang {
+            let changed =
+                file_contract_facts(old_lang, old_src) != file_contract_facts(new_lang, new_src);
+            return if changed { vec![new_lang] } else { Vec::new() };
+        }
+    }
+    [before, after]
+        .into_iter()
+        .flatten()
+        .filter_map(|(lang, src)| (!file_contract_facts(lang, src).is_empty()).then_some(lang))
+        .collect()
+}
+
+#[cfg(test)]
+mod diff_tests {
+    use super::contract_languages_changed;
+
+    #[test]
+    fn body_only_edit_leaves_contract_languages_clean() {
+        let before = b"class Foo(Base):\n    def work(self, x):\n        return x + 1\n";
+        let after = b"class Foo(Base):\n    def work(self, x):\n        return x * 9\n";
+        assert_eq!(
+            contract_languages_changed(Some(("python", before)), Some(("python", after))),
+            Vec::<&str>::new()
+        );
+    }
+
+    #[test]
+    fn method_rename_and_file_deletion_mark_contract_language_dirty() {
+        let before = b"class Base:\n    def record_entry(self):\n        pass\n";
+        let renamed = b"class Base:\n    def archived_entry(self):\n        pass\n";
+        assert_eq!(
+            contract_languages_changed(Some(("python", before)), Some(("python", renamed))),
+            vec!["python"]
+        );
+        assert_eq!(
+            contract_languages_changed(Some(("python", before)), None),
+            vec!["python"]
+        );
+        let free_fn = b"def helper(x):\n    return x + 1\n";
+        assert_eq!(
+            contract_languages_changed(Some(("python", free_fn)), None),
+            Vec::<&str>::new()
+        );
+    }
 }

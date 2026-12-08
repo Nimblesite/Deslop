@@ -94,7 +94,8 @@ pub(crate) fn split_noise_verbatim_families<S: BuildHasher + Sync>(
     };
     let slots = decide_every_cluster(&inputs, cache)?;
     cache.log_noise_totals("noise_verbatim_split");
-    Ok(slots.into_iter().flatten().flatten().collect())
+    let complete = crate::report::collect_complete_slots("noise_verbatim_split", slots)?;
+    Ok(complete.into_iter().flatten().collect())
 }
 
 /// One replacement run per input cluster, held at that cluster's input
@@ -229,15 +230,20 @@ fn decide<S: BuildHasher>(
     inputs: &SplitInputs<'_, S>,
     cache: &ParseCache,
 ) -> Option<(usize, Vec<FusedCluster>)> {
-    let fused = inputs.fused_clusters.get(index)?.clone();
+    let fused = inputs.fused_clusters.get(index)?;
+    if let Some(reused) = cache.reuse_noise_split(fused, inputs.fingerprints, inputs.file_languages)
+    {
+        return Some((index, reused));
+    }
     let replacement = split_one(
-        &fused,
+        fused,
         inputs.fingerprints,
         inputs.sources,
         inputs.file_languages,
         cache,
     );
-    Some((index, replacement.unwrap_or_else(|| vec![fused])))
+    cache.record_noise_split(fused, replacement.as_deref(), inputs.fingerprints);
+    Some((index, replacement.unwrap_or_else(|| vec![fused.clone()])))
 }
 
 /// Fewest clusters worth sharding the split at all — below this the
@@ -443,6 +449,25 @@ pub(crate) fn escapes_as_copy<S: BuildHasher>(
     file_languages: &HashMap<FileId, &'static str, S>,
     cache: &ParseCache,
 ) -> bool {
+    let digest = cache.carried_members_digest(members);
+    if let Some(cached) = digest.and_then(|key| cache.reuse_escapes(key, members, filter)) {
+        return cached;
+    }
+    let escaped = compute_escapes_as_copy(members, sources, filter, file_languages, cache);
+    if let Some(key) = digest {
+        cache.record_escapes(key, filter, escaped);
+    }
+    escaped
+}
+
+/// Evaluates whether `members` qualifies for `filter`'s copy escape hatch.
+fn compute_escapes_as_copy<S: BuildHasher>(
+    members: &[Fingerprint],
+    sources: &HashMap<FileId, Vec<u8>>,
+    filter: NoiseFilter,
+    file_languages: &HashMap<FileId, &'static str, S>,
+    cache: &ParseCache,
+) -> bool {
     if matches!(filter, NoiseFilter::DataRows | NoiseFilter::ConstantTable)
         && is_edited_copy(members, sources, file_languages, cache)
     {
@@ -454,20 +479,13 @@ pub(crate) fn escapes_as_copy<S: BuildHasher>(
     let Some(first) = keys.first() else {
         return false;
     };
+    let locations: HashSet<_> = members
+        .iter()
+        .map(|m| (m.file_id, m.byte_range.start, m.byte_range.end))
+        .collect();
     keys.len() == members.len()
         && keys.iter().all(|key| key == first)
-        && members
-            .iter()
-            .map(|member| {
-                (
-                    member.file_id,
-                    member.byte_range.start,
-                    member.byte_range.end,
-                )
-            })
-            .collect::<HashSet<_>>()
-            .len()
-            >= MIN_FAMILY_OCCURRENCES
+        && locations.len() >= MIN_FAMILY_OCCURRENCES
         && (!filter.demands_cross_file_copy()
-            || spans_multiple_files(members.iter().map(|member| member.file_id)))
+            || spans_multiple_files(members.iter().map(|m| m.file_id)))
 }

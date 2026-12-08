@@ -176,6 +176,18 @@ pub enum CoreError {
         /// The configured maximum normalised-AST depth.
         limit: usize,
     },
+
+    /// A sharded worker stage returned fewer filled slots than input items,
+    /// which would misalign downstream positional zips if silently dropped.
+    #[error("sharded stage {stage} filled {filled} of {expected} slots")]
+    IncompleteShardedStage {
+        /// Pipeline stage whose output slot table had an unfilled entry.
+        stage: &'static str,
+        /// Total input slots allocated for the stage.
+        expected: usize,
+        /// Number of slots filled before the first missing entry.
+        filled: usize,
+    },
 }
 
 #[cfg(test)]

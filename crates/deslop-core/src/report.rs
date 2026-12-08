@@ -173,7 +173,28 @@ fn materialise_all<'a, S: BuildHasher + Sync>(
             *slot = Some(item);
         }
     }
-    Ok(slots.into_iter().flatten().collect())
+    collect_complete_slots("report_materialise", slots)
+}
+
+/// Unwraps every slot in order, returning [`crate::CoreError::IncompleteShardedStage`]
+/// rather than silently dropping a missing entry and misaligning later zips.
+pub(crate) fn collect_complete_slots<T>(
+    stage: &'static str,
+    slots: Vec<Option<T>>,
+) -> Result<Vec<T>, crate::CoreError> {
+    let expected = slots.len();
+    let mut out = Vec::with_capacity(expected);
+    for slot in slots {
+        let Some(item) = slot else {
+            return Err(crate::CoreError::IncompleteShardedStage {
+                stage,
+                expected,
+                filled: out.len(),
+            });
+        };
+        out.push(item);
+    }
+    Ok(out)
 }
 
 /// Converts closure components to the canonical report.
@@ -296,5 +317,34 @@ fn stamp_file_languages<S: BuildHasher>(
         row.language = languages
             .get(&row.path)
             .map(|language| (*language).to_owned());
+    }
+}
+
+#[cfg(test)]
+mod slot_tests {
+    use super::collect_complete_slots;
+    use crate::CoreError;
+
+    #[test]
+    fn complete_slots_preserve_order() {
+        let filled = collect_complete_slots("test_stage", vec![Some(10_usize), Some(20), Some(30)]);
+        assert_eq!(filled.ok(), Some(vec![10, 20, 30]));
+    }
+
+    #[test]
+    fn missing_slot_returns_incomplete_sharded_stage_error() {
+        let outcome =
+            collect_complete_slots("report_materialise", vec![Some(1_usize), None, Some(3)]);
+        assert!(
+            matches!(
+                outcome,
+                Err(CoreError::IncompleteShardedStage {
+                    stage: "report_materialise",
+                    expected: 3,
+                    filled: 1,
+                })
+            ),
+            "expected IncompleteShardedStage for missing slot, got {outcome:?}"
+        );
     }
 }

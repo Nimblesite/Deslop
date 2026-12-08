@@ -31,6 +31,15 @@ const ONE_CANDIDATE: usize = 1;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct FileId(u32);
 
+impl FileId {
+    /// Raw monotonic handle value for deterministic cache keys
+    /// ([LIVE-SCHEDULER-REGISTRY-BOUNDED]).
+    #[must_use]
+    pub(crate) const fn raw(self) -> u32 {
+        self.0
+    }
+}
+
 /// Mapping from [`FileId`] to absolute file paths for the files a session
 /// currently holds. Re-registering a held path is a caller bug and is not
 /// defended against; a released handle frees its path

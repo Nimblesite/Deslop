@@ -119,6 +119,7 @@
 
 mod body_shape;
 mod calls;
+mod carried;
 mod constant_table;
 mod contract_index;
 mod dart;
@@ -152,6 +153,8 @@ mod verbatim_subgroup;
 
 use std::{collections::HashMap, hash::BuildHasher};
 
+pub(crate) use carried::CarriedNoiseCache;
+pub(crate) use contract_index::contract_languages_changed;
 pub(crate) use declaration_family::is_single_file_declaration_family;
 pub(crate) use helpers::enclosing_kind;
 use helpers::{
@@ -190,13 +193,25 @@ pub(crate) fn is_noise_pattern<S: BuildHasher>(
         members.len(),
         cache,
     )?;
-    let snippets = pre_gate(
+    let digest = cache.carried_members_digest(members);
+    if let Some(digest) = digest {
+        if let carried::CarriedNoiseHit::Hit(verdict) =
+            cache.reuse_noise_verdict(digest, members, language)
+        {
+            return verdict;
+        }
+    }
+    let verdict = pre_gate(
         collect_snippets(members, sources, language, cache),
         NoiseFilter::CollectSnippets,
         members.len(),
         cache,
-    )?;
-    run_noise_checks(language, &snippets, sources, file_languages, cache)
+    )
+    .and_then(|snippets| run_noise_checks(language, &snippets, sources, file_languages, cache));
+    if let Some(digest) = digest {
+        cache.record_noise_verdict(digest, verdict);
+    }
+    verdict
 }
 
 /// Records a pre-gate that could not even reach the filters, and passes
@@ -288,7 +303,7 @@ fn timed_language_specific(
 /// One cluster-noise sub-check, for [`ParseCache`]'s aggregate counters
 /// ([PERF-FLUTTER-TODO-OBSERVABILITY]): which filter the corpus-scale
 /// time actually goes to, and which of them ever fire.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum NoiseFilter {
     /// The uniform-language pre-gate.
     UniformLanguage,

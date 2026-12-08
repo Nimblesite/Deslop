@@ -128,8 +128,18 @@ pub(crate) fn is_single_file_declaration_family<S: BuildHasher>(
     let Some(language) = uniform_language(&cluster.members, file_languages) else {
         return false;
     };
-    collect_snippets(&cluster.members, sources, language, cache)
-        .is_some_and(|snippets| every_window_is_family_noise(&snippets))
+    let digest = cache.carried_members_digest(&cluster.members);
+    if let Some(digest) = digest {
+        if let Some(cached) = cache.reuse_decl_family(digest, &cluster.members) {
+            return cached;
+        }
+    }
+    let verdict = collect_snippets(&cluster.members, sources, language, cache)
+        .is_some_and(|snippets| every_window_is_family_noise(&snippets));
+    if let Some(digest) = digest {
+        cache.record_decl_family(digest, verdict);
+    }
+    verdict
 }
 
 /// Returns true when every window belongs to one declaration container and
