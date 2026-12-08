@@ -31,14 +31,12 @@ use tree_sitter::Node;
 mod job;
 pub(super) use job::ContractBuildJob;
 
-use super::{
-    function_kinds,
-    snippets::{parse_language_source, ParseCache},
-};
-use crate::{ast::named_children, state::FileId};
-
-/// Files processed per claimed chunk in [`ContractBuildJob`].
-const CONTRACT_CHUNK_FILES: usize = 16;
+#[cfg(test)]
+use super::snippets::ParseCache;
+use super::{function_kinds, snippets::parse_language_source};
+use crate::ast::named_children;
+#[cfg(test)]
+use crate::state::FileId;
 
 /// Extracted declarer rows for one file: `(type_name, bases, members)`.
 type DeclarerRow = (Vec<u8>, Vec<Vec<u8>>, Vec<Vec<u8>>);
@@ -122,6 +120,7 @@ pub(super) struct ContractIndex {
 
 impl ContractIndex {
     /// An empty index declaring no types.
+    #[cfg(test)]
     fn empty() -> Self {
         Self {
             types: HashMap::new(),
@@ -129,6 +128,7 @@ impl ContractIndex {
     }
 
     /// Merges ordered per-chunk declarer rows into one index.
+    #[cfg(test)]
     fn from_chunks(chunks: Vec<Vec<DeclarerRow>>) -> Self {
         let mut index = Self::empty();
         for (name, bases, members) in chunks.into_iter().flatten() {
@@ -200,6 +200,7 @@ fn is_declarer(kind: &str) -> bool {
 
 /// Extracts every declarer's `(name, bases, members)` from one file, reusing a
 /// cached tree when resident and otherwise parsing directly without LRU churn.
+#[cfg(test)]
 fn extract_file_declarers(
     file_id: FileId,
     source: &[u8],
