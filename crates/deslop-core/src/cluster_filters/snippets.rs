@@ -123,6 +123,8 @@ pub struct ParseCache {
     /// Whether a member range covers whole data rows
     /// ([DECISION-MEMBER-WALK]).
     data_row_covers: Mutex<HashMap<SnippetKey, bool>>,
+    /// Memoised shape-family noise convictions by `(shape_family, hashes)`.
+    shape_family_verdicts: Mutex<HashMap<memos::ShapeFamilyKey, Option<super::NoiseFilter>>>,
 }
 
 /// Identity of one member across caches: the file, plus the byte range

@@ -32,17 +32,10 @@ pub(crate) struct OwnedSubject {
     /// Simple names of the bases the subject's enclosing type declares,
     /// empty for a free function.
     pub(super) bases: Vec<Vec<u8>>,
-    /// blake3 digest of the subject body's shape stream. The decision
-    /// only ever asks whether two streams are *unequal*; a digest keeps
-    /// that exact for unequal streams (different bodies, different
-    /// digests, with overwhelming probability) and can only ever err by
-    /// calling two different bodies equal — the direction that keeps a
-    /// cluster visible rather than hiding a real one. Storing the digest
-    /// instead of the stream shrinks the memoised cell from megabytes
-    /// (a giant generated function's full token stream) to ~32 bytes,
-    /// which is what keeps the corpus-scale memo resident at all
+    /// Byte range of the subject function node, used to key the deferred
+    /// body-shape digest walk once all cluster members share one name
     /// ([PERF-FLUTTER-TODO-CORPUS]).
-    pub(super) shape_digest: [u8; 32],
+    pub(super) function_range: ByteRange,
     /// Whether the language's own override marker qualifies the subject,
     /// which proves a contract declares it even when that contract is
     /// outside the scan ([`carries_override_marker`]).
@@ -95,23 +88,10 @@ pub(super) fn is_polymorphic_signature_cluster<S: BuildHasher>(
     if !spans_multiple_files(snippets.iter().map(|snippet| snippet.file_id)) {
         return false;
     }
-    let subjects: Option<Vec<Arc<OwnedSubject>>> = snippets
-        .iter()
-        .map(|snippet| cache.subject(snippet, || subject_of(snippet, cache)))
-        .collect();
-    let Some(subjects) = subjects else {
+    let Some(subjects) = same_name_subjects(snippets, cache) else {
         return false;
     };
-    let Some(first) = subjects.first() else {
-        return false;
-    };
-    if !subjects.iter().all(|subject| subject.name == first.name) {
-        return false;
-    }
-    if !subjects
-        .iter()
-        .any(|subject| subject.shape_digest != first.shape_digest)
-    {
+    if !bodies_differ(snippets, &subjects, cache) {
         return false;
     }
     let Some(language) = snippets.first().map(|snippet| snippet.language) else {
@@ -122,6 +102,67 @@ pub(super) fn is_polymorphic_signature_cluster<S: BuildHasher>(
         subject.overrides
             || subject.abstract_declaration
             || contracts.declares(&subject.bases, &subject.name)
+    })
+}
+
+/// Resolves subject metadata lazily, stopping at the first non-function or
+/// function-name mismatch before walking any function body.
+fn same_name_subjects(
+    snippets: &[Snippet<'_>],
+    cache: &ParseCache,
+) -> Option<Vec<Arc<OwnedSubject>>> {
+    let (first_snippet, rest) = snippets.split_first()?;
+    let first = cache.subject(first_snippet, || subject_of(first_snippet))?;
+    let mut subjects = Vec::with_capacity(snippets.len());
+    subjects.push(Arc::clone(&first));
+    for snippet in rest {
+        let subject = cache.subject(snippet, || subject_of(snippet))?;
+        if subject.name != first.name {
+            return None;
+        }
+        subjects.push(subject);
+    }
+    Some(subjects)
+}
+
+/// True when any member's subject body differs in normalised shape from member 0,
+/// computing digests lazily and stopping at the first difference.
+fn bodies_differ(
+    snippets: &[Snippet<'_>],
+    subjects: &[Arc<OwnedSubject>],
+    cache: &ParseCache,
+) -> bool {
+    let Some((first_snippet, first_subject)) = snippets.first().zip(subjects.first()) else {
+        return false;
+    };
+    let Some(first_digest) = body_digest_for(first_snippet, first_subject, cache) else {
+        return false;
+    };
+    snippets
+        .iter()
+        .zip(subjects)
+        .skip(1)
+        .any(|(snippet, subject)| {
+            body_digest_for(snippet, subject, cache).is_some_and(|digest| digest != first_digest)
+        })
+}
+
+/// Memoised body-shape digest for `subject`'s enclosing function.
+fn body_digest_for(
+    snippet: &Snippet<'_>,
+    subject: &OwnedSubject,
+    cache: &ParseCache,
+) -> Option<[u8; 32]> {
+    let key = (
+        snippet.file_id,
+        subject.function_range.start,
+        subject.function_range.end,
+    );
+    cache.body_digest_opt(key, || {
+        let tree = parse_for(snippet)?;
+        let function = polymorphic_subject(tree.root_node(), snippet)?;
+        let body = function.child_by_field_name("body")?;
+        Some(shape_digest(&body_kind_stream(body, snippet.source)))
     })
 }
 
@@ -199,20 +240,19 @@ fn shape_digest(stream: &[ShapeToken<'_>]) -> [u8; 32] {
 /// the cache by the caller ([PERF-FLUTTER-TODO-CORPUS]). The body
 /// digest is memoised one level up, by the *function's* range, because
 /// sibling members inside one function share the whole-body walk.
-fn subject_of(snippet: &Snippet<'_>, cache: &ParseCache) -> Option<OwnedSubject> {
+fn subject_of(snippet: &Snippet<'_>) -> Option<OwnedSubject> {
     let tree = parse_for(snippet)?;
     let function = polymorphic_subject(tree.root_node(), snippet)?;
     let name_node = function_name_node(function)?;
-    let body = function.child_by_field_name("body")?;
-    let digest = cache.body_digest(
-        (snippet.file_id, function.start_byte(), function.end_byte()),
-        || shape_digest(&body_kind_stream(body, snippet.source)),
-    );
+    let _body = function.child_by_field_name("body")?;
     Some(OwnedSubject {
         name: snippet.source.get(name_node.byte_range())?.to_vec(),
         bases: enclosing_container(function)
             .map_or_default(|container| declared_bases(container, snippet.source)),
-        shape_digest: digest,
+        function_range: ByteRange {
+            start: function.start_byte(),
+            end: function.end_byte(),
+        },
         overrides: carries_override_marker(function, snippet.language, snippet.source),
         abstract_declaration: is_abstract_declaration(function, snippet.language, snippet.source),
     })

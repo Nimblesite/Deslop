@@ -415,3 +415,50 @@ fn every_pin_gets_its_verdict_through_the_noise_bank() {
         );
     }
 }
+
+/// Work-counter gate (#700): `is_literal_variation_call_cluster` must stop at
+/// the first disagreeing member instead of walking every member of a large
+/// family when member 0 and member 1 already rule out both single-call and
+/// call-sequence matches.
+#[test]
+fn literal_variation_call_short_circuits_large_disagreeing_cluster() {
+    const FAMILY_MEMBERS: usize = 32;
+    const MAX_PROBED: usize = 2;
+    let mut registry = FileRegistry::new();
+    let mut sources = HashMap::new();
+    let mut members = Vec::with_capacity(FAMILY_MEMBERS);
+    for idx in 0..FAMILY_MEMBERS {
+        let file_id = registry.register(PathBuf::from(format!("member_{idx}.py")));
+        let body = if idx == 0 {
+            "def f0():\n    x = 1 + 2\n    return x\n".to_owned()
+        } else {
+            format!("def f{idx}():\n    other_{idx}(\"v{idx}\")\n")
+        };
+        let bytes = body.into_bytes();
+        let end = bytes.len();
+        let _prev = sources.insert(file_id, bytes);
+        members.push(Fingerprint {
+            hash: [0_u8; 32],
+            file_id,
+            byte_range: ByteRange { start: 0, end },
+            node_count: MEMBER_NODES,
+        });
+    }
+    let cache = ParseCache::new();
+    let snippets = super::super::collect_snippets(&members, &sources, PYTHON, &cache)
+        .expect("collect snippets");
+    assert!(
+        !super::is_literal_variation_call_cluster(&snippets, &cache),
+        "non-call member 0 cannot be a literal-variation call cluster"
+    );
+    assert!(
+        cache.call_shape_entries() <= MAX_PROBED,
+        "expected <= {MAX_PROBED} call_shape walks, got {}",
+        cache.call_shape_entries()
+    );
+    assert!(
+        cache.call_sequence_entries() <= MAX_PROBED,
+        "expected <= {MAX_PROBED} call_sequence walks, got {}",
+        cache.call_sequence_entries()
+    );
+}

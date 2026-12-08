@@ -94,28 +94,50 @@ fn shape_family_conviction<S: BuildHasher>(
     inputs: &ReportInputs<'_, S>,
     parse_cache: &ParseCache,
 ) -> Option<NoiseFilter> {
-    let family = cluster
-        .shape_family
-        .and_then(|index| inputs.shape_families.get(index))?;
-    let same_shape = same_shape_members(family, &cluster.members);
-    if same_shape.len() <= cluster.members.len() {
+    let index = cluster.shape_family?;
+    let family = inputs.shape_families.get(index)?;
+    let shapes = sorted_unique_hashes(&cluster.members);
+    if count_same_shape_members(family, &shapes) <= cluster.members.len() {
         return None;
     }
-    is_noise_pattern(
-        &same_shape,
-        inputs.sources,
-        inputs.file_languages,
-        parse_cache,
-    )
-    .filter(|filter| {
-        !escapes_as_copy(
-            &cluster.members,
-            inputs.sources,
-            *filter,
-            inputs.file_languages,
-            parse_cache,
-        )
-    })
+    parse_cache
+        .shape_family_verdict((index, shapes.clone()), || {
+            let same_shape = same_shape_members(family, &shapes);
+            is_noise_pattern(
+                &same_shape,
+                inputs.sources,
+                inputs.file_languages,
+                parse_cache,
+            )
+        })
+        .filter(|filter| {
+            !escapes_as_copy(
+                &cluster.members,
+                inputs.sources,
+                *filter,
+                inputs.file_languages,
+                parse_cache,
+            )
+        })
+}
+
+/// Sorted, deduplicated Merkle hashes carried by `members`.
+fn sorted_unique_hashes(members: &[crate::fingerprint::Fingerprint]) -> Vec<[u8; 32]> {
+    let mut shapes: Vec<[u8; 32]> = members.iter().map(|member| member.hash).collect();
+    shapes.sort_unstable();
+    shapes.dedup();
+    shapes
+}
+
+/// Counts `family` members whose Merkle hash sits in sorted `shapes`.
+fn count_same_shape_members(
+    family: &[crate::fingerprint::Fingerprint],
+    shapes: &[[u8; 32]],
+) -> usize {
+    family
+        .iter()
+        .filter(|member| shapes.binary_search(&member.hash).is_ok())
+        .count()
 }
 
 /// The members of a pre-gate family that share a shape with the admitted
@@ -126,13 +148,11 @@ fn shape_family_conviction<S: BuildHasher>(
 /// copies are what it is asked about ([CLONE-NOISE-VERBATIM-SUBGROUP-FAMILY]).
 fn same_shape_members(
     family: &[crate::fingerprint::Fingerprint],
-    members: &[crate::fingerprint::Fingerprint],
+    shapes: &[[u8; 32]],
 ) -> Vec<crate::fingerprint::Fingerprint> {
-    let shapes: std::collections::HashSet<[u8; 32]> =
-        members.iter().map(|member| member.hash).collect();
     family
         .iter()
-        .filter(|member| shapes.contains(&member.hash))
+        .filter(|member| shapes.binary_search(&member.hash).is_ok())
         .cloned()
         .collect()
 }
@@ -224,4 +244,86 @@ fn visible_clones_by_file_set<'a>(
                 .push(cluster);
             groups
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{collections::HashMap, path::Path};
+
+    use super::*;
+    use crate::{
+        ast::ByteRange, buckets::ClusterKind, config::ExclusionConfig, fingerprint::Fingerprint,
+        report::CacheStats, report_metrics::AnalysedLines, state::FileRegistry,
+    };
+
+    /// Work-counter gate (#700): sibling clusters cut from the same shape
+    /// family and Merkle hash must reuse that family's noise verdict instead
+    /// of re-running `is_noise_pattern` over the whole family once per cluster.
+    #[test]
+    fn shape_family_conviction_memoises_per_family_and_shape_hashes() {
+        const FAMILY_MEMBERS: usize = 24;
+        const SIBLING_CLUSTERS: usize = 10;
+        const SHARED_HASH: [u8; 32] = [7_u8; 32];
+        let mut registry = FileRegistry::new();
+        let mut sources = HashMap::new();
+        let mut file_languages = HashMap::new();
+        let mut family = Vec::with_capacity(FAMILY_MEMBERS);
+        for idx in 0..FAMILY_MEMBERS {
+            let file_id = registry.register(format!("member_{idx}.py").into());
+            let bytes = format!("def fn_{idx}():\n    x = {idx} + 1\n    return x\n").into_bytes();
+            let end = bytes.len();
+            let _prev = sources.insert(file_id, bytes);
+            let _lang = file_languages.insert(file_id, "python");
+            family.push(Fingerprint {
+                hash: SHARED_HASH,
+                file_id,
+                byte_range: ByteRange { start: 0, end },
+                node_count: 16,
+            });
+        }
+        let shape_families = vec![family.clone()];
+        let clusters: Vec<Cluster> = (0..SIBLING_CLUSTERS)
+            .map(|idx| Cluster {
+                id: format!("c{idx}"),
+                members: vec![family[idx * 2].clone(), family[idx * 2 + 1].clone()],
+                mass: 32,
+                kind: ClusterKind::NearlyIdentical,
+                shape_family: Some(0),
+                fold_families: Vec::new(),
+            })
+            .collect();
+        let parse_cache = ParseCache::new();
+        let exclusion = ExclusionConfig::empty();
+        let analysed_lines = AnalysedLines::default();
+        let inputs = ReportInputs {
+            clusters: &clusters,
+            shape_families: &shape_families,
+            registry: &registry,
+            file_languages: &file_languages,
+            files_analysed: FAMILY_MEMBERS,
+            files_skipped: Vec::new(),
+            min_nodes: 12,
+            scan_root: Path::new("."),
+            exclusion: &exclusion,
+            parsers: &[],
+            embedding_provenance: None,
+            cache_stats: CacheStats::default(),
+            sources: &sources,
+            analysed_lines: &analysed_lines,
+            boilerplate_ranges: &[],
+            diff: None,
+            parse_cache: &parse_cache,
+        };
+        for cluster in &clusters {
+            assert_eq!(
+                shape_family_conviction(cluster, &inputs, &parse_cache),
+                None
+            );
+        }
+        assert_eq!(
+            parse_cache.noise_filter_calls(NoiseFilter::LiteralCalls),
+            1,
+            "ten sibling clusters from one shape family must evaluate the family once"
+        );
+    }
 }

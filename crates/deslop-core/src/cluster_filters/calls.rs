@@ -44,37 +44,43 @@ pub(super) fn is_literal_variation_call_cluster(
     snippets: &[Snippet<'_>],
     cache: &ParseCache,
 ) -> bool {
-    let calls: Option<Vec<Arc<CallShape>>> = snippets
-        .iter()
-        .map(|snippet| cache.call_shape(snippet, || call_shape(snippet, cache)))
-        .collect();
-    is_literal_variation_call_set(calls)
+    is_literal_variation_single_call(snippets, cache)
         || sequence::is_literal_variation_call_sequence(snippets, cache)
 }
 
 /// Applies the literal-variation rule to one comparable call per
-/// cluster member.
-fn is_literal_variation_call_set(calls: Option<Vec<Arc<CallShape>>>) -> bool {
-    let Some(calls) = calls else { return false };
-    let Some(first) = calls.first() else {
+/// cluster member, stopping on the first missing or mismatching member.
+fn is_literal_variation_single_call(snippets: &[Snippet<'_>], cache: &ParseCache) -> bool {
+    let Some((first_snippet, rest)) = snippets.split_first() else {
         return false;
     };
-    // A call carrying a body is judged by that body's own calls, which
-    // the sequence rule reads; its header literal proves nothing.
-    if calls.iter().any(|call| call.carries_body()) {
+    let Some(first) = cache.call_shape(first_snippet, || call_shape(first_snippet, cache)) else {
+        return false;
+    };
+    if first.carries_body() {
         return false;
     }
-    if !calls.iter().all(|call| call.callee == first.callee) {
-        return false;
-    }
-    if !calls.iter().all(|call| call.arity == first.arity) {
-        return false;
-    }
-    if !calls.iter().all(|call| call.keywords == first.keywords) {
-        return false;
+    let mut calls = Vec::with_capacity(snippets.len());
+    calls.push(Arc::clone(&first));
+    for snippet in rest {
+        let Some(call) = cache.call_shape(snippet, || call_shape(snippet, cache)) else {
+            return false;
+        };
+        if !same_single_call_header(&first, &call) {
+            return false;
+        }
+        calls.push(call);
     }
     let members: Vec<&CallShape> = calls.iter().map(Arc::as_ref).collect();
     has_differing_string_literals(members.iter().copied()) && !pair_is_copy_paste(&members)
+}
+
+/// True when `candidate` shares `first`'s body-free callee, arity, and keywords.
+fn same_single_call_header(first: &CallShape, candidate: &CallShape) -> bool {
+    !candidate.carries_body()
+        && candidate.callee == first.callee
+        && candidate.arity == first.arity
+        && candidate.keywords == first.keywords
 }
 
 /// Distilled view of a call expression used to compare cluster members.
@@ -197,8 +203,8 @@ fn held_call<'tree>(
 /// functions of `(file, range)` and memoised together
 /// ([PERF-FLUTTER-TODO-CORPUS]).
 fn call_sequence(snippet: &Snippet<'_>) -> super::snippets::CallSequence {
-    let shapes = call_shapes_in_range(snippet);
     let admissible = covered_statements_admissible(snippet);
+    let shapes = admissible.then(|| call_shapes_in_range(snippet)).flatten();
     super::snippets::CallSequence {
         statements_admissible: admissible,
         shapes,

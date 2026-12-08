@@ -191,3 +191,63 @@ fn byte_identical_overrides_are_not_convicted() {
          pair is genuine copy-paste and must keep surfacing"
     );
 }
+
+/// Work-counter gate (#700): when member 0 and member 1 have different
+/// function names, polymorphic filtering must stop at member 1 and must not
+/// hash any function body.
+#[test]
+fn polymorphic_filter_short_circuits_on_first_name_mismatch_without_body_digests() {
+    const FAMILY_MEMBERS: usize = 32;
+    const MAX_SUBJECTS: usize = 2;
+    let bodies: Vec<String> = (0..FAMILY_MEMBERS)
+        .map(|idx| {
+            format!(
+                "class Example{idx} extends StatelessWidget {{\n\
+                 \x20 @override\n\
+                 \x20 Widget method_{idx}(BuildContext context) {{\n\
+                 \x20   return Text(\"v{idx}\");\n\
+                 \x20 }}\n\
+                 }}\n"
+            )
+        })
+        .collect();
+    let component = Component::across_files(&bodies);
+    let cache = ParseCache::new();
+    assert_eq!(component.verdict(&cache), None);
+    assert!(
+        cache.subject_entries() <= MAX_SUBJECTS,
+        "expected <= {MAX_SUBJECTS} subject resolutions, got {}",
+        cache.subject_entries()
+    );
+    assert_eq!(
+        cache.body_digest_entries(),
+        0,
+        "body digests must not be computed before names agree"
+    );
+}
+
+/// Work-counter gate (#700): once two same-named members show differing body
+/// digests, remaining members need no body digest walks.
+#[test]
+fn polymorphic_filter_stops_hashing_bodies_after_first_difference() {
+    const FAMILY_MEMBERS: usize = 16;
+    const EXPECTED_BODY_WALKS: usize = 2;
+    let bodies: Vec<String> = (0..FAMILY_MEMBERS)
+        .map(|idx| {
+            let expr = if idx == 0 {
+                "Text(\"alpha\")".to_owned()
+            } else {
+                format!("Column(children: [Text(\"v{idx}\")])")
+            };
+            widget_scaffold(&expr)
+        })
+        .collect();
+    let component = Component::across_files(&bodies);
+    let cache = ParseCache::new();
+    assert_eq!(component.verdict(&cache), Some(NoiseFilter::Polymorphic));
+    assert_eq!(
+        cache.body_digest_entries(),
+        EXPECTED_BODY_WALKS,
+        "only the first differing pair needs body digests"
+    );
+}

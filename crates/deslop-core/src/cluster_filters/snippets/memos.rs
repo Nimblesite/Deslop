@@ -32,6 +32,11 @@ const BODY_DIGEST_MEMO_MAX: usize = 262_144;
 
 /// Cap for the data-row cover verdicts: one flag per member range.
 const DATA_ROW_COVER_MEMO_MAX: usize = 524_288;
+/// Cap for memoised shape-family noise convictions.
+const SHAPE_FAMILY_VERDICT_MEMO_MAX: usize = 65_536;
+
+/// Key for memoised shape-family noise convictions: `(family_index, sorted_hashes)`.
+pub(super) type ShapeFamilyKey = (usize, Vec<[u8; 32]>);
 
 /// Get-or-compute for a memo of plain values. Computed outside the lock, like
 /// every other cell: the walk behind a value can cover a whole function body,
@@ -169,12 +174,37 @@ impl ParseCache {
     /// The body-shape digest for the function covering `(file, start,
     /// end)`, memoised by the function's own range so sibling members
     /// of one function share the walk.
-    pub(crate) fn body_digest(
+    pub(crate) fn body_digest_opt(
         &self,
         key: SnippetKey,
-        compute: impl FnOnce() -> [u8; 32],
-    ) -> [u8; 32] {
-        memo_value(&self.body_digests, key, BODY_DIGEST_MEMO_MAX, compute)
+        compute: impl FnOnce() -> Option<[u8; 32]>,
+    ) -> Option<[u8; 32]> {
+        if let Some(hit) = locked(&self.body_digests).get(&key) {
+            return Some(*hit);
+        }
+        let computed = compute()?;
+        let mut map = locked(&self.body_digests);
+        if map.len() < BODY_DIGEST_MEMO_MAX {
+            let _previous = map.insert(key, computed);
+        }
+        Some(computed)
+    }
+
+    /// Memoised shape-family noise conviction for `(family_index, shapes)`.
+    pub(crate) fn shape_family_verdict(
+        &self,
+        key: ShapeFamilyKey,
+        compute: impl FnOnce() -> Option<super::super::NoiseFilter>,
+    ) -> Option<super::super::NoiseFilter> {
+        if let Some(hit) = locked(&self.shape_family_verdicts).get(&key) {
+            return *hit;
+        }
+        let computed = compute();
+        let mut map = locked(&self.shape_family_verdicts);
+        if map.len() < SHAPE_FAMILY_VERDICT_MEMO_MAX {
+            let _previous = map.insert(key, computed);
+        }
+        computed
     }
 
     /// [DECISION-MEMBER-WALK] Whether `snippet`'s range covers whole
@@ -191,5 +221,37 @@ impl ParseCache {
             DATA_ROW_COVER_MEMO_MAX,
             compute,
         )
+    }
+
+    /// Memoised entry count for `call_shapes` (work-counter perf gates, #700).
+    #[cfg(test)]
+    pub(crate) fn call_shape_entries(&self) -> usize {
+        locked(&self.call_shapes).len()
+    }
+
+    /// Memoised entry count for `call_sequences` (work-counter perf gates, #700).
+    #[cfg(test)]
+    pub(crate) fn call_sequence_entries(&self) -> usize {
+        locked(&self.call_sequences).len()
+    }
+
+    /// Memoised entry count for `subjects` (work-counter perf gates, #700).
+    #[cfg(test)]
+    pub(crate) fn subject_entries(&self) -> usize {
+        locked(&self.subjects).len()
+    }
+
+    /// Memoised entry count for `body_digests` (work-counter perf gates, #700).
+    #[cfg(test)]
+    pub(crate) fn body_digest_entries(&self) -> usize {
+        locked(&self.body_digests).len()
+    }
+
+    /// Recorded call count for one noise filter (work-counter perf gates, #700).
+    #[cfg(test)]
+    pub(crate) fn noise_filter_calls(&self, filter: super::super::NoiseFilter) -> u64 {
+        locked(&self.noise)
+            .get(filter.label())
+            .map_or(0, |counters| counters.calls)
     }
 }
