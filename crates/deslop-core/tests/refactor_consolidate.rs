@@ -476,6 +476,25 @@ fn definition_run_spanning_two_functions_consolidates() -> Result<()> {
     Ok(())
 }
 
+/// Asserts a `RUN_SCALE` pair with the given `file_a`/`file_b` refuses with
+/// every substring in `needles`.
+fn assert_scale_refusal(file_a: &str, file_b: &str, needles: &[&str], label: &str) -> Result<()> {
+    let reason = pair_reason(file_a, file_b, SIBLINGS, RUN_SCALE)?;
+    for needle in needles {
+        ensure!(
+            reason.contains(needle),
+            "{label} missing `{needle}`, got {reason}"
+        );
+    }
+    Ok(())
+}
+
+/// Builds a `pair_plan` for `(file_a, file_b)` and applies its edits to `file_b`.
+fn applied_pair_plan(label: &str, file_a: &str, file_b: &str) -> Result<String> {
+    let plan = pair_plan(label, (file_a, file_b), SIBLINGS, HELPER)?;
+    Ok(apply_edits(file_b, &plan.edits))
+}
+
 /// [AUTOFIX-CONSOLIDATE-GATE] v1.1 (issue #279): `use` declarations
 /// binding a free reference must be textually identical across the
 /// duplicate files — otherwise the moved reference re-binds.
@@ -483,12 +502,7 @@ fn definition_run_spanning_two_functions_consolidates() -> Result<()> {
 fn use_declaration_drift_refuses() -> Result<()> {
     let file_a = with_trailer("use crate::mathx::scale;\n\n", RUN_SCALE, &keeper("a", 7));
     let file_b = with_trailer("use crate::mathy::scale;\n\n", RUN_SCALE, &keeper("b", 9));
-    let reason = pair_reason(&file_a, &file_b, SIBLINGS, RUN_SCALE)?;
-    ensure!(
-        reason.contains("use") && reason.contains("scale"),
-        "use-binding drift names the symbol, got {reason}"
-    );
-    Ok(())
+    assert_scale_refusal(&file_a, &file_b, &["use", "scale"], "use-binding drift")
 }
 
 /// [AUTOFIX-CONSOLIDATE-GATE] v1.1 (issue #279): a free reference
@@ -499,12 +513,12 @@ fn partially_defined_reference_refuses() -> Result<()> {
     let local = "fn scale(value: usize) -> usize {\n    value * 2\n}\n\n";
     let file_a = prefixed(local, RUN_SCALE);
     let file_b = with_trailer("use crate::mathz::scale;\n\n", RUN_SCALE, &keeper("b", 3));
-    let reason = pair_reason(&file_a, &file_b, SIBLINGS, RUN_SCALE)?;
-    ensure!(
-        reason.contains("scale") && reason.contains("exactly once"),
-        "partially defined reference names the symbol, got {reason}"
-    );
-    Ok(())
+    assert_scale_refusal(
+        &file_a,
+        &file_b,
+        &["scale", "exactly once"],
+        "partially defined reference",
+    )
 }
 
 /// A canonical file whose stem is not a valid Rust module name refuses
@@ -526,12 +540,7 @@ fn invalid_canonical_module_name_refuses() -> Result<()> {
 fn glob_import_reference_refuses() -> Result<()> {
     let file_a = with_trailer("use crate::mathx::*;\n\n", RUN_SCALE, &keeper("a", 7));
     let file_b = with_trailer("use crate::mathy::*;\n\n", RUN_SCALE, &keeper("b", 9));
-    let reason = pair_reason(&file_a, &file_b, SIBLINGS, RUN_SCALE)?;
-    ensure!(
-        reason.contains("scale"),
-        "glob-bound reference refuses naming the symbol, got {reason}"
-    );
-    Ok(())
+    assert_scale_refusal(&file_a, &file_b, &["scale"], "glob-bound reference")
 }
 
 /// v1.1.1 (#279 review): an associated fn lives inside an `impl` block
@@ -623,9 +632,7 @@ fn hidden_occurrence_does_not_count_toward_cross_file() -> Result<()> {
 fn import_lands_after_inner_doc_comments() -> Result<()> {
     let file_a = helper_caller(HELPER, "a", 1);
     let file_b = format!("//! Ledger sibling.\n\n{}", helper_caller(HELPER, "b", 2));
-    let files = (file_a.as_str(), file_b.as_str());
-    let plan = pair_plan("a doc-headed duplicate", files, SIBLINGS, HELPER)?;
-    let buffer = apply_edits(&file_b, &plan.edits);
+    let buffer = applied_pair_plan("a doc-headed duplicate", &file_a, &file_b)?;
     ensure!(
         buffer.starts_with("//! Ledger sibling.\n\nuse crate::a::helper;"),
         "import lands after the inner doc comment:\n{buffer}"
@@ -654,17 +661,13 @@ fn attribute_only_on_duplicate_refuses() -> Result<()> {
 fn shared_attribute_and_docs_move_with_definition() -> Result<()> {
     let decorated = format!("/// Doubles and offsets.\n#[inline]\n{HELPER}");
     let (file_a, file_b) = helper_pair(&decorated);
-    let files = (file_a.as_str(), file_b.as_str());
-    let plan = pair_plan("a decorated duplicate", files, SIBLINGS, HELPER)?;
-    let buffer = apply_edits(&file_b, &plan.edits);
-    ensure!(
-        !buffer.contains("#[inline]"),
-        "the attribute is deleted with the definition:\n{buffer}"
-    );
-    ensure!(
-        !buffer.contains("/// Doubles"),
-        "the doc comment is deleted with the definition:\n{buffer}"
-    );
+    let buffer = applied_pair_plan("a decorated duplicate", &file_a, &file_b)?;
+    for forbidden in ["#[inline]", "/// Doubles"] {
+        ensure!(
+            !buffer.contains(forbidden),
+            "moved `{forbidden}` must not stay in duplicate:\n{buffer}"
+        );
+    }
     ensure!(
         buffer.starts_with("use crate::a::helper;"),
         "import re-binds the caller:\n{buffer}"

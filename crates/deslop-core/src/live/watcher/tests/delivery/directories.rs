@@ -29,18 +29,18 @@ const RENAME_MODES: &[RenameMode] = &[
     RenameMode::Any,
     RenameMode::Other,
 ];
+/// Builds the three create event kinds (specific, `Any`, `Other`).
+const fn create_kinds(primary: CreateKind) -> [EventKind; 3] {
+    [
+        EventKind::Create(primary),
+        EventKind::Create(CreateKind::Any),
+        EventKind::Create(CreateKind::Other),
+    ]
+}
 /// Creation kinds that must all discover a new directory's sources.
-const FOLDER_CREATE_KINDS: [EventKind; 3] = [
-    EventKind::Create(CreateKind::Folder),
-    EventKind::Create(CreateKind::Any),
-    EventKind::Create(CreateKind::Other),
-];
+const FOLDER_CREATE_KINDS: [EventKind; 3] = create_kinds(CreateKind::Folder);
 /// Creation kinds that must all keep a new source file.
-const FILE_CREATE_KINDS: [EventKind; 3] = [
-    EventKind::Create(CreateKind::File),
-    EventKind::Create(CreateKind::Any),
-    EventKind::Create(CreateKind::Other),
-];
+const FILE_CREATE_KINDS: [EventKind; 3] = create_kinds(CreateKind::File);
 /// Root and receiver keep callback tests independent of OS event timing.
 type DirectoryFixture = (
     tempfile::TempDir,
@@ -97,19 +97,28 @@ fn assert_every_rename_delivers(
     );
 }
 
-#[test]
-fn directory_creation_keeps_sources_and_rejects_excluded_build_output() -> std::io::Result<()> {
+/// Verifies creation `kinds` deliver `kept` while dropping `dropped`.
+fn assert_create_keeps_only(
+    kinds: [EventKind; 3],
+    kept: &str,
+    dropped: &str,
+) -> std::io::Result<()> {
     let (root, mut watcher, mut receiver) = directory_fixture()?;
-    let created = root.path().join(CREATED);
-    let paths = [created.clone(), root.path().join(EXCLUDED)];
+    let keep_path = root.path().join(kept);
+    let paths = [keep_path.clone(), root.path().join(dropped)];
     assert_each_kind_delivers(
         &mut watcher,
         &mut receiver,
-        FOLDER_CREATE_KINDS,
+        kinds,
         &paths,
-        std::slice::from_ref(&created),
+        std::slice::from_ref(&keep_path),
     );
     Ok(())
+}
+
+#[test]
+fn directory_creation_keeps_sources_and_rejects_excluded_build_output() -> std::io::Result<()> {
+    assert_create_keeps_only(FOLDER_CREATE_KINDS, CREATED, EXCLUDED)
 }
 
 #[test]
@@ -145,17 +154,7 @@ fn rename_source_eviction_survives_exclusions_but_new_excluded_targets_do_not(
 
 #[test]
 fn file_creations_keep_sources_without_discovering_regular_build_files() -> std::io::Result<()> {
-    let (root, mut watcher, mut receiver) = directory_fixture()?;
-    let source = root.path().join(FIRST_SOURCE);
-    let paths = [source.clone(), root.path().join(BUILD_FILE)];
-    assert_each_kind_delivers(
-        &mut watcher,
-        &mut receiver,
-        FILE_CREATE_KINDS,
-        &paths,
-        std::slice::from_ref(&source),
-    );
-    Ok(())
+    assert_create_keeps_only(FILE_CREATE_KINDS, FIRST_SOURCE, BUILD_FILE)
 }
 
 #[test]
@@ -181,8 +180,9 @@ fn rename_events_keep_leaf_and_directory_symlink_aliases() -> std::io::Result<()
     const DIRECTORY_ALIAS: &str = "directory-link.tmp";
     let (root, mut watcher, mut receiver) = directory_fixture()?;
     let expected = [FILE_ALIAS, DIRECTORY_ALIAS].map(|name| root.path().join(name));
-    std::os::unix::fs::symlink(root.path().join(FIRST_SOURCE), root.path().join(FILE_ALIAS))?;
-    std::os::unix::fs::symlink(root.path().join(CREATED), root.path().join(DIRECTORY_ALIAS))?;
+    for (target, alias) in [(FIRST_SOURCE, FILE_ALIAS), (CREATED, DIRECTORY_ALIAS)] {
+        std::os::unix::fs::symlink(root.path().join(target), root.path().join(alias))?;
+    }
     assert_every_rename_delivers(&mut watcher, &mut receiver, &expected);
     Ok(())
 }

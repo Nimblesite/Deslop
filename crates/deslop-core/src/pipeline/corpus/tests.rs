@@ -188,14 +188,24 @@ fn boilerplate_keys(corpus: &FingerprintCorpus) -> Vec<(FileId, &'static str, us
 // entries, sources, line counts, and boilerplate ranges
 // (`docs/reports/release-audit.md`, "Large parallel paths lack
 // black-box parity coverage").
-#[test]
-fn cold_corpus_is_identical_for_any_worker_count() -> Result<(), String> {
-    let tmp = tempfile::tempdir().map_err(|error| error.to_string())?;
+/// Writes Python sources into `root` and returns their discovered entries plus
+/// a default cold pipeline config.
+fn python_corpus_fixture(
+    root: &std::path::Path,
+    prefix: &str,
+    sources: &[String],
+) -> Result<
+    (
+        Vec<crate::discover::DiscoveredFile>,
+        PipelineConfig<'static>,
+    ),
+    String,
+> {
     let mut registry = FileRegistry::new();
-    let mut files = Vec::new();
-    for index in 0..PARITY_FILES {
-        let path = tmp.path().join(format!("parity_{index}.py"));
-        std::fs::write(&path, parity_source(index)).map_err(|error| error.to_string())?;
+    let mut files = Vec::with_capacity(sources.len());
+    for (index, source) in sources.iter().enumerate() {
+        let path = root.join(format!("{prefix}_{index}.py"));
+        std::fs::write(&path, source).map_err(|error| error.to_string())?;
         let file_id = registry.register(path.clone());
         files.push(crate::discover::DiscoveredFile {
             path,
@@ -204,9 +214,8 @@ fn cold_corpus_is_identical_for_any_worker_count() -> Result<(), String> {
             language: "python",
         });
     }
-    let parsers = default_parsers();
     let config = PipelineConfig {
-        root: tmp.path().to_path_buf(),
+        root: root.to_path_buf(),
         min_nodes: PARITY_MIN_NODES,
         config_path: None,
         embedding: crate::pipeline::config::EmbeddingSettings {
@@ -217,6 +226,15 @@ fn cold_corpus_is_identical_for_any_worker_count() -> Result<(), String> {
         },
         incremental: false,
     };
+    Ok((files, config))
+}
+
+#[test]
+fn cold_corpus_is_identical_for_any_worker_count() -> Result<(), String> {
+    let tmp = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let sources: Vec<String> = (0..PARITY_FILES).map(parity_source).collect();
+    let (files, config) = python_corpus_fixture(tmp.path(), "parity", &sources)?;
+    let parsers = default_parsers();
 
     let serial = fingerprint_corpus_with_workers(&files, &parsers, &config, 1)
         .map_err(|error| format!("serial build failed: {error}"))?;
@@ -293,33 +311,9 @@ impl crate::lang::LanguageParser for PanickingParser {
 #[test]
 fn panicking_parse_worker_returns_parse_failed_instead_of_unwinding() -> Result<(), String> {
     let tmp = tempfile::tempdir().map_err(|error| error.to_string())?;
-    let mut registry = FileRegistry::new();
-    let mut files = Vec::new();
-    for index in 0..2 {
-        let path = tmp.path().join(format!("panic_{index}.py"));
-        std::fs::write(&path, b"def f(x):\n    return x + 1\n")
-            .map_err(|error| error.to_string())?;
-        let file_id = registry.register(path.clone());
-        files.push(crate::discover::DiscoveredFile {
-            path,
-            file_id,
-            extension: "py".to_owned(),
-            language: "python",
-        });
-    }
+    let sources = vec!["def f(x):\n    return x + 1\n".to_owned(); 2];
+    let (files, config) = python_corpus_fixture(tmp.path(), "panic", &sources)?;
     let parsers: Vec<Box<dyn crate::lang::LanguageParser>> = vec![Box::new(PanickingParser)];
-    let config = PipelineConfig {
-        root: tmp.path().to_path_buf(),
-        min_nodes: PARITY_MIN_NODES,
-        config_path: None,
-        embedding: crate::pipeline::config::EmbeddingSettings {
-            mode: crate::embedding::EmbeddingMode::Off,
-            provider: None,
-            batch_yield: None,
-            progress: None,
-        },
-        incremental: false,
-    };
     let outcome = fingerprint_corpus_with_workers(&files, &parsers, &config, 2);
     assert!(
         matches!(
