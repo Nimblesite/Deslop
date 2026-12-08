@@ -49,18 +49,13 @@ fn parsed_root(file_id: FileId, source: &str) -> Result<(NormalizedNode, Fingerp
     Ok((tree, found))
 }
 
-fn corpus() -> Result<GateCorpus, String> {
+fn corpus_from(entries: &[(String, &str)]) -> Result<GateCorpus, String> {
     let mut registry = FileRegistry::new();
-    let mut trees = Vec::new();
-    let mut fingerprints = Vec::new();
+    let mut trees = Vec::with_capacity(entries.len());
+    let mut fingerprints = Vec::with_capacity(entries.len());
     let mut sources = HashMap::new();
     let mut languages = HashMap::new();
-    for (index, path) in PATHS.into_iter().enumerate() {
-        let source = if index == THIRD {
-            CHANGED_OPERATOR
-        } else {
-            SOURCE
-        };
+    for (path, source) in entries {
         let file_id = registry.register(PathBuf::from(path));
         let (tree, found) = parsed_root(file_id, source)?;
         trees.push(tree);
@@ -69,6 +64,22 @@ fn corpus() -> Result<GateCorpus, String> {
         let _previous = languages.insert(file_id, RUST);
     }
     Ok((trees, fingerprints, sources, languages))
+}
+
+fn corpus() -> Result<GateCorpus, String> {
+    let entries: Vec<(String, &str)> = PATHS
+        .into_iter()
+        .enumerate()
+        .map(|(index, path)| {
+            let source = if index == THIRD {
+                CHANGED_OPERATOR
+            } else {
+                SOURCE
+            };
+            (path.to_owned(), source)
+        })
+        .collect();
+    corpus_from(&entries)
 }
 
 fn candidate(
@@ -274,22 +285,12 @@ const TWO_FUNCTIONS: &str = "fn alpha(x: u32) -> u32 { x + 1 }\nfn beta(y: u32) 
 /// produce identical routes and admission booleans.
 #[test]
 fn literal_bound_and_authored_scope_memos_are_order_and_subset_invariant() -> Result<(), String> {
-    let mut registry = FileRegistry::new();
-    let mut trees = Vec::new();
-    let mut fingerprints = Vec::new();
-    let mut sources = HashMap::new();
-    let mut languages = HashMap::new();
-    for (idx, src) in [CARRIED_A, CARRIED_B, CARRIED_C, TWO_FUNCTIONS, SOURCE]
+    let entries: Vec<(String, &str)> = [CARRIED_A, CARRIED_B, CARRIED_C, TWO_FUNCTIONS, SOURCE]
         .into_iter()
         .enumerate()
-    {
-        let file_id = registry.register(PathBuf::from(format!("memo_{idx}.rs")));
-        let (tree, root_fp) = parsed_root(file_id, src)?;
-        trees.push(tree);
-        fingerprints.push(root_fp);
-        let _prev = sources.insert(file_id, src.as_bytes().to_vec());
-        let _prev = languages.insert(file_id, RUST);
-    }
+        .map(|(idx, src)| (format!("memo_{idx}.rs"), src))
+        .collect();
+    let (trees, fingerprints, sources, languages) = corpus_from(&entries)?;
     let pairs = vec![
         candidate(0, 1, &fingerprints)?,
         candidate(0, 2, &fingerprints)?,

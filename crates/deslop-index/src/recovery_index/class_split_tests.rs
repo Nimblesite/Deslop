@@ -2,12 +2,9 @@
 //! ([FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-CLASS-SPLIT]).
 
 use super::{
-    extract_member_keys, walk_indexed_group, GroupSummary, LeafKind, LeafSummary, MemberKeys,
-    MemberSummary, RecoveryKey,
+    tests::{keys_intersect as meet, keys_of, members_meet as meets},
+    walk_indexed_group, LeafKind, LeafSummary, MemberKeys, MemberSummary, RecoveryKey,
 };
-
-/// Canonical content-support floor (`CONTENT_SUPPORT_FLOOR`).
-const SUPPORT_FLOOR: f64 = 0.70;
 /// Rows that call the dominant constructor at every identifier position.
 const DOMINANT_ROWS: usize = 296;
 /// Rows of each minority class.
@@ -67,32 +64,6 @@ fn table() -> Vec<MemberSummary<'static>> {
         .zip((LITERAL_BASE..).step_by(LITERAL_STRIDE))
         .map(|(ids, first_literal)| row(ids, first_literal))
         .collect()
-}
-
-/// Every member's keys against its own group.
-fn keys_of(members: &[MemberSummary<'_>]) -> Vec<MemberKeys> {
-    let group = GroupSummary::build(members);
-    members
-        .iter()
-        .map(|member| extract_member_keys(member, &group, SUPPORT_FLOOR))
-        .collect()
-}
-
-/// Whether two members meet in any posting table.
-fn meet(left: &MemberKeys, right: &MemberKeys) -> bool {
-    let overlaps = |lhs: &[RecoveryKey], rhs: &[RecoveryKey]| {
-        lhs.iter().any(|key| rhs.binary_search(key).is_ok())
-    };
-    overlaps(&left.symmetric, &right.symmetric)
-        || overlaps(&left.prefix, &right.full)
-        || overlaps(&left.full, &right.prefix)
-}
-
-/// Whether members `left` and `right` of `keys` meet.
-fn meets(keys: &[MemberKeys], left: usize, right: usize) -> bool {
-    keys.get(left)
-        .zip(keys.get(right))
-        .is_some_and(|(lhs, rhs)| meet(lhs, rhs))
 }
 
 #[test]

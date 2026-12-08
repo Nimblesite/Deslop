@@ -286,32 +286,47 @@ fn recovery_probes_only_equal_hash_members_of_a_mixed_shape_family() -> Result<(
 // A mixed family holding one bucket of copies behind an unrelated star
 // centre is recovered in about one verdict per member, not one per pair
 // (gh #506).
-#[test]
-fn recovery_walks_a_copied_bucket_in_linear_verdicts() -> Result<(), crate::CoreError> {
-    let mut hashes = vec![HASH_FIRST; COPY_BUCKET_MEMBERS];
-    hashes.push(HASH_SECOND);
-    let fingerprints = fixture_fingerprints(&hashes);
-    let members: Vec<usize> = (0..hashes.len()).collect();
-    let star: Vec<(usize, usize)> = (1..hashes.len()).map(|member| (0, member)).collect();
-    let families = [family(&members, &star)];
-    let existing: Vec<_> = star.iter().copied().map(candidate).collect();
+/// Maps an edge list into fixture [`CandidatePair`]s.
+fn candidates(edges: &[(usize, usize)]) -> Vec<CandidatePair> {
+    edges.iter().copied().map(candidate).collect()
+}
+
+/// Recovers pairs under equal-hash welding, returning `(pair_keys, probe_count)`.
+fn recover_equal_hash(
+    hashes: &[[u8; 32]],
+    members: &[usize],
+    edges: &[(usize, usize)],
+    existing: &[CandidatePair],
+) -> Result<(Vec<(usize, usize)>, usize), crate::CoreError> {
+    let fingerprints = fixture_fingerprints(hashes);
+    let families = [family(members, edges)];
     let probes = AtomicUsize::new(0);
     let pairs = recovered(
         &families,
         &fingerprints,
         &|| welding_equal_hashes(&fingerprints, &probes),
-        &existing,
+        existing,
     )?;
+    Ok((keys(&pairs), probes.load(Ordering::Relaxed)))
+}
+
+#[test]
+fn recovery_walks_a_copied_bucket_in_linear_verdicts() -> Result<(), crate::CoreError> {
+    let mut hashes = vec![HASH_FIRST; COPY_BUCKET_MEMBERS];
+    hashes.push(HASH_SECOND);
+    let members: Vec<usize> = (0..hashes.len()).collect();
+    let star: Vec<(usize, usize)> = (1..hashes.len()).map(|member| (0, member)).collect();
+    let existing = candidates(&star);
+    let (pair_keys, probe_count) = recover_equal_hash(&hashes, &members, &star, &existing)?;
     let expected: Vec<(usize, usize)> = (2..COPY_BUCKET_MEMBERS)
         .map(|member| (COPY_BUCKET_SECOND, member))
         .collect();
     assert_eq!(
-        keys(&pairs),
-        expected,
+        pair_keys, expected,
         "every copy joins through the first member whose star edge is not already a candidate"
     );
     assert_eq!(
-        probes.load(Ordering::Relaxed),
+        probe_count,
         COPY_BUCKET_MEMBERS - COPY_BUCKET_UNJUDGED,
         "a bucket of copies is walked, not certified pair by pair"
     );
@@ -326,7 +341,7 @@ fn recovery_walks_a_copied_bucket_in_linear_verdicts() -> Result<(), crate::Core
 fn recovery_welds_the_copies_behind_a_single_hash_star_centre() -> Result<(), crate::CoreError> {
     let fingerprints = fixture_fingerprints(&[HASH_FIRST; SINGLE_HASH_MEMBERS.len()]);
     let families = [family(SINGLE_HASH_MEMBERS, SINGLE_HASH_STAR)];
-    let existing: Vec<_> = SINGLE_HASH_STAR.iter().copied().map(candidate).collect();
+    let existing = candidates(SINGLE_HASH_STAR);
     let probes = AtomicUsize::new(0);
     let pairs = recovered(
         &families,
@@ -343,18 +358,14 @@ fn recovery_welds_the_copies_behind_a_single_hash_star_centre() -> Result<(), cr
 // pair, so it needs no new verdict.
 #[test]
 fn recovery_skips_an_existing_equal_hash_edge() -> Result<(), crate::CoreError> {
-    let fingerprints = fixture_fingerprints(&MIXED_HASHES);
-    let families = [family(MIXED_MEMBERS, MIXED_EDGES)];
-    let existing = [candidate(SECOND_HASH_PAIR)];
-    let probes = AtomicUsize::new(0);
-    let pairs = recovered(
-        &families,
-        &fingerprints,
-        &|| welding_equal_hashes(&fingerprints, &probes),
-        &existing,
+    let (pair_keys, probe_count) = recover_equal_hash(
+        &MIXED_HASHES,
+        MIXED_MEMBERS,
+        MIXED_EDGES,
+        &[candidate(SECOND_HASH_PAIR)],
     )?;
-    assert_eq!(keys(&pairs), vec![FIRST_HASH_PAIR]);
-    assert_eq!(probes.load(Ordering::Relaxed), ONE_NEW_PAIR);
+    assert_eq!(pair_keys, vec![FIRST_HASH_PAIR]);
+    assert_eq!(probe_count, ONE_NEW_PAIR);
     Ok(())
 }
 
@@ -362,20 +373,13 @@ fn recovery_skips_an_existing_equal_hash_edge() -> Result<(), crate::CoreError> 
 // still cannot be rebuilt.
 #[test]
 fn recovery_skips_a_candidate_absent_from_family_edges() -> Result<(), crate::CoreError> {
-    let fingerprints = fixture_fingerprints(&MIXED_HASHES);
-    let families = [family(MIXED_MEMBERS, MIXED_BRIDGE_EDGES)];
     let mut pending = candidate(SECOND_HASH_PAIR);
     pending.score.structural = NO_SCORE;
     pending.score.token_jaccard = crate::pair::SHARED_SUBTREE_MIN_JACCARD;
-    let probes = AtomicUsize::new(0);
-    let pairs = recovered(
-        &families,
-        &fingerprints,
-        &|| welding_equal_hashes(&fingerprints, &probes),
-        &[pending],
-    )?;
-    assert_eq!(keys(&pairs), vec![FIRST_HASH_PAIR]);
-    assert_eq!(probes.load(Ordering::Relaxed), ONE_NEW_PAIR);
+    let (pair_keys, probe_count) =
+        recover_equal_hash(&MIXED_HASHES, MIXED_MEMBERS, MIXED_BRIDGE_EDGES, &[pending])?;
+    assert_eq!(pair_keys, vec![FIRST_HASH_PAIR]);
+    assert_eq!(probe_count, ONE_NEW_PAIR);
     Ok(())
 }
 
@@ -385,11 +389,7 @@ fn recovery_skips_a_candidate_absent_from_family_edges() -> Result<(), crate::Co
 fn recovery_keeps_a_missing_nontransitive_copy() -> Result<(), crate::CoreError> {
     let fingerprints = fixture_fingerprints(&NONTRANSITIVE_HASHES);
     let families = [family(NONTRANSITIVE_MEMBERS, NONTRANSITIVE_EDGES)];
-    let existing: Vec<_> = NONTRANSITIVE_EXISTING
-        .iter()
-        .copied()
-        .map(candidate)
-        .collect();
+    let existing = candidates(NONTRANSITIVE_EXISTING);
     let pairs = recovered(&families, &fingerprints, &mock_relations, &existing)?;
     let recovered_edges: BTreeSet<(usize, usize)> = keys(&pairs).into_iter().collect();
     assert!(recovered_edges.contains(&OLD_RECOVERABLE_EDGE));
@@ -561,21 +561,13 @@ fn root_order_welds(left: usize, right: usize) -> Option<CandidatePair> {
 /// touched components when a later bridge welds all of them.
 #[test]
 fn indexed_walk_preserves_left_root_component_order() {
-    use deslop_index::recovery_index::{MemberKeys, RecoveryKey};
-    let member_keys: Vec<MemberKeys> = (0..=ROOT_ORDER_BRIDGE)
-        .map(|_| MemberKeys {
-            is_unresolved: false,
-            symmetric: vec![RecoveryKey::UncarriedMajority(1)],
-            prefix: Vec::new(),
-            full: Vec::new(),
-        })
-        .collect();
+    let members: Vec<usize> = (0..=ROOT_ORDER_BRIDGE).collect();
+    let member_keys = shared_bucket_keys(&members);
     let indexed = deslop_index::recovery_index::walk_indexed_group(
         &member_keys,
         |_, _| false,
         root_order_welds,
     );
-    let members: Vec<usize> = (0..=ROOT_ORDER_BRIDGE).collect();
     let mut seq_weld = mock_weld(root_order_welds);
     let sequential = connected_hash_pairs(&members, &mut seq_weld, &[], &Probed::default());
     assert_eq!(keys(&indexed.pairs), keys(&sequential));

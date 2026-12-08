@@ -20,39 +20,39 @@ const EMBEDDING_MEGA_FUNCTION_SOURCE: &str = "async def test_workspace_status(cl
 const EMBEDDING_EVIDENCE: f64 = 0.90;
 const NODE_COUNT: usize = 40;
 
+/// [CLONE-NOISE-EMBEDDING-ROLE-MISMATCH] Type/function and class/function
+/// edges carried only by embedding evidence are rejected before closure while
+/// matching function roles survive.
 #[test]
-fn embedding_role_mismatch_is_rejected_before_closure() -> Result<(), crate::CoreError> {
-    let survivors = surviving_role_pairs(RUST, TYPE_SOURCE, FUNCTION_SOURCE)?;
-    assert_eq!(
-        survivors, 0,
-        "a type/function pair carried only by embedding evidence must not reach closure"
-    );
-    Ok(())
-}
-
-#[test]
-fn embedding_same_role_pair_reaches_closure() -> Result<(), crate::CoreError> {
-    let survivors = surviving_role_pairs(RUST, FUNCTION_SOURCE, FUNCTION_SOURCE)?;
-    assert_eq!(
-        survivors, 1,
-        "the role guard must not reject two function endpoints"
-    );
-    Ok(())
-}
-
-/// [CLONE-NOISE-EMBEDDING-ROLE-MISMATCH] A topic-similar class/function
-/// edge may not weld an unrelated embedding-discovered component.
-#[test]
-fn embedding_mega_class_function_edge_is_rejected_before_closure() -> Result<(), crate::CoreError> {
-    let survivors = surviving_role_pairs(
-        PYTHON,
-        EMBEDDING_MEGA_TYPE_SOURCE,
-        EMBEDDING_MEGA_FUNCTION_SOURCE,
-    )?;
-    assert_eq!(
-        survivors, 0,
-        "a class/function edge must be rejected before it can form an embedding component"
-    );
+fn embedding_role_gate_rejects_mismatches_and_preserves_same_role() -> Result<(), crate::CoreError>
+{
+    let cases = [
+        (
+            RUST,
+            TYPE_SOURCE,
+            FUNCTION_SOURCE,
+            0,
+            "a type/function pair carried only by embedding evidence must not reach closure",
+        ),
+        (
+            RUST,
+            FUNCTION_SOURCE,
+            FUNCTION_SOURCE,
+            1,
+            "the role guard must not reject two function endpoints",
+        ),
+        (
+            PYTHON,
+            EMBEDDING_MEGA_TYPE_SOURCE,
+            EMBEDDING_MEGA_FUNCTION_SOURCE,
+            0,
+            "a class/function edge must be rejected before it can form an embedding component",
+        ),
+    ];
+    for (language, left, right, expected, message) in cases {
+        let survivors = surviving_role_pairs(language, left, right)?;
+        assert_eq!(survivors, expected, "{message}");
+    }
     Ok(())
 }
 

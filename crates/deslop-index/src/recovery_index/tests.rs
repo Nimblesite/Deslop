@@ -59,15 +59,31 @@ fn join_components_ref(components: &mut Vec<Vec<usize>>, joined: &[usize], membe
     }
 }
 
+/// Every member's keys against its own group.
+pub(super) fn keys_of(members: &[MemberSummary<'_>]) -> Vec<MemberKeys> {
+    let group = GroupSummary::build(members);
+    members
+        .iter()
+        .map(|item| extract_member_keys(item, &group, SUPPORT_FLOOR))
+        .collect()
+}
+
 /// True when two `MemberKeys` intersect across `symmetric`, `prefix -> full`,
 /// or `full -> prefix`.
-fn keys_intersect(left: &MemberKeys, right: &MemberKeys) -> bool {
+pub(super) fn keys_intersect(left: &MemberKeys, right: &MemberKeys) -> bool {
     let overlaps = |lhs: &[RecoveryKey], rhs: &[RecoveryKey]| {
         lhs.iter().any(|key| rhs.binary_search(key).is_ok())
     };
     overlaps(&left.symmetric, &right.symmetric)
         || overlaps(&left.prefix, &right.full)
         || overlaps(&left.full, &right.prefix)
+}
+
+/// Whether members `left` and `right` of `keys` intersect in any table.
+pub(super) fn members_meet(keys: &[MemberKeys], left: usize, right: usize) -> bool {
+    keys.get(left)
+        .zip(keys.get(right))
+        .is_some_and(|(lhs, rhs)| keys_intersect(lhs, rhs))
 }
 
 /// Helper building one non-multiline leaf summary.
@@ -87,6 +103,12 @@ fn leaf<'a>(
     }
 }
 
+/// Builds a range of identifier leaves sharing `bytes`.
+fn id_leaves(ids: std::ops::Range<u64>, bytes: &'static [u8]) -> Vec<LeafSummary<'static>> {
+    ids.map(|id| leaf(LeafKind::Identifier, id, bytes, &[]))
+        .collect()
+}
+
 /// Helper building one uncarried resolved member summary.
 fn member(leaves: Vec<LeafSummary<'_>>) -> MemberSummary<'_> {
     MemberSummary {
@@ -97,12 +119,50 @@ fn member(leaves: Vec<LeafSummary<'_>>) -> MemberSummary<'_> {
     }
 }
 
-/// Deterministic xorshift64 for repeatable graph differential tests.
+/// Helper building one carried resolved member summary.
+fn carried_member<'a>(
+    leaves: Vec<LeafSummary<'a>>,
+    text_hash: u64,
+    carried_shingles: &'a [u64],
+) -> MemberSummary<'a> {
+    MemberSummary {
+        leaves: Some(leaves),
+        carries_endpoint: true,
+        carried_text_hash: Some(text_hash),
+        carried_shingles,
+    }
+}
+
+/// Deterministic LCG for repeatable graph differential tests.
 fn next_u64(state: &mut u64) -> u64 {
-    *state ^= *state << 13;
-    *state ^= *state >> 7;
-    *state ^= *state << 17;
+    *state = state
+        .wrapping_mul(6_364_136_223_846_793_005)
+        .wrapping_add(1_442_695_040_888_963_407);
     *state
+}
+
+/// Sets cell `(row, col)` in a boolean adjacency matrix.
+fn set_cell(grid: &mut [Vec<bool>], row: usize, col: usize, value: bool) {
+    if let Some(cell) = grid.get_mut(row).and_then(|line| line.get_mut(col)) {
+        *cell = value;
+    }
+}
+
+/// Reads an unordered edge `(left, right)` from an upper-triangular grid.
+fn has_cell(grid: &[Vec<bool>], left: usize, right: usize) -> bool {
+    grid.get(left.min(right))
+        .and_then(|line| line.get(left.max(right)))
+        .copied()
+        .unwrap_or(false)
+}
+
+/// Inserts `key` into one of `keys`'s three tables according to `bucket`.
+fn push_bucket_key(keys: &mut MemberKeys, bucket: u64, key: RecoveryKey) {
+    match bucket {
+        0 => keys.symmetric.push(key),
+        1 => keys.prefix.push(key),
+        _ => keys.full.push(key),
+    }
 }
 
 #[test]
@@ -129,12 +189,8 @@ fn indexed_walk_matches_brute_force_exact_pair_order_on_diverse_graphs() {
                 }
                 let w = next_u64(&mut seed).is_multiple_of(4);
                 let e = next_u64(&mut seed).is_multiple_of(7);
-                if let Some(row) = adj.get_mut(i).and_then(|r| r.get_mut(j)) {
-                    *row = w;
-                }
-                if let Some(row) = existing.get_mut(i).and_then(|r| r.get_mut(j)) {
-                    *row = e;
-                }
+                set_cell(&mut adj, i, j, w);
+                set_cell(&mut existing, i, j, e);
                 // Sound key witness whenever `w` is true, plus extra decoy collisions.
                 if w || next_u64(&mut seed).is_multiple_of(6) {
                     let key = RecoveryKey::PosKey {
@@ -142,46 +198,28 @@ fn indexed_walk_matches_brute_force_exact_pair_order_on_diverse_graphs() {
                         digest: u64::try_from(j).unwrap_or(0),
                     };
                     let mode = next_u64(&mut seed) % 3;
+                    let partner_mode = match mode {
+                        1 => 2,
+                        2 => 1,
+                        _ => 0,
+                    };
                     if let Some(ki) = member_keys.get_mut(i) {
-                        match mode {
-                            0 => ki.symmetric.push(key),
-                            1 => ki.prefix.push(key),
-                            _ => ki.full.push(key),
-                        }
+                        push_bucket_key(ki, mode, key);
                     }
                     if let Some(kj) = member_keys.get_mut(j) {
-                        match mode {
-                            0 => kj.symmetric.push(key),
-                            1 => kj.full.push(key),
-                            _ => kj.prefix.push(key),
-                        }
+                        push_bucket_key(kj, partner_mode, key);
                     }
                 }
             }
         }
         for keys in &mut member_keys {
-            keys.symmetric.sort_unstable();
-            keys.symmetric.dedup();
-            keys.prefix.sort_unstable();
-            keys.prefix.dedup();
-            keys.full.sort_unstable();
-            keys.full.dedup();
+            for list in [&mut keys.symmetric, &mut keys.prefix, &mut keys.full] {
+                list.sort_unstable();
+                list.dedup();
+            }
         }
-        let is_existing = |left: usize, right: usize| {
-            let (lo, hi) = (left.min(right), left.max(right));
-            existing
-                .get(lo)
-                .and_then(|row| row.get(hi))
-                .copied()
-                .unwrap_or(false)
-        };
-        let is_weld = |left: usize, right: usize| {
-            let (lo, hi) = (left.min(right), left.max(right));
-            adj.get(lo)
-                .and_then(|row| row.get(hi))
-                .copied()
-                .unwrap_or(false)
-        };
+        let is_existing = |left: usize, right: usize| has_cell(&existing, left, right);
+        let is_weld = |left: usize, right: usize| has_cell(&adj, left, right);
         let expected = brute_force_walk(count, &unresolved, is_existing, is_weld);
         let actual = walk_indexed_group(&member_keys, is_existing, |left, right| {
             is_weld(left, right).then_some((left, right))
@@ -200,12 +238,14 @@ fn icon_table_23199_rows_zero_probes_unrelated_and_exact_planted_copies() {
     let font_val = b"'MaterialIcons'";
     let font_val_shingles = shingles(font_val);
 
-    let names: Vec<Vec<u8>> = (0..ICON_TABLE_ROWS)
-        .map(|row| format!("i{row}").into_bytes())
-        .collect();
-    let codes: Vec<Vec<u8>> = (0..ICON_TABLE_ROWS)
-        .map(|row| format!("0x{row:x}").into_bytes())
-        .collect();
+    let (names, codes): (Vec<Vec<u8>>, Vec<Vec<u8>>) = (0..ICON_TABLE_ROWS)
+        .map(|row| {
+            (
+                format!("i{row}").into_bytes(),
+                format!("0x{row:x}").into_bytes(),
+            )
+        })
+        .unzip();
 
     // 1. All 23,199 distinct icons -> ZERO probes out of 269,085,201 pairs!
     let make_row = |name_idx: usize, code_idx: usize| -> MemberSummary<'_> {
@@ -233,11 +273,7 @@ fn icon_table_23199_rows_zero_probes_unrelated_and_exact_planted_copies() {
 
     let unrelated: Vec<MemberSummary<'_>> =
         (0..ICON_TABLE_ROWS).map(|row| make_row(row, row)).collect();
-    let group = GroupSummary::build(&unrelated);
-    let keys: Vec<MemberKeys> = unrelated
-        .iter()
-        .map(|m| extract_member_keys(m, &group, SUPPORT_FLOOR))
-        .collect();
+    let keys = keys_of(&unrelated);
     let outcome = walk_indexed_group(&keys, |_, _| false, |_, _| Option::<(usize, usize)>::None);
     assert_eq!(
         outcome.probed, 0,
@@ -247,17 +283,12 @@ fn icon_table_23199_rows_zero_probes_unrelated_and_exact_planted_copies() {
 
     // 2. Plant one exact copy (100 <-> 15_000) and one edited copy sharing name (500 <-> 20_000).
     let mut planted = unrelated;
-    if let Some(slot) = planted.get_mut(15_000) {
-        *slot = make_row(100, 100);
+    for (slot_idx, name_idx, code_idx) in [(15_000, 100, 100), (20_000, 500, 20_000)] {
+        if let Some(slot) = planted.get_mut(slot_idx) {
+            *slot = make_row(name_idx, code_idx);
+        }
     }
-    if let Some(slot) = planted.get_mut(20_000) {
-        *slot = make_row(500, 20_000);
-    }
-    let group = GroupSummary::build(&planted);
-    let keys: Vec<MemberKeys> = planted
-        .iter()
-        .map(|m| extract_member_keys(m, &group, SUPPORT_FLOOR))
-        .collect();
+    let keys = keys_of(&planted);
     let outcome = walk_indexed_group(
         &keys,
         |_, _| false,
@@ -287,32 +318,20 @@ fn mixed_multiline_near_copy_hits_even_when_partner_falls_back_to_majority() {
         SUPPORT_FLOOR
     ));
 
-    let const_leaves = || {
-        vec![
-            leaf(LeafKind::Identifier, 10, b"c0", &[]),
-            leaf(LeafKind::Identifier, 11, b"c1", &[]),
-            leaf(LeafKind::Identifier, 12, b"c2", &[]),
-            leaf(LeafKind::Identifier, 13, b"c3", &[]),
-        ]
-    };
     let mut a_leaves = vec![
         leaf(LeafKind::Literal, 1, b"short_a", &[]),
         leaf(LeafKind::Literal, 2, a_lit1, &a_shingles),
     ];
-    a_leaves.extend(const_leaves());
+    a_leaves.extend(id_leaves(10..14, b"const_id"));
     let mut b_leaves = vec![
         leaf(LeafKind::Literal, 3, b"x\ny", &[]),
         leaf(LeafKind::Literal, 4, b_lit1, &b_shingles),
     ];
-    b_leaves.extend(const_leaves());
+    b_leaves.extend(id_leaves(10..14, b"const_id"));
 
-    let members = [member(a_leaves), member(b_leaves)];
-    let group = GroupSummary::build(&members);
-    let [member_a, member_b] = &members;
-    let keys_a = extract_member_keys(member_a, &group, SUPPORT_FLOOR);
-    let keys_b = extract_member_keys(member_b, &group, SUPPORT_FLOOR);
+    let keys = keys_of(&[member(a_leaves), member(b_leaves)]);
     assert!(
-        keys_intersect(&keys_a, &keys_b),
+        members_meet(&keys, 0, 1),
         "A.prefix must intersect B.full on the shared near-copy shingle"
     );
 }
@@ -320,11 +339,6 @@ fn mixed_multiline_near_copy_hits_even_when_partner_falls_back_to_majority() {
 #[test]
 fn carried_and_uncarried_majority_partition_is_exact() {
     // 10 constant authored positions -> const_authored >= min_anchors -> majority bucket.
-    let base_leaves = || {
-        (0_u64..10)
-            .map(|id| leaf(LeafKind::Identifier, id, b"same", &[]))
-            .collect::<Vec<_>>()
-    };
     let s1 = shingles(b"SELECT id, name FROM accounts WHERE active = 1");
     let s2 = shingles(b"SELECT id, name FROM accounts WHERE active = 2");
     let s3 = shingles(b"DELETE TABLE token_log UNTIL expired_at < NOW()");
@@ -335,55 +349,29 @@ fn carried_and_uncarried_majority_partition_is_exact() {
         "unrelated carried fixture texts must share zero 8-byte shingles"
     );
 
-    let members = [
-        MemberSummary {
-            leaves: Some(base_leaves()),
-            carries_endpoint: false,
-            carried_text_hash: None,
-            carried_shingles: &[],
-        },
-        MemberSummary {
-            leaves: Some(base_leaves()),
-            carries_endpoint: true,
-            carried_text_hash: Some(111),
-            carried_shingles: &s1,
-        },
-        MemberSummary {
-            leaves: Some(base_leaves()),
-            carries_endpoint: true,
-            carried_text_hash: Some(222),
-            carried_shingles: &s2,
-        },
-        MemberSummary {
-            leaves: Some(base_leaves()),
-            carries_endpoint: true,
-            carried_text_hash: Some(333),
-            carried_shingles: &s3,
-        },
+    let mut members = [
+        member(id_leaves(0..10, b"same")),
+        carried_member(id_leaves(0..10, b"same"), 111, &s1),
+        carried_member(id_leaves(0..10, b"same"), 222, &s2),
+        carried_member(id_leaves(0..10, b"same"), 333, &s3),
     ];
-    let group = GroupSummary::build(&members);
-    let [m0, m1, m2, _m3] = &members;
-    let k0 = extract_member_keys(m0, &group, SUPPORT_FLOOR);
-    let k1 = extract_member_keys(m1, &group, SUPPORT_FLOOR);
-    let k2 = extract_member_keys(m2, &group, SUPPORT_FLOOR);
+    let keys = keys_of(&members);
     // Uncarried hits carried (in both directions via prefix/full).
-    assert!(keys_intersect(&k0, &k1));
-    assert!(keys_intersect(&k1, &k0));
+    assert!(members_meet(&keys, 0, 1));
+    assert!(members_meet(&keys, 1, 0));
     // Near-copy carried endpoints collide via CarriedShingle.
-    assert!(keys_intersect(&k1, &k2));
+    assert!(members_meet(&keys, 1, 2));
     // Different carried endpoints DO NOT share majority key when frontiers differ.
-    let mut distinct_members = members;
-    if let Some(leaves) = distinct_members.get_mut(3).and_then(|m| m.leaves.as_mut()) {
-        if let Some(first) = leaves.first_mut() {
-            first.key = 999;
-        }
+    if let Some(first) = members
+        .get_mut(3)
+        .and_then(|m| m.leaves.as_mut())
+        .and_then(|leaves| leaves.first_mut())
+    {
+        first.key = 999;
     }
-    let group = GroupSummary::build(&distinct_members);
-    let [_, d1, _, d3] = &distinct_members;
-    let k1 = extract_member_keys(d1, &group, SUPPORT_FLOOR);
-    let k3 = extract_member_keys(d3, &group, SUPPORT_FLOOR);
+    let distinct_keys = keys_of(&members);
     assert!(
-        !keys_intersect(&k1, &k3),
+        !members_meet(&distinct_keys, 1, 3),
         "carried endpoints with unrelated texts and different frontiers must not collide"
     );
 }
@@ -393,13 +381,8 @@ fn small_rename_corroboration_catches_repeat_echo_and_transformation_siblings() 
     // 4 constant identifiers + 2 varying identifiers -> v_id (2) <= const_ids (4).
     // Pair (0, 1): transformation siblings STREAM_TLSv1_0/1 -> CURL_TLSv1_0/1.
     // Pair (2, 3): literal echo OrderService/"OrderService" -> UserService/"UserService".
-    let const_ids = || {
-        (0_u64..4)
-            .map(|id| leaf(LeafKind::Identifier, id, b"keep", &[]))
-            .collect::<Vec<_>>()
-    };
     let make = |id0: (u64, &'static [u8]), id1: (u64, &'static [u8]), lit: (u64, &'static [u8])| {
-        let mut leaves = const_ids();
+        let mut leaves = id_leaves(0..4, b"keep");
         leaves.push(leaf(LeafKind::Identifier, id0.0, id0.1, &[]));
         leaves.push(leaf(LeafKind::Identifier, id1.0, id1.1, &[]));
         leaves.push(leaf(LeafKind::Literal, lit.0, lit.1, &[]));
@@ -423,18 +406,13 @@ fn small_rename_corroboration_catches_repeat_echo_and_transformation_siblings() 
             (42, b"\"UserService\""),
         ),
     ];
-    let group = GroupSummary::build(&members);
-    let [m0, m1, m2, m3] = &members;
-    let k0 = extract_member_keys(m0, &group, SUPPORT_FLOOR);
-    let k1 = extract_member_keys(m1, &group, SUPPORT_FLOOR);
-    let k2 = extract_member_keys(m2, &group, SUPPORT_FLOOR);
-    let k3 = extract_member_keys(m3, &group, SUPPORT_FLOOR);
+    let keys = keys_of(&members);
     assert!(
-        keys_intersect(&k0, &k1),
+        members_meet(&keys, 0, 1),
         "transformation siblings must share SiblingBoundary key"
     );
     assert!(
-        keys_intersect(&k2, &k3),
+        members_meet(&keys, 2, 3),
         "literal echo rename must share EchoPair key"
     );
 }
