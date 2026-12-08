@@ -69,10 +69,14 @@ use crate::{fingerprint::Fingerprint, state::FileId};
 
 /// Survivor selection inside one file set.
 mod kernel;
+/// Straddling-window detection and removal ([PIPELINE-CLUSTER-SUBSUME-STRADDLE]).
+mod straddle;
 /// Deterministic survivor order ([PIPELINE-CLUSTER-SUBSUME]).
 mod survivor;
 /// Stage records ([PIPELINE-OBSERVABILITY-STAGES]).
 mod tally;
+#[cfg(test)]
+mod tests;
 use kernel::{resolve, Region};
 pub(crate) use survivor::holds_shape_only;
 use tally::SubsumeTally;

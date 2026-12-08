@@ -304,8 +304,8 @@ fn assert_shared_bucket_transitions_match_cold(
     session.apply_changes(&[joined]).map(drop)?;
     check(session, "leading file deleted")?;
     // 5. Unrelated star centre stays in front while edited file gains then
-    // loses a copy recovered behind it (verifying N8: recovered pairs touching
-    // a changed file still keep incremental == cold).
+    // loses a copy recovered behind it ([PIPELINE-INCREMENTAL-ANALYSIS-RECOVERY]:
+    // recovered pairs touching a changed file still keep incremental == cold).
     let star_unrelated = "\
 namespace Root
 {
