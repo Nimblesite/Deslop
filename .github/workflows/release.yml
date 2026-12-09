@@ -246,7 +246,7 @@ jobs:
           MallocNanoZone: "0"
         run: |
           env -u MallocSpaceEfficient python3 scripts/reports/lsp_heap_return.py --binary "$LSP_BINARY"
-          env -u MallocSpaceEfficient python3 scripts/reports/lsp_report_history.py --binary "$LSP_BINARY"
+          env -u MallocSpaceEfficient python3 scripts/reports/test_lsp_memory.py -v
 
       # Shipwright binary version contract (DTK-MIG-DESLOP-CI-GATES, #41).
       # Skipped for cross-compiled targets because the foreign-arch binary
