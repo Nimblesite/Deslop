@@ -9,7 +9,7 @@
     "Classical.choice",
     "Quot.sound"
   ],
-  "min_lean_theorems": 36,
+  "min_lean_theorems": 37,
   "lean_theorems": [
     "countP_le_length",
     "countP_append",
@@ -46,7 +46,8 @@
     "baseline_diff_matches_full_report",
     "debounce_cap_prevents_starvation",
     "debounce_quiet_fires_when_idle",
-    "dispatch_bounded_ordered"
+    "dispatch_bounded_ordered",
+    "dispatch_batches_preserve_document"
   ],
   "lean_statement_hashes": {
     "countP_le_length": "d77ea50dd67981afabe9d12b0e12757ba84e38923b3ecb62578c474069d21998",
@@ -84,7 +85,8 @@
     "baseline_diff_matches_full_report": "651d33876b97b1a550f7ddf88bcca14552ddebd3055d7fc47fbbe3a19fda7438",
     "debounce_cap_prevents_starvation": "0ac838a01915c2380e4c7eb85277a46fc844cc048c3c89dcf9695780bbe43b0f",
     "debounce_quiet_fires_when_idle": "53973372dce4b1ac9b68496dfb45d9ce4fbe9bf82de2b5e5d1cce4bbd28ca91d",
-    "dispatch_bounded_ordered": "fd7b9641812cf492828245d2a22b2ecb4be689b5f288f8cbef84dbd48088f00d"
+    "dispatch_bounded_ordered": "fd7b9641812cf492828245d2a22b2ecb4be689b5f288f8cbef84dbd48088f00d",
+    "dispatch_batches_preserve_document": "2122b58e8c87061293047e06c55937c9542acb9f97040e9446abea189a24897c"
   },
   "min_kani_harnesses": 20,
   "kani_harnesses": [

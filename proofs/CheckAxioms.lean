@@ -83,3 +83,5 @@ if any theorem statement weakens, depends on `sorryAx`, or uses a non-core axiom
 #print axioms DeslopProofs.debounce_quiet_fires_when_idle
 #check @DeslopProofs.dispatch_bounded_ordered
 #print axioms DeslopProofs.dispatch_bounded_ordered
+#check @DeslopProofs.dispatch_batches_preserve_document
+#print axioms DeslopProofs.dispatch_batches_preserve_document

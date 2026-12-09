@@ -1,4 +1,4 @@
-import Std
+import LiveInvariants
 
 namespace DeslopProofs
 
@@ -27,5 +27,19 @@ theorem dispatch_bounded_ordered {Edit State : Type} (capacity : Nat)
   · simp
   · rw [← List.foldl_append]
     simp
+
+/-- [LSP-TRANSPORT-DISPATCH] Across any number of dispatches for one document,
+coalescing each batch independently preserves the final state of the original
+FIFO edit stream, for every partition and every initial document. -/
+theorem dispatch_batches_preserve_document {Doc : Type} (initial : Doc)
+    (batches : List (List (DocEdit Doc))) :
+    batches.foldl (fun doc edits => applyDocEdits doc (activeEditSuffix edits)) initial =
+      applyDocEdits initial batches.flatten := by
+  induction batches generalizing initial with
+  | nil => rfl
+  | cons edits rest ih =>
+    simp only [List.foldl_cons, List.flatten_cons]
+    rw [ih, active_edit_suffix_preserves_state]
+    simp [applyDocEdits, List.foldl_append]
 
 end DeslopProofs
