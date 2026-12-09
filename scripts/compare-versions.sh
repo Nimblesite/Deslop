@@ -25,6 +25,8 @@
 ## gate still leaves a readable report.
 ##
 ## Usage:   scripts/compare-versions.sh [commit-a commit-b] [url#commit#language ...]
+## Env:     COMPARE_JOBS=<positive int> caps both engines via `--jobs <N>`
+##          COMPARE_TARGET=<url#commit#language> scans a single target
 ## Example: scripts/compare-versions.sh
 ## Example: scripts/compare-versions.sh b5273c163 e8a215e99
 ## Example: scripts/compare-versions.sh b5273c163 e8a215e99 \
@@ -82,14 +84,7 @@ RUN_FLAGS=(
 apply_compare_jobs() {
   [ -n "$COMPARE_JOBS" ] || return 0
   case "$COMPARE_JOBS" in
-    [1-9]*)
-      case "${COMPARE_JOBS#?}" in
-        *[!0-9]*) die "COMPARE_JOBS must be a positive integer (got '$COMPARE_JOBS')" ;;
-      esac
-      ;;
-    *)
-      die "COMPARE_JOBS must be a positive integer (got '$COMPARE_JOBS')"
-      ;;
+    0* | *[!0-9]*) die "COMPARE_JOBS must be a positive integer (got '$COMPARE_JOBS')" ;;
   esac
   RUN_FLAGS+=(--jobs "$COMPARE_JOBS")
 }
@@ -283,14 +278,7 @@ last release; compare two named commits instead"
 }
 
 main() {
-  case "${1:-}" in
-    -h | --help) usage; exit 0 ;;
-    --print-run-flags)
-      apply_compare_jobs
-      printf '%s\n' "${RUN_FLAGS[*]}"
-      exit 0
-      ;;
-  esac
+  case "${1:-}" in -h | --help) usage; exit 0 ;; esac
   apply_compare_jobs
   command -v cargo >/dev/null || die "cargo not on PATH"
   command -v node >/dev/null || die "node not on PATH (build.rs regenerates the wire models)"
@@ -350,4 +338,6 @@ main() {
   [ "$gate_status" -eq 0 ] || die "the corpus score gate failed — see ${scorecard_json%.json}.md"
 }
 
-main "$@"
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi

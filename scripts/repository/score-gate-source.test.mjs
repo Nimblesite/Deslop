@@ -338,11 +338,12 @@ test("[CORPUS-REGISTER-QUEUE] a queued repository that already has a register is
 const DEFAULT_COMPARE_FLAGS = "--no-incremental --no-fail-over --no-color --embeddings off";
 const VALID_COMPARE_JOBS = ["1", "4", "12"];
 const INVALID_COMPARE_JOBS = ["0", "-1", "01", "abc", "1.5", "2 3", " 1"];
+const RESOLVE_COMPARE_FLAGS = `source "${COMPARE}"; apply_compare_jobs; printf '%s\\n' "\${RUN_FLAGS[*]}"`;
 
 test("[CORPUS-SCORE-COMPARE] optional COMPARE_JOBS caps workers in RUN_FLAGS and rejects invalid values", () => {
   const baseEnv = { ...process.env };
   delete baseEnv.COMPARE_JOBS;
-  const unsetFlags = execFileSync("bash", [COMPARE, "--print-run-flags"], {
+  const unsetFlags = execFileSync("bash", ["-c", RESOLVE_COMPARE_FLAGS], {
     cwd: repoRoot,
     env: baseEnv,
     encoding: "utf8",
@@ -350,7 +351,7 @@ test("[CORPUS-SCORE-COMPARE] optional COMPARE_JOBS caps workers in RUN_FLAGS and
   assert.equal(unsetFlags, DEFAULT_COMPARE_FLAGS);
 
   for (const jobs of VALID_COMPARE_JOBS) {
-    const flags = execFileSync("bash", [COMPARE, "--print-run-flags"], {
+    const flags = execFileSync("bash", ["-c", RESOLVE_COMPARE_FLAGS], {
       cwd: repoRoot,
       env: { ...baseEnv, COMPARE_JOBS: jobs },
       encoding: "utf8",
@@ -361,7 +362,7 @@ test("[CORPUS-SCORE-COMPARE] optional COMPARE_JOBS caps workers in RUN_FLAGS and
   for (const bad of INVALID_COMPARE_JOBS) {
     assert.throws(
       () =>
-        execFileSync("bash", [COMPARE, "--print-run-flags"], {
+        execFileSync("bash", ["-c", RESOLVE_COMPARE_FLAGS], {
           cwd: repoRoot,
           env: { ...baseEnv, COMPARE_JOBS: bad },
           encoding: "utf8",
@@ -376,6 +377,12 @@ test("[CORPUS-SCORE-COMPARE] optional COMPARE_JOBS caps workers in RUN_FLAGS and
     );
   }
 
+  const help = execFileSync("bash", [COMPARE, "--help"], {
+    cwd: repoRoot,
+    env: baseEnv,
+    encoding: "utf8",
+  });
+  assert.match(help, /COMPARE_JOBS=/, `${COMPARE} --help must document COMPARE_JOBS`);
   assert.ok(
     compareScript.includes('if is_local; then require_clean_tree "$REPO_ROOT"; fi'),
     `${COMPARE} must keep its local clean-tree guard intact`,
