@@ -20,8 +20,9 @@ use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
 
 use crate::common::{
-    call, did_open, handshake, json_u64, reports::report_clusters, session::take_stdin_stdout,
-    wait_for_report_matching, whole_buffer_change, workspace_file_uri, write_frame,
+    call, did_open, handshake, json_u64, notification, reports::report_clusters,
+    session::take_stdin_stdout, wait_for_report_matching, whole_buffer_change, workspace_file_uri,
+    write_frame,
 };
 
 /// Sibling crate directory copied to give each pass realistic work.
@@ -38,12 +39,18 @@ const RUST_EXT: &str = "rs";
 const MIN_CORPUS_FILES: u64 = 100;
 /// Number of consecutive `didChange` frames written in one single pipe flush.
 const BURST_EDITS: i64 = 12;
+/// Number of consecutive incremental range edits followed by a second-file edit.
+const INCREMENTAL_BURST_EDITS: i64 = 8;
 /// Maximum distinct analysis generations permitted for a single queued burst.
 /// Without coalescing the server runs all 12 generations; with coalescing the
 /// first in-flight edit plus one coalesced pass runs at most 4 generations.
 const MAX_BURST_GENERATIONS: u64 = 4;
+/// Maximum generations permitted for the incremental burst plus trailing peer edit.
+const MAX_INCREMENTAL_AND_PEER_GENERATIONS: u64 = 5;
 /// Initial document version opened via `textDocument/didOpen`.
 const INITIAL_VERSION: i64 = 1;
+/// Second version written to `probe_peer.rs` right after the incremental burst.
+const PEER_UPDATED_VERSION: i64 = 2;
 /// Bounds hangs without measuring wall-clock performance.
 const WAIT_TIMEOUT: Duration = Duration::from_secs(180);
 
@@ -158,8 +165,51 @@ fn encode_did_change_burst(uri: &str) -> Result<Vec<u8>> {
     Ok(wire)
 }
 
-/// Checks `analysed_buffers` reports `expected_version` for `probe.rs`.
-fn assert_analysed_version(buffers: &Value, expected_version: i64) -> Result<()> {
+/// Encodes a single incremental `textDocument/didChange` inserting `text` at `(0, 0)`.
+fn prepend_change(uri: &str, version: i64, text: &str) -> Result<String> {
+    notification(
+        "textDocument/didChange",
+        &json!({
+            "textDocument": { "uri": uri, "version": version },
+            "contentChanges": [{
+                "range": {
+                    "start": { "line": 0, "character": 0 },
+                    "end": { "line": 0, "character": 0 }
+                },
+                "text": text
+            }]
+        }),
+    )
+}
+
+/// Serializes `INCREMENTAL_BURST_EDITS` incremental edits on `probe_uri`
+/// immediately followed by a whole-buffer edit on `peer_uri` in one flush.
+fn encode_incremental_and_peer_burst(
+    probe_uri: &str,
+    start_version: i64,
+    peer_uri: &str,
+) -> Result<Vec<u8>> {
+    let mut wire = Vec::new();
+    for step in 1..=INCREMENTAL_BURST_EDITS {
+        let version = start_version.saturating_add(step);
+        let frame = prepend_change(probe_uri, version, &unique_body(version))?;
+        write!(wire, "Content-Length: {}\r\n\r\n{frame}", frame.len())?;
+    }
+    let peer_frame = whole_buffer_change(
+        peer_uri,
+        PEER_UPDATED_VERSION,
+        &unique_body(PEER_UPDATED_VERSION),
+    )?;
+    write!(
+        wire,
+        "Content-Length: {}\r\n\r\n{peer_frame}",
+        peer_frame.len()
+    )?;
+    Ok(wire)
+}
+
+/// Checks `analysed_buffers` reports `expected_version` for `file_name`.
+fn assert_analysed_version(buffers: &Value, file_name: &str, expected_version: i64) -> Result<()> {
     let entries = buffers
         .as_array()
         .context("analysed_buffers must be an array")?;
@@ -167,19 +217,19 @@ fn assert_analysed_version(buffers: &Value, expected_version: i64) -> Result<()>
         entry
             .get("path")
             .and_then(Value::as_str)
-            .is_some_and(|path| path.ends_with(PROBE_FILE))
+            .is_some_and(|path| path.ends_with(file_name))
             && entry.get("version").and_then(Value::as_i64) == Some(expected_version)
     });
     ensure!(
         found,
-        "expected analysed_buffers to report {PROBE_FILE} at version {expected_version}, got {buffers}"
+        "expected analysed_buffers to report {file_name} at version {expected_version}, got {buffers}"
     );
     Ok(())
 }
 
-/// Checks the published report still contains the `probe.rs`/`probe_peer.rs` clone.
-fn assert_probe_clone_present(report: &Value) -> Result<()> {
-    let has_probe_pair = report_clusters(report)?.iter().any(|cluster| {
+/// Returns whether the published report contains a `probe.rs`/`probe_peer.rs` clone.
+fn has_probe_peer_clone(report: &Value) -> Result<bool> {
+    Ok(report_clusters(report)?.iter().any(|cluster| {
         let occs = cluster
             .get("occurrences")
             .and_then(Value::as_array)
@@ -191,12 +241,7 @@ fn assert_probe_clone_present(report: &Value) -> Result<()> {
             .iter()
             .any(|occ| occ.get("path").and_then(Value::as_str) == Some(PEER_FILE));
         has_probe && has_peer
-    });
-    ensure!(
-        has_probe_pair,
-        "final coalesced report must restore the {PROBE_FILE}/{PEER_FILE} clone"
-    );
-    Ok(())
+    }))
 }
 
 #[test]
@@ -229,7 +274,7 @@ fn queued_did_change_burst_coalesces_passes_while_preserving_final_version() -> 
 
     let (after_gen, buffers) = server.generation_and_buffers()?;
     let final_version = INITIAL_VERSION.saturating_add(BURST_EDITS);
-    assert_analysed_version(&buffers, final_version)?;
+    assert_analysed_version(&buffers, PROBE_FILE, final_version)?;
     let final_report = call(
         &mut server.stdin,
         &mut server.stdout,
@@ -239,12 +284,49 @@ fn queued_did_change_burst_coalesces_passes_while_preserving_final_version() -> 
     let payload = final_report
         .get("result")
         .context("reportGet missing result")?;
-    assert_probe_clone_present(payload)?;
+    ensure!(
+        has_probe_peer_clone(payload)?,
+        "final coalesced report must restore the {PROBE_FILE}/{PEER_FILE} clone"
+    );
 
     let passes = after_gen.saturating_sub(before_gen);
     ensure!(
         passes <= MAX_BURST_GENERATIONS,
         "queued burst of {BURST_EDITS} didChange notifications ran {passes} full analysis passes (limit {MAX_BURST_GENERATIONS}); server must coalesce queued same-document edits"
+    );
+
+    let peer_uri = workspace_file_uri(dir.path(), PEER_FILE)?;
+    write_frame(
+        &mut server.stdin,
+        &did_open(peer_uri.as_str(), "rust", INITIAL_VERSION, CLONE_BODY)?,
+    )?;
+    let (before_inc, _) = server.generation_and_buffers()?;
+    let inc_burst =
+        encode_incremental_and_peer_burst(uri.as_str(), final_version, peer_uri.as_str())?;
+    server.stdin.write_all(&inc_burst)?;
+    server.stdin.flush()?;
+
+    let (after_inc, inc_buffers) = server.generation_and_buffers()?;
+    let inc_final_version = final_version.saturating_add(INCREMENTAL_BURST_EDITS);
+    assert_analysed_version(&inc_buffers, PROBE_FILE, inc_final_version)?;
+    assert_analysed_version(&inc_buffers, PEER_FILE, PEER_UPDATED_VERSION)?;
+    let post_peer = call(
+        &mut server.stdin,
+        &mut server.stdout,
+        "deslop/reportGet",
+        &json!({}),
+    )?;
+    let post_peer_payload = post_peer
+        .get("result")
+        .context("post-peer reportGet missing result")?;
+    ensure!(
+        !has_probe_peer_clone(post_peer_payload)?,
+        "trailing {PEER_FILE} edit after incremental burst must remove the {PROBE_FILE}/{PEER_FILE} clone"
+    );
+    let inc_passes = after_inc.saturating_sub(before_inc);
+    ensure!(
+        inc_passes <= MAX_INCREMENTAL_AND_PEER_GENERATIONS,
+        "queued incremental burst ({INCREMENTAL_BURST_EDITS} edits + 1 peer edit) ran {inc_passes} passes (limit {MAX_INCREMENTAL_AND_PEER_GENERATIONS})"
     );
     Ok(())
 }

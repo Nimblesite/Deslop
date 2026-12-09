@@ -28,6 +28,7 @@ pub mod wire;
 pub use api::{service_from_session, LiveApi, LiveService};
 pub use clock::{Clock, SystemClock};
 pub use debouncer::{Debouncer, CAP_MS, QUIET_MS};
+pub use deslop_index::live_invariants::coalesce_same_doc_changes;
 pub use errors::{LiveError, LiveErrorWire};
 pub use notifications::{
     broadcast_report_changed, broadcast_state, ReportChangedSender, StateSender,

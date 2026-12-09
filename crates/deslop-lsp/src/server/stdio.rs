@@ -8,6 +8,10 @@
 
 use std::sync::Arc;
 
+use lsp_types::{
+    notification::{DidChangeTextDocument, Notification as _},
+    DidChangeTextDocumentParams, TextDocumentContentChangeEvent, VersionedTextDocumentIdentifier,
+};
 use lspkit_server::{jsonrpc::read_message, FramingError, Message, MessageWriter};
 use serde_json::Value;
 use tokio::{
@@ -92,17 +96,127 @@ where
     }
 }
 
-/// Runs notifications one at a time, in the order they were read, and
-/// publishes how many are done.
+/// Notification ready for dispatch, either raw or already merged from a
+/// queued same-document `didChange` burst ([LSP-TRANSPORT-DISPATCH]).
+enum DispatchedNotification {
+    /// Single notification dispatched through `routes::notify`.
+    Raw(String, Value),
+    /// Coalesced `textDocument/didChange` payload dispatched directly.
+    CoalescedDidChange(DidChangeTextDocumentParams),
+}
+
+/// Runs notifications one at a time, in the order they were read, coalescing
+/// consecutive queued `didChange` notifications for the same document URI
+/// ([LSP-TRANSPORT-DISPATCH], [LIVE-CPU-CAUSE-EDIT-PASS]).
 async fn run_notifications(
     session: Arc<Session>,
     mut queue: mpsc::Receiver<Queued>,
     progress: watch::Sender<u64>,
 ) {
-    while let Some((method, params)) = queue.recv().await {
-        super::routes::notify(&session.backend, &method, params).await;
-        progress.send_modify(|handled| *handled = handled.saturating_add(1));
+    let mut pending = None;
+    while let Some((method, params)) = next_queued(&mut pending, &mut queue).await {
+        let (work, absorbed) = coalesce_notification(method, params, &mut pending, &mut queue);
+        match work {
+            DispatchedNotification::Raw(method, params) => {
+                super::routes::notify(&session.backend, &method, params).await;
+            }
+            DispatchedNotification::CoalescedDidChange(params) => {
+                session.backend.did_change(params).await;
+            }
+        }
+        progress.send_modify(|handled| *handled = handled.saturating_add(absorbed));
     }
+}
+
+/// Returns a stashed lookahead notification before awaiting the inbound queue.
+async fn next_queued(
+    pending: &mut Option<Queued>,
+    queue: &mut mpsc::Receiver<Queued>,
+) -> Option<Queued> {
+    if let Some(item) = pending.take() {
+        return Some(item);
+    }
+    queue.recv().await
+}
+
+/// Extracts the document URI from a `textDocument/didChange` JSON payload.
+fn did_change_uri(params: &Value) -> Option<&str> {
+    params.get("textDocument")?.get("uri")?.as_str()
+}
+
+/// Drains consecutive queued `didChange` notifications for `uri`, stashing the
+/// first non-matching or malformed notification in `pending`.
+fn drain_same_doc_changes(
+    uri: &str,
+    queue: &mut mpsc::Receiver<Queued>,
+    pending: &mut Option<Queued>,
+) -> Vec<(i32, Vec<TextDocumentContentChangeEvent>)> {
+    let mut follow_ups = Vec::new();
+    while let Ok(next) = queue.try_recv() {
+        let same_doc =
+            next.0 == DidChangeTextDocument::METHOD && did_change_uri(&next.1) == Some(uri);
+        if !same_doc {
+            *pending = Some(next);
+            break;
+        }
+        let parsed = serde_json::from_value::<DidChangeTextDocumentParams>(next.1.clone());
+        if let Ok(parsed) = parsed {
+            follow_ups.push((parsed.text_document.version, parsed.content_changes));
+        } else {
+            *pending = Some(next);
+            break;
+        }
+    }
+    follow_ups
+}
+
+/// Coalesces consecutive queued `textDocument/didChange` notifications for the
+/// same document URI using the Kani-verified
+/// [`deslop_core::live::coalesce_same_doc_changes`] kernel.
+fn coalesce_notification(
+    method: String,
+    params: Value,
+    pending: &mut Option<Queued>,
+    queue: &mut mpsc::Receiver<Queued>,
+) -> (DispatchedNotification, u64) {
+    if method != DidChangeTextDocument::METHOD {
+        return (DispatchedNotification::Raw(method, params), 1);
+    }
+    let Ok(first) = serde_json::from_value::<DidChangeTextDocumentParams>(params.clone()) else {
+        return (DispatchedNotification::Raw(method, params), 1);
+    };
+    let follow_ups = drain_same_doc_changes(first.text_document.uri.as_str(), queue, pending);
+    if follow_ups.is_empty() {
+        return (DispatchedNotification::CoalescedDidChange(first), 1);
+    }
+    merge_did_change(first, follow_ups)
+}
+
+/// Folds a same-document `didChange` burst into one minimal payload.
+fn merge_did_change(
+    first: DidChangeTextDocumentParams,
+    follow_ups: Vec<(i32, Vec<TextDocumentContentChangeEvent>)>,
+) -> (DispatchedNotification, u64) {
+    let merged = deslop_core::live::coalesce_same_doc_changes(
+        first.text_document.version,
+        first.content_changes,
+        follow_ups,
+        |change| change.range.is_none(),
+    );
+    let absorbed = u64::try_from(merged.absorbed).unwrap_or(u64::MAX);
+    tracing::debug!(
+        absorbed,
+        version = merged.version,
+        "coalesced queued didChange burst"
+    );
+    let params = DidChangeTextDocumentParams {
+        text_document: VersionedTextDocumentIdentifier {
+            uri: first.text_document.uri,
+            version: merged.version,
+        },
+        content_changes: merged.changes,
+    };
+    (DispatchedNotification::CoalescedDidChange(params), absorbed)
 }
 
 impl Link {
