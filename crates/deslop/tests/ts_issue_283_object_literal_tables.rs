@@ -20,44 +20,24 @@
 
 use anyhow::Result;
 
-use crate::common::{
-    negative_pin::{assert_suppressed_family, SuppressedFamily},
-    *,
-};
+use crate::common::negative_pin::{run_suppressed_pin, SuppressedFamily, SuppressedPinCase};
 
-/// The three unrelated tables.
-const FAMILY: [&str; 3] = ["theme.ts", "rust_scalars.ts", "tdbin_errors.ts"];
-
-/// The false-negative control.
-const CONTROL: [&str; 2] = ["control_clone_a.ts", "control_clone_b.ts"];
-
-/// Duplicated lines the control clone accounts for: eleven lines, twice.
-const CONTROL_LOC: u64 = 22;
-
-/// The three tables and both control files.
-const FILES_ANALYSED: u64 = 5;
-
-/// The committed corpus this pin runs against.
-const FIXTURE: &str = "ts-issue-283-object-literal-tables";
-
-/// What every failure message here names itself as.
-const LABEL: &str = "gh #283 object-literal table family";
-
-/// Node floor at which a run of object-literal properties is a
-/// candidate window — the geometry gh #283 reports.
-const MIN_NODES: u32 = 8;
-
-// Exact suppression contract for the family and its byte-identical control.
-const PIN: SuppressedFamily<'static> = SuppressedFamily {
-    family_files: &FAMILY,
-    control_files: &CONTROL,
-    control_loc: CONTROL_LOC,
-    files_analysed: FILES_ANALYSED,
+/// Exact suppression contract for the three unrelated tables and control clone.
+const CASE: SuppressedPinCase<'static> = SuppressedPinCase {
+    fixture_name: "ts-issue-283-object-literal-tables",
+    min_nodes: 8,
+    label: "gh #283 object-literal table family",
+    pin: SuppressedFamily {
+        family_files: &["theme.ts", "rust_scalars.ts", "tdbin_errors.ts"],
+        control_files: &["control_clone_a.ts", "control_clone_b.ts"],
+        control_loc: 22,
+        files_analysed: 5,
+    },
 };
 
 // [CLONE-NOISE-CONSTANT-TABLE] gh #283.
 #[test]
 fn unrelated_object_literal_tables_are_suppressed_while_a_real_clone_survives() -> Result<()> {
-    let report = run_report(&fixture(FIXTURE), MIN_NODES)?;
-    assert_suppressed_family(&report, LABEL, &PIN)
+    let _report = run_suppressed_pin(&CASE)?;
+    Ok(())
 }

@@ -1,5 +1,5 @@
 //! Short-circuit work-counter and eager-reference differential tests for
-//! literal-variation call sequences ([CLONE-NOISE-VERBATIM]).
+//! literal-variation call sequences ([CLONE-NOISE-LITERAL-VARIATION-CALLS]).
 
 use super::*;
 

@@ -1,5 +1,6 @@
 import RecoveryIndex
 import LiveHistory
+import LiveInvariants
 import LiveDispatch
 
 /-!
@@ -60,5 +61,25 @@ if any theorem statement weakens, depends on `sorryAx`, or uses a non-core axiom
 #print axioms DeslopProofs.history_payload_independent
 #check @DeslopProofs.history_reserved_bytes_bounded
 #print axioms DeslopProofs.history_reserved_bytes_bounded
+#check @DeslopProofs.active_edit_suffix_preserves_state
+#print axioms DeslopProofs.active_edit_suffix_preserves_state
+#check @DeslopProofs.active_edit_suffix_at_most_one_full_replace
+#print axioms DeslopProofs.active_edit_suffix_at_most_one_full_replace
+#check @DeslopProofs.active_edit_suffix_length_le
+#print axioms DeslopProofs.active_edit_suffix_length_le
+#check @DeslopProofs.bounded_drain_respects_capacity
+#print axioms DeslopProofs.bounded_drain_respects_capacity
+#check @DeslopProofs.carry_pairs_endpoints_live
+#print axioms DeslopProofs.carry_pairs_endpoints_live
+#check @DeslopProofs.carry_pairs_length_le
+#print axioms DeslopProofs.carry_pairs_length_le
+#check @DeslopProofs.unchanged_centre_star_equals_full_restar
+#print axioms DeslopProofs.unchanged_centre_star_equals_full_restar
+#check @DeslopProofs.baseline_diff_matches_full_report
+#print axioms DeslopProofs.baseline_diff_matches_full_report
+#check @DeslopProofs.debounce_cap_prevents_starvation
+#print axioms DeslopProofs.debounce_cap_prevents_starvation
+#check @DeslopProofs.debounce_quiet_fires_when_idle
+#print axioms DeslopProofs.debounce_quiet_fires_when_idle
 #check @DeslopProofs.dispatch_bounded_ordered
 #print axioms DeslopProofs.dispatch_bounded_ordered

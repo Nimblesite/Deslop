@@ -95,7 +95,7 @@ impl LspBackend {
         let acknowledged = analysed_buffer
             .and_then(|buffer| session.acknowledgement(buffer))
             .is_some();
-        // [LIVE-MEMORY-CAUSE-HISTORY] No-op passes never advance the generation;
+        // [LIVE-DELTA-HISTORY] No-op passes never advance the generation;
         // skipping the baseline hash avoids redundant full-report hashing.
         if session.generation() != previous_generation {
             self.service

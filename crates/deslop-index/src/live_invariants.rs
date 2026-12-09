@@ -163,6 +163,42 @@ mod kani_proofs {
         }
     }
 
+    /// Sets `band_bit` on every admitted star edge `(group[0], other)` matching `include`.
+    fn set_star_edges(
+        state: &mut [u8; 10],
+        group: &[usize],
+        admitted_mask: u16,
+        band_bit: u8,
+        include: impl Fn(usize) -> bool,
+    ) {
+        if let Some(&centre) = group.first() {
+            for &other in group.iter().skip(1) {
+                if include(other) {
+                    let slot = pair_slot(centre, other);
+                    if (admitted_mask & (1_u16 << slot)) != 0 {
+                        state[slot] |= band_bit;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Reference clear-then-set re-star for one dirty bucket.
+    fn apply_full_restar(
+        state: &mut [u8; 10],
+        unchanged: &[usize],
+        group: &[usize],
+        admitted_mask: u16,
+        band_bit: u8,
+    ) {
+        if let Some(&u0) = unchanged.first() {
+            for &u in unchanged.iter().skip(1) {
+                state[pair_slot(u0, u)] &= !band_bit;
+            }
+        }
+        set_star_edges(state, group, admitted_mask, band_bit, |_| true);
+    }
+
     /// [PIPELINE-INCREMENTAL-ANALYSIS-PAIRS] Over every before/after membership
     /// of a 5-element sorted band bucket (including retired old centres that left
     /// the bucket), every changed-member mask, every pure `admit` matrix, and
@@ -207,14 +243,14 @@ mod kani_proofs {
         let before = &before_buf[..before_len];
         let group = &group_buf[..group_len];
         let unchanged = &unch_buf[..unch_len];
+        let is_changed = |idx: usize| (changed_mask & (1_u8 << idx)) != 0;
 
         let mut initial = [0_u8; 10];
         for i in 0_usize..5 {
             for j in (i + 1)..5 {
                 let slot = pair_slot(i, j);
-                let both_unchanged =
-                    (changed_mask & (1_u8 << i)) == 0 && (changed_mask & (1_u8 << j)) == 0;
-                if both_unchanged
+                if !is_changed(i)
+                    && !is_changed(j)
                     && (admitted_mask & (1_u16 << slot)) != 0
                     && (other_sources_mask & (1_u16 << slot)) != 0
                 {
@@ -222,73 +258,28 @@ mod kani_proofs {
                 }
             }
         }
-        if let Some(&b0) = before.first() {
-            if (changed_mask & (1_u8 << b0)) == 0 {
-                for &b in before.iter().skip(1) {
-                    if (changed_mask & (1_u8 << b)) == 0 {
-                        let slot = pair_slot(b0, b);
-                        if (admitted_mask & (1_u16 << slot)) != 0 {
-                            initial[slot] |= BAND_BIT;
-                        }
-                    }
-                }
-            }
+        if before.first().is_some_and(|&b0| !is_changed(b0)) {
+            set_star_edges(&mut initial, before, admitted_mask, BAND_BIT, |idx| {
+                !is_changed(idx)
+            });
         }
 
         let mut reference = initial;
-        if let Some(&u0) = unchanged.first() {
-            for &u in unchanged.iter().skip(1) {
-                reference[pair_slot(u0, u)] &= !BAND_BIT;
-            }
-        }
-        if let Some(&g0) = group.first() {
-            for &g in group.iter().skip(1) {
-                let slot = pair_slot(g0, g);
-                if (admitted_mask & (1_u16 << slot)) != 0 {
-                    reference[slot] |= BAND_BIT;
-                }
-            }
-        }
+        apply_full_restar(&mut reference, unchanged, group, admitted_mask, BAND_BIT);
 
-        let is_changed = |idx: usize| (changed_mask & (1_u8 << idx)) != 0;
         let retired_mask = before_mask & !after_mask;
         let retired_before_centre = group.first().is_some_and(|&centre| {
-            let mut found = false;
-            for idx in 0_usize..5 {
-                if idx < centre && (retired_mask & (1_u8 << idx)) != 0 {
-                    found = true;
-                }
-            }
-            found
+            (0_usize..centre).any(|idx| (retired_mask & (1_u8 << idx)) != 0)
         });
 
         let mut candidate = initial;
         match classify_band_restar(group, is_changed, retired_before_centre) {
             BandRestarAction::Empty => {}
-            BandRestarAction::UnchangedCentre(centre) => {
-                for &other in group.iter().skip(1) {
-                    if is_changed(other) {
-                        let slot = pair_slot(centre, other);
-                        if (admitted_mask & (1_u16 << slot)) != 0 {
-                            candidate[slot] |= BAND_BIT;
-                        }
-                    }
-                }
+            BandRestarAction::UnchangedCentre(_) => {
+                set_star_edges(&mut candidate, group, admitted_mask, BAND_BIT, is_changed);
             }
             BandRestarAction::FullRestar => {
-                if let Some(&u0) = unchanged.first() {
-                    for &u in unchanged.iter().skip(1) {
-                        candidate[pair_slot(u0, u)] &= !BAND_BIT;
-                    }
-                }
-                if let Some(&g0) = group.first() {
-                    for &g in group.iter().skip(1) {
-                        let slot = pair_slot(g0, g);
-                        if (admitted_mask & (1_u16 << slot)) != 0 {
-                            candidate[slot] |= BAND_BIT;
-                        }
-                    }
-                }
+                apply_full_restar(&mut candidate, unchanged, group, admitted_mask, BAND_BIT);
             }
         }
 

@@ -311,6 +311,26 @@ pub(crate) struct SuppressedFamily<'fixture> {
     pub(crate) files_analysed: u64,
 }
 
+/// Complete data-only specification for a fixture-backed suppressed-family pin.
+#[derive(Debug)]
+pub(crate) struct SuppressedPinCase<'fixture> {
+    /// Committed fixture directory under `tests/fixtures/`.
+    pub(crate) fixture_name: &'fixture str,
+    /// Minimum canonical AST nodes passed to `deslop`.
+    pub(crate) min_nodes: u32,
+    /// Diagnostic label included in failure messages.
+    pub(crate) label: &'fixture str,
+    /// Family and control contract verified against the rendered report.
+    pub(crate) pin: SuppressedFamily<'fixture>,
+}
+
+/// Scans `case.fixture_name` and verifies [`assert_suppressed_family`].
+pub(crate) fn run_suppressed_pin(case: &SuppressedPinCase<'_>) -> Result<Value> {
+    let report = run_report(&fixture(case.fixture_name), case.min_nodes)?;
+    assert_suppressed_family(&report, case.label, &case.pin)?;
+    Ok(report)
+}
+
 /// Asserts every half of the contract: the family hidden per file and
 /// counted exactly, the byte-identical control published first, whole
 /// and saturated, the metrics counting that control and nothing else —

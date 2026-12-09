@@ -4,21 +4,27 @@
 //! the spawn / handshake / code-action prelude.
 
 use std::{
+    fs,
     io::BufReader,
     path::Path,
     process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, Stdio},
 };
 
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, Context, Result};
 use lsp_types::Uri;
 use serde_json::Value;
 
 use super::{
     call, call_capturing, code_action_params, handshake, handshake_request, initialize_request,
-    initialize_request_with_params, request, request_then_notify, rewrite_offer,
+    initialize_request_with_params, json_u64, request, request_then_notify, rewrite_offer,
     spawn_lsp_on_fixture, spawn_lsp_on_fixture_guarded, wait_for_actions, workspace_file_uri,
     LspGuard,
 };
+
+/// Rust source file extension copied into temporary multi-file workspaces.
+const RUST_EXTENSION: &str = "rs";
+/// Environment variable stripped when verifying the binary's own allocator setup.
+const SPACE_EFFICIENT_ENV: &str = "MallocSpaceEfficient";
 
 /// Spawns the real LSP with observable startup logs and caller-selected flags.
 pub fn spawn_logging_lsp(workspace: &Path, args: &[&str]) -> Result<Child> {
@@ -91,6 +97,85 @@ pub const MERGE_OFFER_TITLE: &str = "Merge duplicates into one parameterised hel
 /// ([AUTOFIX-CONSOLIDATE-SURFACE]).
 pub const CONSOLIDATE_OFFER_TITLE: &str =
     "Consolidate identical duplicates into one canonical definition";
+
+/// Recursively copies every `.rs` file from `source` into `destination`.
+pub fn copy_rust_tree(source: &Path, destination: &Path) -> Result<usize> {
+    fs::create_dir_all(destination)?;
+    let mut copied = 0_usize;
+    for entry in fs::read_dir(source)? {
+        let entry = entry?;
+        let path = entry.path();
+        let target = destination.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copied = copied.saturating_add(copy_rust_tree(&path, &target)?);
+        } else if path.extension().and_then(std::ffi::OsStr::to_str) == Some(RUST_EXTENSION) {
+            let _bytes = fs::copy(&path, &target)?;
+            copied = copied.saturating_add(1);
+        }
+    }
+    Ok(copied)
+}
+
+/// Direct `deslop-lsp` child over a caller-built workspace, reaped on drop.
+/// Field order drops `stdin` before `child` so EOF closes cleanly before reap.
+pub struct DirectLspServer {
+    /// Framed LSP request sink.
+    pub stdin: ChildStdin,
+    /// Framed LSP response reader.
+    pub stdout: BufReader<ChildStdout>,
+    /// Live `deslop-lsp` child process, reaped on drop.
+    child: Child,
+}
+
+impl Drop for DirectLspServer {
+    fn drop(&mut self) {
+        let _status = deslop_test_support::reap::reap(&mut self.child);
+    }
+}
+
+impl DirectLspServer {
+    /// Spawns `deslop-lsp` on `workspace` with `MallocSpaceEfficient` stripped
+    /// and completes the LSP handshake.
+    pub fn spawn_clean_env(workspace: &Path) -> Result<Self> {
+        let mut child = Command::new(assert_cmd::cargo::cargo_bin("deslop-lsp"))
+            .arg(workspace)
+            .env_remove(SPACE_EFFICIENT_ENV)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .context("spawn deslop-lsp")?;
+        let (mut stdin, mut stdout) = take_stdin_stdout(&mut child)?;
+        let _init = handshake(&mut stdin, &mut stdout)?;
+        Ok(Self {
+            stdin,
+            stdout,
+            child,
+        })
+    }
+
+    /// Child OS process identifier for footprint/memory reads.
+    pub fn child_id(&self) -> u32 {
+        self.child.id()
+    }
+
+    /// Queries the server's current generation and `analysed_buffers` via `deslop/reportDelta`.
+    pub fn generation_and_buffers(&mut self) -> Result<(u64, Value)> {
+        let params = serde_json::json!({ "since_generation": 0 });
+        let response = call(
+            &mut self.stdin,
+            &mut self.stdout,
+            "deslop/reportDelta",
+            &params,
+        )?;
+        let generation = json_u64(&response, "/result/to_generation")?;
+        let buffers = response
+            .pointer("/result/analysed_buffers")
+            .cloned()
+            .unwrap_or(Value::Null);
+        Ok((generation, buffers))
+    }
+}
 
 /// A live LSP on a copied fixture, past the `initialize` handshake.
 ///

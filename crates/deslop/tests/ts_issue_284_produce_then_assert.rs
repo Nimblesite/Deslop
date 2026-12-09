@@ -30,44 +30,24 @@
 
 use anyhow::Result;
 
-use crate::common::{
-    negative_pin::{assert_suppressed_family, SuppressedFamily},
-    *,
-};
+use crate::common::negative_pin::{run_suppressed_pin, SuppressedFamily, SuppressedPinCase};
 
-/// The two scenario files.
-const FAMILY: [&str; 2] = ["typescript-tdbin.test.ts", "rust-tdbin.test.ts"];
-
-/// The false-negative control.
-const CONTROL: [&str; 2] = ["control_clone_a.ts", "control_clone_b.ts"];
-
-/// Duplicated lines the control clone accounts for: eleven lines, twice.
-const CONTROL_LOC: u64 = 22;
-
-/// Both scenario files and both control files.
-const FILES_ANALYSED: u64 = 4;
-
-/// The committed corpus this pin runs against.
-const FIXTURE: &str = "ts-issue-284-produce-then-assert";
-
-/// What every failure message here names itself as.
-const LABEL: &str = "gh #284 produce-then-assert scenario family";
-
-/// Node floor at which a run of `expect(...).toContain(...)` statements
-/// is a candidate window — the geometry gh #284 reports.
-const MIN_NODES: u32 = 8;
-
-// Exact suppression contract for the family and its byte-identical control.
-const PIN: SuppressedFamily<'static> = SuppressedFamily {
-    family_files: &FAMILY,
-    control_files: &CONTROL,
-    control_loc: CONTROL_LOC,
-    files_analysed: FILES_ANALYSED,
+/// Exact suppression contract for the two scenario files and control clone.
+const CASE: SuppressedPinCase<'static> = SuppressedPinCase {
+    fixture_name: "ts-issue-284-produce-then-assert",
+    min_nodes: 8,
+    label: "gh #284 produce-then-assert scenario family",
+    pin: SuppressedFamily {
+        family_files: &["typescript-tdbin.test.ts", "rust-tdbin.test.ts"],
+        control_files: &["control_clone_a.ts", "control_clone_b.ts"],
+        control_loc: 22,
+        files_analysed: 4,
+    },
 };
 
 // [CLONE-NOISE-LITERAL-VARIATION-CALLS] gh #284.
 #[test]
 fn produce_then_assert_scenarios_are_suppressed_while_a_real_clone_survives() -> Result<()> {
-    let report = run_report(&fixture(FIXTURE), MIN_NODES)?;
-    assert_suppressed_family(&report, LABEL, &PIN)
+    let _report = run_suppressed_pin(&CASE)?;
+    Ok(())
 }

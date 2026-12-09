@@ -1,4 +1,4 @@
-//! [LIVE-CPU-CAUSE-EDIT-PASS] [LSP-TRANSPORT-DISPATCH] Queued consecutive
+//! [LSP-TRANSPORT-DISPATCH] [LIVE-OPEN-BUFFERS] Queued consecutive
 //! `textDocument/didChange` notifications for the same open document must
 //! coalesce instead of running one full incremental analysis pass per keystroke.
 //!
@@ -12,7 +12,6 @@ use std::{
     fs,
     io::Write as _,
     path::{Path, PathBuf},
-    process::{Child, ChildStdin, ChildStdout, Command, Stdio},
     time::Duration,
 };
 
@@ -20,9 +19,10 @@ use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
 
 use crate::common::{
-    call, did_open, handshake, json_u64, notification, reports::report_clusters,
-    session::take_stdin_stdout, wait_for_report_matching, whole_buffer_change, workspace_file_uri,
-    write_frame,
+    call, did_open, notification,
+    reports::report_clusters,
+    session::{copy_rust_tree, DirectLspServer},
+    wait_for_report_matching, whole_buffer_change, workspace_file_uri, write_frame,
 };
 
 /// Sibling crate directory copied to give each pass realistic work.
@@ -33,8 +33,6 @@ const CORPUS_DIR: &str = "corpus";
 const PROBE_FILE: &str = "probe.rs";
 /// Sibling file that clones [`CLONE_BODY`] so cluster membership flips cleanly.
 const PEER_FILE: &str = "probe_peer.rs";
-/// Rust source extension copied from [`SOURCE_CRATE_REL`].
-const RUST_EXT: &str = "rs";
 /// Minimum files expected when the copied corpus finishes cold analysis.
 const MIN_CORPUS_FILES: u64 = 100;
 /// Number of consecutive `didChange` frames written in one single pipe flush.
@@ -73,79 +71,14 @@ fn unique_body(version: i64) -> String {
     )
 }
 
-/// Recursively copies `.rs` files from `source` into `dest`.
-fn copy_rs(source: &Path, dest: &Path) -> Result<usize> {
-    fs::create_dir_all(dest)?;
-    let mut count = 0_usize;
-    for entry in fs::read_dir(source)? {
-        let entry = entry?;
-        let path = entry.path();
-        let target = dest.join(entry.file_name());
-        if entry.file_type()?.is_dir() {
-            count = count.saturating_add(copy_rs(&path, &target)?);
-        } else if path.extension().and_then(std::ffi::OsStr::to_str) == Some(RUST_EXT) {
-            let _bytes = fs::copy(&path, &target)?;
-            count = count.saturating_add(1);
-        }
-    }
-    Ok(count)
-}
-
 /// Builds a multi-file Rust workspace with `probe.rs` + `probe_peer.rs`.
 fn build_burst_workspace(root: &Path) -> Result<()> {
     let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(SOURCE_CRATE_REL);
-    let copied = copy_rs(&source, &root.join(CORPUS_DIR))?;
+    let copied = copy_rust_tree(&source, &root.join(CORPUS_DIR))?;
     ensure!(u64::try_from(copied).unwrap_or(0) >= MIN_CORPUS_FILES);
     fs::write(root.join(PROBE_FILE), CLONE_BODY)?;
     fs::write(root.join(PEER_FILE), CLONE_BODY)?;
     Ok(())
-}
-
-/// Guarded `deslop-lsp` child reaped on drop.
-struct BurstServer {
-    stdin: ChildStdin,
-    stdout: std::io::BufReader<ChildStdout>,
-    child: Child,
-}
-
-impl Drop for BurstServer {
-    fn drop(&mut self) {
-        let _status = deslop_test_support::reap::reap(&mut self.child);
-    }
-}
-
-impl BurstServer {
-    fn spawn(root: &Path) -> Result<Self> {
-        let mut child = Command::new(assert_cmd::cargo::cargo_bin("deslop-lsp"))
-            .arg(root)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .context("spawn deslop-lsp")?;
-        let (mut stdin, mut stdout) = take_stdin_stdout(&mut child)?;
-        let _init = handshake(&mut stdin, &mut stdout)?;
-        Ok(Self {
-            stdin,
-            stdout,
-            child,
-        })
-    }
-
-    fn generation_and_buffers(&mut self) -> Result<(u64, Value)> {
-        let response = call(
-            &mut self.stdin,
-            &mut self.stdout,
-            "deslop/reportDelta",
-            &json!({ "since_generation": 0 }),
-        )?;
-        let generation = json_u64(&response, "/result/to_generation")?;
-        let buffers = response
-            .pointer("/result/analysed_buffers")
-            .cloned()
-            .unwrap_or(Value::Null);
-        Ok((generation, buffers))
-    }
 }
 
 /// Serializes `BURST_EDITS` consecutive `didChange` notifications into one buffer
@@ -227,6 +160,12 @@ fn assert_analysed_version(buffers: &Value, file_name: &str, expected_version: i
     Ok(())
 }
 
+/// Returns whether any occurrence in `occs` belongs to `file_name`.
+fn has_occurrence_file(occs: &[Value], file_name: &str) -> bool {
+    occs.iter()
+        .any(|occ| occ.get("path").and_then(Value::as_str) == Some(file_name))
+}
+
 /// Returns whether the published report contains a `probe.rs`/`probe_peer.rs` clone.
 fn has_probe_peer_clone(report: &Value) -> Result<bool> {
     Ok(report_clusters(report)?.iter().any(|cluster| {
@@ -234,21 +173,50 @@ fn has_probe_peer_clone(report: &Value) -> Result<bool> {
             .get("occurrences")
             .and_then(Value::as_array)
             .map_or_default(Vec::as_slice);
-        let has_probe = occs
-            .iter()
-            .any(|occ| occ.get("path").and_then(Value::as_str) == Some(PROBE_FILE));
-        let has_peer = occs
-            .iter()
-            .any(|occ| occ.get("path").and_then(Value::as_str) == Some(PEER_FILE));
-        has_probe && has_peer
+        has_occurrence_file(occs, PROBE_FILE) && has_occurrence_file(occs, PEER_FILE)
     }))
+}
+
+/// Sends `burst` in one flush and asserts final versions, clone membership, and pass ceiling.
+fn run_burst_and_assert(
+    server: &mut DirectLspServer,
+    burst: &[u8],
+    expected_versions: &[(&str, i64)],
+    expect_clone: bool,
+    max_passes: u64,
+    label: &str,
+) -> Result<()> {
+    let (before_gen, _) = server.generation_and_buffers()?;
+    server.stdin.write_all(burst)?;
+    server.stdin.flush()?;
+    let (after_gen, buffers) = server.generation_and_buffers()?;
+    for &(file_name, version) in expected_versions {
+        assert_analysed_version(&buffers, file_name, version)?;
+    }
+    let response = call(
+        &mut server.stdin,
+        &mut server.stdout,
+        "deslop/reportGet",
+        &json!({}),
+    )?;
+    let payload = response.get("result").context("reportGet missing result")?;
+    ensure!(
+        has_probe_peer_clone(payload)? == expect_clone,
+        "{label}: expected probe/peer clone presence = {expect_clone}"
+    );
+    let passes = after_gen.saturating_sub(before_gen);
+    ensure!(
+        passes <= max_passes,
+        "{label}: queued burst ran {passes} full analysis passes (limit {max_passes})"
+    );
+    Ok(())
 }
 
 #[test]
 fn queued_did_change_burst_coalesces_passes_while_preserving_final_version() -> Result<()> {
     let dir = tempfile::tempdir()?;
     build_burst_workspace(dir.path())?;
-    let mut server = BurstServer::spawn(dir.path())?;
+    let mut server = DirectLspServer::spawn_clean_env(dir.path())?;
     let _cold = wait_for_report_matching(
         &mut server.stdin,
         &mut server.stdout,
@@ -266,67 +234,34 @@ fn queued_did_change_burst_coalesces_passes_while_preserving_final_version() -> 
         &mut server.stdin,
         &did_open(uri.as_str(), "rust", INITIAL_VERSION, CLONE_BODY)?,
     )?;
-    let (before_gen, _) = server.generation_and_buffers()?;
-
-    let burst = encode_did_change_burst(uri.as_str())?;
-    server.stdin.write_all(&burst)?;
-    server.stdin.flush()?;
-
-    let (after_gen, buffers) = server.generation_and_buffers()?;
     let final_version = INITIAL_VERSION.saturating_add(BURST_EDITS);
-    assert_analysed_version(&buffers, PROBE_FILE, final_version)?;
-    let final_report = call(
-        &mut server.stdin,
-        &mut server.stdout,
-        "deslop/reportGet",
-        &json!({}),
+    let burst = encode_did_change_burst(uri.as_str())?;
+    run_burst_and_assert(
+        &mut server,
+        &burst,
+        &[(PROBE_FILE, final_version)],
+        true,
+        MAX_BURST_GENERATIONS,
+        "whole-buffer 12-edit burst",
     )?;
-    let payload = final_report
-        .get("result")
-        .context("reportGet missing result")?;
-    ensure!(
-        has_probe_peer_clone(payload)?,
-        "final coalesced report must restore the {PROBE_FILE}/{PEER_FILE} clone"
-    );
-
-    let passes = after_gen.saturating_sub(before_gen);
-    ensure!(
-        passes <= MAX_BURST_GENERATIONS,
-        "queued burst of {BURST_EDITS} didChange notifications ran {passes} full analysis passes (limit {MAX_BURST_GENERATIONS}); server must coalesce queued same-document edits"
-    );
 
     let peer_uri = workspace_file_uri(dir.path(), PEER_FILE)?;
     write_frame(
         &mut server.stdin,
         &did_open(peer_uri.as_str(), "rust", INITIAL_VERSION, CLONE_BODY)?,
     )?;
-    let (before_inc, _) = server.generation_and_buffers()?;
+    let inc_final_version = final_version.saturating_add(INCREMENTAL_BURST_EDITS);
     let inc_burst =
         encode_incremental_and_peer_burst(uri.as_str(), final_version, peer_uri.as_str())?;
-    server.stdin.write_all(&inc_burst)?;
-    server.stdin.flush()?;
-
-    let (after_inc, inc_buffers) = server.generation_and_buffers()?;
-    let inc_final_version = final_version.saturating_add(INCREMENTAL_BURST_EDITS);
-    assert_analysed_version(&inc_buffers, PROBE_FILE, inc_final_version)?;
-    assert_analysed_version(&inc_buffers, PEER_FILE, PEER_UPDATED_VERSION)?;
-    let post_peer = call(
-        &mut server.stdin,
-        &mut server.stdout,
-        "deslop/reportGet",
-        &json!({}),
-    )?;
-    let post_peer_payload = post_peer
-        .get("result")
-        .context("post-peer reportGet missing result")?;
-    ensure!(
-        !has_probe_peer_clone(post_peer_payload)?,
-        "trailing {PEER_FILE} edit after incremental burst must remove the {PROBE_FILE}/{PEER_FILE} clone"
-    );
-    let inc_passes = after_inc.saturating_sub(before_inc);
-    ensure!(
-        inc_passes <= MAX_INCREMENTAL_AND_PEER_GENERATIONS,
-        "queued incremental burst ({INCREMENTAL_BURST_EDITS} edits + 1 peer edit) ran {inc_passes} passes (limit {MAX_INCREMENTAL_AND_PEER_GENERATIONS})"
-    );
-    Ok(())
+    run_burst_and_assert(
+        &mut server,
+        &inc_burst,
+        &[
+            (PROBE_FILE, inc_final_version),
+            (PEER_FILE, PEER_UPDATED_VERSION),
+        ],
+        false,
+        MAX_INCREMENTAL_AND_PEER_GENERATIONS,
+        "incremental 8-edit + trailing peer burst",
+    )
 }

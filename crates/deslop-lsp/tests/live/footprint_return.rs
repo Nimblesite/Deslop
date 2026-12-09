@@ -9,18 +9,18 @@
 
 use std::{
     fs,
-    io::BufReader,
     path::{Path, PathBuf},
-    process::{Child, ChildStdin, ChildStdout, Command, Stdio},
     time::Duration,
 };
 
-use anyhow::{anyhow, ensure, Context, Result};
+use anyhow::{anyhow, ensure, Result};
 use deslop_core::observe::process_footprint_bytes;
 use serde_json::Value;
 
 use crate::common::{
-    call, handshake, json_u64, poll_result, reports::report_clusters, session::take_stdin_stdout,
+    poll_result,
+    reports::report_clusters,
+    session::{copy_rust_tree, DirectLspServer},
     wait_for_report_matching,
 };
 
@@ -30,10 +30,6 @@ const PROBE_FILE: &str = "probe.rs";
 const CORPUS_DIR: &str = "corpus";
 /// Sibling crate directory copied into the temporary workspace.
 const SOURCE_CRATE_REL: &str = "../deslop-core/src";
-/// Rust source file extension copied into the temporary workspace.
-const RUST_EXTENSION: &str = "rs";
-/// Environment variable stripped so the binary itself must opt in.
-const SPACE_EFFICIENT_ENV: &str = "MallocSpaceEfficient";
 /// Saved edits applied to the probe file before corpus withdrawal.
 const SAVED_EDITS: usize = 6;
 /// Minimum analysed files expected when the full corpus loads.
@@ -59,84 +55,28 @@ const MAX_EDIT_GROWTH_NUMERATOR: u64 = 3;
 #[cfg(target_os = "macos")]
 const MAX_EDIT_GROWTH_DENOMINATOR: u64 = 2;
 
-/// One live server handle with its child retained for OS footprint reads.
-struct MeasuredServer {
-    /// Framed LSP request sink (dropped before `child` so EOF closes cleanly).
-    stdin: ChildStdin,
-    /// Framed LSP response reader.
-    stdout: BufReader<ChildStdout>,
-    /// Live `deslop-lsp` child process, reaped on drop.
-    child: Child,
+/// Waits for a published report whose `files_analysed` satisfies `want`.
+fn wait_files(server: &mut DirectLspServer, want: impl Fn(u64) -> bool) -> Result<Value> {
+    wait_for_report_matching(
+        &mut server.stdin,
+        &mut server.stdout,
+        REPORT_TIMEOUT,
+        |report| analysed_files(report).is_some_and(&want),
+    )
 }
 
-impl Drop for MeasuredServer {
-    fn drop(&mut self) {
-        let _status = deslop_test_support::reap::reap(&mut self.child);
-    }
+/// Waits for the server's generation to advance past `previous`.
+fn wait_generation_after(server: &mut DirectLspServer, previous: u64) -> Result<u64> {
+    poll_result(REPORT_TIMEOUT, || {
+        let (current, _) = server.generation_and_buffers()?;
+        Ok((current > previous).then_some(current))
+    })?
+    .ok_or_else(|| anyhow!("generation did not advance past {previous}"))
 }
 
-impl MeasuredServer {
-    /// Spawns `deslop-lsp` on `workspace` with `MallocSpaceEfficient` removed
-    /// from the inherited environment and completes the LSP handshake.
-    fn spawn(workspace: &Path) -> Result<Self> {
-        let mut child = spawn_clean_env_lsp(workspace)?;
-        let (mut stdin, mut stdout) = take_stdin_stdout(&mut child)?;
-        let _init = handshake(&mut stdin, &mut stdout)?;
-        Ok(Self {
-            stdin,
-            stdout,
-            child,
-        })
-    }
-
-    /// Waits for a published report whose `files_analysed` satisfies `want`.
-    fn wait_files(&mut self, want: impl Fn(u64) -> bool) -> Result<Value> {
-        wait_for_report_matching(
-            &mut self.stdin,
-            &mut self.stdout,
-            REPORT_TIMEOUT,
-            |report| analysed_files(report).is_some_and(&want),
-        )
-    }
-
-    /// Queries the server's current generation via `deslop/reportDelta`.
-    fn current_generation(&mut self) -> Result<u64> {
-        let params = serde_json::json!({ "since_generation": 0 });
-        let response = call(
-            &mut self.stdin,
-            &mut self.stdout,
-            "deslop/reportDelta",
-            &params,
-        )?;
-        json_u64(&response, "/result/to_generation")
-    }
-
-    /// Waits for the server's generation to advance past `previous`.
-    fn wait_generation_after(&mut self, previous: u64) -> Result<u64> {
-        poll_result(REPORT_TIMEOUT, || {
-            let current = self.current_generation()?;
-            Ok((current > previous).then_some(current))
-        })?
-        .ok_or_else(|| anyhow!("generation did not advance past {previous}"))
-    }
-
-    /// Reads the child process's current physical footprint in bytes.
-    fn footprint_bytes(&self) -> Option<u64> {
-        process_footprint_bytes(self.child.id())
-    }
-}
-
-/// Spawns `deslop-lsp` with a clean allocator environment so the test pins the
-/// production binary rather than the caller's shell.
-fn spawn_clean_env_lsp(workspace: &Path) -> Result<Child> {
-    Command::new(assert_cmd::cargo::cargo_bin("deslop-lsp"))
-        .arg(workspace)
-        .env_remove(SPACE_EFFICIENT_ENV)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .context("spawn deslop-lsp")
+/// Reads the child process's current physical footprint in bytes.
+fn footprint_bytes(server: &DirectLspServer) -> Option<u64> {
+    process_footprint_bytes(server.child_id())
 }
 
 /// Extracts `files_analysed` from a `deslop/reportGet` result.
@@ -149,24 +89,6 @@ fn probe_source(version: usize) -> String {
     format!(
         "pub fn probe_version_{version}(value: u64) -> u64 {{ value.saturating_mul({version} + 1) }}\n"
     )
-}
-
-/// Recursively copies every `.rs` file from `source` into `destination`.
-fn copy_rust_tree(source: &Path, destination: &Path) -> Result<usize> {
-    fs::create_dir_all(destination)?;
-    let mut copied = 0_usize;
-    for entry in fs::read_dir(source)? {
-        let entry = entry?;
-        let path = entry.path();
-        let target = destination.join(entry.file_name());
-        if entry.file_type()?.is_dir() {
-            copied = copied.saturating_add(copy_rust_tree(&path, &target)?);
-        } else if path.extension().and_then(std::ffi::OsStr::to_str) == Some(RUST_EXTENSION) {
-            let _bytes = fs::copy(&path, &target)?;
-            copied = copied.saturating_add(1);
-        }
-    }
-    Ok(copied)
 }
 
 /// Resolves the sibling `crates/deslop-core/src` directory from this crate.
@@ -190,23 +112,23 @@ fn populate_loaded_workspace(workspace: &Path) -> Result<()> {
 fn measure_fresh_one_file_baseline() -> Result<Option<u64>> {
     let dir = tempfile::tempdir()?;
     fs::write(dir.path().join(PROBE_FILE), probe_source(0))?;
-    let mut server = MeasuredServer::spawn(dir.path())?;
-    let report = server.wait_files(|count| count == SINGLE_FILE_COUNT)?;
+    let mut server = DirectLspServer::spawn_clean_env(dir.path())?;
+    let report = wait_files(&mut server, |count| count == SINGLE_FILE_COUNT)?;
     ensure!(
         report_clusters(&report)?.is_empty(),
         "one-file baseline must report zero duplicate clusters"
     );
-    Ok(server.footprint_bytes())
+    Ok(footprint_bytes(&server))
 }
 
 /// Drives [`SAVED_EDITS`] saves on [`PROBE_FILE`] and verifies each pass commits.
-fn run_saved_edits(server: &mut MeasuredServer, workspace: &Path, start_gen: u64) -> Result<()> {
+fn run_saved_edits(server: &mut DirectLspServer, workspace: &Path, start_gen: u64) -> Result<()> {
     let mut generation = start_gen;
     for edit in 1..=SAVED_EDITS {
         fs::write(workspace.join(PROBE_FILE), probe_source(edit))?;
-        generation = server.wait_generation_after(generation)?;
+        generation = wait_generation_after(server, generation)?;
     }
-    let report = server.wait_files(|count| count >= MIN_LOADED_FILES)?;
+    let report = wait_files(server, |count| count >= MIN_LOADED_FILES)?;
     ensure!(
         !report_clusters(&report)?.is_empty(),
         "saved edits must keep the corpus analysed with clusters"
@@ -233,16 +155,16 @@ fn measure_loaded_edit_withdraw_cycle(fresh: Option<u64>) -> Result<FootprintSam
     let parent = tempfile::tempdir()?;
     let workspace = parent.path().join("loaded");
     populate_loaded_workspace(&workspace)?;
-    let mut server = MeasuredServer::spawn(&workspace)?;
-    let cold_report = server.wait_files(|count| count >= MIN_LOADED_FILES)?;
+    let mut server = DirectLspServer::spawn_clean_env(&workspace)?;
+    let cold_report = wait_files(&mut server, |count| count >= MIN_LOADED_FILES)?;
     ensure!(
         !report_clusters(&cold_report)?.is_empty(),
         "expected clusters"
     );
-    let cold = server.footprint_bytes();
-    let start_gen = server.current_generation()?;
+    let cold = footprint_bytes(&server);
+    let (start_gen, _) = server.generation_and_buffers()?;
     run_saved_edits(&mut server, &workspace, start_gen)?;
-    let after_edits = server.footprint_bytes();
+    let after_edits = footprint_bytes(&server);
     let post_withdraw = withdraw_and_measure(&mut server, &workspace, parent.path())?;
     Ok(FootprintSamples {
         fresh,
@@ -254,17 +176,17 @@ fn measure_loaded_edit_withdraw_cycle(fresh: Option<u64>) -> Result<FootprintSam
 
 /// Moves the copied corpus out of `workspace` and measures the settled footprint.
 fn withdraw_and_measure(
-    server: &mut MeasuredServer,
+    server: &mut DirectLspServer,
     workspace: &Path,
     parent: &Path,
 ) -> Result<Option<u64>> {
     fs::rename(workspace.join(CORPUS_DIR), parent.join("withdrawn"))?;
-    let shrunk_report = server.wait_files(|count| count == SINGLE_FILE_COUNT)?;
+    let shrunk_report = wait_files(server, |count| count == SINGLE_FILE_COUNT)?;
     ensure!(
         report_clusters(&shrunk_report)?.is_empty(),
         "withdrawn single-file corpus must report zero duplicate clusters"
     );
-    Ok(server.footprint_bytes())
+    Ok(footprint_bytes(server))
 }
 
 #[test]
