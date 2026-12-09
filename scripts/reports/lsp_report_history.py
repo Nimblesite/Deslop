@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+import time
 
 from idle_churn import request, send, wait_for
 from lsp_heap_return import CORPUS, DEADLINE, archive, running, snapshot
@@ -14,16 +15,30 @@ HISTORY_GENERATIONS = 8
 REPORT_BUDGET = 2
 
 
-def apply_edit(session, uri, source, version):
+def confirmed_generation(session, file, version, previous):
+    """Read generation and buffer version together, even if notifications arrive late."""
     child, messages, observed, _ = session
+    deadline = time.monotonic() + DEADLINE
+    while (remaining := deadline - time.monotonic()) > 0:
+        send(child.stdin, "deslop/reportDelta", {"since_generation": previous}, 50)
+        reply = wait_for(messages, lambda m: m.get("id") == 50, observed, remaining)
+        observed.clear()
+        if "error" in reply:
+            raise RuntimeError(reply["error"])
+        delta = reply["result"] or {}
+        if {"path": str(file), "version": version} in delta.get("analysed_buffers", []):
+            return delta["to_generation"]
+    raise TimeoutError(f"The server did not confirm editor version {version}")
+
+
+def apply_edit(session, file, source, version, previous):
+    child = session[0]
     text = source + f"\npub fn history_probe() -> usize {{ {version % 3} }}\n"
     send(child.stdin, "textDocument/didChange", {
-        "textDocument": {"uri": uri, "version": version},
+        "textDocument": {"uri": file.as_uri(), "version": version},
         "contentChanges": [{"text": text}],
     })
-    notice = wait_for(messages, lambda m: m.get("method") == "deslop/reportChanged", observed, DEADLINE)
-    observed.clear()
-    return notice["params"]["generation"]
+    return confirmed_generation(session, file, version, previous)
 
 
 def profile(binary, root, revision):
@@ -35,11 +50,11 @@ def profile(binary, root, revision):
         send(child.stdin, "textDocument/didOpen", {
             "textDocument": {"uri": uri, "languageId": "rust", "version": 1, "text": source},
         })
-        request(child, messages, "deslop/reportGet", 10, observed, DEADLINE)
+        generation = confirmed_generation(session, file, 1, 0)
         generations = []
         samples = []
         for edit in range(1, HISTORY_GENERATIONS + 2):
-            generation = apply_edit(session, uri, source, edit + 1)
+            generation = apply_edit(session, file, source, edit + 1, generation)
             if generations and generation <= generations[-1]:
                 raise RuntimeError("The editor did not commit a new report generation")
             generations.append(generation)
