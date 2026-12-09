@@ -81,7 +81,7 @@ An editor-protocol run on the Deslop corpus sent `didOpen` and 16 `didChange` me
 
 ## Reproduce the regressions
 
-The test ran on macOS 26.7.1 arm64 with 36 GiB RAM. The default run fails on the named VSIX. The second run enables the diagnostic control. Inputs come from Deslop Git objects. The test reads `footprint --noCategories -f bytes` and `heap -s`. The separate allocation-site profile enabled `MallocStackLogging=lite` and used `malloc_history -allBySize`, `vmmap -stacks` and `leaks`.
+The test ran on macOS 26.7.1 arm64 with 36 GiB RAM. The first two commands reproduce the history and physical-footprint failures on the named VSIX. The final command enables the allocator control for the footprint test. Inputs come from Deslop Git objects. The test reads `footprint --noCategories -f bytes` and `heap -s`. The separate allocation-site profile enabled `MallocStackLogging=lite` and used `malloc_history -allBySize`, `vmmap -stacks` and `leaks`.
 
 ```sh
 binary="$HOME/.vscode/extensions/nimblesite.deslop-live-0.52.2-darwin-arm64/bin/darwin-arm64/deslop-lsp"
