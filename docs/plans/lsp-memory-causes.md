@@ -29,8 +29,8 @@ keeps it ruled out. Each entry retains its reproducer and guard. Portable owners
 | ID | Candidate | Evidence | Status |
 |---|---|---|---|
 | [LIVE-CPU-CAUSE-COLD-PASS] | Cold pass on a 1.4k-file Flutter tree runs 7+ cores for 20+ minutes | Measured under `MallocStackLogging`, which inflates cost; unmeasured without it against v0.43.0 | 🔴 |
-| [LIVE-CPU-CAUSE-EDIT-PASS] | Every `didChange` runs a full incremental pass under the session lock, with no coalescing | Same design in v0.43.0; DeslopAntigravity3 measured 2–5 s per keystroke pass and is adding a red test plus coalescing in `server/stdio.rs` | 🔴 |
-| [LIVE-CPU-CAUSE-DELTA-RESTAR] | `delta.rs` restar clears and resets about 1M unchanged pairs on a one-line edit | Found by DeslopAntigravity3; red test and fix in progress | 🔴 |
+| [LIVE-CPU-CAUSE-EDIT-PASS] | Every queued `didChange` ran its own full pass | RED `870bdd69`: 12 queued edits ran 12 passes (limit 4); fixed by `d2d59ad8` coalescing; guard `open_buffers::coalescing::queued_did_change_burst_coalesces_passes_while_preserving_final_version` GREEN | ✅ |
+| [LIVE-CPU-CAUSE-DELTA-RESTAR] | A one-line edit re-starred unchanged peers in shared LSH buckets | RED `c64b93e4`: `lsh_scanned` 6,620 (3 peers) → 23,036 (12 peers); fixed by `820f0b10` with a Kani soundness proof; guard `live_edit_cost::editing_a_file_in_a_shared_bucket_does_not_scale_lsh_scans_with_unchanged_peers` GREEN | ✅ |
 | [LIVE-CPU-CAUSE-DOUBLE-SAVE] | A save is analysed by the watcher and again by `didChangeWatchedFiles` | The second event re-parses one file, finds identical source bytes and returns `Untouched`: no render; guarded by `issue_299_no_op_pass_skips_rerender::unchanged_analysed_file_does_not_publish_new_generation` | ✅ |
 
 ## Report-size coverage
@@ -48,3 +48,5 @@ DeslopClaude3 re-ran both macOS gates on 2026-12-09, one server at a time:
 |---|---|---|
 | `scripts/reports/lsp_report_history.py` | FAIL: live growth 1,381,600 B, budget 278,122 B | PASS: live growth 79,376 B, budget 278,128 B |
 | `scripts/reports/lsp_heap_return.py` | FAIL: 56,251,680 live bytes released, 86,360,256 physical bytes above baseline | PASS: 52,703,232 live bytes released, 1,458,392 physical bytes above baseline |
+
+After both CPU fixes, `memory_live` stays 20/20 green (DeslopClaude3 re-run on `d2d59ad8`).
