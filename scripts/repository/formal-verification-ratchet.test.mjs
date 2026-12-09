@@ -28,6 +28,7 @@ function stageCopy() {
     "proofs/lean-toolchain",
     "proofs/RecoveryIndex.lean",
     "proofs/LiveHistory.lean",
+    "proofs/LiveDispatch.lean",
     "proofs/CheckAxioms.lean",
     "crates/deslop-index/src",
   ]) {
@@ -55,6 +56,10 @@ test("[LIVE-DELTA-HISTORY] removing the memory proof module fails both pinned ob
     assert.deepEqual(verify(), []);
     rmSync(join(dir, "proofs/LiveHistory.lean"));
     assert.deepEqual(verify(), expected);
+    rmSync(join(dir, "proofs/LiveDispatch.lean"));
+    assert.ok(checkRatchet(dir, { checkMergeBase: false }).failures.includes(
+      "Missing ratcheted Lean theorem: dispatch_bounded_ordered",
+    ));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
