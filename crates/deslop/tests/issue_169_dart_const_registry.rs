@@ -10,16 +10,12 @@
 use std::{fmt::Write as _, fs};
 
 use anyhow::Result;
-use serde_json::Value;
 
-use crate::common::{
-    scan_dir::{report_path, temp_scan_dir},
-    *,
-};
+use crate::common::{scan_dir::temp_scan_dir, *};
 
 #[test]
 fn dart_const_constructor_registry_is_hidden() -> Result<()> {
-    let (tmp, src) = temp_scan_dir("src")?;
+    let (_tmp, src) = temp_scan_dir("src")?;
 
     // An icon-table-style const registry: every entry is a static const
     // initialised by a constructor call with named arguments, differing
@@ -52,30 +48,15 @@ fn dart_const_constructor_registry_is_hidden() -> Result<()> {
         format!("class ScorerB {{\n{method}}}\n"),
     )?;
 
-    let report = report_path(tmp.path());
-    let mut cmd = deslop_cmd(&src, &tmp.path().join("report"))?;
-    let _assertion = cmd
-        .args([
-            "--min-nodes",
-            "30",
-            "--embeddings",
-            "off",
-            "--notext",
-            "--nohtml",
-        ])
-        .assert()
-        .success();
-
-    let body = fs::read_to_string(&report)?;
-    let json: Value = serde_json::from_str(&body)?;
+    let json = run_report(&src, 30)?;
     assert!(
         report_spans(&json, "scorer_a.dart", "scorer_b.dart"),
-        "positive control: the duplicated score() method must still cluster: {body}"
+        "positive control: the duplicated score() method must still cluster: {json:#}"
     );
     assert!(
         !report_touches(&json, "icons.dart"),
         "a const data registry (sibling static-const constructor calls) must \
-         not rank as duplication: {body}"
+         not rank as duplication: {json:#}"
     );
     Ok(())
 }

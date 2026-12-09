@@ -10,16 +10,12 @@
 use std::fs;
 
 use anyhow::Result;
-use serde_json::Value;
 
-use crate::common::{
-    scan_dir::{report_path, temp_scan_dir},
-    *,
-};
+use crate::common::{scan_dir::temp_scan_dir, *};
 
 #[test]
 fn deeply_nested_dart_file_is_skipped_not_crashed() -> Result<()> {
-    let (tmp, src) = temp_scan_dir("src")?;
+    let (_tmp, src) = temp_scan_dir("src")?;
 
     // Pathological: a 5000-deep nested collection literal. Before the fix
     // this overflowed the stack and aborted the process with SIGABRT.
@@ -33,26 +29,11 @@ fn deeply_nested_dart_file_is_skipped_not_crashed() -> Result<()> {
     fs::write(src.join("alpha.dart"), helper)?;
     fs::write(src.join("beta.dart"), helper)?;
 
-    let report = report_path(tmp.path());
-    let mut cmd = deslop_cmd(&src, &tmp.path().join("report"))?;
-    let _assertion = cmd
-        .args([
-            "--min-nodes",
-            "5",
-            "--embeddings",
-            "off",
-            "--notext",
-            "--nohtml",
-        ])
-        .assert()
-        .success();
-
-    let body = fs::read_to_string(&report)?;
-    let json: Value = serde_json::from_str(&body)?;
+    let json = run_report(&src, 5)?;
     assert!(
         !clusters(&json).is_empty(),
         "the duplicated alpha/beta helper must still cluster after the \
-         deep file is skipped: {body}"
+         deep file is skipped: {json:#}"
     );
     Ok(())
 }

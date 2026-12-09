@@ -37,6 +37,7 @@ use super::{
     fixture, metric_field, occurrence_files, occurrence_is_hidden, occurrences, per_file_metrics,
     row_for_path, run_report,
     signals::{assert_no_pair_surface_on_cluster, signal_dump},
+    summaries_where,
     verdict::{duplicated_loc, percent_of},
     visible_cluster_lines, Result,
 };
@@ -329,6 +330,21 @@ pub(crate) fn run_suppressed_pin(case: &SuppressedPinCase<'_>) -> Result<Value> 
     let report = run_report(&fixture(case.fixture_name), case.min_nodes)?;
     assert_suppressed_family(&report, case.label, &case.pin)?;
     Ok(report)
+}
+
+/// Scans `fixture_name` at `min_nodes` and asserts no published cluster summary
+/// matches `predicate`, failing with `reason`.
+pub(crate) fn assert_no_matching_summaries(
+    fixture_name: &str,
+    min_nodes: u32,
+    predicate: impl Fn(&str) -> bool,
+    reason: &str,
+) -> Result<()> {
+    let scan_root = fixture(fixture_name);
+    let report = run_report(&scan_root, min_nodes)?;
+    let offenders = summaries_where(&report, &scan_root, predicate)?;
+    assert!(offenders.is_empty(), "{reason}: {offenders:#?}");
+    Ok(())
 }
 
 /// Asserts every half of the contract: the family hidden per file and
