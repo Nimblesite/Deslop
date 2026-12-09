@@ -309,8 +309,8 @@ impl SourceBook {
             }
             BandRestarAction::FullRestar => {
                 self.restar(corpus, builder, source, group, &|members, emit| {
-                    emit_sorted_star(members, emit)
-                })
+                    emit_sorted_star(members, emit);
+                });
             }
         }
     }
