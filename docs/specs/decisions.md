@@ -48,7 +48,7 @@ The old surface grew by accretion: overlapping report slicers and duplicate path
 
 ### [DECISION-ALLOCATOR] `deslop-lsp` runs on the system allocator
 
-**Decided 2026-12-07:** mimalloc is removed. The owner's rule allows a custom allocator only when performance needs one, and the measurement below shows it does not. The live heap holds flat under the system allocator, so nothing leaks. The 0.2–0.4 GB gap in footprint is freed memory the system allocator keeps cached, charged to the process, until the machine needs it back ([LIVE-SCHEDULER-HEAP-RETURN]). That is memory the server no longer uses, not memory it needs.
+**Decided 2026-12-07 (updated 2026-12-09):** mimalloc is removed. The owner's rule allows a custom allocator only when performance needs one, and the measurement below (plus the 14-release bisect v0.43–v0.52.2) shows it does not — mimalloc releases v0.47–v0.52.1 stranded 196–283 MiB of physical pages after corpus withdrawal. On macOS, Darwin's default `xzone` system allocator also defers returning empty `MALLOC_SMALL`/`MALLOC_LARGE` segments unless `MallocSpaceEfficient=1` is active; `deslop-lsp` therefore enables `MallocSpaceEfficient=1` via in-place `exec` at stdio startup when unset ([LIVE-SCHEDULER-HEAP-RETURN]), keeping the system allocator with zero replacement allocator crates while returning empty segments immediately to the OS.
 
 **Measured on 0.52.0** with `scripts/reports/lsp_footprint.py`: nine saved edits on a 5,193-file corpus, two runs per allocator.
 

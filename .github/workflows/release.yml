@@ -237,6 +237,17 @@ jobs:
       - name: Build release binaries
         run: cargo build --release --locked --target ${{ matrix.target }} -p deslop -p deslop-lsp -p deslop-mcp
 
+      # [LIVE-DELTA-HISTORY] [LIVE-SCHEDULER-HEAP-RETURN] Measure the same
+      # native binary that this leg packages, before publishing any artifacts.
+      - name: Verify macOS editor memory retention
+        if: matrix.artifact_name == 'macos-arm64'
+        env:
+          LSP_BINARY: target/${{ matrix.target }}/release/deslop-lsp
+          MallocNanoZone: "0"
+        run: |
+          env -u MallocSpaceEfficient python3 scripts/reports/lsp_heap_return.py --binary "$LSP_BINARY"
+          env -u MallocSpaceEfficient python3 scripts/reports/test_lsp_memory.py -v
+
       # Shipwright binary version contract (DTK-MIG-DESLOP-CI-GATES, #41).
       # Skipped for cross-compiled targets because the foreign-arch binary
       # cannot execute on the runner; native targets cover the

@@ -37,6 +37,7 @@ impl SignatureSegment {
     pub fn from_signatures(signatures: Vec<Signature>) -> Self {
         let mut segment = Self::default();
         segment.extend(signatures);
+        segment.shrink_to_fit();
         segment
     }
 
@@ -70,21 +71,28 @@ impl SignatureSegment {
         (0..self.ids.len()).filter_map(|within| self.get(within))
     }
 
-    /// Appends `signatures` after the last record.
+    /// Appends `signatures` after the last record using amortised growth.
+    /// Callers merging a shard call [`Self::shrink_to_fit`] once the shard closes,
+    /// avoiding O(files * pool) reallocations and lookup rehashes on cold builds.
     pub fn extend(&mut self, signatures: Vec<Signature>) {
-        let end = self.ids.len();
-        self.splice(end, signatures);
+        self.ids.reserve(signatures.len());
+        for signature in signatures {
+            let id = self.intern(&signature);
+            self.ids.push(id);
+        }
     }
 
     /// Inserts `signatures` before the record at `within`.
     ///
-    /// The pool takes room for exactly the incoming run and hands back what
-    /// the shared signatures left unused, so its capacity follows its
-    /// contents and never the order edits arrived in
-    /// ([LIVE-SCHEDULER-HEAP-STEADY]).
+    /// Counts genuinely new signatures before touching `pool` so an edit
+    /// reusing existing shapes allocates nothing, and new shapes take exact
+    /// room without doubling `pool` ([LIVE-SCHEDULER-HEAP-STEADY]).
     pub fn splice(&mut self, within: usize, signatures: Vec<Signature>) {
         let held = self.pool.len();
-        self.pool.reserve_exact(signatures.len());
+        let unseen = self.count_unseen(&signatures);
+        if unseen > 0 {
+            self.pool.reserve_exact(unseen);
+        }
         let ids: Vec<u32> = signatures
             .into_iter()
             .map(|signature| self.intern(&signature))
@@ -92,7 +100,23 @@ impl SignatureSegment {
         let at = within.min(self.ids.len());
         self.ids.reserve_exact(ids.len());
         drop(self.ids.splice(at..at, ids));
-        self.pool.shrink_to_fit();
+        self.reclaim_after_splice(held);
+    }
+
+    /// Counts incoming signatures not already present in `pool`.
+    fn count_unseen(&self, signatures: &[Signature]) -> usize {
+        signatures
+            .iter()
+            .filter(|signature| self.find(digest(signature), signature).is_none())
+            .count()
+    }
+
+    /// Reclaims excess capacity introduced by [`Self::splice`] without
+    /// rehashing `lookup` when no distinct signature was added.
+    fn reclaim_after_splice(&mut self, held: usize) {
+        if self.pool.capacity() > self.pool.len() {
+            self.pool.shrink_to_fit();
+        }
         if self.pool.len() > held {
             self.lookup.shrink_to_fit();
         }
@@ -108,16 +132,21 @@ impl SignatureSegment {
         self.ids.shrink_to_fit();
     }
 
-    /// The pool position of `signature`, storing it when it is new.
-    fn intern(&mut self, signature: &Signature) -> u32 {
-        let key = digest(signature);
-        let known = self.lookup.get(&key).copied().filter(|&id| {
+    /// Existing pool position for `signature` under `key`, if already stored.
+    fn find(&self, key: u64, signature: &Signature) -> Option<u32> {
+        self.lookup.get(&key).copied().filter(|&id| {
             usize::try_from(id)
                 .ok()
                 .and_then(|slot| self.pool.get(slot))
                 .is_some_and(|stored| stored == signature)
-        });
-        known.unwrap_or_else(|| self.store(key, signature))
+        })
+    }
+
+    /// The pool position of `signature`, storing it when it is new.
+    fn intern(&mut self, signature: &Signature) -> u32 {
+        let key = digest(signature);
+        self.find(key, signature)
+            .unwrap_or_else(|| self.store(key, signature))
     }
 
     /// Stores a signature the pool does not hold and returns its position.
@@ -137,20 +166,30 @@ impl SignatureSegment {
         if remap.iter().all(Option::is_some) {
             return;
         }
+        self.retain_live_pool(&remap);
+        self.remap_ids(&remap);
+        self.pool.shrink_to_fit();
+        self.reindex();
+    }
+
+    /// Keeps only pool entries marked live in `remap`, preserving order.
+    fn retain_live_pool(&mut self, remap: &[Option<u32>]) {
         let mut slot = 0_usize;
         self.pool.retain(|_| {
             let live = remap.get(slot).is_some_and(Option::is_some);
             slot = slot.saturating_add(1);
             live
         });
+    }
+
+    /// Updates record pool indices through `remap` after dead slots drop.
+    fn remap_ids(&mut self, remap: &[Option<u32>]) {
         for id in &mut self.ids {
             let moved = usize::try_from(*id)
                 .ok()
                 .and_then(|old| remap.get(old).copied());
             *id = moved.flatten().unwrap_or(*id);
         }
-        self.pool.shrink_to_fit();
-        self.reindex();
     }
 
     /// For each pool position, its position once dead ones are dropped;
@@ -189,6 +228,18 @@ impl SignatureSegment {
         self.pool.shrink_to_fit();
         self.ids.shrink_to_fit();
         self.lookup.shrink_to_fit();
+    }
+
+    #[cfg(test)]
+    /// Current backing capacity of `pool`, for amortised-growth tests.
+    pub(super) fn pool_capacity(&self) -> usize {
+        self.pool.capacity()
+    }
+
+    #[cfg(test)]
+    /// Backing pointer of `pool`, for zero-reallocation tests.
+    pub(super) fn pool_ptr(&self) -> *const Signature {
+        self.pool.as_ptr()
     }
 }
 

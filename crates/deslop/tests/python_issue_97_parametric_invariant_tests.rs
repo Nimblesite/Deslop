@@ -8,20 +8,14 @@
 //! that vary only by enum-style identifier access (`X.K8S` vs
 //! `X.DOCKER`) inside `test_*` functions must be dropped.
 
-use crate::common::*;
+use crate::common::{negative_pin::assert_no_matching_summaries, *};
 
 #[test]
 fn parametric_enum_invariant_tests_do_not_cluster() -> Result<()> {
-    let scan_root = fixture("python-issue-97-parametric-invariant-tests");
-    let report = run_report(&scan_root, 4)?;
-    let offenders = summaries_where(&report, &scan_root, |text| {
-        text.contains("register_host(") || text.contains("register_dispatcher(")
-    })?;
-    assert!(
-        offenders.is_empty(),
-        "`test_register_<variant>` bodies varying only by enum member \
-         access must not surface as duplicates — each test name is its \
-         own spec assertion: {offenders:#?}"
-    );
-    Ok(())
+    assert_no_matching_summaries(
+        "python-issue-97-parametric-invariant-tests",
+        4,
+        |text| text.contains("register_host(") || text.contains("register_dispatcher("),
+        "`test_register_<variant>` bodies varying only by enum member access must not surface as duplicates — each test name is its own spec assertion",
+    )
 }

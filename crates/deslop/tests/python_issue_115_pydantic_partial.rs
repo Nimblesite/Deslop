@@ -7,20 +7,14 @@
 //! as a cluster after identifier normalisation. The cluster filter
 //! must drop those `*Create` / `*Update` mirrors.
 
-use crate::common::*;
+use crate::common::{negative_pin::assert_no_matching_summaries, *};
 
 #[test]
 fn pydantic_create_update_mirrors_do_not_cluster() -> Result<()> {
-    let scan_root = fixture("python-issue-115-pydantic-partial");
-    let report = run_report(&scan_root, 4)?;
-    let offenders = summaries_where(&report, &scan_root, |text| {
-        text.contains("BaseModel") || text.contains("| None = None")
-    })?;
-    assert!(
-        offenders.is_empty(),
-        "Pydantic `*Create` / `*Update` partial-mirror pairs must not \
-         surface as duplicate logic — the mirror is mandated by the \
-         framework: {offenders:#?}"
-    );
-    Ok(())
+    assert_no_matching_summaries(
+        "python-issue-115-pydantic-partial",
+        4,
+        |text| text.contains("BaseModel") || text.contains("| None = None"),
+        "Pydantic `*Create` / `*Update` partial-mirror pairs must not surface as duplicate logic — the mirror is mandated by the framework",
+    )
 }

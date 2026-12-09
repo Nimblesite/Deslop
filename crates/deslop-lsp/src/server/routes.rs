@@ -12,47 +12,102 @@ use lsp_types::{
         CodeActionRequest, CodeActionResolveRequest, CodeLensRequest, DocumentDiagnosticRequest,
         ExecuteCommand, Initialize, Request, Shutdown,
     },
+    ExecuteCommandParams,
 };
 use lspkit_server::{CancellationToken, Dispatcher, HandlerResult};
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
+use tokio::sync::{Semaphore, SemaphorePermit};
 
 use crate::{
     backend::LspBackend,
-    custom_methods as custom,
+    commands, custom_methods as custom,
     jsonrpc::{internal_error, invalid_params, request_cancelled, LspResult},
 };
 
-/// Registers `$handler` for `$method`: params are read as the handler's
-/// parameter type and a cancelled request stops waiting on its work. The
-/// `read` form is for handlers that answer from a snapshot without waiting
-/// and cannot fail; `open` is `initialize`, which can.
+/// Heavy report/session requests answered at once; the rest wait their turn
+/// inside [`answer`] so they stay cancellable and never starve immediate
+/// control or snapshot reads ([LSP-TRANSPORT-DISPATCH], [LIVE-COLD-START]).
+const REQUEST_CONCURRENCY: usize = 4;
+
+/// Registers `$handler` for `$method`:
+/// - default: awaits the first report, acquires a concurrency permit inside
+///   [`answer`] (cancellable while waiting), then runs the async handler.
+/// - `command`: like default, but only awaits the first report for commands
+///   that read report state so `refreshReport` can recover after a failed scan.
+/// - `fast`: async handler that neither needs the first report nor a permit.
+/// - `read`: lock-free snapshot read; never blocks or fails during cold start.
+/// - `open`: `initialize`, fallible without report wait or permit.
 macro_rules! route {
-    ($dispatcher:expr, $backend:expr, $method:expr, $handler:path) => {
-        route!(@register $dispatcher, $backend, $method, |backend, params| {
+    ($dispatcher:expr, $backend:expr, $permits:expr, $method:expr, $handler:path) => {
+        route!(@register $dispatcher, $backend, $permits, $method, |backend, permits, params| {
+            let parsed = parse(params)?;
+            await_first_report(backend).await?;
+            let permit = acquire_permit(&permits).await?;
+            let result = $handler(backend, parsed).await;
+            drop(permit);
+            result
+        })
+    };
+    (command $dispatcher:expr, $backend:expr, $permits:expr, $method:expr, $handler:path) => {
+        route!(@register $dispatcher, $backend, $permits, $method, |backend, permits, params| {
+            let parsed: ExecuteCommandParams = parse(params)?;
+            if commands::requires_first_report(&parsed.command) {
+                await_first_report(backend).await?;
+            }
+            let permit = acquire_permit(&permits).await?;
+            let result = $handler(backend, parsed).await;
+            drop(permit);
+            result
+        })
+    };
+    (fast $dispatcher:expr, $backend:expr, $permits:expr, $method:expr, $handler:path) => {
+        route!(@register $dispatcher, $backend, $permits, $method, |backend, _permits, params| {
             $handler(backend, parse(params)?).await
         })
     };
-    (read $dispatcher:expr, $backend:expr, $method:expr, $handler:path) => {
-        route!(@register $dispatcher, $backend, $method, |backend, params| {
+    (read $dispatcher:expr, $backend:expr, $permits:expr, $method:expr, $handler:path) => {
+        route!(@register $dispatcher, $backend, $permits, $method, |backend, _permits, params| {
             Ok($handler(backend, &parse(params)?))
         })
     };
-    (open $dispatcher:expr, $backend:expr, $method:expr, $handler:path) => {
-        route!(@register $dispatcher, $backend, $method, |backend, params| {
+    (open $dispatcher:expr, $backend:expr, $permits:expr, $method:expr, $handler:path) => {
+        route!(@register $dispatcher, $backend, $permits, $method, |backend, _permits, params| {
             $handler(backend, &parse(params)?)
         })
     };
-    (@register $dispatcher:expr, $backend:expr, $method:expr, |$held:ident, $params:ident| $body:block) => {{
+    (@register $dispatcher:expr, $backend:expr, $permits:expr, $method:expr, |$held:ident, $sem:ident, $params:ident| $body:block) => {{
         let backend = Arc::clone($backend);
+        let permits = Arc::clone($permits);
         $dispatcher.register($method, move |$params: Value, cancel: CancellationToken| {
             let backend = Arc::clone(&backend);
+            let $sem = Arc::clone(&permits);
             async move {
                 let $held: &LspBackend = &backend;
                 answer(cancel, async $body).await
             }
         });
     }};
+}
+
+/// Waits for the first measured report on custom LSP report queries
+/// ([LIVE-COLD-START]). Additive snapshot reads bypass this gate and answer
+/// immediately from the published snapshot ([LSP-NON-INTERFERENCE-NONBLOCKING]).
+async fn await_first_report(backend: &LspBackend) -> LspResult<()> {
+    backend
+        .service()
+        .wait_first_report()
+        .await
+        .map_err(internal_error)
+}
+
+/// Acquires one concurrency slot inside [`answer`] so queued requests remain
+/// cancellable via `$/cancelRequest` ([LSP-TRANSPORT-DISPATCH]).
+async fn acquire_permit(permits: &Semaphore) -> LspResult<SemaphorePermit<'_>> {
+    permits
+        .acquire()
+        .await
+        .map_err(|_| internal_error("request concurrency limiter closed"))
 }
 
 /// Requests answered from the published report snapshot. They never wait
@@ -71,27 +126,30 @@ pub(super) fn reads_snapshot(method: &str) -> bool {
 
 /// Registers every request Deslop answers.
 pub(super) fn register(dispatcher: &Dispatcher, backend: &Arc<LspBackend>) {
-    register_standard(dispatcher, backend);
-    register_reports(dispatcher, backend);
-    register_session(dispatcher, backend);
+    let permits = Arc::new(Semaphore::new(REQUEST_CONCURRENCY));
+    register_standard(dispatcher, backend, &permits);
+    register_reports(dispatcher, backend, &permits);
+    register_session(dispatcher, backend, &permits);
 }
 
 /// The base-protocol requests ([LSP-CAPABILITIES]).
-fn register_standard(dispatcher: &Dispatcher, backend: &Arc<LspBackend>) {
+fn register_standard(dispatcher: &Dispatcher, backend: &Arc<LspBackend>, permits: &Arc<Semaphore>) {
     use LspBackend as Backend;
-    route!(open dispatcher, backend, Initialize::METHOD, Backend::initialize);
-    route!(read dispatcher, backend, DocumentDiagnosticRequest::METHOD, Backend::diagnostic);
-    route!(read dispatcher, backend, CodeActionRequest::METHOD, Backend::code_action);
-    route!(read dispatcher, backend, CodeLensRequest::METHOD, Backend::code_lens);
+    route!(open dispatcher, backend, permits, Initialize::METHOD, Backend::initialize);
+    route!(read dispatcher, backend, permits, DocumentDiagnosticRequest::METHOD, Backend::diagnostic);
+    route!(read dispatcher, backend, permits, CodeActionRequest::METHOD, Backend::code_action);
+    route!(read dispatcher, backend, permits, CodeLensRequest::METHOD, Backend::code_lens);
     route!(
         dispatcher,
         backend,
+        permits,
         CodeActionResolveRequest::METHOD,
         Backend::code_action_resolve
     );
     route!(
-        dispatcher,
+        command dispatcher,
         backend,
+        permits,
         ExecuteCommand::METHOD,
         Backend::execute_command
     );
@@ -102,79 +160,96 @@ fn register_standard(dispatcher: &Dispatcher, backend: &Arc<LspBackend>) {
 }
 
 /// The `deslop/*` report reads ([LSP-CUSTOM-METHODS]).
-fn register_reports(dispatcher: &Dispatcher, backend: &Arc<LspBackend>) {
-    route!(dispatcher, backend, custom::REPORT_GET, custom::report_get);
+fn register_reports(dispatcher: &Dispatcher, backend: &Arc<LspBackend>, permits: &Arc<Semaphore>) {
     route!(
         dispatcher,
         backend,
+        permits,
+        custom::REPORT_GET,
+        custom::report_get
+    );
+    route!(
+        dispatcher,
+        backend,
+        permits,
         custom::REPORT_DELTA,
         custom::report_delta
     );
     route!(
         dispatcher,
         backend,
+        permits,
         custom::REPORT_FOR_FILE,
         custom::report_for_file
     );
     route!(
         dispatcher,
         backend,
+        permits,
         custom::REPORT_FOR_RANGE,
         custom::report_for_range
     );
     route!(
         dispatcher,
         backend,
+        permits,
         custom::CLUSTER_BY_ID,
         custom::cluster_by_id
     );
     route!(
         dispatcher,
         backend,
+        permits,
         custom::PAIR_COMPARE,
         custom::pair_compare
     );
     route!(
         dispatcher,
         backend,
+        permits,
         custom::FIND_SIMILAR,
         custom::find_similar
     );
     route!(
-        dispatcher,
+        fast dispatcher,
         backend,
+        permits,
         custom::REPORT_SCHEMA_DOC,
         custom::report_schema_doc
     );
     route!(
         dispatcher,
         backend,
+        permits,
         custom::VIRTUAL_DOCUMENT,
         custom::virtual_document
     );
 }
 
 /// The `deslop/*` session controls ([LSP-CUSTOM-METHODS]).
-fn register_session(dispatcher: &Dispatcher, backend: &Arc<LspBackend>) {
+fn register_session(dispatcher: &Dispatcher, backend: &Arc<LspBackend>, permits: &Arc<Semaphore>) {
     route!(
-        dispatcher,
+        fast dispatcher,
         backend,
+        permits,
         custom::LIST_MODELS,
         custom::embedding_list_models
     );
     route!(
         dispatcher,
         backend,
+        permits,
         custom::SET_MODEL,
         custom::embedding_set_model
     );
     route!(
         dispatcher,
         backend,
+        permits,
         custom::SESSION_CONFIG,
         custom::session_config
     );
-    route!(dispatcher, backend, custom::CPU_REPORT, custom::cpu_report);
+    route!(fast dispatcher, backend, permits, custom::CPU_REPORT, custom::cpu_report);
 }
 
 /// Applies the part of a notification that must take effect as it is read,

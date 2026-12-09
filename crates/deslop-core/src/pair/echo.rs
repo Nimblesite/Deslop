@@ -71,18 +71,28 @@ pub(crate) struct ExactClones {
 }
 
 impl ExactClones {
-    /// Indexes every Merkle-equal pair of `pairs` that `admits` accepts.
+    /// Indexes every Merkle-equal pair of `pairs` that `admits` accepts,
+    /// building [`CopyFamilies`] only when `with_families` is requested.
     fn index(
         pairs: &[CandidatePair],
         fingerprints: &[Fingerprint],
+        with_families: bool,
         admits: impl Fn(&Fingerprint, &Fingerprint) -> bool,
     ) -> Self {
+        let families = if with_families {
+            CopyFamilies::new(
+                admitted_pair_indices(pairs, fingerprints, &admits),
+                fingerprints,
+            )
+        } else {
+            CopyFamilies::empty()
+        };
         Self {
             by_files: exact_clones_by_files(pairs, fingerprints, &admits)
                 .into_iter()
                 .map(|(key, clones)| (key, nested(clones)))
                 .collect(),
-            families: CopyFamilies::new(admitted_endpoints(pairs, fingerprints, &admits)),
+            families,
         }
     }
 
@@ -93,7 +103,7 @@ impl ExactClones {
         fingerprints: &[Fingerprint],
         scopes: &DeclarationScopes<'_, L>,
     ) -> Self {
-        Self::index(pairs, fingerprints, |left, right| {
+        Self::index(pairs, fingerprints, false, |left, right| {
             left.file_id != right.file_id
                 && scopes.aligned_function_run(left)
                 && scopes.aligned_function_run(right)
@@ -103,7 +113,7 @@ impl ExactClones {
     /// The exact clones of one file — the shared interior a same-file
     /// rescue is measured against ([FUSED-SHARED-SUBTREE-SAME-FILE]).
     pub(crate) fn within_one_file(pairs: &[CandidatePair], fingerprints: &[Fingerprint]) -> Self {
-        Self::index(pairs, fingerprints, |left, right| {
+        Self::index(pairs, fingerprints, true, |left, right| {
             left.file_id == right.file_id
         })
     }
@@ -200,6 +210,18 @@ fn exact_clones_by_files(
         });
     }
     by_files
+}
+
+/// The fingerprint indices of every Merkle-equal pair that `admits` accepts.
+fn admitted_pair_indices<'a>(
+    pairs: &'a [CandidatePair],
+    fingerprints: &'a [Fingerprint],
+    admits: &'a impl Fn(&Fingerprint, &Fingerprint) -> bool,
+) -> impl Iterator<Item = (usize, usize)> + 'a {
+    pairs.iter().filter_map(move |pair| {
+        let (left, right) = endpoint_pair(fingerprints, pair.left, pair.right)?;
+        (left.hash == right.hash && admits(left, right)).then_some((pair.left, pair.right))
+    })
 }
 
 /// The endpoints of every Merkle-equal pair that `admits` accepts.

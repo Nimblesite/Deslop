@@ -22,23 +22,6 @@ const CONTROL_NODES: u64 = 39;
 const CONTROL_START: u64 = 1;
 const CONTROL_END: u64 = 10;
 
-fn cluster_occurrence_paths(cluster: &Value) -> Vec<String> {
-    cluster
-        .get("occurrences")
-        .and_then(Value::as_array)
-        .map_or_else(Vec::new, |values| {
-            values
-                .iter()
-                .filter_map(|occurrence| {
-                    occurrence
-                        .get("path")
-                        .and_then(Value::as_str)
-                        .map(str::to_owned)
-                })
-                .collect()
-        })
-}
-
 #[test]
 fn rust_iter_map_collect_idiom_does_not_cluster_across_unrelated_types() -> Result<()> {
     let report = run_report(
@@ -47,11 +30,7 @@ fn rust_iter_map_collect_idiom_does_not_cluster_across_unrelated_types() -> Resu
     )?;
     let cross_file_clusters: Vec<&Value> = clusters(&report)
         .iter()
-        .filter(|cluster| {
-            let paths = cluster_occurrence_paths(cluster);
-            let distinct: std::collections::BTreeSet<&String> = paths.iter().collect();
-            distinct.len() >= 2
-        })
+        .filter(|cluster| occurrence_path_set(cluster).len() >= 2)
         .collect();
     assert!(
         cross_file_clusters.is_empty(),
@@ -85,7 +64,7 @@ fn assert_control_identity(cluster: &Value) {
         cluster["occurrence_count"].as_u64(),
         Some(CONTROL_OCCURRENCE_COUNT)
     );
-    assert_eq!(cluster_occurrence_paths(cluster), CONTROL_FILES);
+    assert_eq!(occurrence_paths(cluster), CONTROL_FILES);
 }
 
 fn assert_control_occurrences(cluster: &Value) {

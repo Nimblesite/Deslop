@@ -34,6 +34,22 @@ const CONTRACT_REASON: &str = "`LedgerSink` declares the abstract `record_entry`
 /// Every `.py` file in the fixture.
 const FILES_ANALYSED: u64 = 6;
 
+/// The same contract pair and copied pair beside ten padding modules, so
+/// the language has exactly sixteen files: one full chunk of the contract
+/// index build and nothing left over. An index published before that
+/// chunk is read knows no `LedgerSink`, and the contract pair is then
+/// reported as a duplicate ([CLONE-NOISE-POLYMORPHIC-CONTRACT]).
+const SIXTEEN_FILE_FIXTURE: &str = "python-contract-boundary-sixteen-files";
+
+/// Every `.py` file in the sixteen-file fixture.
+const SIXTEEN_FILES_ANALYSED: u64 = 16;
+
+/// Each fixture with the number of files a scan of it analyses.
+const FIXTURES: [(&str, u64); 2] = [
+    (FIXTURE, FILES_ANALYSED),
+    (SIXTEEN_FILE_FIXTURE, SIXTEEN_FILES_ANALYSED),
+];
+
 /// The contract implementation that writes to S3 buckets.
 const S3_SINK: &str = "s3_sink.py";
 
@@ -54,11 +70,14 @@ const CLONE_LAST_LINE: u64 = 14;
 
 #[test]
 fn an_inherited_method_no_base_declares_is_not_a_contract_implementation() -> Result<()> {
-    for min_nodes in MIN_NODE_FLOORS {
+    let cases = FIXTURES
+        .into_iter()
+        .flat_map(|case| MIN_NODE_FLOORS.map(|min_nodes| (case, min_nodes)));
+    for ((fixture, files_analysed), min_nodes) in cases {
         ContractBoundaryCase {
-            fixture: FIXTURE,
+            fixture,
             min_nodes,
-            files_analysed: FILES_ANALYSED,
+            files_analysed,
             contract_pair: [S3_SINK, GCS_SINK],
             contract_reason: CONTRACT_REASON,
             clone_pair: [INVOICE_WORKER, USER_WORKER],

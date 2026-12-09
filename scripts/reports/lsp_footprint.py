@@ -18,22 +18,24 @@ Usage: python3 scripts/reports/lsp_footprint.py --workspace COPY \
 import argparse
 import hashlib
 from pathlib import Path
+import queue
 import re
 import subprocess
 import tempfile
 import time
 
-from idle_churn import ROOT, append_report, boot, close_transport, start_reader
+from idle_churn import ROOT, append_report, boot, close_transport, is_idle, start_reader, wait_for
 
 DEFAULT_EDITS = 30
 DEFAULT_EVERY = 3
-PASS_SECONDS = 12
+PASS_TIMEOUT_SECONDS = 600
 SETTLE_SECONDS = 5
 BOOT_TIMEOUT_SECONDS = 1800
 EXIT_TIMEOUT_SECONDS = 60
 BYTES_PER_MIB = 1024 * 1024
 DEFAULT_REPORT = ROOT / "docs/reports/lsp-footprint.md"
-APPEND = "\npub fn footprint_probe_{edit}() -> usize {{ {edit} }}\n"
+APPEND_RUST = "\npub fn footprint_probe_{edit}() -> usize {{ {edit} }}\n"
+APPEND_DART = "\nint footprintProbe{edit}() => {edit};\n"
 FOOTPRINT = re.compile(r"Physical footprint:\s+(\S+)")
 PEAK = re.compile(r"Physical footprint \(peak\):\s+(\S+)")
 LIVE = re.compile(r"All zones: \d+ nodes \((\d+) bytes\)")
@@ -52,14 +54,32 @@ def sample(pid, label, log):
             logged[-1] if logged else "none")
 
 
-def run_edits(child, args, target, log):
+def append_template(args, target):
+    """Language-appropriate probe function template for `target`."""
+    if args.append is not None:
+        return args.append
+    return APPEND_DART if target.suffix == ".dart" else APPEND_RUST
+
+
+def drain_messages(messages, observed):
+    """Consume any queued notifications before triggering the next edit."""
+    while True:
+        try:
+            observed.append(messages.get_nowait())
+        except queue.Empty:
+            return
+
+
+def run_edits(child, messages, observed, args, target, log):
     """Cold pass, then `--edits` saved edits, sampling every `--every`."""
     original = target.read_text()
+    template = append_template(args, target)
     rows = [sample(child.pid, "cold pass", log)]
     try:
         for edit in range(1, args.edits + 1):
-            target.write_text(original + APPEND.format(edit=edit))
-            time.sleep(PASS_SECONDS)
+            drain_messages(messages, observed)
+            target.write_text(original + template.format(edit=edit))
+            wait_for(messages, is_idle, observed, PASS_TIMEOUT_SECONDS)
             if edit % args.every == 0:
                 time.sleep(SETTLE_SECONDS)
                 rows.append(sample(child.pid, f"edit {edit}", log))
@@ -90,6 +110,7 @@ def arguments():
     parser.add_argument("--label", required=True)
     parser.add_argument("--edits", type=int, default=DEFAULT_EDITS)
     parser.add_argument("--every", type=int, default=DEFAULT_EVERY)
+    parser.add_argument("--append", default=None)
     parser.add_argument("--report", type=Path, default=DEFAULT_REPORT)
     return parser.parse_args()
 
@@ -105,7 +126,7 @@ def main():
     messages, observed, reader = start_reader(child.stdout)
     try:
         boot(child, messages, observed, root=args.workspace, timeout=BOOT_TIMEOUT_SECONDS)
-        rows = run_edits(child, args, args.workspace / args.file, log)
+        rows = run_edits(child, messages, observed, args, args.workspace / args.file, log)
     finally:
         close_transport(child, reader, EXIT_TIMEOUT_SECONDS)
         log_file.close()

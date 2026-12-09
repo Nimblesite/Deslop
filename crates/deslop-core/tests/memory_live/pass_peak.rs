@@ -84,3 +84,154 @@ fn one_edit_pass_borrows_heap_in_proportion_to_the_session() -> Result<()> {
     drop(workspace);
     Ok(())
 }
+
+/// [LIVE-DELTA-HISTORY] Replaying a generation borrows its history, even when
+/// the snapshot carries a large schema that never appears in the delta.
+#[tokio::test]
+async fn delta_replay_borrows_the_historical_snapshot() -> Result<()> {
+    use deslop_core::live::api::LiveApi;
+    use std::sync::Arc;
+
+    const SCHEMA_BYTES: usize = 1024 * 1024;
+    const DELTA_HEAP_BUDGET: usize = SCHEMA_BYTES / 16;
+    let workspace = MeasuredWorkspace::new()?;
+    let service = super::seeded_service(workspace.root())?;
+    let session = service.session();
+    let generation = session.lock().await.generation();
+    let mut snapshot = service.report_get().await;
+    assert_eq!(snapshot.files_analysed, super::RESIDENT_FILES.len() + 1);
+    Arc::make_mut(&mut snapshot).schema_doc = "x".repeat(SCHEMA_BYTES);
+    service.remember_snapshot(generation, snapshot).await;
+    write(workspace.root(), super::EDITED_FILE, super::EDITED)?;
+    super::apply(
+        &mut *session.lock().await,
+        workspace.root(),
+        &[super::EDITED_FILE],
+    )?;
+    let resting = ALLOCATOR.current_usage();
+    ALLOCATOR.reset_peak_usage();
+    let delta = service
+        .report_delta(generation)
+        .await
+        .context("edit delta")?;
+    let borrowed = ALLOCATOR.peak_usage().saturating_sub(resting);
+    assert_eq!(delta.from_generation, generation);
+    assert_eq!(delta.to_generation, generation + 1);
+    assert!(
+        borrowed < DELTA_HEAP_BUDGET,
+        "delta replay allocated {borrowed} bytes"
+    );
+    drop(workspace);
+    Ok(())
+}
+
+/// Starts a genuine cache-backed session with an enlarged report to measure.
+fn large_cached_session(root: &Path, schema_bytes: usize) -> Result<AnalysisSession> {
+    use deslop_core::embedding::EmbeddingMode;
+
+    let session = super::seeded_session(root)?;
+    session.persist_seed_cache();
+    let path = deslop_core::paths::cache_dir(root).join(deslop_core::live::LIVE_REPORT_FILE_NAME);
+    let mut report = (*session.report()).clone();
+    report.schema_doc = "x".repeat(schema_bytes);
+    serde_json::to_writer(std::fs::File::create(path)?, &report)?;
+    AnalysisSession::try_seeded_from_cache(
+        root.to_owned(),
+        MIN_NODES,
+        false,
+        None,
+        std::sync::Arc::new(StubProvider::new()),
+        EmbeddingMode::Off,
+    )
+    .context("reload the large live seed")
+}
+
+/// [LIVE-DELTA-HISTORY] Fixed IDs with larger payloads must keep the same
+/// compact history throughout warm-up, replacement and eviction.
+#[tokio::test]
+async fn history_releases_payloads_on_every_generation() -> Result<()> {
+    use deslop_core::live::api::{LiveApi, DELTA_HISTORY_GENERATIONS};
+
+    let workspace = MeasuredWorkspace::new()?;
+    let service = super::seeded_service(workspace.root())?;
+    let template = service.report_get().await;
+    let resting = ALLOCATOR.current_usage();
+    for index in 0..=DELTA_HISTORY_GENERATIONS * 2 {
+        let generation = u64::try_from(index)?;
+        file_large_payload(&service, &template, generation, PAYLOAD_BYTES).await?;
+        file_large_payload(&service, &template, generation, PAYLOAD_BYTES * 2).await?;
+        let retained = ALLOCATOR.current_usage().saturating_sub(resting);
+        assert!(
+            retained < PAYLOAD_BYTES / 2,
+            "generation {generation} retained {retained} bytes"
+        );
+    }
+    drop(service);
+    drop(workspace);
+    Ok(())
+}
+
+/// Smallest inflated non-ID field. Even one retained field exceeds the budget.
+const PAYLOAD_BYTES: usize = 128 * 1024;
+
+/// Exercise both digest tables and a field omitted from deltas. A Weak probe
+/// catches whole-report ownership and the caller's allocation count catches copies.
+async fn file_large_payload(
+    service: &deslop_core::live::LiveService,
+    template: &deslop_core::Report,
+    generation: u64,
+    bytes: usize,
+) -> Result<()> {
+    use deslop_core::wire_generated::{LiteralFinding, LiteralFindingKind};
+    use std::sync::Arc;
+
+    let mut report = template.clone();
+    report.schema_doc = "s".repeat(bytes);
+    let cluster = report.clusters.first_mut().context("fixture clone")?;
+    let occurrence = cluster
+        .occurrences
+        .first_mut()
+        .context("fixture occurrence")?;
+    occurrence.path = "p".repeat(bytes).into();
+    report.literal_findings.push(LiteralFinding {
+        id: "stable-literal".into(),
+        kind: LiteralFindingKind::MagicLiteral,
+        mass: 1,
+        occurrences: Vec::new(),
+        constant_name: None,
+        literal_value: Some("v".repeat(bytes)),
+        canonical_target: None,
+    });
+    let snapshot = Arc::new(report);
+    let weak = Arc::downgrade(&snapshot);
+    service.remember_snapshot(generation, snapshot).await;
+    assert!(
+        weak.upgrade().is_none(),
+        "generation {generation} kept its full report"
+    );
+    Ok(())
+}
+
+/// [LIVE-SEED-CACHE] Saving a complete live report borrows only a write buffer.
+#[test]
+fn saving_a_live_seed_uses_bounded_heap() -> Result<()> {
+    const SCHEMA_BYTES: usize = 1024 * 1024;
+    const WRITE_HEAP_BUDGET: usize = SCHEMA_BYTES / 8;
+    let workspace = MeasuredWorkspace::new()?;
+    let root = workspace.root();
+    let seeded = large_cached_session(root, SCHEMA_BYTES)?;
+    let resting = ALLOCATOR.current_usage();
+    ALLOCATOR.reset_peak_usage();
+    seeded.persist_seed_cache();
+    let borrowed = ALLOCATOR.peak_usage().saturating_sub(resting);
+    let path = deslop_core::paths::cache_dir(root).join(deslop_core::live::LIVE_REPORT_FILE_NAME);
+    let saved: serde_json::Value =
+        serde_json::from_reader(std::io::BufReader::new(std::fs::File::open(path)?))?;
+    drop(workspace);
+    assert_eq!(saved, serde_json::to_value(seeded.report().as_ref())?);
+    assert!(
+        borrowed < WRITE_HEAP_BUDGET,
+        "saving the seed borrowed {borrowed} bytes"
+    );
+    Ok(())
+}

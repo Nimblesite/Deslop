@@ -23,45 +23,32 @@
 //! compares exact source bytes, and this pin is green by default.
 
 use crate::common::{
-    negative_pin::{assert_suppressed_family, SuppressedFamily},
+    negative_pin::{run_suppressed_pin, SuppressedFamily, SuppressedPinCase},
     *,
 };
 
-/// The three unrelated pytest modules holding the idiom.
-const FAMILY: [&str; 3] = [
-    "test_configs_patch.py",
-    "test_openapi.py",
-    "test_sandbox_coverage.py",
-];
-
-/// The false-negative control staged in this fixture.
-const CONTROL: [&str; 2] = ["control_clone_a.py", "control_clone_b.py"];
-
-/// Duplicated lines the control clone accounts for: eight lines, twice.
-const CONTROL_LOC: u64 = 16;
-
-/// All three pytest modules and both control files.
-const FILES_ANALYSED: u64 = 5;
-
-const FIXTURE: &str = "python-issue-107-chained-dict-assert";
-const LABEL: &str = "gh #107/#103 chained-subscript assertion family";
-const MIN_NODES: u32 = 4;
-
-// Exact suppression contract for the family and its byte-identical control.
-const PIN: SuppressedFamily<'static> = SuppressedFamily {
-    family_files: &FAMILY,
-    control_files: &CONTROL,
-    control_loc: CONTROL_LOC,
-    files_analysed: FILES_ANALYSED,
+/// Exact suppression contract for the three pytest modules and control clone.
+const CASE: SuppressedPinCase<'static> = SuppressedPinCase {
+    fixture_name: "python-issue-107-chained-dict-assert",
+    min_nodes: 4,
+    label: "gh #107/#103 chained-subscript assertion family",
+    pin: SuppressedFamily {
+        family_files: &[
+            "test_configs_patch.py",
+            "test_openapi.py",
+            "test_sandbox_coverage.py",
+        ],
+        control_files: &["control_clone_a.py", "control_clone_b.py"],
+        control_loc: 16,
+        files_analysed: 5,
+    },
 };
 
 // [CLONE-NOISE-PY-DICT-ASSERT] gh #107, gh #103 class 2.
 #[test]
 fn chained_dict_assertions_are_suppressed_while_a_real_clone_survives() -> Result<()> {
-    let scan_root = fixture(FIXTURE);
-    let report = run_report(&scan_root, MIN_NODES)?;
-
-    let offenders = summaries_where(&report, &scan_root, |text| {
+    let report = run_suppressed_pin(&CASE)?;
+    let offenders = summaries_where(&report, &fixture(CASE.fixture_name), |text| {
         text.contains("assert ") && text.contains("][")
     })?;
     assert!(
@@ -69,5 +56,5 @@ fn chained_dict_assertions_are_suppressed_while_a_real_clone_survives() -> Resul
         "chained `assert X[k1][k2]` assertions across unrelated test files \
          must not surface as duplicates: {offenders:#?}"
     );
-    assert_suppressed_family(&report, LABEL, &PIN)
+    Ok(())
 }

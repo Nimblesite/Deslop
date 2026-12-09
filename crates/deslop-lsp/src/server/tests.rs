@@ -22,6 +22,8 @@ use super::{
 };
 use crate::{backend::LspBackend, client::Phase, jsonrpc::LspResult};
 
+mod cold_start;
+
 /// Long enough that reaching it means "never", short enough to fail fast.
 /// Nothing here waits on real work, so a correct implementation resolves
 /// immediately and never spends this.
@@ -56,7 +58,8 @@ struct Editor {
 }
 
 /// A session over an empty workspace, already initialised, with one extra
-/// route that never answers.
+/// route that never answers. Does NOT wait for the first background scan,
+/// so serve-loop and non-blocking snapshot tests also cover cold startup.
 fn session() -> TestResult<(Session, ClientSocket, tempfile::TempDir)> {
     let workspace = tempfile::tempdir()?;
     let root = workspace.path().to_path_buf();
@@ -115,8 +118,24 @@ impl Editor {
     async fn shut_down(&mut self, id: i64) -> TestResult<Message> {
         let request = Message::request(RequestId::Number(id), SHUTDOWN_METHOD, Value::Null);
         self.writer.write_message(&request).await?;
-        Ok(timeout(NEVER, read_message(&mut self.reader)).await??)
+        next_reply(&mut self.reader).await
     }
+}
+
+/// The next frame that is not a server notification. The first pass pushes
+/// `deslop/analysisState` notifications that precede any reply.
+async fn next_reply<R: tokio::io::AsyncRead + Unpin>(
+    reader: &mut BufReader<R>,
+) -> TestResult<Message> {
+    timeout(NEVER, async {
+        loop {
+            let frame = read_message(reader).await?;
+            if frame.method.is_none() || frame.id.is_some() {
+                return Ok(frame);
+            }
+        }
+    })
+    .await?
 }
 
 /// The error code `session` answers request `id` for `method` with, if any.
@@ -201,7 +220,7 @@ async fn a_cancelled_request_is_answered_as_cancelled() -> TestResult {
     let cancel = Message::notification("$/cancelRequest", json!({ "id": FIRST_ID }));
     editor.writer.write_message(&cancel).await?;
 
-    let answer = timeout(NEVER, read_message(&mut editor.reader)).await??;
+    let answer = next_reply(&mut editor.reader).await?;
 
     assert_eq!(answer.id, Some(RequestId::Number(FIRST_ID)));
     assert_eq!(
@@ -380,7 +399,7 @@ async fn a_refused_oversized_frame_leaves_the_session_serving_the_next_request()
 
     write_oversized_frame(&mut writer).await?;
     write_frame(&mut writer, &shutdown).await?;
-    let answer = timeout(NEVER, read_message(&mut BufReader::new(reader))).await?;
+    let answer = next_reply(&mut BufReader::new(reader)).await;
 
     let answer = answer.map_err(|error| {
         format!("one refused frame must not end the session, but the stream closed: {error}")

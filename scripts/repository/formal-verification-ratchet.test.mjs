@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { repoRoot } from "../lib/repo-root.mjs";
 import {
@@ -25,12 +25,13 @@ function stageCopy() {
     ".github/workflows/ci.yml",
     ".devcontainer/devcontainer.json",
     "Makefile",
-    "proofs/lean-toolchain",
-    "proofs/RecoveryIndex.lean",
-    "proofs/CheckAxioms.lean",
+    "proofs",
     "crates/deslop-index/src",
   ]) {
-    cpSync(join(repoRoot, rel), join(dir, rel), { recursive: true });
+    cpSync(join(repoRoot, rel), join(dir, rel), {
+      recursive: true,
+      filter: (path) => basename(path) !== ".lake",
+    });
   }
   return dir;
 }
@@ -40,6 +41,49 @@ test("[FORMAL-VERIFICATION-RATCHET] real repository passes ratchet", () => {
   assert.deepEqual(result.failures, []);
   assert.ok(result.leanCount >= 16);
   assert.ok(result.kaniCount >= 9);
+});
+
+test("[FORMAL-VERIFICATION-RATCHET] each live invariant remains a named proof obligation", () => {
+  const dir = stageCopy();
+  try {
+    const verify = () => checkRatchet(dir, { checkMergeBase: false });
+    const baseline = verify();
+    assert.deepEqual(baseline.failures, []);
+    rmSync(join(dir, "proofs/LiveInvariants.lean"));
+    const mutated = verify();
+    const obligations = [
+      "active_edit_suffix_preserves_state", "active_edit_suffix_at_most_one_full_replace",
+      "active_edit_suffix_length_le", "bounded_drain_respects_capacity",
+      "carry_pairs_endpoints_live", "carry_pairs_length_le", "unchanged_centre_star_equals_full_restar",
+      "baseline_diff_matches_full_report", "debounce_cap_prevents_starvation", "debounce_quiet_fires_when_idle",
+    ];
+    assert.equal(baseline.leanCount - mutated.leanCount, obligations.length);
+    for (const name of obligations) assert.ok(mutated.failures.includes(`Missing ratcheted Lean theorem: ${name}`), name);
+    assert.equal(mutated.kaniCount, baseline.kaniCount);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("[LIVE-DELTA-HISTORY] removing the memory proof module fails both pinned obligations", () => {
+  const dir = stageCopy();
+  try {
+    const expected = [
+      "Missing ratcheted Lean theorem: history_payload_independent",
+      "Missing ratcheted Lean theorem: history_reserved_bytes_bounded",
+    ];
+    const verify = () => checkRatchet(dir, { checkMergeBase: false }).failures
+      .filter((message) => expected.includes(message));
+    assert.deepEqual(verify(), []);
+    rmSync(join(dir, "proofs/LiveHistory.lean"));
+    assert.deepEqual(verify(), expected);
+    rmSync(join(dir, "proofs/LiveDispatch.lean"));
+    assert.ok(checkRatchet(dir, { checkMergeBase: false }).failures.includes(
+      "Missing ratcheted Lean theorem: dispatch_bounded_ordered",
+    ));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("[FORMAL-VERIFICATION-RATCHET] rejects sorry in Lean proof and missing Kani harness", () => {
@@ -183,6 +227,16 @@ test("[FORMAL-VERIFICATION-RATCHET] parses macOS/Linux peak RSS and rejects null
   assert.equal(parsePeakRssMb("  Maximum resident set size (kbytes): 262144\n"), 256);
   assert.equal(parsePeakRssMb("no rss line"), null);
   const entry = { name: "h1", max_rss_mb: 512 };
+  const gnuTime = (kb) => [
+    "\tAverage total size (kbytes): 0",
+    `\tMaximum resident set size (kbytes): ${kb}`,
+    "\tAverage resident set size (kbytes): 0",
+  ].join("\n");
+  assert.equal(parsePeakRssMb(gnuTime(524288)), 512);
+  assert.equal(checkHarnessRss(entry, parsePeakRssMb(gnuTime(524288))), null);
+  assert.match(checkHarnessRss(entry, parsePeakRssMb(gnuTime(524289))), /513MB exceeded cap 512MB/);
+  assert.match(checkHarnessRss(entry, parsePeakRssMb(gnuTime(0))), /failed to parse peak RSS/);
+  assert.equal(parsePeakRssMb("123\n maximum resident set size"), null);
   assert.ok(checkHarnessRss(entry, null)?.includes("failed to parse peak RSS"));
   assert.ok(checkHarnessRss(entry, 600)?.includes("exceeded cap"));
   assert.equal(checkHarnessRss(entry, 512), null);

@@ -181,6 +181,21 @@ impl CorpusStore {
         self.entries.insert(position, entry);
     }
 
+    /// Flat record offset where `min_retired_path`'s sort position begins.
+    /// Every index `< retired_prefix_end` belonged to an untouched file sorting
+    /// strictly before every retired record in the previous corpus.
+    pub(super) fn retired_prefix_end(&self, min_retired_path: Option<&Path>) -> usize {
+        let Some(limit) = min_retired_path else {
+            return self.fingerprints.len();
+        };
+        self.entries
+            .iter()
+            .take_while(|entry| entry.path_key.as_path() < limit)
+            .fold(0_usize, |total, entry| {
+                total.saturating_add(entry.fingerprint_count)
+            })
+    }
+
     /// Removes `file_id`'s records, closing its span in every flat
     /// vector. Returns whether the file was present.
     pub(super) fn remove(&mut self, file_id: FileId) -> bool {
@@ -189,10 +204,12 @@ impl CorpusStore {
             return false;
         };
         let offset = self.record_offset(position);
-        let count = self
-            .entries
-            .get(position)
-            .map_or(0, |entry| entry.fingerprint_count);
+        let (count, retired_path) = self.entries.get(position).map_or((0, None), |entry| {
+            (entry.fingerprint_count, Some(entry.path_key.clone()))
+        });
+        if let Some(path) = retired_path {
+            self.changes.note_retired_path(&path);
+        }
         let span = offset..offset.saturating_add(count);
         self.retire(file_id, span.clone());
         drop(self.fingerprints.drain(span));

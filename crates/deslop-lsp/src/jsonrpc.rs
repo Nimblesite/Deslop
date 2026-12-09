@@ -16,6 +16,9 @@ pub const METHOD_NOT_FOUND: i32 = -32_601;
 pub const INVALID_PARAMS: i32 = -32_602;
 /// The handler failed.
 pub const INTERNAL_ERROR: i32 = -32_603;
+/// [LIVE-COLD-START] A live server with no completed first analysis.
+pub const FIRST_ANALYSIS_IN_PROGRESS: &str =
+    "The first analysis is in progress. Retry after the workspace report is ready.";
 /// The client cancelled the request.
 pub const REQUEST_CANCELLED: i32 = -32_800;
 /// A request arrived before `initialize` was answered.

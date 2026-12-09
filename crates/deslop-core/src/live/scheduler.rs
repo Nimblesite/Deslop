@@ -130,6 +130,10 @@ struct SchedulerTaskState {
     debouncer: Debouncer,
     /// `report/changed` broadcaster.
     report_changed: BroadcastSender<ReportChangedNotification>,
+    /// Observes out-of-band `report/changed` broadcasts (such as cold-pass
+    /// install or manual refresh) so the next no-op pass does not re-announce
+    /// a generation subscribers already received ([LIVE-SCHEDULER-NOOP]).
+    announced: broadcast::Receiver<ReportChangedNotification>,
     /// `analysis/state` broadcaster.
     analysis_state: BroadcastSender<AnalysisState>,
     /// Shared clock used for tick timestamps.
@@ -156,11 +160,13 @@ impl SchedulerTaskState {
         analysis_state: BroadcastSender<AnalysisState>,
     ) -> Self {
         let debouncer = Debouncer::new(Arc::clone(&clock));
+        let announced = report_changed.subscribe();
         Self {
             session,
             watcher_rx,
             debouncer,
             report_changed,
+            announced,
             analysis_state,
             clock,
             last_announced_generation: None,
@@ -274,6 +280,24 @@ impl SchedulerTaskState {
         Ok(self.completed_pass(generation, &delta, changed.len()))
     }
 
+    /// Advances `last_announced_generation` past any out-of-band broadcast.
+    fn sync_announced_generation(&mut self) {
+        loop {
+            match self.announced.try_recv() {
+                Ok(note) => {
+                    let latest = self
+                        .last_announced_generation
+                        .map_or(note.generation, |prev| prev.max(note.generation));
+                    self.last_announced_generation = Some(latest);
+                }
+                Err(broadcast::error::TryRecvError::Lagged(_)) => {}
+                Err(
+                    broadcast::error::TryRecvError::Empty | broadcast::error::TryRecvError::Closed,
+                ) => break,
+            }
+        }
+    }
+
     /// Announces a completed generation only when subscribers have not seen it.
     fn completed_pass(
         &mut self,
@@ -281,6 +305,7 @@ impl SchedulerTaskState {
         delta: &crate::ReportDelta,
         paths: usize,
     ) -> PassOutcome {
+        self.sync_announced_generation();
         if self.last_announced_generation == Some(generation) {
             tracing::debug!(generation, paths, "no-op pass; nothing broadcast");
             return PassOutcome::Completed(None);

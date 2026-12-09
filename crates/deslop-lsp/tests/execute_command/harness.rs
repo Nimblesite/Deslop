@@ -147,6 +147,7 @@ pub(super) fn response_error(response: Option<Message>) -> Result<Error> {
 
 pub(super) fn client_request_frame(request: &Message) -> Value {
     json!({
+        "id": request.id,
         "method": request.method,
         "params": request.params.clone().unwrap_or(Value::Null),
     })
@@ -205,9 +206,20 @@ pub(super) fn respond_to_show_document(stdin: &mut ChildStdin, frame: &Value) ->
     Ok(())
 }
 
+/// Notifications share the client channel with requests such as showDocument.
+/// Preserve all frames for report assertions, and count only real requests
+/// (which JSON-RPC requires to carry an id) when checking command side effects.
+pub(super) fn requests_in(frames: &[Value]) -> usize {
+    frames
+        .iter()
+        .filter(|frame| frame.get("id").is_some_and(|id| !id.is_null()))
+        .count()
+}
+
 pub(super) fn only_show_request(requests: &[Value]) -> Result<&Value> {
     requests
-        .first()
+        .iter()
+        .find(|frame| frame.get("method") == Some(&json!("window/showDocument")))
         .ok_or_else(|| anyhow!("expected one showDocument request"))
 }
 

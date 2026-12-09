@@ -29,6 +29,8 @@ use crate::common::{
 
 #[path = "open_buffers/analysed_versions.rs"]
 mod analysed_versions;
+#[path = "open_buffers/coalescing.rs"]
+mod coalescing;
 #[path = "open_buffers/deletion.rs"]
 mod deletion;
 #[path = "open_buffers/embedding.rs"]

@@ -25,6 +25,8 @@
 ## gate still leaves a readable report.
 ##
 ## Usage:   scripts/compare-versions.sh [commit-a commit-b] [url#commit#language ...]
+## Env:     COMPARE_JOBS=<positive int> caps both engines via `--jobs <N>`
+##          COMPARE_TARGET=<url#commit#language> scans a single target
 ## Example: scripts/compare-versions.sh
 ## Example: scripts/compare-versions.sh b5273c163 e8a215e99
 ## Example: scripts/compare-versions.sh b5273c163 e8a215e99 \
@@ -51,6 +53,7 @@ set -euo pipefail
 # targets are every judged clone register, so the default run is the one that
 # produces a score rather than a description.
 COMPARE_TARGET="${COMPARE_TARGET:-}"
+COMPARE_JOBS="${COMPARE_JOBS:-}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK_DIR="${COMPARE_WORK_DIR:-$REPO_ROOT/.corpus/version-compare}"
 # shellcheck source=scripts/corpus/target-repos.sh
@@ -73,6 +76,18 @@ RUN_FLAGS=(
   --no-color
   --embeddings off
 )
+
+# ---------------------------------------------------------------------------
+# apply-compare-jobs: validate optional COMPARE_JOBS (positive integer) and
+# append `--jobs <N>` to RUN_FLAGS so both compared engines share the exact
+# worker cap and meta.json records it ([CLI-ARG-JOBS]).
+apply_compare_jobs() {
+  [ -n "$COMPARE_JOBS" ] || return 0
+  case "$COMPARE_JOBS" in
+    0* | *[!0-9]*) die "COMPARE_JOBS must be a positive integer (got '$COMPARE_JOBS')" ;;
+  esac
+  RUN_FLAGS+=(--jobs "$COMPARE_JOBS")
+}
 
 usage() {
   grep '^## ' "${BASH_SOURCE[0]}" | cut -c4-
@@ -264,6 +279,7 @@ last release; compare two named commits instead"
 
 main() {
   case "${1:-}" in -h | --help) usage; exit 0 ;; esac
+  apply_compare_jobs
   command -v cargo >/dev/null || die "cargo not on PATH"
   command -v node >/dev/null || die "node not on PATH (build.rs regenerates the wire models)"
   command -v shasum >/dev/null || die "shasum not on PATH (each run fingerprints its binary)"
@@ -322,4 +338,6 @@ main() {
   [ "$gate_status" -eq 0 ] || die "the corpus score gate failed — see ${scorecard_json%.json}.md"
 }
 
-main "$@"
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi

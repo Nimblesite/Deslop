@@ -37,6 +37,7 @@ use super::{
     fixture, metric_field, occurrence_files, occurrence_is_hidden, occurrences, per_file_metrics,
     row_for_path, run_report,
     signals::{assert_no_pair_surface_on_cluster, signal_dump},
+    summaries_where,
     verdict::{duplicated_loc, percent_of},
     visible_cluster_lines, Result,
 };
@@ -309,6 +310,41 @@ pub(crate) struct SuppressedFamily<'fixture> {
     /// Files the scan must have read, so a skipped file cannot pass
     /// itself off as a suppression.
     pub(crate) files_analysed: u64,
+}
+
+/// Complete data-only specification for a fixture-backed suppressed-family pin.
+#[derive(Debug)]
+pub(crate) struct SuppressedPinCase<'fixture> {
+    /// Committed fixture directory under `tests/fixtures/`.
+    pub(crate) fixture_name: &'fixture str,
+    /// Minimum canonical AST nodes passed to `deslop`.
+    pub(crate) min_nodes: u32,
+    /// Diagnostic label included in failure messages.
+    pub(crate) label: &'fixture str,
+    /// Family and control contract verified against the rendered report.
+    pub(crate) pin: SuppressedFamily<'fixture>,
+}
+
+/// Scans `case.fixture_name` and verifies [`assert_suppressed_family`].
+pub(crate) fn run_suppressed_pin(case: &SuppressedPinCase<'_>) -> Result<Value> {
+    let report = run_report(&fixture(case.fixture_name), case.min_nodes)?;
+    assert_suppressed_family(&report, case.label, &case.pin)?;
+    Ok(report)
+}
+
+/// Scans `fixture_name` at `min_nodes` and asserts no published cluster summary
+/// matches `predicate`, failing with `reason`.
+pub(crate) fn assert_no_matching_summaries(
+    fixture_name: &str,
+    min_nodes: u32,
+    predicate: impl Fn(&str) -> bool,
+    reason: &str,
+) -> Result<()> {
+    let scan_root = fixture(fixture_name);
+    let report = run_report(&scan_root, min_nodes)?;
+    let offenders = summaries_where(&report, &scan_root, predicate)?;
+    assert!(offenders.is_empty(), "{reason}: {offenders:#?}");
+    Ok(())
 }
 
 /// Asserts every half of the contract: the family hidden per file and

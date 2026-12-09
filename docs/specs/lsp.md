@@ -20,7 +20,7 @@ The read loop only reads. What it reads is handed on at once, so `exit`, a cance
 | Answer to a request the server sent | Delivered to whoever is waiting for it. |
 | Malformed or oversized frame | Logged at `warn` and skipped; the session keeps serving. A body over lspkit's 64 MiB `MAX_FRAME_BYTES` is discarded unread, never held in memory, so the next frame is readable ([JSONRPC-FRAME-LIMIT]). A header block over 8 KiB has no known end, so it ends the session as a vanished client. |
 
-Everything the server writes — responses, notifications, its own requests — goes through one queue of 16 frames, and the notification worker has a queue of 16 as well. Both are bounded on purpose: an editor that stops reading its pipe stops being read, instead of the server queueing output without limit ([LIVE-OPEN-BUFFERS]).
+Everything the server writes — responses, notifications, its own requests — goes through one queue of 16 frames, and the notification worker has a queue of 16 as well. Both are bounded on purpose: an editor that stops reading its pipe stops being read, instead of the server queueing output without limit ([LIVE-OPEN-BUFFERS]). The worker combines at most 16 consecutive changes to one document per dispatch, including the first change. A producer refilling the queue cannot extend that batch. Later changes keep their order.
 
 A request before `initialize` is answered `-32002 Server not initialized`; a second `initialize`, or any request after `shutdown`, `-32600 Invalid request`; an unknown method `-32601`. Notifications outside an initialised session are dropped, and the server sends none of its own before `initialize` is answered except `window/showMessage` and `window/logMessage`.
 

@@ -77,24 +77,6 @@ fn debug_ast(file_name: &str) -> Result<String> {
     Ok(String::from_utf8(output)?)
 }
 
-/// Every path a cluster's occurrences name.
-fn occurrence_paths(cluster: &Value) -> Vec<String> {
-    cluster
-        .get("occurrences")
-        .and_then(Value::as_array)
-        .map_or_else(Vec::new, |values| {
-            values
-                .iter()
-                .filter_map(|occurrence| {
-                    occurrence
-                        .get("path")
-                        .and_then(Value::as_str)
-                        .map(str::to_owned)
-                })
-                .collect()
-        })
-}
-
 // [PIPELINE-NORMALIZE-AST-OPERATOR] The normalisation contract, stated
 // directly against the dump: a regex literal is one collapsed leaf. A
 // delimiter emitted here is a position two unrelated regexes are forced
@@ -129,10 +111,8 @@ fn two_unrelated_regex_constants_do_not_publish_as_duplication() -> Result<()> {
     let spanning: Vec<&Value> = clusters(&report)
         .iter()
         .filter(|cluster| {
-            let paths = occurrence_paths(cluster);
-            FIXTURE_FILES
-                .iter()
-                .all(|wanted| paths.iter().any(|path| path == wanted))
+            let paths = occurrence_path_set(cluster);
+            FIXTURE_FILES.iter().all(|wanted| paths.contains(wanted))
         })
         .collect();
     assert!(

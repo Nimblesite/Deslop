@@ -72,6 +72,7 @@ The rules memory work must keep are specified in [PERF-FLUTTER-TODO-MEMORY] (`do
 - [ ] A peak-memory budget per major stage whose combined maximum stays below the per-repo ceiling. (A file-backed `SignatureLookup` was deleted rather than wired: the banding and pair-gate consumers read signatures ~10⁸ times per run, too hot for disk.)
 - [ ] Peak memory within budget in both normal and diagnostic logging modes.
 - [ ] Memory returns to a steady state after each analysis in long-running sessions.
+- [ ] Shrink steady-state live-session footprint beyond leak-free baseline (not a bug, optimisation opportunity per [LIVE-SCHEDULER-HEAP-RETURN]): halve `[u64; 128]` MinHash signatures (e.g. `u32`) and trim idle incremental pair-reuse state so multi-window VS Code sessions use substantially less RAM (target <500 MB on `osprey`, <250 MB on `Deslop`).
 - [ ] Memory improvements remove nothing ranking, rendering or incremental updates need.
 
 ### Observability [PERF-FLUTTER-TODO-OBSERVABILITY]

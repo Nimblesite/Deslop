@@ -336,7 +336,7 @@ export const REPORT_TYPE_CONFIG = {
   },
   Report: {
     docs: "Complete canonical analysis report.",
-    derives: ["Debug", "Clone", "Serialize", "Deserialize"],
+    derives: ["Debug", "Clone", "Default", "Serialize", "Deserialize"],
     fieldOverrides: {
       min_nodes: "u32",
       files_analysed: "usize",

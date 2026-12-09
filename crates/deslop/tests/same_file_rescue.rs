@@ -21,6 +21,7 @@ use anyhow::Result;
 use deslop_test_support::{write_csharp_star_shadow_fixture, CSHARP_COPIED_BODY};
 
 use crate::common::{
+    go_scope::assert_go_authored_scope,
     signals::{
         assert_no_pair_surface_on_cluster, assert_structural_only_contract, has_verbatim_pair,
     },
@@ -315,4 +316,126 @@ fn has_distinct_provider_occurrences(cluster: &serde_json::Value) -> bool {
                     occurrence_line_span(occurrence) == (*lines.start(), *lines.end())
                 })
             })
+}
+
+/// [FUSED-SHARED-SUBTREE-SAME-FILE] [FUSED-SHARED-SUBTREE-INDEX] One Go file
+/// holding two drifted functions (`settleBatch`, `applyBatch`) that share one
+/// 30-node `call_expression`, plus an unrelated top function (`prefetchTotals`)
+/// whose RHS shares the exact byte range of `applyBatch`'s `expression_list`
+/// wrapper around that call.
+const WRAPPED_INTERIOR_FIXTURE: &str = "go-same-file-wrapped-interior";
+const WRAPPED_INTERIOR_FILE: &str = "reconcile.go";
+const WRAPPED_INTERIOR_MIN_NODES: u32 = 20;
+const WRAPPED_INTERIOR_FILE_COUNT: u64 = 1;
+const WRAPPED_INTERIOR_CLUSTER_COUNT: usize = 3;
+const WRAPPED_INTERIOR_PAIR_COUNT: usize = 2;
+const WRAPPED_INTERIOR_TRIPLE_COUNT: usize = 3;
+const WRAPPED_INTERIOR_PREFETCH_CALL: (u64, u64) = (5, 5);
+const WRAPPED_INTERIOR_SETTLE_LINES: (u64, u64) = (9, 16);
+const WRAPPED_INTERIOR_SETTLE_CALL: (u64, u64) = (12, 12);
+const WRAPPED_INTERIOR_APPLY_LINES: (u64, u64) = (18, 25);
+const WRAPPED_INTERIOR_APPLY_CALL: (u64, u64) = (21, 21);
+const WRAPPED_INTERIOR_FUNCTIONS: [&str; 2] = ["settleBatch", "applyBatch"];
+const WRAPPED_INTERIOR_RANK_ONE: u64 = 1;
+const WRAPPED_INTERIOR_RANK_TWO: u64 = 2;
+const WRAPPED_INTERIOR_RANK_THREE: u64 = 3;
+
+#[test]
+fn same_file_drifted_functions_survive_a_same_range_wrapper_on_their_shared_call() -> Result<()> {
+    let scan_root = fixture(WRAPPED_INTERIOR_FIXTURE);
+    let report = run_report(&scan_root, WRAPPED_INTERIOR_MIN_NODES)?;
+    assert_eq!(
+        field(&report, "files_analysed").as_u64(),
+        Some(WRAPPED_INTERIOR_FILE_COUNT)
+    );
+    assert_go_authored_scope(&scan_root, &report, WRAPPED_INTERIOR_FIXTURE)?;
+    let ranked = clusters(&report);
+    let [top, second, third] = ranked else {
+        anyhow::bail!(
+            "expected {WRAPPED_INTERIOR_CLUSTER_COUNT} clusters (drifted pair + shared call + RHS assignment), got {}: {report:#}",
+            ranked.len()
+        );
+    };
+    assert_wrapped_interior_rank_one(&scan_root, top)?;
+    assert_wrapped_interior_rank_two(second);
+    assert_wrapped_interior_rank_three(third);
+    assert_descending_masses(ranked);
+    Ok(())
+}
+
+fn assert_wrapped_interior_rank_one(
+    scan_root: &std::path::Path,
+    top: &serde_json::Value,
+) -> Result<()> {
+    assert_eq!(field(top, "rank").as_u64(), Some(WRAPPED_INTERIOR_RANK_ONE));
+    assert_eq!(field(top, "kind").as_str(), Some("nearly_identical"));
+    assert_eq!(occurrences(top).len(), WRAPPED_INTERIOR_PAIR_COUNT);
+    assert_eq!(
+        wrapped_interior_spans(top),
+        vec![WRAPPED_INTERIOR_SETTLE_LINES, WRAPPED_INTERIOR_APPLY_LINES],
+        "rank #1 must be settleBatch + applyBatch in {WRAPPED_INTERIOR_FILE}: {top:#}"
+    );
+    let texts = occurrences(top)
+        .iter()
+        .map(|occurrence| occurrence_text(scan_root, occurrence))
+        .collect::<Result<Vec<_>>>()?;
+    assert_reported(
+        &texts,
+        &WRAPPED_INTERIOR_FUNCTIONS,
+        "drifted same-file functions must not disappear when another function wraps their shared call",
+    );
+    Ok(())
+}
+
+fn assert_wrapped_interior_rank_two(second: &serde_json::Value) {
+    assert_eq!(
+        field(second, "rank").as_u64(),
+        Some(WRAPPED_INTERIOR_RANK_TWO)
+    );
+    assert_eq!(field(second, "kind").as_str(), Some("identical"));
+    assert_eq!(occurrences(second).len(), WRAPPED_INTERIOR_TRIPLE_COUNT);
+    assert_eq!(
+        wrapped_interior_spans(second),
+        vec![
+            WRAPPED_INTERIOR_PREFETCH_CALL,
+            WRAPPED_INTERIOR_SETTLE_CALL,
+            WRAPPED_INTERIOR_APPLY_CALL,
+        ]
+    );
+}
+
+fn assert_wrapped_interior_rank_three(third: &serde_json::Value) {
+    assert_eq!(
+        field(third, "rank").as_u64(),
+        Some(WRAPPED_INTERIOR_RANK_THREE)
+    );
+    assert_eq!(field(third, "kind").as_str(), Some("nearly_identical"));
+    assert_eq!(occurrences(third).len(), WRAPPED_INTERIOR_PAIR_COUNT);
+    assert_eq!(
+        wrapped_interior_spans(third),
+        vec![WRAPPED_INTERIOR_PREFETCH_CALL, WRAPPED_INTERIOR_APPLY_CALL]
+    );
+}
+
+fn wrapped_interior_spans(cluster: &serde_json::Value) -> Vec<(u64, u64)> {
+    let mut spans: Vec<(u64, u64)> = occurrences_in(cluster, WRAPPED_INTERIOR_FILE)
+        .into_iter()
+        .map(occurrence_line_span)
+        .collect();
+    spans.sort_unstable();
+    spans
+}
+
+fn assert_descending_masses(ranked: &[serde_json::Value]) {
+    let masses: Vec<u64> = ranked
+        .iter()
+        .filter_map(|cluster| field(cluster, "mass").as_u64())
+        .collect();
+    assert_eq!(masses.len(), ranked.len());
+    assert!(
+        masses
+            .windows(WRAPPED_INTERIOR_PAIR_COUNT)
+            .all(|pair| pair.first() > pair.get(1)),
+        "ranking order must descend strictly by mass: {masses:?}"
+    );
 }

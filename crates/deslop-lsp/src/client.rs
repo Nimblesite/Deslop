@@ -32,6 +32,17 @@ pub(crate) const CONNECTION_CLOSED: &str = "editor connection closed";
 /// Frames the outbox holds before a sender waits for the editor to read.
 pub const OUTBOX_CAPACITY: usize = 16;
 
+/// One frame queued for the editor, optionally paired with a lifecycle phase
+/// that takes effect as the frame is dequeued for writing so no server-pushed
+/// notification can overtake `initialize`'s response ([LSP-TRANSPORT-DISPATCH]).
+#[derive(Debug)]
+pub(crate) struct Outbound {
+    /// Wire frame to write.
+    pub(crate) message: Message,
+    /// Lifecycle transition applied right before `message` leaves the server.
+    pub(crate) next_phase: Option<Phase>,
+}
+
 /// Cloneable handle onto one editor connection.
 #[derive(Debug, Clone)]
 pub struct Client {
@@ -43,7 +54,7 @@ pub struct Client {
 #[derive(Debug)]
 struct ClientInner {
     /// Bounded queue of frames waiting to be written to the editor.
-    outbox: mpsc::Sender<Message>,
+    outbox: mpsc::Sender<Outbound>,
     /// Requests this server sent that the editor has not answered yet.
     replies: PendingReplies,
     /// Lifecycle phase, shared with the session that advances it.
@@ -52,7 +63,7 @@ struct ClientInner {
 
 impl Client {
     /// A client writing to a fresh outbox; returns the outbox's reading end.
-    pub(crate) fn open(phase: Arc<PhaseCell>) -> (Self, mpsc::Receiver<Message>) {
+    pub(crate) fn open(phase: Arc<PhaseCell>) -> (Self, mpsc::Receiver<Outbound>) {
         let (outbox, frames) = mpsc::channel(OUTBOX_CAPACITY);
         let inner = ClientInner {
             outbox,
@@ -70,11 +81,27 @@ impl Client {
     /// Queues one frame, waiting while the outbox is full. False when the
     /// outbox is closed: the editor has gone and the frame has no reader.
     pub(crate) async fn send(&self, message: Message) -> bool {
-        let queued = self.inner.outbox.send(message).await.is_ok();
+        self.send_outbound(Outbound {
+            message,
+            next_phase: None,
+        })
+        .await
+    }
+
+    /// Queues one outbound frame along with any lifecycle transition it carries.
+    pub(crate) async fn send_outbound(&self, outbound: Outbound) -> bool {
+        let queued = self.inner.outbox.send(outbound).await.is_ok();
         if !queued {
             tracing::debug!("editor connection closed; outbound frame dropped");
         }
         queued
+    }
+
+    /// Applies a deferred lifecycle transition carried by an [`Outbound`] frame.
+    pub(crate) fn apply_phase(&self, next_phase: Option<Phase>) {
+        if let Some(phase) = next_phase {
+            self.inner.phase.set(phase);
+        }
     }
 
     /// Sends notification `N` once the session is initialised; the base

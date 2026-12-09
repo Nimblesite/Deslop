@@ -121,6 +121,28 @@ impl AnalysisSession {
         embedding_provider: Arc<dyn EmbeddingProvider>,
         mode: EmbeddingMode,
     ) -> Option<Self> {
+        let (session, seeded) = Self::open_for_refresh(
+            root,
+            min_nodes,
+            incremental,
+            config_path,
+            embedding_provider,
+            mode,
+        );
+        seeded.then_some(session)
+    }
+
+    /// [LIVE-COLD-START] Opens generation zero without scanning when there is no valid
+    /// cache. The first installed report then becomes generation one. The returned
+    /// flag tells transports whether the initial snapshot can already be served.
+    pub fn open_for_refresh(
+        root: PathBuf,
+        min_nodes: u32,
+        incremental: bool,
+        config_path: Option<PathBuf>,
+        embedding_provider: Arc<dyn EmbeddingProvider>,
+        mode: EmbeddingMode,
+    ) -> (Self, bool) {
         // [LIVE-CACHE-SEED-KEY] A seed is served as an answer, so it
         // must have been computed by a run with the same identity.
         let key = CacheSeedKey::new(
@@ -131,9 +153,10 @@ impl AnalysisSession {
             mode,
             &embedding_provider.spec(),
         );
-        let report = try_load_cached_report(&root, &key)?;
-        let cluster_count = report.clusters.len();
-        let session = Self::finalise(SessionInit {
+        let cached = try_load_cached_report(&root, &key);
+        let seeded = cached.is_some();
+        let report = cached.unwrap_or_default();
+        let mut session = Self::finalise(SessionInit {
             root,
             min_nodes,
             pipeline: None,
@@ -143,8 +166,13 @@ impl AnalysisSession {
             incremental,
             config_path,
         });
-        tracing::info!(cached_clusters = cluster_count, "lsp_seeded_from_cache");
-        Some(session)
+        session.generation = u64::from(seeded);
+        tracing::info!(
+            seeded,
+            cached_clusters = session.latest_report.clusters.len(),
+            "lsp_open_for_refresh"
+        );
+        (session, seeded)
     }
 
     /// [LIVE-CACHE-SEED] Replaces the cache-seeded report with the

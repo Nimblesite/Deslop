@@ -37,9 +37,6 @@ use super::{
 };
 use crate::{ast::named_children, state::FileId};
 
-/// Files processed per claimed chunk in [`ContractBuildJob`].
-const CONTRACT_CHUNK_FILES: usize = 16;
-
 /// Extracted declarer rows for one file: `(type_name, bases, members)`.
 type DeclarerRow = (Vec<u8>, Vec<Vec<u8>>, Vec<Vec<u8>>);
 

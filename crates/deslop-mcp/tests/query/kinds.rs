@@ -76,7 +76,7 @@ fn field<'a>(value: &'a Value, pointer: &str) -> Result<&'a Value> {
 }
 
 /// Pins the actual ranked pairs so an empty detector cannot pass the test.
-fn assert_nearly_identical_page(page: &Value) -> Result<()> {
+pub(crate) fn assert_nearly_identical_page(page: &Value) -> Result<()> {
     let clusters: Vec<ReportCluster> = serde_json::from_value(field(page, "/clusters")?.clone())?;
     assert_eq!(clusters.len(), EXPECTED_CLUSTERS);
     let expected = [(FIRST_RANK, FIRST_PATHS), (SECOND_RANK, SECOND_PATHS)];

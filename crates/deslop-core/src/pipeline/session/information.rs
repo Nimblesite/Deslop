@@ -193,7 +193,7 @@ impl PipelineSession {
             information,
             trees,
         } = *inputs;
-        let paths = self.report_paths(fingerprints);
+        let paths = self.report_paths();
         let started = Instant::now();
         let mut findings = Vec::new();
         let mut folded = 0_usize;
@@ -231,14 +231,10 @@ impl PipelineSession {
     }
 
     /// Stable relative paths are shared by clone and informational identities.
-    fn report_paths(&self, fingerprints: &[Fingerprint]) -> HashMap<FileId, PathBuf> {
-        fingerprints
+    fn report_paths(&self) -> HashMap<FileId, PathBuf> {
+        self.live_paths
             .iter()
-            .filter_map(|found| {
-                self.registry
-                    .path(found.file_id)
-                    .map(|path| (found.file_id, relative_path_key(path, &self.root)))
-            })
+            .map(|(&file_id, path)| (file_id, relative_path_key(path, &self.root)))
             .collect()
     }
 }

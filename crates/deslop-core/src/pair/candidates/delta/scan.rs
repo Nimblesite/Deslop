@@ -98,7 +98,7 @@ fn bloom_slot(slot: SignatureSlot) -> (usize, u64) {
 /// One matched `(filter_idx, key, signature_index)` hit from a chunk scan.
 type BandHit = (usize, BandKey, usize);
 /// Per-band dirty groups returned by [`collect_dirty_band_groups`].
-pub(super) type BandGroups = Vec<(usize, Vec<Vec<usize>>)>;
+pub(super) type BandGroups = Vec<(usize, Vec<(BandKey, Vec<usize>)>)>;
 
 /// Collects dirty band groups for every band in one parallel pass over
 /// `corpus.signatures`, preserving exact ascending band and member order.
@@ -169,11 +169,8 @@ fn scan_range(
     hits
 }
 
-/// Groups ordered hits into deterministic per-band member lists.
-fn assemble_band_groups(
-    filters: &[BandFilter],
-    hits: Vec<BandHit>,
-) -> Vec<(usize, Vec<Vec<usize>>)> {
+/// Groups ordered hits into deterministic per-band `(key, members)` lists.
+fn assemble_band_groups(filters: &[BandFilter], hits: Vec<BandHit>) -> BandGroups {
     let mut per_band: Vec<BTreeMap<BandKey, Vec<usize>>> =
         (0..filters.len()).map(|_| BTreeMap::new()).collect();
     for (filter_idx, key, index) in hits {
@@ -184,7 +181,7 @@ fn assemble_band_groups(
     filters
         .iter()
         .zip(per_band)
-        .map(|(filter, groups)| (filter.band, groups.into_values().collect()))
+        .map(|(filter, groups)| (filter.band, groups.into_iter().collect()))
         .collect()
 }
 
@@ -278,6 +275,7 @@ mod tests {
             file_languages: &file_languages,
             changed: &changed_files,
             retired: &retired,
+            retired_prefix_end: 0,
         };
         let changed: Vec<usize> = vec![0, 1, 7, 15, 63];
         let parallel = collect_dirty_band_groups(&corpus, &changed)?;
@@ -294,7 +292,7 @@ mod tests {
                         groups.entry(key).or_default().push(i);
                     }
                 }
-                Some((band, groups.into_values().collect()))
+                Some((band, groups.into_iter().collect()))
             })
             .collect();
         assert_eq!(

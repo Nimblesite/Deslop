@@ -8,7 +8,9 @@
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 
 use async_trait::async_trait;
-use tokio::sync::Mutex;
+use tokio::sync::{watch, Mutex};
+
+mod readiness;
 
 use super::{
     embedding_refresh::{run_embedding_refresh, EmbeddingRefreshJob},
@@ -17,7 +19,7 @@ use super::{
     wire::{EmbeddingModelInfo, FileReport, FindSimilarRequest, FindSimilarResult, SessionConfig},
 };
 use crate::{
-    delta::ReportDelta,
+    delta::{DeltaBaseline, ReportDelta},
     embedding::{EmbeddingProvider, ProviderRegistry, RegistryError},
     report::{EmbeddingProvenance, PairComparison, PairComparisonParams, Report, ReportCluster},
     wire_generated::AnalysedBuffer,
@@ -124,9 +126,13 @@ pub trait LiveApi: Send + Sync + std::fmt::Debug {
 pub struct LiveService {
     /// Shared session lock.
     inner: Arc<Mutex<AnalysisSession>>,
-    /// The last [`DELTA_HISTORY_GENERATIONS`] filed report snapshots, keyed
+    /// [LIVE-COLD-START] None until a first result exists; retains startup failures.
+    first_report: watch::Sender<Option<Result<(), String>>>,
+    /// The last [`DELTA_HISTORY_GENERATIONS`] filed report baselines, keyed
     /// by generation, that `report/delta` diffs against ([LIVE-DELTA-HISTORY]).
-    previous_reports: Arc<Mutex<BTreeMap<u64, Arc<Report>>>>,
+    /// Each entry stores only sorted id-to-digest tables, releasing the full
+    /// [`Report`] immediately.
+    previous_reports: Arc<Mutex<BTreeMap<u64, DeltaBaseline>>>,
     /// Endpoint passed to `embedding/listModels` lookups. Defaults to
     /// the Ollama default.
     ollama_endpoint: String,
@@ -136,11 +142,7 @@ impl LiveService {
     /// Constructs a new service wrapping `session`.
     #[must_use]
     pub fn new(session: Arc<Mutex<AnalysisSession>>) -> Self {
-        Self {
-            inner: session,
-            previous_reports: Arc::new(Mutex::new(BTreeMap::new())),
-            ollama_endpoint: crate::embedding::DEFAULT_OLLAMA_ENDPOINT.to_owned(),
-        }
+        Self::with_first_report(session, true)
     }
 
     /// Overrides the Ollama endpoint used by `embedding/listModels`.
@@ -176,10 +178,11 @@ impl LiveService {
             .await
     }
 
-    /// Files `report` as generation `generation` for `report/delta` and
-    /// releases any snapshot older than the window ([LIVE-DELTA-HISTORY]).
+    /// Files a compact baseline of `report` as generation `generation` for
+    /// `report/delta` and releases any entry older than the window
+    /// ([LIVE-DELTA-HISTORY]).
     pub async fn remember_snapshot(&self, generation: u64, report: Arc<Report>) {
-        remember(&self.previous_reports, generation, report).await;
+        remember(&self.previous_reports, generation, report.as_ref()).await;
     }
 
     /// Queues an already-constructed provider for low-priority
@@ -234,14 +237,9 @@ impl LiveApi for LiveService {
         if since == current_gen {
             return None;
         }
-        let history = self.previous_reports.lock().await;
-        let prev = history
-            .get(&since)
-            .map(|report| (since, report.as_ref().clone()));
-        drop(history);
-        let mut delta = ReportDelta::between(
-            prev.as_ref()
-                .map(|(generation, report)| (*generation, report)),
+        let prev = self.previous_reports.lock().await.get(&since).cloned();
+        let mut delta = ReportDelta::between_baseline(
+            prev.as_ref().map(|baseline| (since, baseline)),
             current_gen,
             current_report.as_ref(),
         );
@@ -347,15 +345,26 @@ async fn disable_embeddings(
     Ok(None)
 }
 
-/// Files `report` under `generation` and releases every generation older
-/// than the newest [`DELTA_HISTORY_GENERATIONS`] ([LIVE-DELTA-HISTORY]).
+/// Files a compact [`DeltaBaseline`] of `report` under `generation` and
+/// releases every generation older than the newest
+/// [`DELTA_HISTORY_GENERATIONS`] ([LIVE-DELTA-HISTORY]).
 async fn remember(
-    previous_reports: &Mutex<BTreeMap<u64, Arc<Report>>>,
+    previous_reports: &Mutex<BTreeMap<u64, DeltaBaseline>>,
     generation: u64,
-    report: Arc<Report>,
+    report: &Report,
 ) {
+    if generation == 0 {
+        return; // No report has ever been published at generation zero.
+    }
+    let Some(baseline) = DeltaBaseline::from_report(report) else {
+        tracing::warn!(
+            generation,
+            "delta baseline digest failed; omitting history entry"
+        );
+        return;
+    };
     let mut history = previous_reports.lock().await;
-    let _previous = history.insert(generation, report);
+    let _previous = history.insert(generation, baseline);
     while history.len() > DELTA_HISTORY_GENERATIONS {
         let _released = history.pop_first();
     }
@@ -366,7 +375,7 @@ async fn remember(
 /// the job is still current.
 async fn run_background_refresh(
     inner: Arc<Mutex<AnalysisSession>>,
-    previous_reports: Arc<Mutex<BTreeMap<u64, Arc<Report>>>>,
+    previous_reports: Arc<Mutex<BTreeMap<u64, DeltaBaseline>>>,
     mut job: EmbeddingRefreshJob,
 ) {
     loop {
@@ -394,7 +403,7 @@ async fn run_background_refresh(
 /// the previous generation for delta queries.
 async fn commit_background_refresh(
     inner: &Arc<Mutex<AnalysisSession>>,
-    previous_reports: &Arc<Mutex<BTreeMap<u64, Arc<Report>>>>,
+    previous_reports: &Arc<Mutex<BTreeMap<u64, DeltaBaseline>>>,
     job: EmbeddingRefreshJob,
     report: Report,
 ) -> Option<EmbeddingRefreshJob> {
@@ -412,7 +421,7 @@ async fn commit_background_refresh(
         remember(
             previous_reports,
             committed.previous_generation,
-            committed.previous_report,
+            committed.previous_report.as_ref(),
         )
         .await;
         job.report_complete();

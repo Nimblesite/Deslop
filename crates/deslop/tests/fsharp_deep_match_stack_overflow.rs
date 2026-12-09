@@ -31,12 +31,8 @@
 use std::fs;
 
 use anyhow::Result;
-use serde_json::Value;
 
-use crate::common::{
-    scan_dir::{report_path, temp_scan_dir},
-    *,
-};
+use crate::common::{scan_dir::temp_scan_dir, *};
 
 /// Nesting depths the depth guard accepts and the recursive walks then
 /// overflow on. 164 is the deepest input the guard admits; 165 is rejected.
@@ -56,7 +52,7 @@ fn nested_matches(nesting: usize) -> String {
 
 #[test]
 fn deep_fsharp_matches_under_the_guard_do_not_abort_the_run() -> Result<()> {
-    let (tmp, src) = temp_scan_dir("src")?;
+    let (_tmp, src) = temp_scan_dir("src")?;
 
     for nesting in ACCEPTED_BUT_OVERFLOWING {
         fs::write(
@@ -74,30 +70,15 @@ fn deep_fsharp_matches_under_the_guard_do_not_abort_the_run() -> Result<()> {
     fs::write(src.join("alpha.fs"), helper)?;
     fs::write(src.join("beta.fs"), helper)?;
 
-    let report = report_path(tmp.path());
-    let mut cmd = deslop_cmd(&src, &tmp.path().join("report"))?;
-    let _assertion = cmd
-        .args([
-            "--min-nodes",
-            "5",
-            "--embeddings",
-            "off",
-            "--notext",
-            "--nohtml",
-        ])
-        .assert()
-        .success();
-
     // A crashed scan writes no report at all, so reading it is itself an
     // assertion that the run survived every deep file.
-    let body = fs::read_to_string(&report)?;
-    let json: Value = serde_json::from_str(&body)?;
+    let json = run_report(&src, 5)?;
 
     let clusters = clusters(&json);
     assert!(
         !clusters.is_empty(),
         "the duplicated alpha/beta helper must still cluster after the deep \
-         files are handled: {body}"
+         files are handled: {json:#}"
     );
 
     let helper_cluster = clusters
@@ -107,7 +88,7 @@ fn deep_fsharp_matches_under_the_guard_do_not_abort_the_run() -> Result<()> {
                 occurrence_path(occurrence).is_ok_and(|path| path.ends_with("alpha.fs"))
             })
         })
-        .ok_or_else(|| anyhow::anyhow!("no cluster covers alpha.fs: {body}"))?;
+        .ok_or_else(|| anyhow::anyhow!("no cluster covers alpha.fs: {json:#}"))?;
 
     let paths: Vec<&str> = occurrences(helper_cluster)
         .iter()
@@ -116,7 +97,7 @@ fn deep_fsharp_matches_under_the_guard_do_not_abort_the_run() -> Result<()> {
     assert!(
         paths.iter().any(|path| path.ends_with("alpha.fs"))
             && paths.iter().any(|path| path.ends_with("beta.fs")),
-        "the alpha/beta cluster must name both files, got {paths:?}: {body}"
+        "the alpha/beta cluster must name both files, got {paths:?}: {json:#}"
     );
     Ok(())
 }

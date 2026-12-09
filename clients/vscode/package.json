@@ -708,5 +708,11 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.70.1",
     "v8-to-istanbul": "^9.3.0"
+  },
+  "overrides": {
+    "minimatch": "^11.0.10",
+    "glob": "$glob",
+    "serialize-javascript": "^7.1.5",
+    "diff": "^9.0.0"
   }
 }

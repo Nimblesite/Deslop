@@ -286,59 +286,92 @@ fn polymorphic_override_and_free_functions_skip_contract_index_build() {
     );
 }
 
-/// Differential parity test (#700/#616): parallel `ContractIndex::build` across
-/// >= 40 files produces identical transitive `declares` answers as serial build.
+/// Implementing files beside the two contract files. The totals cover a
+/// language whose file count is an exact multiple of the build's 16-file
+/// chunk (16, 32, 48, 64), one short of it, one past it, and the 50 the
+/// test first shipped with: a claim past the last chunk must never count
+/// as a finished chunk ([CLONE-NOISE-POLYMORPHIC-CONTRACT]).
+const IMPLEMENTING_FILE_COUNTS: [usize; 7] = [13, 14, 15, 30, 46, 48, 62];
+/// Fresh builds per file count: every build races four workers afresh.
+const BUILDS_PER_COUNT: usize = 25;
+/// Files that declare the contracts every implementing file derives from.
+const CONTRACT_FILES: usize = 2;
+
+/// One Dart corpus: a root contract, a contract deriving from it, and
+/// `implementing` classes deriving from that one.
+fn contract_corpus(
+    implementing: usize,
+) -> (HashMap<FileId, Vec<u8>>, HashMap<FileId, &'static str>) {
+    let mut registry = FileRegistry::new();
+    let contracts = [
+        "abstract class RootContract { void handle(); }\n".to_owned(),
+        "abstract class MidContract extends RootContract { void render(); }\n".to_owned(),
+    ];
+    let implementations = (0..implementing).map(|idx| {
+        format!(
+            "class Impl{idx} extends MidContract {{ void handle() {{}} void own_{idx}() {{}} }}\n"
+        )
+    });
+    let sources: HashMap<FileId, Vec<u8>> = contracts
+        .into_iter()
+        .chain(implementations)
+        .enumerate()
+        .map(|(idx, source)| {
+            (
+                registry.register(format!("file_{idx}.dart").into()),
+                source.into_bytes(),
+            )
+        })
+        .collect();
+    let languages = sources.keys().map(|&file_id| (file_id, DART)).collect();
+    (sources, languages)
+}
+
+/// Differential parity test: the parallel `ContractIndex::build` gives the
+/// same transitive `declares` answers as the serial build, for every file
+/// count around the chunk boundary and on every one of many fresh builds.
 #[test]
 fn parallel_contract_index_matches_serial_build() {
     use super::super::contract_index::ContractIndex;
-    const FILE_COUNT: usize = 48;
-    let mut registry = FileRegistry::new();
-    let mut sources = HashMap::new();
-    let mut languages = HashMap::new();
-    let base_id = registry.register("base_contract.dart".into());
-    let _prev = sources.insert(
-        base_id,
-        b"abstract class RootContract { void handle(); }\n".to_vec(),
-    );
-    let _lang = languages.insert(base_id, DART);
-    let mid_id = registry.register("mid_contract.dart".into());
-    let _prev = sources.insert(
-        mid_id,
-        b"abstract class MidContract extends RootContract { void render(); }\n".to_vec(),
-    );
-    let _lang = languages.insert(mid_id, DART);
-    for idx in 0..FILE_COUNT {
-        let fid = registry.register(format!("impl_{idx}.dart").into());
-        let src = format!(
-            "class Impl{idx} extends MidContract {{ void handle() {{}} void own_{idx}() {{}} }}\n"
-        );
-        let _prev = sources.insert(fid, src.into_bytes());
-        let _lang = languages.insert(fid, DART);
+    for implementing in IMPLEMENTING_FILE_COUNTS {
+        let (sources, languages) = contract_corpus(implementing);
+        assert_eq!(sources.len(), implementing + CONTRACT_FILES);
+        let mut files: Vec<(FileId, &[u8])> = sources
+            .iter()
+            .map(|(fid, src)| (*fid, src.as_slice()))
+            .collect();
+        files.sort_unstable_by_key(|(fid, _)| *fid);
+        let serial = ContractIndex::build_serial(&files, DART, &ParseCache::new());
+        let last = format!("Impl{}", implementing - 1).into_bytes();
+        let own_last = format!("own_{}", implementing - 1).into_bytes();
+        let questions: [(&[u8], &[u8]); 9] = [
+            (b"MidContract", b"handle"),
+            (b"MidContract", b"render"),
+            (b"MidContract", b"missing"),
+            (b"RootContract", b"handle"),
+            (b"RootContract", b"render"),
+            (b"Impl0", b"handle"),
+            (b"Impl0", b"own_0"),
+            (&last, &own_last),
+            (&last, b"own_0"),
+        ];
+        assert!(serial.declares(&[b"Impl0".to_vec()], b"handle"));
+        assert!(serial.declares(&[b"Impl0".to_vec()], b"own_0"));
+        assert!(serial.declares(std::slice::from_ref(&last), &own_last));
+        assert!(!serial.declares(std::slice::from_ref(&last), b"missing"));
+        for build in 0..BUILDS_PER_COUNT {
+            let parallel = ContractIndex::build(&sources, &languages, DART, &ParseCache::new());
+            for (base, method) in questions {
+                let bases = vec![base.to_vec()];
+                assert_eq!(
+                    parallel.declares(&bases, method),
+                    serial.declares(&bases, method),
+                    "{} files, build {build}: does {} declare {}",
+                    sources.len(),
+                    String::from_utf8_lossy(base),
+                    String::from_utf8_lossy(method)
+                );
+            }
+        }
     }
-    let parallel = ContractIndex::build(&sources, &languages, DART, &ParseCache::new());
-    let mut files: Vec<(FileId, &[u8])> = sources
-        .iter()
-        .map(|(fid, src)| (*fid, src.as_slice()))
-        .collect();
-    files.sort_unstable_by_key(|(fid, _)| *fid);
-    let serial = ContractIndex::build_serial(&files, DART, &ParseCache::new());
-    for (base, method) in [
-        (b"MidContract".as_slice(), b"handle".as_slice()),
-        (b"MidContract".as_slice(), b"render".as_slice()),
-        (b"MidContract".as_slice(), b"missing".as_slice()),
-        (b"Impl12".as_slice(), b"handle".as_slice()),
-        (b"Impl12".as_slice(), b"own_12".as_slice()),
-        (b"Impl12".as_slice(), b"own_99".as_slice()),
-    ] {
-        let bases = vec![base.to_vec()];
-        assert_eq!(
-            parallel.declares(&bases, method),
-            serial.declares(&bases, method),
-            "parallel vs serial mismatch for base={} method={}",
-            String::from_utf8_lossy(base),
-            String::from_utf8_lossy(method)
-        );
-    }
-    assert!(parallel.declares(&[b"Impl12".to_vec()], b"handle"));
-    assert!(!parallel.declares(&[b"Impl12".to_vec()], b"missing"));
 }
