@@ -19,8 +19,8 @@ proof guards it in `make ci`. Status: ✅ guarded · 🟡 fixed, guard pending �
 |---|---|---|---|---|
 | [LIVE-MEMORY-CAUSE-DEPENDENCY] | A dependency version (`tower-lsp` → `lspkit-server` 0.11, `tokio` 1.54, `crossbeam`) | Live heap is flat across saves at HEAD; the growth is allocator slack and report history, both in Deslop code. The 14-release bisect (v0.43.0 → HEAD, tower-lsp and lspkit alike) fails the footprint gate on every release | `footprint_return.rs` covers whichever transport ships | ✅ by bisect |
 | [LIVE-MEMORY-CAUSE-LSPKIT-DISPATCH] | `lspkit-server` dispatcher retains requests | Cancellation registry is RAII-released, no result cache (DeslopPi1 audit) | `memory_lsp::lsp_session_returns_heap_to_baseline_after_edits_and_bursts` | ✅ |
-| [LIVE-MEMORY-CAUSE-FUNCTION-RUNS] | `Verdicts.function_runs` carried across generations | `CarriedVerdicts::new` drops every `touched` file's keys; `StoreChanges::retire` marks removed files touched; the union is bounded by live records | pending: churn test asserting steady heap over repeated edits of one file plus file withdrawal on a duplicate-heavy corpus | 🔴 |
-| [LIVE-MEMORY-CAUSE-LEDGER-SLACK] | `PairLedger::carry` collects without `shrink_to_fit` | Capacity slack is at most one generation's pairs, not cumulative | pending: same churn test | 🔴 |
+| [LIVE-MEMORY-CAUSE-FUNCTION-RUNS] | `Verdicts.function_runs` carried across generations | `CarriedVerdicts::new` drops every `touched` file's keys; `StoreChanges::retire` marks removed files touched; the union is bounded by live records | `memory_live::churn::rotating_edits_across_files_return_the_heap_to_where_it_was`, `large_cluster_body_swaps_…`, `files_that_come_and_go_…` (19/19 green on `95e91fd9`) | ✅ |
+| [LIVE-MEMORY-CAUSE-LEDGER-SLACK] | `PairLedger::carry` collects without `shrink_to_fit` | Capacity slack is at most one generation's pairs, not cumulative | same `memory_live` churn tests | ✅ |
 | [LIVE-MEMORY-CAUSE-IPC-SUBSCRIBERS] | Disconnected `report/subscribe` clients | Fixed in v0.48.0 (#679) | `memory_lsp::disconnected_subscribers_release_their_receiver_without_a_generation_bump` | ✅ |
 | [LIVE-MEMORY-CAUSE-KIND-NAMES] | Node-kind name interner | Fixed (#658); grammar-bounded | `memory_live` churn | ✅ |
 | [LIVE-MEMORY-CAUSE-DEPARTED-FILE] | Departed file's signature segment and freshness entry | Fixed (#663) | `memory_live` churn | ✅ |
@@ -31,4 +31,12 @@ proof guards it in `make ci`. Status: ✅ guarded · 🟡 fixed, guard pending �
 |---|---|---|---|
 | [LIVE-CPU-CAUSE-COLD-PASS] | Cold pass on a 1.4k-file Flutter tree runs 7+ cores for 20+ minutes | Measured under `MallocStackLogging`, which inflates cost; unmeasured without it against v0.43.0 | 🔴 |
 | [LIVE-CPU-CAUSE-EDIT-PASS] | Every `didChange` runs a full incremental pass under the session lock, with no debounce | Same design in v0.43.0; per-pass cost at HEAD on large repos unmeasured | 🔴 |
-| [LIVE-CPU-CAUSE-DOUBLE-SAVE] | A save is analysed by the watcher and again by `didChangeWatchedFiles` | Unverified | 🔴 |
+| [LIVE-CPU-CAUSE-DOUBLE-SAVE] | A save is analysed by the watcher and again by `didChangeWatchedFiles` | The second event re-parses one file, finds identical source bytes and returns `Untouched`: no render; guarded by `issue_299_no_op_pass_skips_rerender::unchanged_analysed_file_does_not_publish_new_generation` | ✅ |
+
+## Guard gap
+
+The `memory_live` and `memory_lsp` heap-steady tests run on three-to-five-file
+C# fixtures, so a cost that scales with report size (eight retained reports of
+a few KB) sits under their 16 KiB allowance. [LIVE-MEMORY-CAUSE-HISTORY] escaped
+that way. Every retention guard needs a variant whose report is large enough
+that one retained copy exceeds the allowance.
