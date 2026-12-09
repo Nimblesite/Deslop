@@ -1,4 +1,5 @@
 import RecoveryIndex
+import LiveHistory
 
 /-!
 Axiom and statement audit for `RecoveryIndex.lean`: prints both the exact type
@@ -54,3 +55,7 @@ if any theorem statement weakens, depends on `sorryAx`, or uses a non-core axiom
 #print axioms DeslopProofs.class_split_opposite_bit_iff
 #check @DeslopProofs.class_split_width_covers_rank
 #print axioms DeslopProofs.class_split_width_covers_rank
+#check @DeslopProofs.history_payload_independent
+#print axioms DeslopProofs.history_payload_independent
+#check @DeslopProofs.history_reserved_bytes_bounded
+#print axioms DeslopProofs.history_reserved_bytes_bounded

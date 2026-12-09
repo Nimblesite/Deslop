@@ -1,6 +1,9 @@
 name = "deslop-proofs"
 version = "0.1.0"
-defaultTargets = ["RecoveryIndex"]
+defaultTargets = ["RecoveryIndex", "LiveHistory"]
 
 [[lean_lib]]
 name = "RecoveryIndex"
+
+[[lean_lib]]
+name = "LiveHistory"

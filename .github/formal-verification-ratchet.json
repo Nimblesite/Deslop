@@ -9,7 +9,7 @@
     "Classical.choice",
     "Quot.sound"
   ],
-  "min_lean_theorems": 23,
+  "min_lean_theorems": 25,
   "lean_theorems": [
     "countP_le_length",
     "countP_append",
@@ -33,7 +33,9 @@
     "transformation_sibling_len_diff",
     "transformation_sibling_nonempty_affix",
     "class_split_opposite_bit_iff",
-    "class_split_width_covers_rank"
+    "class_split_width_covers_rank",
+    "history_payload_independent",
+    "history_reserved_bytes_bounded"
   ],
   "lean_statement_hashes": {
     "countP_le_length": "d77ea50dd67981afabe9d12b0e12757ba84e38923b3ecb62578c474069d21998",
@@ -58,7 +60,9 @@
     "transformation_sibling_len_diff": "2354196dc3feaf3e8be5c27e1c0dbe2c6e137e3ba8436db4b36cc312ce61befd",
     "transformation_sibling_nonempty_affix": "4af9ef39418e59793f9fea07811633c84cf6901e253fc66af11d1ea3c70aa45c",
     "class_split_opposite_bit_iff": "c41a0b6661b42e1081b8f547b61fe9ac8c18b69f4230278ce2657813fbc15f2f",
-    "class_split_width_covers_rank": "ab0c4b869887eea29a2bda3a0ea7f23ec75f5869fffd7f2d516cdff19e72ca5e"
+    "class_split_width_covers_rank": "ab0c4b869887eea29a2bda3a0ea7f23ec75f5869fffd7f2d516cdff19e72ca5e",
+    "history_payload_independent": "7c0d14bedc255b16bbd022120e25d1fdd599a7a948fbc81653f73093f66fbea4",
+    "history_reserved_bytes_bounded": "842e37e3c79f4140c1cb11c8416a873c69eadd4f840c623f66bba82d194d9d7e"
   },
   "min_kani_harnesses": 18,
   "kani_harnesses": [
