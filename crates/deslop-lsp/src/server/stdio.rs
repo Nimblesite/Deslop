@@ -107,7 +107,7 @@ enum DispatchedNotification {
 
 /// Runs notifications one at a time, in the order they were read, coalescing
 /// consecutive queued `didChange` notifications for the same document URI
-/// ([LSP-TRANSPORT-DISPATCH], [LIVE-CPU-CAUSE-EDIT-PASS]).
+/// ([LSP-TRANSPORT-DISPATCH]).
 async fn run_notifications(
     session: Arc<Session>,
     mut queue: mpsc::Receiver<Queued>,
@@ -152,7 +152,10 @@ fn drain_same_doc_changes(
     pending: &mut Option<Queued>,
 ) -> Vec<(i32, Vec<TextDocumentContentChangeEvent>)> {
     let mut follow_ups = Vec::new();
-    while let Ok(next) = queue.try_recv() {
+    // The first frame already occupies one slot. A concurrent producer may refill
+    // the channel on every receive, so emptiness alone cannot bound this batch.
+    for _ in 1..INBOUND_CAPACITY {
+        let Ok(next) = queue.try_recv() else { break };
         let same_doc =
             next.0 == DidChangeTextDocument::METHOD && did_change_uri(&next.1) == Some(uri);
         if !same_doc {
@@ -323,4 +326,53 @@ fn closed(error: &FramingError) -> ServeEnd {
         tracing::warn!(%error, "editor stream failed");
     }
     ServeEnd::ClientVanished
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn refilled_queue_dispatches_a_bounded_prefix_and_preserves_the_remainder() -> anyhow::Result<()>
+    {
+        const URI: &str = "file:///bounded.rs";
+        let frame = |version: usize| {
+            (
+                DidChangeTextDocument::METHOD.to_owned(),
+                serde_json::json!({
+                    "textDocument": { "uri": URI, "version": version },
+                    "contentChanges": [{ "text": version.to_string() }]
+                }),
+            )
+        };
+        for queued in 0..=INBOUND_CAPACITY {
+            let (sender, mut queue) = mpsc::channel(INBOUND_CAPACITY);
+            let (method, first) = frame(0);
+            for version in 1..=queued {
+                sender.try_send(frame(version))?;
+            }
+            let mut pending = None;
+            let (work, absorbed) = coalesce_notification(method, first, &mut pending, &mut queue);
+            let total = queued.saturating_add(1);
+            let expected = total.min(INBOUND_CAPACITY);
+            let last = expected.saturating_sub(1);
+            let DispatchedNotification::CoalescedDidChange(params) = work else {
+                anyhow::bail!("expected coalesced didChange");
+            };
+            assert_eq!(absorbed, u64::try_from(expected)?);
+            assert_eq!(params.text_document.version, i32::try_from(last)?);
+            assert_eq!(params.text_document.uri.as_str(), URI);
+            assert_eq!(params.content_changes.len(), 1);
+            assert_eq!(
+                params.content_changes.first().map(|change| &change.text),
+                Some(&last.to_string())
+            );
+            assert!(pending.is_none());
+            assert_eq!(queue.len(), total.saturating_sub(expected));
+            for version in expected..=queued {
+                assert_eq!(queue.try_recv()?, frame(version));
+            }
+        }
+        Ok(())
+    }
 }
