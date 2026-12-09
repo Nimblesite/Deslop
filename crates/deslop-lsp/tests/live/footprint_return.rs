@@ -271,7 +271,10 @@ fn withdraw_and_measure(
 fn physical_footprint_returns_after_saved_edits_and_corpus_withdrawal() -> Result<()> {
     let fresh = measure_fresh_one_file_baseline()?;
     let samples = measure_loaded_edit_withdraw_cycle(fresh)?;
-    assert_footprint_bounds(samples)
+    validate_footprint_readings(samples)?;
+    #[cfg(target_os = "macos")]
+    assert_footprint_bounds(samples)?;
+    Ok(())
 }
 
 /// Unwraps one required macOS footprint reading with a descriptive error.
@@ -314,8 +317,19 @@ fn assert_edit_growth_bound(cold: u64, after_edits: u64) -> Result<()> {
     Ok(())
 }
 
-/// On non-macOS platforms, confirms lifecycle assertions without macOS xzone bounds.
-#[cfg(not(target_os = "macos"))]
-fn assert_footprint_bounds(_samples: FootprintSamples) -> Result<()> {
+/// macOS and Linux expose cross-process accounting. Windows can omit a child
+/// reading, but every reading supplied for a running server must be positive.
+fn validate_footprint_readings(samples: FootprintSamples) -> Result<()> {
+    for (phase, bytes) in [
+        ("fresh", samples.fresh),
+        ("cold", samples.cold),
+        ("post-edits", samples.after_edits),
+        ("post-withdraw", samples.post_withdraw),
+    ] {
+        ensure!(
+            matches!(bytes, Some(1..)) || (cfg!(windows) && bytes.is_none()),
+            "{phase} has an invalid child-process footprint: {bytes:?}"
+        );
+    }
     Ok(())
 }
