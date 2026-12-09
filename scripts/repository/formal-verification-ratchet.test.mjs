@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { repoRoot } from "../lib/repo-root.mjs";
 import {
@@ -25,14 +25,13 @@ function stageCopy() {
     ".github/workflows/ci.yml",
     ".devcontainer/devcontainer.json",
     "Makefile",
-    "proofs/lean-toolchain",
-    "proofs/RecoveryIndex.lean",
-    "proofs/LiveHistory.lean",
-    "proofs/LiveDispatch.lean",
-    "proofs/CheckAxioms.lean",
+    "proofs",
     "crates/deslop-index/src",
   ]) {
-    cpSync(join(repoRoot, rel), join(dir, rel), { recursive: true });
+    cpSync(join(repoRoot, rel), join(dir, rel), {
+      recursive: true,
+      filter: (path) => basename(path) !== ".lake",
+    });
   }
   return dir;
 }
@@ -42,6 +41,28 @@ test("[FORMAL-VERIFICATION-RATCHET] real repository passes ratchet", () => {
   assert.deepEqual(result.failures, []);
   assert.ok(result.leanCount >= 16);
   assert.ok(result.kaniCount >= 9);
+});
+
+test("[FORMAL-VERIFICATION-RATCHET] each live invariant remains a named proof obligation", () => {
+  const dir = stageCopy();
+  try {
+    const verify = () => checkRatchet(dir, { checkMergeBase: false });
+    const baseline = verify();
+    assert.deepEqual(baseline.failures, []);
+    rmSync(join(dir, "proofs/LiveInvariants.lean"));
+    const mutated = verify();
+    const obligations = [
+      "active_edit_suffix_preserves_state", "active_edit_suffix_at_most_one_full_replace",
+      "active_edit_suffix_length_le", "bounded_drain_respects_capacity",
+      "carry_pairs_endpoints_live", "carry_pairs_length_le", "unchanged_centre_star_equals_full_restar",
+      "baseline_diff_matches_full_report", "debounce_cap_prevents_starvation", "debounce_quiet_fires_when_idle",
+    ];
+    assert.equal(baseline.leanCount - mutated.leanCount, obligations.length);
+    for (const name of obligations) assert.ok(mutated.failures.includes(`Missing ratcheted Lean theorem: ${name}`), name);
+    assert.equal(mutated.kaniCount, baseline.kaniCount);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("[LIVE-DELTA-HISTORY] removing the memory proof module fails both pinned obligations", () => {
