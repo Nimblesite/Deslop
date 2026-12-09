@@ -185,11 +185,17 @@ fn restar_bands<S: BuildHasher + Sync>(
     changed: &[usize],
     book: &mut SourceBook,
 ) -> Result<(), crate::CoreError> {
-    let rule = |members: &[usize], emit: &mut dyn FnMut(usize, usize)| {
-        emit_sorted_star(members, emit);
-    };
     for (band, groups) in scan::collect_dirty_band_groups(corpus, changed)? {
         let source = band_source(band);
+        let mut changed_by_key = HashMap::<BandKey, Vec<usize>>::new();
+        for &index in changed {
+            if let Some(signature) = corpus.signatures.signature(index) {
+                changed_by_key
+                    .entry(band_key(signature, band))
+                    .or_default()
+                    .push(index);
+            }
+        }
         for (key, group) in groups {
             let retired_before_centre = corpus.retired.contains_band_key(band, &key)
                 && group
@@ -201,7 +207,7 @@ fn restar_bands<S: BuildHasher + Sync>(
                 source,
                 &group,
                 retired_before_centre,
-                &rule,
+                changed_by_key.get(&key).map_or(&[], Vec::as_slice),
             );
         }
     }
@@ -290,20 +296,22 @@ impl SourceBook {
         source: u64,
         group: &[usize],
         retired_before_centre: bool,
-        rule: StarRule<'_>,
+        changed_members: &[usize],
     ) {
-        self.dirty_buckets = self.dirty_buckets.saturating_add(1);
         match classify_band_restar(group, |idx| corpus.is_changed(idx), retired_before_centre) {
-            BandRestarAction::Empty => {}
+            BandRestarAction::Empty => self.dirty_buckets = self.dirty_buckets.saturating_add(1),
             BandRestarAction::UnchangedCentre(centre) => {
-                for &other in group.iter().skip(1) {
-                    if corpus.is_changed(other) {
-                        self.scanned = self.scanned.saturating_add(1);
-                        self.set(builder, order(centre, other), source);
-                    }
+                self.dirty_buckets = self.dirty_buckets.saturating_add(1);
+                for &other in changed_members {
+                    self.scanned = self.scanned.saturating_add(1);
+                    self.set(builder, order(centre, other), source);
                 }
             }
-            BandRestarAction::FullRestar => self.restar(corpus, builder, source, group, rule),
+            BandRestarAction::FullRestar => {
+                self.restar(corpus, builder, source, group, &|members, emit| {
+                    emit_sorted_star(members, emit)
+                })
+            }
         }
     }
 

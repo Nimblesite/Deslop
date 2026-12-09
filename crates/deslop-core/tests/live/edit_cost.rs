@@ -166,9 +166,18 @@ fn shared_bucket_edit_work(peer_count: usize) -> Result<PairingWork> {
     );
     let fresh = live_session(root)?.report();
     assert_eq!(
-        report.clusters.len(),
-        fresh.clusters.len(),
-        "incremental shared-bucket edit must match fresh cold scan cluster count"
+        report.clusters,
+        fresh.clusters,
+        "incremental shared-bucket edit must match fresh ranks, IDs, mass, paths and exact occurrence ranges"
+    );
+    assert_eq!(report.literal_findings, fresh.literal_findings);
+    assert_eq!(
+        serde_json::to_value(&report.boilerplate_hints)?,
+        serde_json::to_value(&fresh.boilerplate_hints)?
+    );
+    assert_eq!(
+        serde_json::to_value(&report.metrics)?,
+        serde_json::to_value(&fresh.metrics)?
     );
     Ok(edit)
 }
@@ -176,7 +185,7 @@ fn shared_bucket_edit_work(peer_count: usize) -> Result<PairingWork> {
 /// [PIPELINE-INCREMENTAL-ANALYSIS-PAIRS] Editing one file that shares LSH
 /// buckets with many unchanged peers (where the bucket's smallest member is
 /// unchanged) must not re-scan every unchanged peer's star edge: `lsh_scanned`
-/// stays constant whether 4 or 24 unchanged peers share those buckets.
+/// stays constant whether 3 or 12 unchanged peers share those buckets.
 #[test]
 fn editing_a_file_in_a_shared_bucket_does_not_scale_lsh_scans_with_unchanged_peers() -> Result<()> {
     let small = shared_bucket_edit_work(SMALL_SHARED_PEERS)?;
