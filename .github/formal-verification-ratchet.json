@@ -88,7 +88,7 @@
     "dispatch_bounded_ordered": "fd7b9641812cf492828245d2a22b2ecb4be689b5f288f8cbef84dbd48088f00d",
     "dispatch_batches_preserve_document": "2122b58e8c87061293047e06c55937c9542acb9f97040e9446abea189a24897c"
   },
-  "min_kani_harnesses": 20,
+  "min_kani_harnesses": 22,
   "kani_harnesses": [
     {
       "name": "disjoint_sets_exact_equivalence_closure",
@@ -104,7 +104,19 @@
     },
     {
       "name": "posting_tail_shortcut_is_sound",
-      "domain": "4 nodes x 4 interleaved push|union|recheck steps",
+      "domain": "4 nodes x initial push then 3 arbitrary push|union|recheck steps",
+      "domain_bound": 4,
+      "max_rss_mb": 4096
+    },
+    {
+      "name": "posting_tail_after_initial_union_is_sound",
+      "domain": "4 nodes x initial union then 3 arbitrary push|union|recheck steps",
+      "domain_bound": 4,
+      "max_rss_mb": 4096
+    },
+    {
+      "name": "posting_tail_after_initial_recheck_is_sound",
+      "domain": "4 nodes x initial recheck then 3 arbitrary push|union|recheck steps",
       "domain_bound": 4,
       "max_rss_mb": 4096
     },
@@ -230,7 +242,7 @@
     "crates/deslop-index/src/disjoint_sets.rs": "9d082cfce3f0636040056f324a993987b2e98482656f9d53bfd0fd1e99d80da7",
     "crates/deslop-index/src/gate_math/proofs.rs": "e5d75141a7f70480ac8ef7a5f7cbbeb36a2106fd01b90ee7e591199faa971dc0",
     "crates/deslop-index/src/live_invariants.rs": "22e9870b5123d84a63578a5cf06b9b601dba39535986a113555944eebdc194fa",
-    "crates/deslop-index/src/posting_bucket.rs": "dbfeb088308a42cafb295b77b67c970f8d12bc4f6b7cb9e6386cc1dcebf11062",
+    "crates/deslop-index/src/posting_bucket.rs": "1fe49b9cc57fe70661b98416208e0d9fa4185584703224f8ffbe15301ea19352",
     "crates/deslop-index/src/recovery_index/proofs.rs": "acac4189636fc43939ec5604c6350d2a164ac032580f0c76646efa66d2bb9fc0",
     "crates/deslop-index/src/shard_order.rs": "75e27c3997075014439ee2d163e68f4e3499bb731a74c0a36819df136b3e99e2"
   }

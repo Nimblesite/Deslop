@@ -125,21 +125,18 @@ mod kani_proofs {
     use super::PostingBucket;
     use crate::DisjointSets;
 
-    /// Executes one symbolic `push | union | recheck` step on `(dsu, bucket)`.
-    fn posting_step(dsu: &mut DisjointSets, bucket: &mut PostingBucket) {
-        let op: u8 = kani::any();
-        kani::assume(op < 3);
+    const NODE_COUNT: usize = 4;
+
+    /// Two symbolic bits span all four nodes, including equal union endpoints.
+    fn node() -> usize {
+        usize::from(kani::any::<u8>() & 3)
+    }
+
+    fn posting_step(op: u8, dsu: &mut DisjointSets, bucket: &mut PostingBucket) {
         match op {
-            0 => {
-                let member: usize = kani::any();
-                kani::assume(member < 4);
-                bucket.push(member, dsu);
-            }
+            0 => bucket.push(node(), dsu),
             1 => {
-                let left: usize = kani::any();
-                let right: usize = kani::any();
-                kani::assume(left < 4 && right < 4);
-                let _merged = dsu.union(left, right);
+                let _merged = dsu.union(node(), node());
             }
             _ => {
                 let _rechecked = bucket.recheck_uniform_root(dsu);
@@ -147,26 +144,42 @@ mod kani_proofs {
         }
     }
 
-    /// [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND]
-    /// Over 4 arbitrary interleaved `push | union | recheck` steps, whenever
-    /// `PostingBucket::uniform_root` returns `Some(root)`, every member in the
-    /// bucket shares `root` in `dsu` — covering `restore -> push -> union`.
+    /// Partition only the first action across the three entry points. Each
+    /// remaining action and every operand still vary independently.
+    fn check_four_steps(first_action: u8) {
+        let mut dsu = DisjointSets::new(NODE_COUNT);
+        let mut bucket = PostingBucket::new();
+        posting_step(first_action, &mut dsu, &mut bucket);
+        for _ in 0..3 {
+            posting_step(kani::any(), &mut dsu, &mut bucket);
+        }
+        assert!(bucket.members().len() <= NODE_COUNT);
+        if let Some(root) = bucket.uniform_root(&mut dsu) {
+            let idx = node();
+            if let Some(&member) = bucket.members().get(idx) {
+                assert_eq!(dsu.find(member), root);
+            }
+        }
+    }
+
+    /// [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND] All traces starting with a push.
     #[kani::proof]
     #[kani::unwind(4)]
     fn posting_tail_shortcut_is_sound() {
-        let mut dsu = DisjointSets::new(4);
-        let mut bucket = PostingBucket::new();
-        posting_step(&mut dsu, &mut bucket);
-        posting_step(&mut dsu, &mut bucket);
-        posting_step(&mut dsu, &mut bucket);
-        posting_step(&mut dsu, &mut bucket);
+        check_four_steps(0);
+    }
 
-        if let Some(root) = bucket.uniform_root(&mut dsu) {
-            if !bucket.members().is_empty() {
-                let idx: usize = kani::any();
-                kani::assume(idx < bucket.members().len());
-                assert_eq!(dsu.find(bucket.members()[idx]), root);
-            }
-        }
+    /// [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND] All traces starting with a union.
+    #[kani::proof]
+    #[kani::unwind(4)]
+    fn posting_tail_after_initial_union_is_sound() {
+        check_four_steps(1);
+    }
+
+    /// [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND] All traces starting with a recheck.
+    #[kani::proof]
+    #[kani::unwind(4)]
+    fn posting_tail_after_initial_recheck_is_sound() {
+        check_four_steps(2);
     }
 }
