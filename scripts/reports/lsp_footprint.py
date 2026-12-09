@@ -18,16 +18,17 @@ Usage: python3 scripts/reports/lsp_footprint.py --workspace COPY \
 import argparse
 import hashlib
 from pathlib import Path
+import queue
 import re
 import subprocess
 import tempfile
 import time
 
-from idle_churn import ROOT, append_report, boot, close_transport, start_reader
+from idle_churn import ROOT, append_report, boot, close_transport, is_idle, start_reader, wait_for
 
 DEFAULT_EDITS = 30
 DEFAULT_EVERY = 3
-PASS_SECONDS = 12
+PASS_TIMEOUT_SECONDS = 600
 SETTLE_SECONDS = 5
 BOOT_TIMEOUT_SECONDS = 1800
 EXIT_TIMEOUT_SECONDS = 60
@@ -60,15 +61,25 @@ def append_template(args, target):
     return APPEND_DART if target.suffix == ".dart" else APPEND_RUST
 
 
-def run_edits(child, args, target, log):
+def drain_messages(messages, observed):
+    """Consume any queued notifications before triggering the next edit."""
+    while True:
+        try:
+            observed.append(messages.get_nowait())
+        except queue.Empty:
+            return
+
+
+def run_edits(child, messages, observed, args, target, log):
     """Cold pass, then `--edits` saved edits, sampling every `--every`."""
     original = target.read_text()
     template = append_template(args, target)
     rows = [sample(child.pid, "cold pass", log)]
     try:
         for edit in range(1, args.edits + 1):
+            drain_messages(messages, observed)
             target.write_text(original + template.format(edit=edit))
-            time.sleep(PASS_SECONDS)
+            wait_for(messages, is_idle, observed, PASS_TIMEOUT_SECONDS)
             if edit % args.every == 0:
                 time.sleep(SETTLE_SECONDS)
                 rows.append(sample(child.pid, f"edit {edit}", log))
@@ -115,7 +126,7 @@ def main():
     messages, observed, reader = start_reader(child.stdout)
     try:
         boot(child, messages, observed, root=args.workspace, timeout=BOOT_TIMEOUT_SECONDS)
-        rows = run_edits(child, args, args.workspace / args.file, log)
+        rows = run_edits(child, messages, observed, args, args.workspace / args.file, log)
     finally:
         close_transport(child, reader, EXIT_TIMEOUT_SECONDS)
         log_file.close()
