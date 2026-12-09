@@ -19,7 +19,7 @@ use super::{
     wire::{EmbeddingModelInfo, FileReport, FindSimilarRequest, FindSimilarResult, SessionConfig},
 };
 use crate::{
-    delta::ReportDelta,
+    delta::{DeltaBaseline, ReportDelta},
     embedding::{EmbeddingProvider, ProviderRegistry, RegistryError},
     report::{EmbeddingProvenance, PairComparison, PairComparisonParams, Report, ReportCluster},
     wire_generated::AnalysedBuffer,
@@ -128,9 +128,11 @@ pub struct LiveService {
     inner: Arc<Mutex<AnalysisSession>>,
     /// [LIVE-COLD-START] None until a first result exists; retains startup failures.
     first_report: watch::Sender<Option<Result<(), String>>>,
-    /// The last [`DELTA_HISTORY_GENERATIONS`] filed report snapshots, keyed
+    /// The last [`DELTA_HISTORY_GENERATIONS`] filed report baselines, keyed
     /// by generation, that `report/delta` diffs against ([LIVE-DELTA-HISTORY]).
-    previous_reports: Arc<Mutex<BTreeMap<u64, Arc<Report>>>>,
+    /// Each entry stores only sorted id-to-digest tables, releasing the full
+    /// [`Report`] immediately.
+    previous_reports: Arc<Mutex<BTreeMap<u64, DeltaBaseline>>>,
     /// Endpoint passed to `embedding/listModels` lookups. Defaults to
     /// the Ollama default.
     ollama_endpoint: String,
@@ -176,10 +178,11 @@ impl LiveService {
             .await
     }
 
-    /// Files `report` as generation `generation` for `report/delta` and
-    /// releases any snapshot older than the window ([LIVE-DELTA-HISTORY]).
+    /// Files a compact baseline of `report` as generation `generation` for
+    /// `report/delta` and releases any entry older than the window
+    /// ([LIVE-DELTA-HISTORY]).
     pub async fn remember_snapshot(&self, generation: u64, report: Arc<Report>) {
-        remember(&self.previous_reports, generation, report).await;
+        remember(&self.previous_reports, generation, report.as_ref()).await;
     }
 
     /// Queues an already-constructed provider for low-priority
@@ -235,8 +238,8 @@ impl LiveApi for LiveService {
             return None;
         }
         let prev = self.previous_reports.lock().await.get(&since).cloned();
-        let mut delta = ReportDelta::between(
-            prev.as_deref().map(|report| (since, report)),
+        let mut delta = ReportDelta::between_baseline(
+            prev.as_ref().map(|baseline| (since, baseline)),
             current_gen,
             current_report.as_ref(),
         );
@@ -342,18 +345,26 @@ async fn disable_embeddings(
     Ok(None)
 }
 
-/// Files `report` under `generation` and releases every generation older
-/// than the newest [`DELTA_HISTORY_GENERATIONS`] ([LIVE-DELTA-HISTORY]).
+/// Files a compact [`DeltaBaseline`] of `report` under `generation` and
+/// releases every generation older than the newest
+/// [`DELTA_HISTORY_GENERATIONS`] ([LIVE-DELTA-HISTORY]).
 async fn remember(
-    previous_reports: &Mutex<BTreeMap<u64, Arc<Report>>>,
+    previous_reports: &Mutex<BTreeMap<u64, DeltaBaseline>>,
     generation: u64,
-    report: Arc<Report>,
+    report: &Report,
 ) {
     if generation == 0 {
         return; // No report has ever been published at generation zero.
     }
+    let Some(baseline) = DeltaBaseline::from_report(report) else {
+        tracing::warn!(
+            generation,
+            "delta baseline digest failed; omitting history entry"
+        );
+        return;
+    };
     let mut history = previous_reports.lock().await;
-    let _previous = history.insert(generation, report);
+    let _previous = history.insert(generation, baseline);
     while history.len() > DELTA_HISTORY_GENERATIONS {
         let _released = history.pop_first();
     }
@@ -364,7 +375,7 @@ async fn remember(
 /// the job is still current.
 async fn run_background_refresh(
     inner: Arc<Mutex<AnalysisSession>>,
-    previous_reports: Arc<Mutex<BTreeMap<u64, Arc<Report>>>>,
+    previous_reports: Arc<Mutex<BTreeMap<u64, DeltaBaseline>>>,
     mut job: EmbeddingRefreshJob,
 ) {
     loop {
@@ -392,7 +403,7 @@ async fn run_background_refresh(
 /// the previous generation for delta queries.
 async fn commit_background_refresh(
     inner: &Arc<Mutex<AnalysisSession>>,
-    previous_reports: &Arc<Mutex<BTreeMap<u64, Arc<Report>>>>,
+    previous_reports: &Arc<Mutex<BTreeMap<u64, DeltaBaseline>>>,
     job: EmbeddingRefreshJob,
     report: Report,
 ) -> Option<EmbeddingRefreshJob> {
@@ -410,7 +421,7 @@ async fn commit_background_refresh(
         remember(
             previous_reports,
             committed.previous_generation,
-            committed.previous_report,
+            committed.previous_report.as_ref(),
         )
         .await;
         job.report_complete();

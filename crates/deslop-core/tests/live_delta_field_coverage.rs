@@ -23,7 +23,7 @@
 use deslop_core::{
     report::{Report, ReportCluster},
     report_fixtures::{fixture_cluster, fixture_occurrence, fixture_report},
-    ReportDelta,
+    DeltaBaseline, ReportDelta,
 };
 use serde_json::{Map, Number, Value};
 
@@ -187,6 +187,14 @@ fn wire_form(cluster: &ReportCluster) -> Map<String, Value> {
 fn changing_any_single_field_of_a_cluster_reports_it_updated() {
     let baseline = baseline_cluster();
     let previous = report_of(baseline.clone());
+    let compact = DeltaBaseline::from_report(&previous);
+    assert!(
+        compact.is_some(),
+        "baseline report must produce a compact delta baseline"
+    );
+    let Some(compact) = compact else {
+        return;
+    };
     let document = Value::Object(wire_form(&baseline));
     let mutations = leaf_mutations(&document);
     assert!(
@@ -203,10 +211,15 @@ fn changing_any_single_field_of_a_cluster_reports_it_updated() {
             "mutating {pointer} produced a cluster the wire cannot carry: {mutated:#}"
         );
         let Ok(changed) = parsed else { continue };
-        let delta = ReportDelta::between(Some((1, &previous)), 2, &report_of(changed));
-        match pointer.as_str() {
-            IDENTITY_POINTER => assert_identity_change(&delta),
-            _ => assert_payload_change(&pointer, &delta),
+        let next = report_of(changed);
+        for delta in [
+            ReportDelta::between(Some((1, &previous)), 2, &next),
+            ReportDelta::between_baseline(Some((1, &compact)), 2, &next),
+        ] {
+            match pointer.as_str() {
+                IDENTITY_POINTER => assert_identity_change(&delta),
+                _ => assert_payload_change(&pointer, &delta),
+            }
         }
     }
 }
