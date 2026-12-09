@@ -23,6 +23,8 @@ use std::{
     hash::BuildHasher,
 };
 
+use deslop_index::live_invariants::{classify_band_restar, BandRestarAction};
+
 use super::{
     builder::{band_source, bucket_star, PairBuilder, STRUCTURAL_SOURCE},
     order, CandidatePair,
@@ -92,6 +94,11 @@ impl RetiredKeys {
     fn band(&self, band: usize) -> impl Iterator<Item = &BandKey> {
         self.bands.get(band).into_iter().flatten()
     }
+
+    /// True when at least one retired record left `(band, key)`.
+    fn contains_band_key(&self, band: usize, key: &BandKey) -> bool {
+        self.bands.get(band).is_some_and(|keys| keys.contains(key))
+    }
 }
 
 /// One live pass's corpus after an edit, and what the edit changed.
@@ -106,6 +113,9 @@ pub(crate) struct EditedCorpus<'a, S: BuildHasher> {
     pub(crate) changed: &'a HashSet<FileId>,
     /// Keys of the records the edit removed.
     pub(crate) retired: &'a RetiredKeys,
+    /// Flat record offset where the earliest retired file's sort key begins;
+    /// every index `< retired_prefix_end` preceded every retired record.
+    pub(crate) retired_prefix_end: usize,
 }
 
 impl<S: BuildHasher> EditedCorpus<'_, S> {
@@ -179,8 +189,20 @@ fn restar_bands<S: BuildHasher + Sync>(
         emit_sorted_star(members, emit);
     };
     for (band, groups) in scan::collect_dirty_band_groups(corpus, changed)? {
-        for group in groups {
-            book.restar(corpus, builder, band_source(band), &group, &rule);
+        let source = band_source(band);
+        for (key, group) in groups {
+            let retired_before_centre = corpus.retired.contains_band_key(band, &key)
+                && group
+                    .first()
+                    .is_some_and(|&centre| centre >= corpus.retired_prefix_end);
+            book.restar_band(
+                corpus,
+                builder,
+                source,
+                &group,
+                retired_before_centre,
+                &rule,
+            );
         }
     }
     Ok(())
@@ -239,8 +261,8 @@ struct SourceBook {
     added: HashMap<(usize, usize), u64>,
     /// Keys the gate refused during this edit.
     refused: HashSet<(usize, usize)>,
-    /// Records of every dirty bucket.
-    members: HashSet<usize>,
+    /// Dirty buckets visited during this edit.
+    dirty_buckets: usize,
     /// Pairs the dirty buckets' stars emitted.
     scanned: u64,
 }
@@ -254,8 +276,34 @@ impl SourceBook {
             carried,
             added: HashMap::new(),
             refused: HashSet::new(),
-            members: HashSet::new(),
+            dirty_buckets: 0,
             scanned: 0,
+        }
+    }
+
+    /// Re-stars one dirty sorted band bucket using the Kani-verified
+    /// unchanged-centre bypass ([PIPELINE-INCREMENTAL-ANALYSIS-PAIRS]).
+    fn restar_band<S: BuildHasher>(
+        &mut self,
+        corpus: &EditedCorpus<'_, S>,
+        builder: &PairBuilder<'_, S>,
+        source: u64,
+        group: &[usize],
+        retired_before_centre: bool,
+        rule: StarRule<'_>,
+    ) {
+        self.dirty_buckets = self.dirty_buckets.saturating_add(1);
+        match classify_band_restar(group, |idx| corpus.is_changed(idx), retired_before_centre) {
+            BandRestarAction::Empty => {}
+            BandRestarAction::UnchangedCentre(centre) => {
+                for &other in group.iter().skip(1) {
+                    if corpus.is_changed(other) {
+                        self.scanned = self.scanned.saturating_add(1);
+                        self.set(builder, order(centre, other), source);
+                    }
+                }
+            }
+            BandRestarAction::FullRestar => self.restar(corpus, builder, source, group, rule),
         }
     }
 
@@ -269,7 +317,7 @@ impl SourceBook {
         group: &[usize],
         rule: StarRule<'_>,
     ) {
-        self.members.extend(group);
+        self.dirty_buckets = self.dirty_buckets.saturating_add(1);
         let unchanged = corpus.unchanged(group);
         rule(&unchanged, &mut |left, right| {
             self.clear(order(left, right), source);
@@ -332,7 +380,7 @@ impl SourceBook {
         let fed = changed.len().saturating_add(unsettled.len());
         tracing::info!(
             re_paired = fed,
-            dirty_members = self.members.len(),
+            dirty_buckets = self.dirty_buckets,
             unsettled = unsettled.len(),
             structural_scanned,
             "pairs: re-paired after edit"

@@ -7,7 +7,10 @@
 //! reload), and never built while embeddings or the cross-language audit
 //! add pairs no bucket explains; those passes pair the whole corpus.
 
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    path::{Path, PathBuf},
+};
 
 use super::{
     verdicts::{CarriedVerdicts, Verdicts},
@@ -42,9 +45,22 @@ pub(super) struct StoreChanges {
     pub(super) touched: HashSet<FileId>,
     /// Keys of the records removed.
     pub(super) retired: RetiredKeys,
+    /// Lexicographically smallest workspace-relative path of any removed/replaced file.
+    pub(super) min_retired_path: Option<PathBuf>,
 }
 
 impl StoreChanges {
+    /// Records the workspace-relative path of a file whose records are being retired.
+    pub(super) fn note_retired_path(&mut self, path: &Path) {
+        if self
+            .min_retired_path
+            .as_deref()
+            .is_none_or(|current| path < current)
+        {
+            self.min_retired_path = Some(path.to_path_buf());
+        }
+    }
+
     /// Records one removed record of `file_id`.
     pub(super) fn retire(
         &mut self,
@@ -223,6 +239,9 @@ impl PipelineSession {
             file_languages: &self.file_languages,
             changed: &changes.touched,
             retired: &changes.retired,
+            retired_prefix_end: self
+                .store
+                .retired_prefix_end(changes.min_retired_path.as_deref()),
         };
         candidate_pairs_after_edit(&corpus, carried)
     }
