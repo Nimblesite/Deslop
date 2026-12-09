@@ -147,7 +147,7 @@ fn large_cached_session(root: &Path, schema_bytes: usize) -> Result<AnalysisSess
 }
 
 /// [LIVE-DELTA-HISTORY] Fixed IDs with larger payloads must keep the same
-/// compact history throughout warm-up, replacement, eviction and replay.
+/// compact history throughout warm-up, replacement and eviction.
 #[tokio::test]
 async fn history_releases_payloads_on_every_generation() -> Result<()> {
     use deslop_core::live::api::{LiveApi, DELTA_HISTORY_GENERATIONS};
@@ -166,6 +166,8 @@ async fn history_releases_payloads_on_every_generation() -> Result<()> {
             "generation {generation} retained {retained} bytes"
         );
     }
+    drop(service);
+    drop(workspace);
     Ok(())
 }
 
