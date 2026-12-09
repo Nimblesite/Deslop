@@ -9,7 +9,7 @@
     "Classical.choice",
     "Quot.sound"
   ],
-  "min_lean_theorems": 26,
+  "min_lean_theorems": 36,
   "lean_theorems": [
     "countP_le_length",
     "countP_append",
@@ -36,6 +36,16 @@
     "class_split_width_covers_rank",
     "history_payload_independent",
     "history_reserved_bytes_bounded",
+    "active_edit_suffix_preserves_state",
+    "active_edit_suffix_at_most_one_full_replace",
+    "active_edit_suffix_length_le",
+    "bounded_drain_respects_capacity",
+    "carry_pairs_endpoints_live",
+    "carry_pairs_length_le",
+    "unchanged_centre_star_equals_full_restar",
+    "baseline_diff_matches_full_report",
+    "debounce_cap_prevents_starvation",
+    "debounce_quiet_fires_when_idle",
     "dispatch_bounded_ordered"
   ],
   "lean_statement_hashes": {
@@ -64,6 +74,16 @@
     "class_split_width_covers_rank": "ab0c4b869887eea29a2bda3a0ea7f23ec75f5869fffd7f2d516cdff19e72ca5e",
     "history_payload_independent": "7c0d14bedc255b16bbd022120e25d1fdd599a7a948fbc81653f73093f66fbea4",
     "history_reserved_bytes_bounded": "842e37e3c79f4140c1cb11c8416a873c69eadd4f840c623f66bba82d194d9d7e",
+    "active_edit_suffix_preserves_state": "c38d09300de1c9c38fa257f19778198131a2c4ddca1b5d87c30a23c43d8778f8",
+    "active_edit_suffix_at_most_one_full_replace": "413f9cf5f10b6255639152f31790bd59fe0c6ce74049c740a3cc64d1da95b089",
+    "active_edit_suffix_length_le": "8931ee1dff5dc94270d81c161ab4f9d77735aa0331b6d8544de9984d122af2ff",
+    "bounded_drain_respects_capacity": "f8d40c350bd4c17d17aac4bb02531b44a2a4f8603bcd004d818d155881d7d36f",
+    "carry_pairs_endpoints_live": "fbd8a2c7f4c09c5ca4475818a7607315cf064afb0b2ab8dfe8cc9c0276750bca",
+    "carry_pairs_length_le": "21657de8d1de8a4be93208a4daddfa7e47c6fde9c6985aa44ed801ee9edd4357",
+    "unchanged_centre_star_equals_full_restar": "f7f552d83ce87c59ae7963046bac77d679891662d741a3c33c367079128d135d",
+    "baseline_diff_matches_full_report": "651d33876b97b1a550f7ddf88bcca14552ddebd3055d7fc47fbbe3a19fda7438",
+    "debounce_cap_prevents_starvation": "0ac838a01915c2380e4c7eb85277a46fc844cc048c3c89dcf9695780bbe43b0f",
+    "debounce_quiet_fires_when_idle": "53973372dce4b1ac9b68496dfb45d9ce4fbe9bf82de2b5e5d1cce4bbd28ca91d",
     "dispatch_bounded_ordered": "fd7b9641812cf492828245d2a22b2ecb4be689b5f288f8cbef84dbd48088f00d"
   },
   "min_kani_harnesses": 20,
@@ -207,7 +227,7 @@
     "crates/deslop-index/src/copy_families/proofs.rs": "3f757d15ccb7c0ac9b7d030e69b74f686112c96c7a5784524a145fa1b815276c",
     "crates/deslop-index/src/disjoint_sets.rs": "9d082cfce3f0636040056f324a993987b2e98482656f9d53bfd0fd1e99d80da7",
     "crates/deslop-index/src/gate_math/proofs.rs": "e5d75141a7f70480ac8ef7a5f7cbbeb36a2106fd01b90ee7e591199faa971dc0",
-    "crates/deslop-index/src/live_invariants.rs": "d251ad3569f07dffbae5504992e1599aaa64460a6123fb7e971f14f0971943fb",
+    "crates/deslop-index/src/live_invariants.rs": "22e9870b5123d84a63578a5cf06b9b601dba39535986a113555944eebdc194fa",
     "crates/deslop-index/src/posting_bucket.rs": "dbfeb088308a42cafb295b77b67c970f8d12bc4f6b7cb9e6386cc1dcebf11062",
     "crates/deslop-index/src/recovery_index/proofs.rs": "acac4189636fc43939ec5604c6350d2a164ac032580f0c76646efa66d2bb9fc0",
     "crates/deslop-index/src/shard_order.rs": "75e27c3997075014439ee2d163e68f4e3499bb731a74c0a36819df136b3e99e2"

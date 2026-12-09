@@ -40,71 +40,71 @@ def coalesceStep {α : Type} (acc : List (DocEdit α)) : DocEdit α → List (Do
 def activeEditSuffix {α : Type} (edits : List (DocEdit α)) : List (DocEdit α) :=
   edits.foldl coalesceStep []
 
-private theorem applyDocEdits_fold_coalesceStep {α : Type} (init : α)
-    (edits acc : List (DocEdit α)) :
-    applyDocEdits init (edits.foldl coalesceStep acc) =
-      applyDocEdits (applyDocEdits init acc) edits := by
-  induction edits generalizing acc with
-  | nil => rfl
-  | cons edit rest ih =>
-    cases edit with
-    | fullReplace doc =>
-      simpa [applyDocEdits, applyDocEdit, coalesceStep] using ih [.fullReplace doc]
-    | patch fn =>
-      have hStep := ih (acc ++ [.patch fn])
-      simpa [applyDocEdits, applyDocEdit, coalesceStep, List.foldl_append] using hStep
-
 /-- [LSP-TRANSPORT-DISPATCH] Coalescing any arbitrary-length burst of full and
 incremental edits to its active suffix produces the exact same final document
 state as applying every edit individually. -/
 theorem active_edit_suffix_preserves_state {α : Type} (init : α)
     (edits : List (DocEdit α)) :
     applyDocEdits init (activeEditSuffix edits) = applyDocEdits init edits := by
-  simpa [activeEditSuffix, applyDocEdits] using applyDocEdits_fold_coalesceStep init edits []
-
-private theorem coalesceStep_full_count_le_one {α : Type} (edits acc : List (DocEdit α))
-    (hAcc : (acc.filter DocEdit.isFull).length ≤ 1) :
-    ((edits.foldl coalesceStep acc).filter DocEdit.isFull).length ≤ 1 := by
-  induction edits generalizing acc with
-  | nil => exact hAcc
-  | cons edit rest ih =>
-    cases edit with
-    | fullReplace doc =>
-      simp only [List.foldl_cons, coalesceStep]
-      apply ih [.fullReplace doc]
-      simp [DocEdit.isFull]
-    | patch fn =>
-      simp only [List.foldl_cons, coalesceStep]
-      exact ih (acc ++ [.patch fn]) (by simpa [DocEdit.isFull, List.filter_append] using hAcc)
+  have hFold : ∀ (xs acc : List (DocEdit α)),
+      applyDocEdits init (xs.foldl coalesceStep acc) =
+        applyDocEdits (applyDocEdits init acc) xs := by
+    intro xs
+    induction xs with
+    | nil => intro acc; rfl
+    | cons edit rest ih =>
+      intro acc
+      cases edit with
+      | fullReplace doc =>
+        simpa [applyDocEdits, applyDocEdit, coalesceStep] using ih [.fullReplace doc]
+      | patch fn =>
+        have hStep := ih (acc ++ [.patch fn])
+        simpa [applyDocEdits, applyDocEdit, coalesceStep, List.foldl_append] using hStep
+  simpa [activeEditSuffix, applyDocEdits] using hFold edits []
 
 /-- [LSP-TRANSPORT-DISPATCH] Coalesced edits never retain more than one
 whole-document copy in memory, regardless of burst length. -/
 theorem active_edit_suffix_at_most_one_full_replace {α : Type} (edits : List (DocEdit α)) :
     ((activeEditSuffix edits).filter DocEdit.isFull).length ≤ 1 := by
-  apply coalesceStep_full_count_le_one edits []
-  simp
-
-private theorem coalesceStep_length_le {α : Type} (edits acc : List (DocEdit α)) :
-    (edits.foldl coalesceStep acc).length ≤ acc.length + edits.length := by
-  induction edits generalizing acc with
-  | nil => simp
-  | cons edit rest ih =>
-    cases edit with
-    | fullReplace doc =>
-      simp only [List.foldl_cons, coalesceStep]
-      have h := ih [.fullReplace doc]
-      simp only [List.length_cons, List.length_nil] at h ⊢
-      omega
-    | patch fn =>
-      simp only [List.foldl_cons, coalesceStep]
-      have h := ih (acc ++ [.patch fn])
-      simp only [List.length_append, List.length_cons, List.length_nil] at h ⊢
-      omega
+  have hCount : ∀ (xs acc : List (DocEdit α)),
+      (acc.filter DocEdit.isFull).length ≤ 1 →
+        ((xs.foldl coalesceStep acc).filter DocEdit.isFull).length ≤ 1 := by
+    intro xs
+    induction xs with
+    | nil => intro acc hAcc; exact hAcc
+    | cons edit rest ih =>
+      intro acc hAcc
+      cases edit with
+      | fullReplace doc =>
+        simp only [List.foldl_cons, coalesceStep]
+        exact ih [.fullReplace doc] (by simp [DocEdit.isFull])
+      | patch fn =>
+        simp only [List.foldl_cons, coalesceStep]
+        exact ih (acc ++ [.patch fn]) (by simpa [DocEdit.isFull, List.filter_append] using hAcc)
+  exact hCount edits [] (by simp)
 
 /-- [LSP-TRANSPORT-DISPATCH] Coalescing never increases the edit list length. -/
 theorem active_edit_suffix_length_le {α : Type} (edits : List (DocEdit α)) :
     (activeEditSuffix edits).length ≤ edits.length := by
-  simpa [activeEditSuffix] using coalesceStep_length_le edits []
+  have hLen : ∀ (xs acc : List (DocEdit α)),
+      (xs.foldl coalesceStep acc).length ≤ acc.length + xs.length := by
+    intro xs
+    induction xs with
+    | nil => intro acc; simp
+    | cons edit rest ih =>
+      intro acc
+      cases edit with
+      | fullReplace doc =>
+        simp only [List.foldl_cons, coalesceStep]
+        have h := ih [.fullReplace doc]
+        simp only [List.length_cons, List.length_nil] at h ⊢
+        omega
+      | patch fn =>
+        simp only [List.foldl_cons, coalesceStep]
+        have h := ih (acc ++ [.patch fn])
+        simp only [List.length_append, List.length_cons, List.length_nil] at h ⊢
+        omega
+  simpa [activeEditSuffix] using hLen edits []
 
 /-- [LSP-TRANSPORT-DISPATCH] Draining at most `cap` queued items respects the
 queue bound while preserving exact FIFO order with zero dropped items. -/
@@ -151,32 +151,32 @@ theorem carry_pairs_length_le (remap : Nat → Option Nat) (pairs : List (Nat ×
 /-- Full clear-unchanged-then-set-star band update for an arbitrary bucket
 `centre :: tail`. -/
 def fullRestarEdge (prior : Nat → Nat → Bool) (centre : Nat) (tail : List Nat)
-    (isChanged : Nat → Bool) (admit : Nat → Nat → Bool) (a b : Nat) : Bool :=
+    (isChanged : Nat → Bool) (accepted : Nat → Nat → Bool) (a b : Nat) : Bool :=
   let cleared :=
     if a == centre && (b ∈ tail) && !isChanged b then false else prior a b
-  if a == centre && (b ∈ tail) then cleared || admit centre b else cleared
+  if a == centre && (b ∈ tail) then cleared || accepted centre b else cleared
 
 /-- Fast unchanged-centre band update: keeps existing unchanged star edges and
 sets only `(centre, c)` for changed members `c ∈ tail`. -/
 def fastRestarEdge (prior : Nat → Nat → Bool) (centre : Nat) (tail : List Nat)
-    (isChanged : Nat → Bool) (admit : Nat → Nat → Bool) (a b : Nat) : Bool :=
+    (isChanged : Nat → Bool) (accepted : Nat → Nat → Bool) (a b : Nat) : Bool :=
   if a == centre && (b ∈ tail) && isChanged b then
-    prior a b || admit centre b
+    prior a b || accepted centre b
   else
     prior a b
 
 /-- [PIPELINE-INCREMENTAL-ANALYSIS-PAIRS] For any arbitrarily large band bucket
-`centre :: tail`, when prior unchanged star edges already agree with `admit` and
+`centre :: tail`, when prior unchanged star edges already agree with `accepted` and
 prior changed endpoints were cleared by `PairLedger::carry`, the unchanged-centre
 fast path produces the exact same edge relation as full clear-and-set. -/
 theorem unchanged_centre_star_equals_full_restar
     (prior : Nat → Nat → Bool) (centre : Nat) (tail : List Nat)
-    (isChanged : Nat → Bool) (admit : Nat → Nat → Bool)
-    (hPriorUnchanged : ∀ x ∈ tail, isChanged x = false → prior centre x = admit centre x)
+    (isChanged : Nat → Bool) (accepted : Nat → Nat → Bool)
+    (hPriorUnchanged : ∀ x ∈ tail, isChanged x = false → prior centre x = accepted centre x)
     (hChangedCleared : ∀ x ∈ tail, isChanged x = true → prior centre x = false)
     (a b : Nat) :
-    fastRestarEdge prior centre tail isChanged admit a b =
-      fullRestarEdge prior centre tail isChanged admit a b := by
+    fastRestarEdge prior centre tail isChanged accepted a b =
+      fullRestarEdge prior centre tail isChanged accepted a b := by
   unfold fastRestarEdge fullRestarEdge
   by_cases hEq : a = centre
   · subst hEq
