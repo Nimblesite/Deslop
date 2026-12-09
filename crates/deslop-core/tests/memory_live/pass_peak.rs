@@ -146,6 +146,70 @@ fn large_cached_session(root: &Path, schema_bytes: usize) -> Result<AnalysisSess
     .context("reload the large live seed")
 }
 
+/// [LIVE-DELTA-HISTORY] Fixed IDs with larger payloads must keep the same
+/// compact history throughout warm-up, replacement, eviction and replay.
+#[tokio::test]
+async fn history_releases_payloads_on_every_generation() -> Result<()> {
+    use deslop_core::live::api::{LiveApi, DELTA_HISTORY_GENERATIONS};
+
+    let workspace = MeasuredWorkspace::new()?;
+    let service = super::seeded_service(workspace.root())?;
+    let template = service.report_get().await;
+    let resting = ALLOCATOR.current_usage();
+    for index in 0..=DELTA_HISTORY_GENERATIONS * 2 {
+        let generation = u64::try_from(index)?;
+        file_large_payload(&service, &template, generation, PAYLOAD_BYTES).await?;
+        file_large_payload(&service, &template, generation, PAYLOAD_BYTES * 2).await?;
+        let retained = ALLOCATOR.current_usage().saturating_sub(resting);
+        assert!(
+            retained < PAYLOAD_BYTES / 2,
+            "generation {generation} retained {retained} bytes"
+        );
+    }
+    Ok(())
+}
+
+/// Smallest inflated non-ID field. Even one retained field exceeds the budget.
+const PAYLOAD_BYTES: usize = 128 * 1024;
+
+/// Exercise both digest tables and a field omitted from deltas. A Weak probe
+/// catches whole-report ownership and the caller's allocation count catches copies.
+async fn file_large_payload(
+    service: &deslop_core::live::LiveService,
+    template: &deslop_core::Report,
+    generation: u64,
+    bytes: usize,
+) -> Result<()> {
+    use deslop_core::wire_generated::{LiteralFinding, LiteralFindingKind};
+    use std::sync::Arc;
+
+    let mut report = template.clone();
+    report.schema_doc = "s".repeat(bytes);
+    let cluster = report.clusters.first_mut().context("fixture clone")?;
+    let occurrence = cluster
+        .occurrences
+        .first_mut()
+        .context("fixture occurrence")?;
+    occurrence.path = "p".repeat(bytes).into();
+    report.literal_findings.push(LiteralFinding {
+        id: "stable-literal".into(),
+        kind: LiteralFindingKind::MagicLiteral,
+        mass: 1,
+        occurrences: Vec::new(),
+        constant_name: None,
+        literal_value: Some("v".repeat(bytes)),
+        canonical_target: None,
+    });
+    let snapshot = Arc::new(report);
+    let weak = Arc::downgrade(&snapshot);
+    service.remember_snapshot(generation, snapshot).await;
+    assert!(
+        weak.upgrade().is_none(),
+        "generation {generation} kept its full report"
+    );
+    Ok(())
+}
+
 /// [LIVE-SEED-CACHE] Saving a complete live report borrows only a write buffer.
 #[test]
 fn saving_a_live_seed_uses_bounded_heap() -> Result<()> {
