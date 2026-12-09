@@ -37,22 +37,27 @@ const MIB: u64 = 1 << 20;
 /// boundaries only ([PERF-FLUTTER-TODO-MEMORY]).
 #[must_use]
 pub fn footprint_mib() -> Option<u64> {
-    footprint_bytes().map(|bytes| bytes / MIB)
+    process_footprint_bytes(std::process::id()).map(|bytes| bytes / MIB)
 }
 
-/// macOS: `proc_pid_rusage` v2 `ri_phys_footprint` for this process.
+/// Physical footprint in bytes for process `pid` ([OBSERVE-FOOTPRINT],
+/// [LIVE-SCHEDULER-HEAP-RETURN]). Returns `None` when the OS refuses the
+/// query or does not expose cross-process accounting on this platform.
 #[cfg(target_os = "macos")]
-fn footprint_bytes() -> Option<u64> {
-    let pid = i32::try_from(std::process::id()).ok()?;
+#[must_use]
+pub fn process_footprint_bytes(pid: u32) -> Option<u64> {
+    let pid = i32::try_from(pid).ok()?;
     libproc::pid_rusage::pidrusage::<libproc::pid_rusage::RUsageInfoV2>(pid)
         .ok()
         .map(|usage| usage.ri_phys_footprint)
 }
 
-/// Linux: `VmRSS` plus `VmSwap` from `/proc/self/status`, in bytes.
+/// Physical footprint in bytes for process `pid`: Linux `VmRSS` plus
+/// `VmSwap` from `/proc/{pid}/status`.
 #[cfg(target_os = "linux")]
-fn footprint_bytes() -> Option<u64> {
-    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+#[must_use]
+pub fn process_footprint_bytes(pid: u32) -> Option<u64> {
+    let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
     let kibibytes = |key: &str| {
         status
             .lines()
@@ -68,9 +73,14 @@ fn footprint_bytes() -> Option<u64> {
     )
 }
 
-/// Windows: the process's private commit (`PrivateUsage`).
+/// Physical footprint in bytes for process `pid`: Windows private commit
+/// (`PrivateUsage`) for the current process.
 #[cfg(windows)]
-fn footprint_bytes() -> Option<u64> {
+#[must_use]
+pub fn process_footprint_bytes(pid: u32) -> Option<u64> {
+    if pid != std::process::id() {
+        return None;
+    }
     let counters = winsafe::HPROCESS::GetCurrentProcess()
         .GetProcessMemoryInfo()
         .ok()?;
