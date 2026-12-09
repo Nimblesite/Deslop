@@ -27,6 +27,7 @@ function stageCopy() {
     "Makefile",
     "proofs/lean-toolchain",
     "proofs/RecoveryIndex.lean",
+    "proofs/LiveHistory.lean",
     "proofs/CheckAxioms.lean",
     "crates/deslop-index/src",
   ]) {
@@ -40,6 +41,23 @@ test("[FORMAL-VERIFICATION-RATCHET] real repository passes ratchet", () => {
   assert.deepEqual(result.failures, []);
   assert.ok(result.leanCount >= 16);
   assert.ok(result.kaniCount >= 9);
+});
+
+test("[LIVE-DELTA-HISTORY] removing the memory proof module fails both pinned obligations", () => {
+  const dir = stageCopy();
+  try {
+    const expected = [
+      "Missing ratcheted Lean theorem: history_payload_independent",
+      "Missing ratcheted Lean theorem: history_reserved_bytes_bounded",
+    ];
+    const verify = () => checkRatchet(dir, { checkMergeBase: false }).failures
+      .filter((message) => expected.includes(message));
+    assert.deepEqual(verify(), []);
+    rmSync(join(dir, "proofs/LiveHistory.lean"));
+    assert.deepEqual(verify(), expected);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("[FORMAL-VERIFICATION-RATCHET] rejects sorry in Lean proof and missing Kani harness", () => {
