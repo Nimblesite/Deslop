@@ -2,22 +2,21 @@
 
 Every candidate cause of `deslop-lsp` memory growth or CPU burn found while
 investigating the 0.52.x leak, with the evidence and the test or proof that
-keeps it ruled out. A cause leaves this register only when a test or a Kani
-proof guards it in `make ci`. Status: ✅ guarded · 🟡 fixed, guard pending ·
+keeps it ruled out. Each entry retains its reproducer and guard. Portable ownership tests run in CI, Lean statement hashes are ratcheted, and macOS allocator probes run on the native release build. Status: ✅ guarded · 🟡 fixed, guard pending ·
 🔴 open.
 
 ## Confirmed causes
 
 | ID | Cause | Evidence | Fix | Guard | Status |
 |---|---|---|---|---|---|
-| [LIVE-MEMORY-CAUSE-HISTORY] | `LiveService` kept 8 full `Arc<Report>`s for `report/delta` | 1,046-file Flutter VSIX: 8 reports held 1,042,818,592 live bytes (OspreyCodex23 probe); released VSIX grew 1,367,600 B on nine ~139 KB reports | `7b77f34c` compact delta baselines | `scripts/reports/lsp_report_history.py` (`9de042b9`) GREEN after fix (+81 KB); Rust test pending | 🟡 |
-| [LIVE-MEMORY-CAUSE-ALLOCATOR] | macOS libmalloc keeps freed pages charged (empty `MALLOC_SMALL`/xzone segments) | Material 198 files: live heap 188.5→188.1 MiB while fragmentation 154→523 MiB over 9 saves; flutter HEAD idle 1.35 GB live vs 3.2 GB footprint | `7b77f34c` re-exec with `MallocSpaceEfficient=1` | `crates/deslop-lsp/tests/live/footprint_return.rs` (`489e7cb4`), `scripts/reports/lsp_heap_return.py` GREEN after fix (+1.98 MB vs +88–119 MB) | 🟡 |
+| [LIVE-MEMORY-CAUSE-HISTORY] | Eight full reports stayed alive for delta replay. | Dropping the service released 1,042,818,592 live bytes in the Flutter ownership probe. | `7b77f34c` stores IDs and digests. | Pinned Lean statements in [LiveHistory.lean](../../proofs/LiveHistory.lean), allocator and ownership assertions in [pass_peak.rs](../../crates/deslop-core/tests/memory_live/pass_peak.rs), and nine confirmed editor edits in the [matched controls](../reports/lsp-retention-controls.md). | ✅ |
+| [LIVE-MEMORY-CAUSE-ALLOCATOR] | macOS libmalloc kept freed pages charged to the server. | The same candidate released the same live bytes under both policies. Disabling the space-efficient policy reproduced the physical surplus. | `7b77f34c` selects the space-efficient allocator policy at process startup. | [Physical-footprint E2E test](../../crates/deslop-lsp/tests/live/footprint_return.rs) and [matched native controls](../reports/lsp-retention-controls.md). Both memory probes run on the native arm64 release binary before packaging. | ✅ |
 
 ## Ruled out
 
 | ID | Candidate | Why it is not the leak | Guard | Status |
 |---|---|---|---|---|
-| [LIVE-MEMORY-CAUSE-DEPENDENCY] | A dependency version (`tower-lsp` → `lspkit-server` 0.11, `tokio` 1.54, `crossbeam`) | Live heap is flat across saves at HEAD; the growth is allocator slack and report history, both in Deslop code. The 14-release bisect (v0.43.0 → HEAD, tower-lsp and lspkit alike) fails the footprint gate on every release | `footprint_return.rs` covers whichever transport ships | ✅ by bisect |
+| [LIVE-MEMORY-CAUSE-DEPENDENCY] | A recent transport dependency upgrade introduced the observed post-withdrawal footprint. | The footprint failure reproduced across releases spanning both transports. Changing only allocator policy on the same executable restored page return. | [Matched native controls](../reports/lsp-retention-controls.md) pin the post-withdrawal workload. Other dependency paths need their own evidence. | ✅ for this workload |
 | [LIVE-MEMORY-CAUSE-LSPKIT-DISPATCH] | `lspkit-server` dispatcher retains requests | Cancellation registry is RAII-released, no result cache (DeslopPi1 audit) | `memory_lsp::lsp_session_returns_heap_to_baseline_after_edits_and_bursts` | ✅ |
 | [LIVE-MEMORY-CAUSE-FUNCTION-RUNS] | `Verdicts.function_runs` carried across generations | `CarriedVerdicts::new` drops every `touched` file's keys; `StoreChanges::retire` marks removed files touched; the union is bounded by live records | `memory_live::churn::rotating_edits_across_files_return_the_heap_to_where_it_was`, `large_cluster_body_swaps_…`, `files_that_come_and_go_…` (19/19 green on `95e91fd9`) | ✅ |
 | [LIVE-MEMORY-CAUSE-LEDGER-SLACK] | `PairLedger::carry` collects without `shrink_to_fit` | Capacity slack is at most one generation's pairs, not cumulative | same `memory_live` churn tests | ✅ |
@@ -33,10 +32,9 @@ proof guards it in `make ci`. Status: ✅ guarded · 🟡 fixed, guard pending �
 | [LIVE-CPU-CAUSE-EDIT-PASS] | Every `didChange` runs a full incremental pass under the session lock, with no debounce | Same design in v0.43.0; per-pass cost at HEAD on large repos unmeasured | 🔴 |
 | [LIVE-CPU-CAUSE-DOUBLE-SAVE] | A save is analysed by the watcher and again by `didChangeWatchedFiles` | The second event re-parses one file, finds identical source bytes and returns `Untouched`: no render; guarded by `issue_299_no_op_pass_skips_rerender::unchanged_analysed_file_does_not_publish_new_generation` | ✅ |
 
-## Guard gap
+## Report-size coverage
 
 The `memory_live` and `memory_lsp` heap-steady tests run on three-to-five-file
 C# fixtures, so a cost that scales with report size (eight retained reports of
 a few KB) sits under their 16 KiB allowance. [LIVE-MEMORY-CAUSE-HISTORY] escaped
-that way. Every retention guard needs a variant whose report is large enough
-that one retained copy exceeds the allowance.
+that way. The history test now files varying schema, occurrence and literal payloads through two full windows. One retained field exceeds the total heap budget. It also checks that the service releases each input report immediately, including replacements under the same generation.
