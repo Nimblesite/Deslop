@@ -227,6 +227,16 @@ test("[FORMAL-VERIFICATION-RATCHET] parses macOS/Linux peak RSS and rejects null
   assert.equal(parsePeakRssMb("  Maximum resident set size (kbytes): 262144\n"), 256);
   assert.equal(parsePeakRssMb("no rss line"), null);
   const entry = { name: "h1", max_rss_mb: 512 };
+  const gnuTime = (kb) => [
+    "\tAverage total size (kbytes): 0",
+    `\tMaximum resident set size (kbytes): ${kb}`,
+    "\tAverage resident set size (kbytes): 0",
+  ].join("\n");
+  assert.equal(parsePeakRssMb(gnuTime(524288)), 512);
+  assert.equal(checkHarnessRss(entry, parsePeakRssMb(gnuTime(524288))), null);
+  assert.match(checkHarnessRss(entry, parsePeakRssMb(gnuTime(524289))), /513MB exceeded cap 512MB/);
+  assert.match(checkHarnessRss(entry, parsePeakRssMb(gnuTime(0))), /failed to parse peak RSS/);
+  assert.equal(parsePeakRssMb("123\n maximum resident set size"), null);
   assert.ok(checkHarnessRss(entry, null)?.includes("failed to parse peak RSS"));
   assert.ok(checkHarnessRss(entry, 600)?.includes("exceeded cap"));
   assert.equal(checkHarnessRss(entry, 512), null);

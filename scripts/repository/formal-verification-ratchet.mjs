@@ -252,16 +252,16 @@ function findLake() {
 
 /** Parses peak RSS in MiB from `/usr/bin/time -l` (macOS) or `-v` (Linux). */
 export function parsePeakRssMb(stderr) {
-  const mac = stderr.match(/(\d+)\s+maximum resident set size/i);
+  const mac = stderr.match(/^[ \t]*(\d+)[ \t]+maximum resident set size[ \t]*\r?$/im);
   if (mac) return Math.ceil(Number(mac[1]) / (1024 * 1024));
-  const linux = stderr.match(/Maximum resident set size \(kbytes\):\s*(\d+)/i);
+  const linux = stderr.match(/^[ \t]*Maximum resident set size \(kbytes\):[ \t]*(\d+)[ \t]*\r?$/im);
   if (linux) return Math.ceil(Number(linux[1]) / 1024);
   return null;
 }
 
 /** Validates measured RSS against `entry.max_rss_mb`, failing loudly on null/unparsed. */
 export function checkHarnessRss(entry, rssMb) {
-  if (rssMb === null || !Number.isFinite(rssMb)) {
+  if (!Number.isFinite(rssMb) || rssMb <= 0) {
     return `Kani harness ${entry.name} failed to parse peak RSS from /usr/bin/time`;
   }
   if (rssMb > entry.max_rss_mb) {
