@@ -29,7 +29,8 @@ keeps it ruled out. Each entry retains its reproducer and guard. Portable owners
 | ID | Candidate | Evidence | Status |
 |---|---|---|---|
 | [LIVE-CPU-CAUSE-COLD-PASS] | Cold pass on a 1.4k-file Flutter tree runs 7+ cores for 20+ minutes | Measured under `MallocStackLogging`, which inflates cost; unmeasured without it against v0.43.0 | 🔴 |
-| [LIVE-CPU-CAUSE-EDIT-PASS] | Every `didChange` runs a full incremental pass under the session lock, with no debounce | Same design in v0.43.0; per-pass cost at HEAD on large repos unmeasured | 🔴 |
+| [LIVE-CPU-CAUSE-EDIT-PASS] | Every `didChange` runs a full incremental pass under the session lock, with no coalescing | Same design in v0.43.0; DeslopAntigravity3 measured 2–5 s per keystroke pass and is adding a red test plus coalescing in `server/stdio.rs` | 🔴 |
+| [LIVE-CPU-CAUSE-DELTA-RESTAR] | `delta.rs` restar clears and resets about 1M unchanged pairs on a one-line edit | Found by DeslopAntigravity3; red test and fix in progress | 🔴 |
 | [LIVE-CPU-CAUSE-DOUBLE-SAVE] | A save is analysed by the watcher and again by `didChangeWatchedFiles` | The second event re-parses one file, finds identical source bytes and returns `Untouched`: no render; guarded by `issue_299_no_op_pass_skips_rerender::unchanged_analysed_file_does_not_publish_new_generation` | ✅ |
 
 ## Report-size coverage
@@ -38,3 +39,12 @@ The `memory_live` and `memory_lsp` heap-steady tests run on three-to-five-file
 C# fixtures, so a cost that scales with report size (eight retained reports of
 a few KB) sits under their 16 KiB allowance. [LIVE-MEMORY-CAUSE-HISTORY] escaped
 that way. The history test now files varying schema, occurrence and literal payloads through two full windows. One retained field exceeds the total heap budget. It also checks that the service releases each input report immediately, including replacements under the same generation.
+
+## Independent red/green check
+
+DeslopClaude3 re-ran both macOS gates on 2026-12-09, one server at a time:
+
+| Gate | Released 0.52.2 `deslop-lsp` | Fixed `target/release/deslop-lsp` (`7b77f34c`) |
+|---|---|---|
+| `scripts/reports/lsp_report_history.py` | FAIL: live growth 1,381,600 B, budget 278,122 B | PASS: live growth 79,376 B, budget 278,128 B |
+| `scripts/reports/lsp_heap_return.py` | FAIL: 56,251,680 live bytes released, 86,360,256 physical bytes above baseline | PASS: 52,703,232 live bytes released, 1,458,392 physical bytes above baseline |
