@@ -61,11 +61,11 @@ def label(engine, tag):
 def write_csv(rows, found, out):
     """Per-scan and per-language-point CSVs."""
     with (out / "corpus-timeline-scans.csv").open("w", newline="") as handle:
-        writer = csv.DictWriter(handle, CSV_SCANS)
+        writer = csv.DictWriter(handle, CSV_SCANS, lineterminator="\n")
         writer.writeheader()
         writer.writerows(sorted(rows, key=lambda r: (r["date"], r["repo"])))
     with (out / "corpus-timeline.csv").open("w", newline="") as handle:
-        writer = csv.DictWriter(handle, CSV_POINTS)
+        writer = csv.DictWriter(handle, CSV_POINTS, lineterminator="\n")
         writer.writeheader()
         writer.writerows({"engine": e, "language": lang, **{k: p[k] for k in CSV_POINTS[1:] if k in p}}
                          for (e, lang), p in sorted(found.items(), key=lambda kv: (kv[1]["date"], kv[0][1])))
