@@ -1,78 +1,74 @@
-"""Render the corpus timeline log into CSV, per-measure SVG timelines and a Markdown report.
+"""Render recorded corpus scans into CSV, per-measure SVG timelines and a Markdown report.
 
-Per release tag and language: wall and CPU seconds are summed over that language's
-repositories, memory is the largest single scan. A language point is plotted only
-when every one of its scans in that release finished; the table marks the rest.
+Anchor set: the repositories of the earliest run. Every run is charted over exactly
+those repositories, so each point sums the same work; a run missing any of them is
+listed, not charted. Per language, wall and CPU seconds are summed over its anchor
+repositories and memory is the largest single scan.
 """
 from collections import defaultdict
 import csv
 from datetime import datetime
-import json
 
-BYTES_PER_MB = 1_000_000
-WIDTH, HEIGHT = 960, 480
-LEFT, RIGHT, TOP, BOTTOM = 70, 150, 40, 60
+WIDTH, HEIGHT = 1000, 500
+LEFT, RIGHT, TOP, BOTTOM = 70, 150, 40, 90
 PALETTE = ["#2a6fdb", "#e8590c", "#2b8a3e", "#c2255c", "#7048e8", "#0b7285",
            "#e67700", "#5c940d", "#862e9c", "#495057", "#d6336c", "#1864ab"]
 MEASURES = [
     ("wall_s", "Wall time per language (s, summed over its repos)", "corpus-timeline-wall.svg"),
     ("cpu_s", "CPU time per language (s, summed over its repos)", "corpus-timeline-cpu.svg"),
-    ("footprint_mb", "Peak memory footprint per language (MB, largest repo)", "corpus-timeline-memory.svg"),
+    ("rss_mb", "Peak memory per language (MB, largest repo)", "corpus-timeline-memory.svg"),
 ]
+CSV_SCANS = ["engine", "tag", "date", "repo", "language", "wall_s", "cpu_s", "rss_mb"]
+CSV_POINTS = ["engine", "tag", "date", "language", "repos", "wall_s", "cpu_s", "rss_mb"]
 
 
-def load(log):
-    """Raw rows from the JSONL log."""
-    return [json.loads(line) for line in log.read_text().splitlines()]
+def runs(rows):
+    """{engine: {repo: row}}."""
+    grouped = defaultdict(dict)
+    for r in rows:
+        grouped[r["engine"]][r["repo"]] = r
+    return grouped
 
 
-def aggregate(rows):
-    """{(tag, language): point}, with `complete` False when any scan failed."""
-    groups = defaultdict(list)
-    for row in rows:
-        groups[(row["tag"], row["language"])].append(row)
-    return {key: summarise(members) for key, members in groups.items()}
+def anchor(grouped):
+    """Repositories of the earliest run, and the runs that cover all of them."""
+    first = min(grouped.values(), key=lambda scans: next(iter(scans.values()))["date"])
+    repos = set(first)
+    return repos, {e: s for e, s in grouped.items() if repos <= set(s)}
 
 
-def summarise(members):
-    """One language point from its scans."""
-    ok = [m for m in members if m["status"] == "ok"]
-    return {"date": members[0]["date"], "repos": len(members), "complete": len(ok) == len(members),
-            "wall_s": round(sum(m["wall_s"] for m in ok), 2),
-            "cpu_s": round(sum(m.get("user_s", 0) + m.get("sys_s", 0) for m in ok), 2),
-            "footprint_mb": round(max((m.get("footprint_bytes", 0) for m in ok), default=0) / BYTES_PER_MB),
-            "rss_mb": round(max((m.get("rss_bytes", 0) for m in ok), default=0) / BYTES_PER_MB)}
+def points(charted, repos):
+    """{(engine, language): point} over the anchor repositories."""
+    found = {}
+    for engine, scans in charted.items():
+        by_lang = defaultdict(list)
+        for repo in repos:
+            by_lang[scans[repo]["language"]].append(scans[repo])
+        for lang, members in by_lang.items():
+            head = members[0]
+            found[(engine, lang)] = {"tag": head["tag"], "date": head["date"], "repos": len(members),
+                                     "wall_s": round(sum(m["wall_s"] for m in members), 2),
+                                     "cpu_s": round(sum(m["cpu_s"] for m in members), 2),
+                                     "rss_mb": max(m["rss_mb"] for m in members)}
+    return found
 
 
-def write_csv(rows, points, out):
-    """Raw per-scan rows and per-language points, both as CSV."""
+def label(engine, tag):
+    """Release tag when the commit is one, else the short commit."""
+    return tag or engine[:8]
+
+
+def write_csv(rows, found, out):
+    """Per-scan and per-language-point CSVs."""
     with (out / "corpus-timeline-scans.csv").open("w", newline="") as handle:
-        writer = csv.writer(handle)
-        writer.writerow(["tag", "date", "repo", "language", "status", "wall_s", "cpu_s", "footprint_mb", "rss_mb"])
-        for r in sorted(rows, key=lambda r: (r["date"], r["repo"])):
-            writer.writerow([r["tag"], r["date"], r["repo"], r["language"], r["status"], r.get("wall_s", ""),
-                             round(r.get("user_s", 0) + r.get("sys_s", 0), 2),
-                             round(r.get("footprint_bytes", 0) / BYTES_PER_MB), round(r.get("rss_bytes", 0) / BYTES_PER_MB)])
+        writer = csv.DictWriter(handle, CSV_SCANS)
+        writer.writeheader()
+        writer.writerows(sorted(rows, key=lambda r: (r["date"], r["repo"])))
     with (out / "corpus-timeline.csv").open("w", newline="") as handle:
-        writer = csv.writer(handle)
-        writer.writerow(["tag", "date", "language", "repos", "complete", "wall_s", "cpu_s", "footprint_mb", "rss_mb"])
-        for (tag, lang), p in sorted(points.items(), key=lambda kv: (kv[1]["date"], kv[0][1])):
-            writer.writerow([tag, p["date"], lang, p["repos"], p["complete"], p["wall_s"], p["cpu_s"],
-                             p["footprint_mb"], p["rss_mb"]])
-
-
-def epoch(date):
-    """Seconds since epoch of an ISO date."""
-    return datetime.fromisoformat(date).timestamp()
-
-
-def series(points, measure):
-    """{language: [(epoch, value, tag)]} over complete points only."""
-    lines = defaultdict(list)
-    for (tag, lang), p in points.items():
-        if p["complete"]:
-            lines[lang].append((epoch(p["date"]), p[measure], tag))
-    return {lang: sorted(values) for lang, values in sorted(lines.items())}
+        writer = csv.DictWriter(handle, CSV_POINTS)
+        writer.writeheader()
+        writer.writerows({"engine": e, "language": lang, **{k: p[k] for k in CSV_POINTS[1:] if k in p}}
+                         for (e, lang), p in sorted(found.items(), key=lambda kv: (kv[1]["date"], kv[0][1])))
 
 
 def scale(lo, hi, out_lo, out_hi):
@@ -81,74 +77,74 @@ def scale(lo, hi, out_lo, out_hi):
     return lambda v: out_lo + (v - lo) * (out_hi - out_lo) / span
 
 
-def axes(xs, tags, ymax, title, y):
-    """Frame, title, y gridlines and one x tick per release."""
+def frame(ticks, ymax, title, xs, y):
+    """Title, y gridlines and one x tick per run."""
     parts = [f'<text x="{LEFT}" y="24" font-size="16" font-weight="600">{title}</text>']
     for step in range(6):
         value = ymax * step / 5
         parts.append(f'<line x1="{LEFT}" x2="{WIDTH - RIGHT}" y1="{y(value):.1f}" y2="{y(value):.1f}" stroke="#ddd"/>'
                      f'<text x="{LEFT - 8}" y="{y(value) + 4:.1f}" font-size="11" text-anchor="end">{value:.0f}</text>')
-    for at, tag in sorted(tags.items()):
-        parts.append(f'<text transform="translate({xs(at):.1f},{HEIGHT - BOTTOM + 14}) rotate(45)" '
-                     f'font-size="10">{tag}</text>')
+    for at, text in sorted(ticks.items()):
+        parts.append(f'<text transform="translate({xs(at):.1f},{HEIGHT - BOTTOM + 14}) rotate(50)" '
+                     f'font-size="10">{text}</text>')
     return parts
 
 
-def chart(points, measure, title):
-    """One SVG timeline: x = release date, one line per language."""
-    lines = series(points, measure)
-    values = [v for line in lines.values() for v in line]
-    tags = {at: tag for at, _, tag in values}
-    xs = scale(min(tags), max(tags), LEFT, WIDTH - RIGHT)
-    ymax = max(v for _, v, _ in values) * 1.05
+def chart(found, measure, title):
+    """One SVG timeline: x = commit date, one line per language."""
+    lines = defaultdict(list)
+    for (engine, lang), p in found.items():
+        at = datetime.fromisoformat(p["date"]).timestamp()
+        lines[lang].append((at, p[measure], f'{label(engine, p["tag"])} {p["date"][:10]}'))
+    every = {at: text for line in lines.values() for at, _, text in line}
+    first = min(every)
+    ticks = {at: text for at, text in every.items() if text.startswith("v") or at == first}
+    xs = scale(min(ticks), max(ticks), LEFT, WIDTH - RIGHT)
+    ymax = max(v for line in lines.values() for _, v, _ in line) * 1.05
     y = scale(0, ymax, HEIGHT - BOTTOM, TOP)
-    parts = axes(xs, tags, ymax, title, y)
-    for index, (lang, line) in enumerate(lines.items()):
+    parts = frame(ticks, ymax, title, xs, y)
+    for index, (lang, line) in enumerate(sorted(lines.items())):
         colour = PALETTE[index % len(PALETTE)]
-        path = " ".join(f"{xs(at):.1f},{y(v):.1f}" for at, v, _ in line)
-        parts.append(f'<polyline points="{path}" fill="none" stroke="{colour}" stroke-width="2"/>')
-        parts += [f'<circle cx="{xs(at):.1f}" cy="{y(v):.1f}" r="3" fill="{colour}"><title>{lang} {tag}: {v}</title></circle>'
-                  for at, v, tag in line]
+        line.sort()
+        parts.append(f'<polyline points="{" ".join(f"{xs(a):.1f},{y(v):.1f}" for a, v, _ in line)}" '
+                     f'fill="none" stroke="{colour}" stroke-width="2"/>')
+        parts += [f'<circle cx="{xs(a):.1f}" cy="{y(v):.1f}" r="3" fill="{colour}"><title>{lang} {t}: {v}</title></circle>'
+                  for a, v, t in line]
         parts.append(f'<text x="{WIDTH - RIGHT + 10}" y="{TOP + 16 * index}" font-size="12" fill="{colour}">{lang}</text>')
     body = "\n".join(parts)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {HEIGHT}" font-family="sans-serif" '
             f'style="background:#fff">\n{body}\n</svg>\n')
 
 
-def table(points, measure):
-    """Markdown table: one row per release, one column per language."""
-    langs = sorted({lang for _, lang in points})
-    tags = sorted({(p["date"], tag) for (tag, _), p in points.items()})
-    rows = ["| Release | Date | " + " | ".join(langs) + " |", "|---|---|" + "---:|" * len(langs)]
-    for date, tag in tags:
-        cells = [cell(points.get((tag, lang)), measure) for lang in langs]
-        rows.append(f"| {tag} | {date[:10]} | " + " | ".join(cells) + " |")
+def table(found, measure):
+    """Markdown: one row per run, one column per language, plus the total."""
+    langs = sorted({lang for _, lang in found})
+    engines = sorted({(p["date"], e, p["tag"]) for (e, _), p in found.items()})
+    rows = ["| Run | Commit date | " + " | ".join(langs) + " |", "|---|---|" + "---:|" * len(langs)]
+    for date, engine, tag in engines:
+        rows.append(f"| {label(engine, tag)} | {date[:10]} | "
+                    + " | ".join(str(found[(engine, lang)][measure]) for lang in langs) + " |")
     return rows
 
 
-def cell(point, measure):
-    """A table cell; an incomplete language is flagged, never hidden."""
-    if point is None:
-        return "—"
-    return f"{point[measure]}" if point["complete"] else f"{point[measure]} ✗"
-
-
-def render(log, out, generator):
-    """Write CSV, SVGs and the Markdown report."""
-    rows = load(log)
-    points = aggregate(rows)
-    write_csv(rows, points, out)
+def render(rows, out, generator):
+    """Write CSVs, SVGs and the Markdown report."""
+    grouped = runs(rows)
+    repos, charted = anchor(grouped)
+    found = points(charted, repos)
+    write_csv(rows, found, out)
+    skipped = sorted(set(grouped) - set(charted))
     lines = ["# Corpus cost timeline by language", "",
-             f"Generated by `{generator}` from {len(rows)} scans of the pinned corpus "
-             "(`.corpus/version-compare/repos/`, each at its register commit) with each release's own darwin-arm64 "
-             "CLI from its VSIX, one scan at a time under `/usr/bin/time -l`, cache deleted first. "
-             "X = release commit date. ✗ = at least one of that language's scans failed or hit the "
-             "timeout, so the sum is partial and the point is left off the chart.", "",
-             "Raw data: [corpus-timeline-scans.csv](corpus-timeline-scans.csv) (per scan), "
-             "[corpus-timeline.csv](corpus-timeline.csv) (per language).", ""]
+             f"Generated by `{generator}` from {len(rows)} scans already recorded by the corpus tooling "
+             "(committed `corpus/history/runs/` scorecards and `scripts/compare-versions.sh` timing files). "
+             "Nothing was re-run. X = engine commit date.", "",
+             f"Every point covers the same {len(repos)} repositories (the earliest run's set): "
+             + ", ".join(sorted(repos)) + ". Wall and CPU are summed per language; memory is the largest scan.", "",
+             "Not charted (missing anchor repositories): "
+             + (", ".join(f"`{e}` ({len(grouped[e])} repos)" for e in skipped) or "none") + ".", "",
+             "Raw data: [corpus-timeline-scans.csv](corpus-timeline-scans.csv) (every recorded scan), "
+             "[corpus-timeline.csv](corpus-timeline.csv) (charted points).", ""]
     for measure, title, svg in MEASURES:
-        (out / svg).write_text(chart(points, measure, title))
-        lines += [f"## {title}", "", f"![{title}]({svg})", "", *table(points, measure), ""]
-    failures = [r for r in rows if r["status"] != "ok"]
-    lines += ["## Failed scans", ""] + ([f"- {r['tag']} {r['repo']}: {r['status']}" for r in failures] or ["None."])
-    (out / "corpus-timeline.md").write_text("\n".join(lines) + "\n")
+        (out / svg).write_text(chart(found, measure, title))
+        lines += [f"## {title}", "", f"![{title}]({svg})", "", *table(found, measure), ""]
+    (out / "corpus-timeline.md").write_text("\n".join(lines))
