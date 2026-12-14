@@ -127,14 +127,17 @@ fn fold_scales_to_a_corpus_shaped_population_and_stays_byte_faithful() -> Result
         .map(|index| canary_statement(file_id, index))
         .collect();
     let tree = file_root(file_id, statements);
-    let [first_statement, second_statement, ..] = tree.children.as_slice() else {
+    let [first_statement, second_statement, ..] = tree.children() else {
         return Err("the canary must have two statements".into());
     };
     let exact_hash = crate::fingerprint::subtree_hash(
         first_statement,
         &mut crate::fingerprint::HashScratch::default(),
     );
-    let window_hash = crate::sibling::window_hash_for_nodes(&[first_statement, second_statement]);
+    let window_hash = crate::sibling::window_hash_for_nodes(
+        &[first_statement, second_statement],
+        &mut crate::fingerprint::NodeHasher::new(None),
+    );
 
     // One exact-node fingerprint per statement, plus a sparse set of
     // two-statement sibling windows — the range shape no exact node owns.

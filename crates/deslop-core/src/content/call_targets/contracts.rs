@@ -54,7 +54,7 @@ impl<'nodes, 'source> ReceiverContracts<'nodes, 'source> {
 fn copied_predicate(node: &NormalizedNode) -> bool {
     node.kind == bindings::FUNCTION_DECLARATION
         && node
-            .children
+            .children()
             .iter()
             .any(|child| child.kind == TYPE_PREDICATE_ANNOTATION_KIND)
 }
@@ -64,7 +64,7 @@ pub(super) fn receiver_contract(
     call: &NormalizedNode,
     contracts: &ReceiverContracts<'_, '_>,
 ) -> Option<ByteRange> {
-    let receiver = call.children.first()?.children.first()?;
+    let receiver = call.children().first()?.children().first()?;
     cast_contract(receiver).or_else(|| guarded_contract(call, contracts))
 }
 
@@ -86,10 +86,10 @@ pub(super) fn names_selector(
 fn cast_contract(receiver: &NormalizedNode) -> Option<ByteRange> {
     let mut receiver = receiver;
     while receiver.kind == "parenthesized_expression" {
-        receiver = receiver.children.first()?;
+        receiver = receiver.children().first()?;
     }
     (receiver.kind == AS_EXPRESSION_KIND)
-        .then(|| selector_identifier(receiver.children.last()?).map(|node| node.byte_range))
+        .then(|| selector_identifier(receiver.children().last()?).map(|node| node.byte_range))
         .flatten()
 }
 
@@ -116,7 +116,7 @@ fn consequent_contract(
     receiver: &NormalizedNode,
     contracts: &ReceiverContracts<'_, '_>,
 ) -> Option<ByteRange> {
-    let [condition, consequent, ..] = node.children.as_slice() else {
+    let [condition, consequent, ..] = node.children() else {
         return None;
     };
     if !consequent.byte_range.covers(call.byte_range)
@@ -151,7 +151,7 @@ fn extend_positive_conditions<'node>(
     condition: &'node NormalizedNode,
     pending: &mut Vec<&'node NormalizedNode>,
 ) {
-    match (condition.kind, condition.children.as_slice()) {
+    match (condition.kind, condition.children()) {
         ("parenthesized_expression", [inner]) => pending.push(inner),
         ("binary_expression", [left, operator, right]) if operator.kind == CONJUNCTION_KIND => {
             pending.extend([right, left]);
@@ -179,10 +179,10 @@ fn guarded_callee<'call>(
     receiver: &NormalizedNode,
     source: &[u8],
 ) -> Option<&'call NormalizedNode> {
-    let [callee, arguments] = call.children.as_slice() else {
+    let [callee, arguments] = call.children() else {
         return None;
     };
-    let [argument] = arguments.children.as_slice() else {
+    let [argument] = arguments.children() else {
         return None;
     };
     let argument = selector_identifier(argument)?;
@@ -236,11 +236,11 @@ fn matching_contract(
 /// A copied TypeScript predicate explicitly names the receiver's contract.
 fn predicate_contract(declaration: &NormalizedNode, source: &[u8]) -> Option<ByteRange> {
     let annotation = declaration
-        .children
+        .children()
         .iter()
         .find(|node| node.kind == TYPE_PREDICATE_ANNOTATION_KIND)?;
-    let predicate = annotation.children.first()?;
-    let [parameter, contract] = predicate.children.as_slice() else {
+    let predicate = annotation.children().first()?;
+    let [parameter, contract] = predicate.children() else {
         return None;
     };
     (parameter.kind == IDENTIFIER_KIND
@@ -252,13 +252,13 @@ fn predicate_contract(declaration: &NormalizedNode, source: &[u8]) -> Option<Byt
 /// The single guarded parameter is the single argument the caller supplied.
 fn guard_parameter(declaration: &NormalizedNode) -> Option<&NormalizedNode> {
     let parameters = declaration
-        .children
+        .children()
         .iter()
         .find(|node| node.kind == "formal_parameters")?;
-    let [parameter] = parameters.children.as_slice() else {
+    let [parameter] = parameters.children() else {
         return None;
     };
-    selector_identifier(parameter.children.first()?)
+    selector_identifier(parameter.children().first()?)
 }
 
 /// Source bytes at an AST-selected identifier, never a text search.

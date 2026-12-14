@@ -7,9 +7,16 @@ The single extension point. Implementations live in `deslop-core::lang::<name>`.
 Walk the target path with the `ignore` crate, respecting `.gitignore` and Git's standard ignore rules. Filter by the set of file extensions contributed by registered `LanguageParser`s. Additionally drop paths matching built-in or configured `[EXCLUSION-CONFIG]` `exclude` patterns — those files are never parsed. Every surviving path is registered with [STATE-FILE-REGISTRY] and downstream code traffics in `FileId`, never `Path`.
 
 ### [PIPELINE-NORMALIZE-AST] AST normalization
-For each file, parse with the selected language's tree-sitter grammar and walk the resulting tree bottom-up, producing `NormalizedNode { kind: &'static str, children: Vec<Self>, byte_range, file_id }`. Identifier / literal / comment / whitespace nodes are collapsed to their structural kind so Type-2 clones (renamed identifiers) hash identically. Byte ranges are preserved and are the source of truth for any later rendering — line numbers are derived.
+For each file, parse with the selected language's tree-sitter grammar and walk the resulting tree bottom-up, producing a `NormalizedNode`: a `kind`, its ordered children, a byte range and a file id. Identifier / literal / comment / whitespace nodes are collapsed to their structural kind so Type-2 clones (renamed identifiers) hash identically. Byte ranges are preserved and are the source of truth for any later rendering — line numbers are derived.
 
 The synthetic `__file__` root spans the nodes normalization kept, not the tree-sitter parse root. The parse root covers leading and trailing trivia — a licence header, a comment block — that normalization has already dropped, so inheriting it reports bytes contributing zero nodes to the match: a whole-file occurrence opens on comments instead of the code it duplicates, and its start offset stops tracking edits that move that code. Real nodes keep their own span, because a declaration's braces belong to the duplication even when a comment sits between them. A file that normalizes to nothing keeps the parse root's span. Pinned by `crates/deslop-mcp/tests/issue_153_rescan_freshness.rs` ([LIVE-RESCAN-FRESHNESS]).
+
+#### [PIPELINE-NORMALIZE-AST-MASS] A node knows its own size
+Almost every stage after parsing asks how many nodes a subtree holds: the fingerprint floor, the size of a sibling window, the alignment caps, the resolver that finds a fingerprint's node again. Answering by walking the subtree made each question cost the whole subtree, and a deeply nested file was walked once per level.
+
+A node is therefore built once, with its children and its size, and neither changes afterwards. The size is read, never counted. The children are stored at their exact length with no spare capacity, because a corpus-scale run holds millions of nodes at once ([PERF-FLUTTER-TODO-MEMORY]).
+
+**For AI.** `NormalizedNode::new(kind, children, byte_range, file_id)` is the only constructor; the child list and the cached mass are private, read through `children()` and `subtree_node_count()`. The mass saturates at `u32::MAX`. Pinned by `ast::tests::a_node_caches_the_mass_of_its_subtree`.
 
 ### [PIPELINE-NORMALIZE-AST-OPERATOR] Operators survive normalization
 
@@ -42,6 +49,20 @@ Configuration:
 
 ### [PIPELINE-FINGERPRINT-MERKLE] Structural fingerprint (Merkle)
 Bottom-up Merkle hash over `NormalizedNode`. Each node's hash combines its own `kind` string with the ordered hashes of its children using `blake3`. Each node stores `(hash, subtree_node_count, byte_range, file_id)`. Nodes whose subtree size is below `--min-nodes` are excluded from clustering per [DECISION-MIN-NODES].
+
+#### [PIPELINE-FINGERPRINT-MERKLE-TABLE] A tree is hashed once
+A subtree's hash depends on nothing but the tree, yet it used to be worked out again and again. The sibling-window pass hashed every child afresh at every level, so a file cost its nodes times its depth. And each time a later stage found a fingerprint's code again, it re-hashed the whole candidate to prove it had the right node — once per stage, for every member it read. In a profile of flutter/flutter, a fifth of the copy-recovery stage was that proof.
+
+Four rules replace the repetition.
+
+1. **One pass per file.** Fingerprinting a file computes each node's hash exactly once. That pass yields the subtree fingerprints and feeds the sibling windows. The order of the result does not change: subtrees first, then windows, narrowest first and left to right under each parent.
+2. **A parsed tree keeps the hashes of its larger subtrees.** While a render holds a tree, it holds beside it the hash of every subtree of at least sixteen nodes. Proving a fingerprint's identity then costs the descent to its node, not the size of the code under it. A smaller subtree is cheaper to hash again than to store, and the kept hashes stay under a tenth of the tree on ordinary source.
+3. **A kept hash is never a guess.** It is always the hash a fresh walk would give. Where two different subtrees could be mistaken for one another — zero-width neighbours of equal size — nothing is kept for either, and the hash is worked out afresh.
+4. **No hash changes.** Every persisted fingerprint, cache entry and report id stays valid.
+
+The gates count node digests, never time: a file is digested once however deep it is, and proving a fingerprint with the kept hashes digests no subtree of sixteen nodes or more.
+
+**For AI.** `fingerprint::merkle`: `MerkleTable` (every node's hash by pre-order position, dropped when the file is done), `MerkleIndex` (`(start, end, nodes) → hash`, sorted, `MERKLE_INDEX_MIN_NODES`), `NodeHasher` (index first, re-hash on a miss). `sibling::collect_tree_fingerprints` is the one pass; `TreeSource::merkle` exposes a tree's index and `LazyTrees` builds it on first use; `tokens::resolve_fingerprint` is the indexed resolver every stage calls. Tests: `crates/deslop-core/src/fingerprint/merkle/tests.rs` (`a_tree_is_digested_once_however_deep`, `confirming_a_fingerprint_digests_no_large_subtree`, and parity of every table and index answer with a fresh walk).
 
 #### [PIPELINE-FINGERPRINT-MERKLE-TYPE-REFERENCE] Type references belong to their enclosing code
 Rust type annotations alone are not copied implementations. Generic types, type arguments, references, pointers, arrays, tuples, function types and scoped type identifiers retain their complete hashes and node counts in the enclosing declaration or expression, but do not produce standalone fingerprint candidates. This keeps `Vec<&str>` from becoming a duplicate across otherwise unrelated functions while preserving the evidence of a copied function that uses it. Implemented by `fingerprint.rs::is_type_reference`; pinned by `crates/deslop/tests/rust_issue_147_iter_collect_idiom.rs`, including its positive control asserting a real clone's files, occurrences, extent, kind, rank and canonical node count.

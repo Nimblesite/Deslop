@@ -112,7 +112,7 @@ fn size_guard(
     }
     let mass: usize = forests
         .first()
-        .map_or_default(|forest| forest.iter().map(|node| node_count(node)).sum());
+        .map_or_default(|forest| forest.iter().map(|node| node.subtree_node_count()).sum());
     if mass < MASS_THRESHOLD {
         return Err(format!(
             "AST mass {mass} below the merge floor {MASS_THRESHOLD}"
@@ -237,7 +237,7 @@ fn align_nodes(
         .ok_or_else(|| "empty alignment position".to_owned())?;
     let heads_agree = nodes
         .iter()
-        .all(|node| node.kind == first.kind && node.children.len() == first.children.len());
+        .all(|node| node.kind == first.kind && node.children().len() == first.children().len());
     if !heads_agree {
         return Err(
             "structural drift between occurrences (statements added or reshaped)".to_owned(),
@@ -247,14 +247,14 @@ fn align_nodes(
     // full span — a C# `string_literal` keeps a content child, an
     // interpolated string keeps expression children, yet the whole
     // literal is the exchangeable unit.
-    if first.children.is_empty() || first.kind == IDENTIFIER_KIND || first.kind == LITERAL_KIND {
+    if first.children().is_empty() || first.kind == IDENTIFIER_KIND || first.kind == LITERAL_KIND {
         return align_leaves(nodes, source, state, first.kind);
     }
     state.matched = state.matched.saturating_add(1);
-    for index in 0..first.children.len() {
+    for index in 0..first.children().len() {
         let children: Vec<&NormalizedNode> = nodes
             .iter()
-            .filter_map(|node| node.children.get(index))
+            .filter_map(|node| node.children().get(index))
             .collect();
         align_nodes(&children, source, state)?;
     }
@@ -302,11 +302,6 @@ fn align_leaves(
         per_site: entries,
     });
     Ok(())
-}
-
-/// Total node count of a normalised subtree.
-fn node_count(node: &NormalizedNode) -> usize {
-    1_usize.saturating_add(node.children.iter().map(node_count).sum::<usize>())
 }
 
 /// Physical lines covered by `span` in `source`.

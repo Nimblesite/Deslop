@@ -27,12 +27,7 @@ fn node(
     range: ByteRange,
     children: Vec<NormalizedNode>,
 ) -> NormalizedNode {
-    NormalizedNode {
-        kind,
-        children,
-        byte_range: range,
-        file_id,
-    }
+    NormalizedNode::new(kind, children, range, file_id)
 }
 
 fn partitioned_tree(file_id: FileId, divide: usize) -> NormalizedNode {

@@ -9,22 +9,18 @@ use deslop_core::{
 
 /// Builds a `depth`-deep chain of single-child nodes.
 fn deep_chain(depth: usize, file_id: FileId) -> NormalizedNode {
-    let mut current = NormalizedNode {
-        kind: "leaf",
-        children: Vec::new(),
-        byte_range: ByteRange { start: 0, end: 1 },
-        file_id,
-    };
+    let mut current =
+        NormalizedNode::new("leaf", Vec::new(), ByteRange { start: 0, end: 1 }, file_id);
     for level in 1..depth {
-        current = NormalizedNode {
-            kind: "node",
-            children: vec![current],
-            byte_range: ByteRange {
+        current = NormalizedNode::new(
+            "node",
+            vec![current],
+            ByteRange {
                 start: 0,
                 end: level.saturating_add(1),
             },
             file_id,
-        };
+        );
     }
     current
 }

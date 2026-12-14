@@ -376,7 +376,7 @@ pub fn plain_call_text(parameters: &[MergeParameter], helper_name: &str, site: u
 fn effective_forest(root: &NormalizedNode, span: ByteRange) -> Option<Vec<&NormalizedNode>> {
     let covering = root.smallest_covering(span)?;
     let inside: Vec<&NormalizedNode> = covering
-        .children
+        .children()
         .iter()
         .filter(|child| span.start <= child.byte_range.start && child.byte_range.end <= span.end)
         .collect();

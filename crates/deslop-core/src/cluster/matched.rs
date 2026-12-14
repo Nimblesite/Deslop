@@ -105,7 +105,7 @@ impl<'run, 'corpus, L: BuildHasher> WidthEvidence<'run, 'corpus, L> {
     fn top_level(&self, view: usize) -> Option<Vec<&'corpus NormalizedNode>> {
         let nodes = self.scopes.top_nodes(self.fingerprints.get(view)?)?;
         match nodes.as_slice() {
-            [root] if root.kind == FILE_KIND => Some(root.children.iter().collect()),
+            [root] if root.kind == FILE_KIND => Some(root.children().iter().collect()),
             _ => Some(nodes),
         }
     }

@@ -12,7 +12,7 @@ use super::{alignment::PostNode, subsequence::KindPositions, SHARED_SUBTREE_MIN_
 use crate::{
     ast::NormalizedNode,
     fingerprint::{collect_fingerprints, Fingerprint},
-    tokens::resolve_fingerprint_nodes,
+    tokens::resolve_fingerprint,
 };
 
 /// One endpoint's resolved measurement state.
@@ -81,15 +81,14 @@ impl EndpointView {
 }
 
 /// Resolves the endpoint's nodes and builds every measurement input.
-/// Resolution reuses [`resolve_fingerprint_nodes`] — the same resolver the
+/// Resolution reuses [`resolve_fingerprint`] — the same resolver the
 /// token stream and content walks use — so every signal sees the same
 /// code, including synthetic sibling windows.
 pub(super) fn build_view(
     tree_index: &dyn crate::ast::TreeSource,
     endpoint: &Fingerprint,
 ) -> Option<EndpointView> {
-    let root = tree_index.tree(endpoint.file_id)?;
-    let members = resolve_fingerprint_nodes(root, endpoint)?;
+    let members = resolve_fingerprint(tree_index, endpoint)?;
     let mut postorder: Vec<PostNode> = Vec::new();
     for member in &members {
         push_postorder(member, &mut postorder);
@@ -178,7 +177,7 @@ impl<'tree> WalkFrame<'tree> {
 fn push_postorder(node: &NormalizedNode, out: &mut Vec<PostNode>) {
     let mut stack = vec![WalkFrame::new(node)];
     while let Some(frame) = stack.last_mut() {
-        if let Some(child) = frame.node.children.get(frame.next_child) {
+        if let Some(child) = frame.node.children().get(frame.next_child) {
             frame.next_child = frame.next_child.saturating_add(1);
             stack.push(WalkFrame::new(child));
             continue;

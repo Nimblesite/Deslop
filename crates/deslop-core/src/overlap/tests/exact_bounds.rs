@@ -23,12 +23,7 @@ fn wrapper(
     file_id: FileId,
     span: ByteRange,
 ) -> NormalizedNode {
-    NormalizedNode {
-        kind,
-        children: child.into_iter().collect(),
-        byte_range: span,
-        file_id,
-    }
+    NormalizedNode::new(kind, child.into_iter().collect(), span, file_id)
 }
 
 /// Four nested nodes with one shape and an arbitrary source extent.

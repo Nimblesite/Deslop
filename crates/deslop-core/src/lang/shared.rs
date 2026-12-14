@@ -99,15 +99,11 @@ pub(super) fn file_root(
     children: Vec<NormalizedNode>,
     file_id: FileId,
 ) -> NormalizedNode {
-    NormalizedNode {
-        kind: FILE_KIND,
-        byte_range: retained_span(&children).unwrap_or(ByteRange {
-            start: root.start_byte(),
-            end: root.end_byte(),
-        }),
-        children,
-        file_id,
-    }
+    let span = retained_span(&children).unwrap_or(ByteRange {
+        start: root.start_byte(),
+        end: root.end_byte(),
+    });
+    NormalizedNode::new(FILE_KIND, children, span, file_id)
 }
 
 /// The extent of the nodes normalisation actually kept
@@ -153,15 +149,15 @@ pub(super) fn normalise_node(
         return Ok(None);
     };
     let children = normalise_children(node, kind, file_id, spec, depth)?;
-    Ok(Some(NormalizedNode {
+    Ok(Some(NormalizedNode::new(
         kind,
         children,
-        byte_range: ByteRange {
+        ByteRange {
             start: node.start_byte(),
             end: node.end_byte(),
         },
         file_id,
-    }))
+    )))
 }
 
 /// Normalises every child of `node` — named children through
@@ -207,12 +203,6 @@ fn normalise_children(
             children.push(child_node);
         }
     }
-    // [PERF-FLUTTER-TODO-MEMORY] A corpus-scale run retains every
-    // normalised tree for the whole scan, and `Vec`'s doubling growth
-    // leaves up to half the child buffers as slack. Tightening each
-    // list to its exact length trades a per-node memcpy for a large
-    // share of the corpus's resident bytes.
-    children.shrink_to_fit();
     Ok(children)
 }
 

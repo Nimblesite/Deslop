@@ -261,15 +261,15 @@ pub(super) fn operator_field_leaf(
     if !is_operator {
         return None;
     }
-    Some(NormalizedNode {
-        kind: operator_kind_for_field(token.kind()),
-        children: Vec::new(),
-        byte_range: ByteRange {
+    Some(NormalizedNode::new(
+        operator_kind_for_field(token.kind()),
+        Vec::new(),
+        ByteRange {
             start: token.start_byte(),
             end: token.end_byte(),
         },
         file_id,
-    })
+    ))
 }
 
 /// Productions that carry an operator the grammar forgot to field-name,

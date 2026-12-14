@@ -49,9 +49,9 @@ pub fn is_import_boilerplate_only_subtree(language: &str, node: &NormalizedNode)
     if is_language_specific_boilerplate_subtree(language, node) {
         return true;
     }
-    !node.children.is_empty()
+    !node.children().is_empty()
         && node
-            .children
+            .children()
             .iter()
             .all(|child| is_import_boilerplate_only_subtree(language, child))
 }
@@ -87,7 +87,7 @@ fn collect_ranges(
         ranges.push(range_for(node, language));
         return;
     }
-    for child in &node.children {
+    for child in node.children() {
         collect_ranges(child, language, ranges);
     }
 }
@@ -154,7 +154,7 @@ fn php_carrier(kind: &str) -> bool {
 fn is_php_prologue_statement(node: &NormalizedNode) -> bool {
     matches!(node.kind, "namespace_definition" | "declare_statement")
         && !node
-            .children
+            .children()
             .iter()
             .any(|child| child.kind == "compound_statement")
 }
@@ -224,7 +224,7 @@ fn is_language_specific_boilerplate_subtree(language: &str, node: &NormalizedNod
 /// three unrelated functions. The declaration is a promise about a body
 /// that lives elsewhere; the body is the evidence.
 fn is_c_prototype(node: &NormalizedNode) -> bool {
-    node.kind == "declaration" && node.children.iter().any(is_c_function_declarator)
+    node.kind == "declaration" && node.children().iter().any(is_c_function_declarator)
 }
 
 /// The `function_declarator` of a prototype, unwrapping pointer-returning
@@ -235,10 +235,10 @@ fn is_c_prototype(node: &NormalizedNode) -> bool {
 fn is_c_function_declarator(node: &NormalizedNode) -> bool {
     match node.kind {
         "function_declarator" => !node
-            .children
+            .children()
             .iter()
             .any(|child| child.kind == "parenthesized_declarator"),
-        "pointer_declarator" => node.children.iter().any(is_c_function_declarator),
+        "pointer_declarator" => node.children().iter().any(is_c_function_declarator),
         _ => false,
     }
 }
@@ -257,8 +257,8 @@ fn is_c_function_declarator(node: &NormalizedNode) -> bool {
 /// far below any `min-nodes` and so never clusters anyway.
 fn is_ecmascript_reexport(node: &NormalizedNode) -> bool {
     node.kind == "export_statement"
-        && node.children.iter().any(is_ecmascript_export_list)
-        && node.children.iter().all(is_ecmascript_reexport_child)
+        && node.children().iter().any(is_ecmascript_export_list)
+        && node.children().iter().all(is_ecmascript_reexport_child)
 }
 
 /// The named export clause or namespace re-export that distinguishes a
@@ -282,15 +282,18 @@ fn is_python_prologue_subtree(node: &NormalizedNode) -> bool {
 /// Python docstrings parse as expression statements containing a literal.
 fn is_python_docstring_statement(node: &NormalizedNode) -> bool {
     node.kind == "expression_statement"
-        && !node.children.is_empty()
-        && node.children.iter().all(|child| child.kind == LITERAL_KIND)
+        && !node.children().is_empty()
+        && node
+            .children()
+            .iter()
+            .all(|child| child.kind == LITERAL_KIND)
 }
 
 /// `if TYPE_CHECKING:` blocks contain an identifier guard plus imports.
 fn is_python_import_guard(node: &NormalizedNode) -> bool {
     matches!(node.kind, "if_statement" | "block")
-        && !node.children.is_empty()
-        && node.children.iter().all(is_python_import_guard_child)
+        && !node.children().is_empty()
+        && node.children().iter().all(is_python_import_guard_child)
 }
 
 /// Children allowed inside a Python import-only guard.

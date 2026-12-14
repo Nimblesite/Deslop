@@ -18,7 +18,8 @@ use crate::{
     ast::{ByteRange, NormalizedNode},
     boilerplate::{is_boilerplate, is_import_boilerplate_only_subtree},
     fingerprint::{
-        is_literal_data_item, is_literal_data_subtree, subtree_hash, Fingerprint, HashScratch,
+        is_literal_data_item, is_literal_data_subtree, Fingerprint, HashScratch, MerkleTable,
+        NodeHasher,
     },
 };
 
@@ -37,17 +38,12 @@ pub const MAX_WINDOW_WIDTH: usize = 8;
 /// subtree node count meets `min_nodes`. Singleton windows are skipped —
 /// those are already covered by [`collect_fingerprints`] on the subtree
 /// itself. The root node contributes its own children windows recursively.
+///
+/// [`collect_fingerprints`]: crate::fingerprint::collect_fingerprints
 #[must_use]
 pub fn collect_sibling_fingerprints(root: &NormalizedNode, min_nodes: usize) -> Vec<Fingerprint> {
     let mut out = Vec::new();
-    walk(
-        root,
-        min_nodes,
-        &mut out,
-        None,
-        false,
-        &mut HashScratch::default(),
-    );
+    let _rederived = collect_windows(root, &MerkleTable::of(root), min_nodes, None, &mut out);
     out
 }
 
@@ -59,43 +55,103 @@ pub fn collect_non_boilerplate_sibling_fingerprints(
     language: &str,
 ) -> Vec<Fingerprint> {
     let mut out = Vec::new();
-    walk(
-        root,
-        min_nodes,
-        &mut out,
-        Some(language),
-        false,
-        &mut HashScratch::default(),
-    );
+    let table = MerkleTable::of(root);
+    let _rederived = collect_windows(root, &table, min_nodes, Some(language), &mut out);
     out
 }
 
-/// Recursively inspects `node`'s children, emitting sibling-window
-/// fingerprints whose aggregated node count clears `min_nodes`. One
-/// `scratch` is threaded through the whole walk so every
-/// [`subtree_hash`] call reuses the same buffers instead of allocating.
-fn walk<'tree>(
-    node: &'tree NormalizedNode,
+/// Every fingerprint of one tree — its subtrees, then its sibling windows.
+#[derive(Debug, Default)]
+pub struct TreeFingerprints {
+    /// Subtree fingerprints first, sibling windows after them.
+    pub fingerprints: Vec<Fingerprint>,
+    /// How many leading entries are whole subtrees.
+    pub subtrees: usize,
+    /// Node digests the pass computed: one per node of the tree, however
+    /// deep it is ([PIPELINE-FINGERPRINT-MERKLE-TABLE]).
+    pub node_digests: usize,
+}
+
+/// Fingerprints `root` for the corpus: every subtree, then every sibling
+/// window, from **one** hashing pass ([PIPELINE-FINGERPRINT-MERKLE-TABLE]).
+/// The list is exactly [`collect_fingerprints`] followed by
+/// [`collect_sibling_fingerprints`] (or their boilerplate-filtering forms
+/// when `language` is given), in that order.
+///
+/// [`collect_fingerprints`]: crate::fingerprint::collect_fingerprints
+#[must_use]
+pub fn collect_tree_fingerprints(
+    root: &NormalizedNode,
     min_nodes: usize,
-    out: &mut Vec<Fingerprint>,
     language: Option<&str>,
-    inside_boilerplate: bool,
-    scratch: &mut HashScratch<'tree>,
-) {
-    let current_boilerplate =
-        inside_boilerplate || is_boilerplate(language, node) || is_literal_data_subtree(node);
-    if !current_boilerplate && hosts_sibling_windows(node) {
-        emit_windows(&node.children, min_nodes, out, language, scratch);
+) -> TreeFingerprints {
+    let mut fingerprints = Vec::new();
+    let table = MerkleTable::collecting(root, min_nodes, language, &mut |_, fingerprint| {
+        fingerprints.push(fingerprint);
+    });
+    let subtrees = fingerprints.len();
+    let rederived = collect_windows(root, &table, min_nodes, language, &mut fingerprints);
+    TreeFingerprints {
+        fingerprints,
+        subtrees,
+        node_digests: table.digests().saturating_add(rederived),
     }
-    for child in &node.children {
-        walk(
-            child,
-            min_nodes,
-            out,
-            language,
-            current_boilerplate,
-            scratch,
-        );
+}
+
+/// One node whose children may form windows.
+struct Host<'tree> {
+    /// The parent of the candidate windows.
+    node: &'tree NormalizedNode,
+    /// The node's pre-order position: its key into the [`MerkleTable`].
+    preorder: usize,
+    /// Whether an ancestor is boilerplate.
+    inside_boilerplate: bool,
+}
+
+/// Visits every node of `root` in pre-order, emitting the sibling windows
+/// among its children whose aggregated node count clears `min_nodes`.
+/// Child hashes come from `table`, built once for the whole tree, so the
+/// walk hashes nothing but the windows themselves; it keeps an explicit
+/// stack, so a tree at the depth limit costs heap, not thread stack.
+/// Returns the node digests it still had to compute: none, when `table`
+/// was built from `root`.
+fn collect_windows(
+    root: &NormalizedNode,
+    table: &MerkleTable,
+    min_nodes: usize,
+    language: Option<&str>,
+    out: &mut Vec<Fingerprint>,
+) -> usize {
+    let mut run = SiblingRun::default();
+    let mut pending = vec![Host {
+        node: root,
+        preorder: 0,
+        inside_boilerplate: false,
+    }];
+    while let Some(host) = pending.pop() {
+        let boilerplate = host.inside_boilerplate
+            || is_boilerplate(language, host.node)
+            || is_literal_data_subtree(host.node);
+        if !boilerplate && hosts_sibling_windows(host.node) {
+            run.emit_windows(&host, table, min_nodes, language, out);
+        }
+        push_children(&host, boilerplate, &mut pending);
+    }
+    run.scratch.digests()
+}
+
+/// Queues `host`'s children so the leftmost is visited next, each at its
+/// pre-order position: a subtree occupies the positions from its root's to
+/// that plus its mass, so the last child ends where its parent does.
+fn push_children<'tree>(host: &Host<'tree>, boilerplate: bool, pending: &mut Vec<Host<'tree>>) {
+    let mut position = host.preorder.saturating_add(host.node.subtree_node_count());
+    for child in host.node.children().iter().rev() {
+        position = position.saturating_sub(child.subtree_node_count());
+        pending.push(Host {
+            node: child,
+            preorder: position,
+            inside_boilerplate: boilerplate,
+        });
     }
 }
 
@@ -128,73 +184,130 @@ fn all_hashes_uniform(hashes: &[[u8; 32]]) -> bool {
     }
 }
 
-/// Scans every contiguous sibling window of length ≥2 in `siblings`,
-/// pushing one fingerprint per window that clears `min_nodes`. Uses
-/// `slice::windows` for every window width from 2 up to
-/// [`MAX_WINDOW_WIDTH`] so each enumerated slice is guaranteed
-/// non-empty — removes the "window can be empty" branch that was
-/// previously impossible to exercise from a test.
-///
-/// [PIPELINE-FINGERPRINT-MERKLE] BUG #61 is handled in [`walk`] via
-/// [`is_literal_data_subtree`]: literal-only containers (dicts, lists) are
-/// treated as boilerplate before `emit_windows` is ever reached, so
-/// their child entries never enter the sibling window fingerprinter.
-fn emit_windows<'tree>(
-    siblings: &'tree [NormalizedNode],
-    min_nodes: usize,
-    out: &mut Vec<Fingerprint>,
-    language: Option<&str>,
-    scratch: &mut HashScratch<'tree>,
-) {
-    let cumulative = cumulative_node_counts(siblings);
-    let child_hashes: Vec<[u8; 32]> = siblings
-        .iter()
-        .map(|sibling| subtree_hash(sibling, scratch))
-        .collect();
-    // [PIPELINE-FINGERPRINT-MERKLE] BUG #61: when every sibling hashes
-    // identically after normalisation (e.g. a C# repetitive pattern), every
-    // same-width window is trivially equal — not a real clone. Individual
-    // subtree fingerprinting already captures those. Skip all windows to
-    // avoid an O(n²) explosion of redundant clusters.
-    if all_hashes_uniform(&child_hashes) {
-        return;
+/// Smallest sibling window: a lone sibling is its own subtree fingerprint.
+const MIN_WINDOW_WIDTH: usize = 2;
+
+/// Totals over the siblings before one position of a run, so any window's
+/// mass and make-up are two subtractions rather than a pass over it.
+#[derive(Clone, Copy, Default)]
+struct Before {
+    /// Nodes in those siblings' subtrees.
+    nodes: usize,
+    /// How many of them are import/prologue boilerplate.
+    imports: usize,
+    /// How many of them are literal data.
+    literals: usize,
+}
+
+/// One host's children, measured once: every window over them reads these
+/// buffers, which are reused from host to host.
+#[derive(Default)]
+struct SiblingRun<'tree> {
+    /// Each sibling's Merkle hash.
+    hashes: Vec<[u8; 32]>,
+    /// Totals before each sibling, then the totals of the whole run.
+    before: Vec<Before>,
+    /// Buffers for re-deriving a hash the table does not hold.
+    scratch: HashScratch<'tree>,
+}
+
+impl<'tree> SiblingRun<'tree> {
+    /// Pushes one fingerprint per contiguous window of `host`'s children
+    /// that clears `min_nodes`, narrowest windows first, each width left to
+    /// right.
+    ///
+    /// [PIPELINE-FINGERPRINT-MERKLE] BUG #61: literal-only containers
+    /// (dicts, lists) are boilerplate to [`collect_windows`], so their
+    /// entries never reach here; and when every sibling hashes identically
+    /// after normalisation (a C# repetitive pattern), every same-width
+    /// window is trivially equal — not a real clone, and already covered by
+    /// the subtree fingerprints — so none is emitted.
+    fn emit_windows(
+        &mut self,
+        host: &Host<'tree>,
+        table: &MerkleTable,
+        min_nodes: usize,
+        language: Option<&str>,
+        out: &mut Vec<Fingerprint>,
+    ) {
+        let siblings = host.node.children();
+        let mass = host.node.subtree_node_count().saturating_sub(1);
+        if siblings.len() < MIN_WINDOW_WIDTH || mass < min_nodes {
+            return;
+        }
+        self.measure(siblings, host.preorder.saturating_add(1), table, language);
+        if all_hashes_uniform(&self.hashes) {
+            return;
+        }
+        for width in MIN_WINDOW_WIDTH..=MAX_WINDOW_WIDTH.min(siblings.len()) {
+            for start in 0..=siblings.len().saturating_sub(width) {
+                self.emit_window(siblings, start, width, min_nodes, out);
+            }
+        }
     }
-    for width in 2..=MAX_WINDOW_WIDTH {
-        for (start, window) in siblings.windows(width).enumerate() {
-            if boilerplate_window(language, window) {
-                continue;
-            }
-            if literal_data_window(window) {
-                continue;
-            }
-            let end = start.saturating_add(width);
-            let node_count = window_node_count(&cumulative, start, end);
-            if node_count < min_nodes {
-                continue;
-            }
-            // `slice::windows(w)` with `w >= 2` always yields slices
-            // with a first and a last; the slice pattern makes that
-            // guarantee visible to the compiler.
-            if let [first, .., last] = window {
-                let hash = hash_window(&child_hashes, start, end);
-                out.push(window_fingerprint(first, last, hash, node_count));
-            }
+
+    /// Reads each sibling's hash from `table` and accumulates the running
+    /// totals; the first sibling sits at pre-order position `first`.
+    fn measure(
+        &mut self,
+        siblings: &'tree [NormalizedNode],
+        first: usize,
+        table: &MerkleTable,
+        language: Option<&str>,
+    ) {
+        self.hashes.clear();
+        self.before.clear();
+        let mut before = Before::default();
+        for sibling in siblings {
+            let position = first.saturating_add(before.nodes);
+            let hash = table.hash_at(position, sibling, &mut self.scratch);
+            self.hashes.push(hash);
+            self.before.push(before);
+            before.nodes = before.nodes.saturating_add(sibling.subtree_node_count());
+            before.imports = before
+                .imports
+                .saturating_add(usize::from(is_import_only(language, sibling)));
+            before.literals = before
+                .literals
+                .saturating_add(usize::from(is_literal_data_item(sibling)));
+        }
+        self.before.push(before);
+    }
+
+    /// Emits the window of `width` siblings from `start`, unless it holds
+    /// import/prologue boilerplate, is literal data throughout, or is too
+    /// light.
+    fn emit_window(
+        &self,
+        siblings: &[NormalizedNode],
+        start: usize,
+        width: usize,
+        min_nodes: usize,
+        out: &mut Vec<Fingerprint>,
+    ) {
+        let end = start.saturating_add(width);
+        let (Some(from), Some(to)) = (self.before.get(start), self.before.get(end)) else {
+            return;
+        };
+        let node_count = to.nodes.saturating_sub(from.nodes);
+        let holds_import = to.imports > from.imports;
+        let all_literal = to.literals.saturating_sub(from.literals) == width;
+        if holds_import || all_literal || node_count < min_nodes {
+            return;
+        }
+        if let (Some(first), Some(last)) =
+            (siblings.get(start), siblings.get(end.saturating_sub(1)))
+        {
+            let hash = hash_window(&self.hashes, start, end);
+            out.push(window_fingerprint(first, last, hash, node_count));
         }
     }
 }
 
-/// Returns true when `window` contains import/prologue boilerplate.
-fn boilerplate_window(language: Option<&str>, window: &[NormalizedNode]) -> bool {
-    language.is_some_and(|lang| {
-        window
-            .iter()
-            .any(|node| is_import_boilerplate_only_subtree(lang, node))
-    })
-}
-
-/// Returns true when every sibling in `window` is literal data.
-fn literal_data_window(window: &[NormalizedNode]) -> bool {
-    window.iter().all(is_literal_data_item)
+/// Whether `node` is import/prologue boilerplate for `language`, which
+/// keeps every window holding it out of the report.
+fn is_import_only(language: Option<&str>, node: &NormalizedNode) -> bool {
+    language.is_some_and(|lang| is_import_boilerplate_only_subtree(lang, node))
 }
 
 /// Materialises one sibling-window fingerprint covering
@@ -219,26 +332,6 @@ fn window_fingerprint(
     }
 }
 
-/// Builds a prefix-sum table of subtree node counts so window totals are
-/// `O(1)` per window rather than `O(window_width)`.
-fn cumulative_node_counts(siblings: &[NormalizedNode]) -> Vec<usize> {
-    let mut cumulative = Vec::with_capacity(siblings.len().saturating_add(1));
-    cumulative.push(0_usize);
-    let mut running: usize = 0;
-    for sibling in siblings {
-        running = running.saturating_add(sibling.subtree_node_count());
-        cumulative.push(running);
-    }
-    cumulative
-}
-
-/// Reads a window sum out of the prefix-sum table.
-fn window_node_count(cumulative: &[usize], start: usize, end: usize) -> usize {
-    let end_value = cumulative.get(end).copied().unwrap_or(0);
-    let start_value = cumulative.get(start).copied().unwrap_or(0);
-    end_value.saturating_sub(start_value)
-}
-
 /// Hashes the children in `child_hashes[start..end]` prefixed by
 /// [`SIBLING_WINDOW_KIND`] and the window length, so windows of different
 /// widths never collide.
@@ -257,16 +350,21 @@ fn hash_window(child_hashes: &[[u8; 32]], start: usize, end: usize) -> [u8; 32] 
 
 /// Confirms that resolved children are the emitted synthetic window, not a
 /// same-range grammar wrapper ([FUSED-SHARED-SUBTREE-BOUND]).
-pub(crate) fn window_matches_hash(nodes: &[&NormalizedNode], hash: [u8; 32]) -> bool {
-    window_hash_for_nodes(nodes) == hash
+pub(crate) fn window_matches_hash<'tree>(
+    nodes: &[&'tree NormalizedNode],
+    hash: [u8; 32],
+    hasher: &mut NodeHasher<'_, 'tree>,
+) -> bool {
+    window_hash_for_nodes(nodes, hasher) == hash
 }
 
-/// Synthetic hash of an already-resolved sibling run.
-pub(crate) fn window_hash_for_nodes(nodes: &[&NormalizedNode]) -> [u8; 32] {
-    let mut scratch = HashScratch::default();
-    let child_hashes: Vec<_> = nodes
-        .iter()
-        .map(|node| subtree_hash(node, &mut scratch))
-        .collect();
+/// Synthetic hash of an already-resolved sibling run. `hasher` answers
+/// each member's hash from its tree's Merkle index when one is kept, and
+/// re-derives it otherwise ([PIPELINE-FINGERPRINT-MERKLE-TABLE]).
+pub(crate) fn window_hash_for_nodes<'tree>(
+    nodes: &[&'tree NormalizedNode],
+    hasher: &mut NodeHasher<'_, 'tree>,
+) -> [u8; 32] {
+    let child_hashes: Vec<_> = nodes.iter().map(|node| hasher.hash(node)).collect();
     hash_window(&child_hashes, 0, child_hashes.len())
 }

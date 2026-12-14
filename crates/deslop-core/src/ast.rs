@@ -81,20 +81,59 @@ impl ByteRange {
 }
 
 /// A normalised AST subtree. See the module docs for invariants.
+///
+/// [PIPELINE-NORMALIZE-AST-MASS] A node is built once, by
+/// [`NormalizedNode::new`], and its children never change afterwards: the
+/// child list and the subtree mass are private so the mass a node caches
+/// can never disagree with the children it holds. Every stage that weighs a
+/// subtree reads [`NormalizedNode::subtree_node_count`] in constant time
+/// instead of walking it.
 #[derive(Debug, Clone)]
 pub struct NormalizedNode {
     /// Structural node kind. Interned as `&'static str` by the language
     /// parser so equality is a pointer comparison in practice.
     pub kind: &'static str,
-    /// Ordered children. Order matters for fingerprinting.
-    pub children: Vec<NormalizedNode>,
+    /// Ordered children, sized exactly ([PERF-FLUTTER-TODO-MEMORY]). A
+    /// corpus-scale run retains every normalised tree for the whole scan,
+    /// and `Vec`'s doubling growth leaves up to half the child buffers as
+    /// slack; a boxed slice holds no spare capacity and is a word smaller.
+    children: Box<[NormalizedNode]>,
     /// Byte range within the source file.
     pub byte_range: ByteRange,
     /// File this subtree belongs to.
     pub file_id: FileId,
+    /// Nodes in this subtree, itself included; saturates at `u32::MAX`.
+    nodes: u32,
 }
 
 impl NormalizedNode {
+    /// Builds a node over `children`, caching the mass of the subtree
+    /// ([PIPELINE-NORMALIZE-AST-MASS]).
+    #[must_use]
+    pub fn new(
+        kind: &'static str,
+        children: Vec<Self>,
+        byte_range: ByteRange,
+        file_id: FileId,
+    ) -> Self {
+        let nodes = children
+            .iter()
+            .fold(1_u32, |sum, child| sum.saturating_add(child.nodes));
+        Self {
+            kind,
+            children: children.into_boxed_slice(),
+            byte_range,
+            file_id,
+            nodes,
+        }
+    }
+
+    /// Ordered children. Order matters for fingerprinting.
+    #[must_use]
+    pub fn children(&self) -> &[Self] {
+        &self.children
+    }
+
     /// Descends to the smallest subtree whose byte range contains
     /// `range` — the merge engine's occurrence-narrowing primitive
     /// ([AUTOFIX-MERGE]).
@@ -157,25 +196,22 @@ impl NormalizedNode {
         touching.get(..count).unwrap_or(&[])
     }
 
-    /// Total number of nodes in this subtree, including `self`. Computed
-    /// bottom-up by the caller and cached alongside the fingerprint.
+    /// Total number of nodes in this subtree, including `self`: the mass
+    /// cached when the node was built ([PIPELINE-NORMALIZE-AST-MASS]).
     #[must_use]
     pub fn subtree_node_count(&self) -> usize {
-        self.children
-            .iter()
-            .map(Self::subtree_node_count)
-            .fold(1_usize, usize::saturating_add)
+        usize::try_from(self.nodes).unwrap_or(usize::MAX)
     }
 }
 
 impl Drop for NormalizedNode {
     fn drop(&mut self) {
-        let mut stack = std::mem::take(&mut self.children);
+        let mut stack = std::mem::take(&mut self.children).into_vec();
         loop {
             let Some(mut node) = stack.pop() else {
                 break;
             };
-            stack.append(&mut node.children);
+            stack.append(&mut std::mem::take(&mut node.children).into_vec());
         }
     }
 }
@@ -238,22 +274,50 @@ mod tests {
     const SPANNING: ByteRange = ByteRange { start: 10, end: 20 };
     /// Lies in the gap between the third and fourth siblings.
     const GAP: ByteRange = ByteRange { start: 22, end: 26 };
+    /// A node's size on a 64-bit target: a corpus holds millions of them,
+    /// so a field that widens it must be argued for
+    /// ([PERF-FLUTTER-TODO-MEMORY]).
+    #[cfg(target_pointer_width = "64")]
+    const NODE_BYTES: usize = 56;
 
     fn parent_with_siblings() -> NormalizedNode {
         let mut registry = crate::state::FileRegistry::new();
         let file_id = registry.register("siblings.rs".into());
-        let child = |(start, end): (usize, usize)| NormalizedNode {
-            kind: "child",
-            children: Vec::new(),
-            byte_range: ByteRange { start, end },
-            file_id,
+        let child = |(start, end): (usize, usize)| {
+            NormalizedNode::new("child", Vec::new(), ByteRange { start, end }, file_id)
         };
-        NormalizedNode {
-            kind: "parent",
-            children: SIBLING_RANGES.into_iter().map(child).collect(),
-            byte_range: ByteRange { start: 0, end: 40 },
+        NormalizedNode::new(
+            "parent",
+            SIBLING_RANGES.into_iter().map(child).collect(),
+            ByteRange { start: 0, end: 40 },
             file_id,
-        }
+        )
+    }
+
+    /// [PIPELINE-NORMALIZE-AST-MASS] The mass is fixed when the node is
+    /// built: itself plus every node beneath it, at any depth.
+    #[test]
+    fn a_node_caches_the_mass_of_its_subtree() {
+        let parent = parent_with_siblings();
+        assert_eq!(parent.subtree_node_count(), SIBLING_RANGES.len() + 1);
+        assert_eq!(parent.children().len(), SIBLING_RANGES.len());
+        assert!(parent
+            .children()
+            .iter()
+            .all(|child| child.subtree_node_count() == 1));
+        let file_id = parent.file_id;
+        let span = parent.byte_range;
+        let wrapped = NormalizedNode::new("wrapper", vec![parent.clone(), parent], span, file_id);
+        assert_eq!(
+            wrapped.subtree_node_count(),
+            (SIBLING_RANGES.len() + 1) * 2 + 1
+        );
+        let nested = NormalizedNode::new("outer", vec![wrapped], span, file_id);
+        assert_eq!(
+            nested.subtree_node_count(),
+            (SIBLING_RANGES.len() + 1) * 2 + 2
+        );
+        assert_eq!(std::mem::size_of::<NormalizedNode>(), NODE_BYTES);
     }
 
     #[test]

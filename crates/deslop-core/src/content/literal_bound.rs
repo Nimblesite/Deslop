@@ -26,7 +26,7 @@ use crate::{
     fingerprint::Fingerprint,
     lang::shared::LITERAL_KIND,
     state::FileId,
-    tokens::resolve_fingerprint_nodes,
+    tokens::resolve_fingerprint,
 };
 
 /// A literal carries its endpoint when it is a strict majority of the
@@ -52,9 +52,8 @@ pub(crate) fn heaviest_literal(
     tree_index: &dyn crate::ast::TreeSource,
     fingerprint: &Fingerprint,
 ) -> Option<HeaviestLiteral> {
-    let root = tree_index.tree(fingerprint.file_id)?;
     let mut heaviest = None;
-    for member in resolve_fingerprint_nodes(root, fingerprint)? {
+    for member in resolve_fingerprint(tree_index, fingerprint)? {
         weigh_literals(member, &mut heaviest);
     }
     heaviest.map(|literal: Weighed| HeaviestLiteral {
@@ -97,9 +96,9 @@ const fn is_majority(part: usize, whole: usize) -> bool {
 fn weigh_literals(node: &NormalizedNode, heaviest: &mut Option<Weighed>) {
     if node.kind == LITERAL_KIND {
         let fragments = node
-            .children
+            .children()
             .iter()
-            .filter(|child| child.children.is_empty())
+            .filter(|child| child.children().is_empty())
             .count();
         let literal = Weighed {
             nodes: fragments.saturating_add(LITERAL_NODE),
@@ -109,7 +108,7 @@ fn weigh_literals(node: &NormalizedNode, heaviest: &mut Option<Weighed>) {
             *heaviest = Some(literal);
         }
     }
-    for child in &node.children {
+    for child in node.children() {
         weigh_literals(child, heaviest);
     }
 }

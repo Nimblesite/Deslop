@@ -365,7 +365,7 @@ fn kind_at(tree: &NormalizedNode, span: &Fingerprint) -> Option<&'static str> {
             return Some(node.kind);
         }
         stack.extend(
-            node.children
+            node.children()
                 .iter()
                 .filter(|child| child.byte_range.covers(span.byte_range)),
         );
@@ -386,11 +386,11 @@ fn split_pair(trees: &[NormalizedNode]) -> Result<(&NormalizedNode, &NormalizedN
 fn first_loop_body_statement(tree: &NormalizedNode) -> Option<&NormalizedNode> {
     let loop_node = find_kind(tree, FOR_STATEMENT)?;
     loop_node
-        .children
+        .children()
         .iter()
         .rev()
         .find(|child| child.kind == BLOCK)?
-        .children
+        .children()
         .first()
 }
 
@@ -412,7 +412,7 @@ fn span_hash(tree: &NormalizedNode, node: &NormalizedNode) -> Option<[u8; 32]> {
 
 /// Nodes in a subtree, including its root.
 fn count_nodes(node: &NormalizedNode) -> usize {
-    node.children
+    node.children()
         .iter()
         .map(count_nodes)
         .fold(1, usize::saturating_add)
@@ -435,7 +435,7 @@ fn colliding_ranges(root: &NormalizedNode) -> Vec<((usize, usize), [&'static str
     let mut found = Vec::new();
     let mut stack = vec![root];
     while let Some(node) = stack.pop() {
-        for child in &node.children {
+        for child in node.children() {
             if child.byte_range == node.byte_range {
                 found.push((
                     (node.byte_range.start, node.byte_range.end),

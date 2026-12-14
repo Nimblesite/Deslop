@@ -25,7 +25,7 @@ use super::{duplicate_mass, identity::Unnamed, ClusterKindJudge};
 use crate::{
     ast::{ByteRange, NormalizedNode},
     buckets::ClusterKind,
-    fingerprint::{subtree_hash, Fingerprint, HashScratch},
+    fingerprint::{Fingerprint, NodeHasher},
     sibling::window_hash_for_nodes,
     state::FileId,
 };
@@ -296,10 +296,10 @@ fn sibling_run(tree: &NormalizedNode, range: ByteRange) -> Option<Vec<&Normalize
     if tree.byte_range == range {
         return Some(vec![tree]);
     }
-    if let Some(run) = sibling_children(&tree.children, range) {
+    if let Some(run) = sibling_children(tree.children(), range) {
         return Some(run);
     }
-    tree.children
+    tree.children()
         .iter()
         .filter(|child| child.byte_range.covers(range))
         .find_map(|child| sibling_run(child, range))
@@ -322,9 +322,10 @@ fn sibling_children(children: &[NormalizedNode], range: ByteRange) -> Option<Vec
 /// The digest the scan emits for a run: a subtree's own hash for one
 /// node, the sibling-window hash for several ([PIPELINE-FINGERPRINT-MERKLE]).
 fn run_hash(run: &[&NormalizedNode]) -> [u8; 32] {
+    let mut hasher = NodeHasher::new(None);
     match run {
-        [node] => subtree_hash(node, &mut HashScratch::default()),
-        _ => window_hash_for_nodes(run),
+        [node] => hasher.hash(node),
+        _ => window_hash_for_nodes(run, &mut hasher),
     }
 }
 

@@ -74,12 +74,7 @@ fn records(
 fn cached(marker: u8, count: usize, file_id: FileId) -> crate::fpcache::CachedFile {
     let (fingerprints, signatures) = records(marker, count, file_id);
     crate::fpcache::CachedFile {
-        tree: NormalizedNode {
-            kind: "file",
-            children: Vec::new(),
-            byte_range: ByteRange { start: 0, end: 5 },
-            file_id,
-        },
+        tree: NormalizedNode::new("file", Vec::new(), ByteRange { start: 0, end: 5 }, file_id),
         fingerprints,
         signatures,
     }

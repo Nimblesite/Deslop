@@ -18,6 +18,7 @@ use std::{
 use super::super::verdicts::FunctionRuns;
 use crate::{
     ast::{ByteRange, NormalizedNode, TreeSource},
+    fingerprint::MerkleIndex,
     lang::LanguageParser,
     pipeline::corpus::parser_for_language,
     state::FileId,
@@ -31,6 +32,10 @@ struct Slot<'a> {
     source: &'a [u8],
     /// The parsed tree; `None` inside when the parse failed.
     tree: OnceLock<Option<NormalizedNode>>,
+    /// The tree's Merkle index, built the first time a stage confirms a
+    /// fingerprint in it ([PIPELINE-FINGERPRINT-MERKLE-TABLE]); `None`
+    /// inside when there is no tree.
+    merkle: OnceLock<Option<MerkleIndex>>,
 }
 
 /// Trees for one render, parsed the first time a stage asks for one.
@@ -65,6 +70,7 @@ impl<'a> LazyTrees<'a> {
                     language,
                     source: source.as_slice(),
                     tree: OnceLock::new(),
+                    merkle: OnceLock::new(),
                 };
                 Some((*file, slot))
             })
@@ -134,6 +140,13 @@ impl TreeSource for LazyTrees<'_> {
     fn tree(&self, file: FileId) -> Option<&NormalizedNode> {
         let slot = self.slots.get(&file)?;
         slot.tree.get_or_init(|| self.parse(file, slot)).as_ref()
+    }
+
+    fn merkle(&self, file: FileId) -> Option<&MerkleIndex> {
+        let slot = self.slots.get(&file)?;
+        slot.merkle
+            .get_or_init(|| self.tree(file).map(MerkleIndex::of))
+            .as_ref()
     }
 
     fn function_run(&self, file: FileId, range: ByteRange, measure: &dyn Fn() -> bool) -> bool {
