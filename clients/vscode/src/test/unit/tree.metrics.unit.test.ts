@@ -10,6 +10,20 @@ import { MetricsProvider } from "../../tree/providers";
 import { FileMetricNode, FolderMetricNode, MetricsHeadlineNode } from "../../tree/nodes";
 import { ReportStore } from "../../reportStore";
 import { fileMetric, labelText, metricsPanel, treeStore } from "./tree.helpers";
+import {
+  assertBusyRow,
+  assertUpdateTextClean,
+  EXPECTED_FULL_SCAN_LABEL,
+  EXPECTED_STARTING_LABEL,
+  EXPECTED_SYNC_SPIN_ICON,
+  EXPECTED_UPDATING_ICON,
+  EXPECTED_UPDATING_LABEL,
+  EXPECTED_UPDATING_ONE_FILE_LABEL,
+  EXPECTED_UPDATING_THREE_FILES_LABEL,
+  ONE_CHANGED_FILE,
+  THREE_CHANGED_FILES,
+  treeIconId,
+} from "./scan-state.helpers";
 
 const STANDARD_ANALYSED_LOC = 100;
 const PRIMARY_DUPLICATION_VALUE = 60;
@@ -93,19 +107,78 @@ suite("MetricsProvider", () => {
     assert.ok(String(first.description).includes("Similar code"));
     assert.ok(String(first.description).includes("over 20.0% gate"));
   });
-  test("shows a spinner before the first report arrives", () => {
-    const provider = metricsPanel(new ReportStore());
-    const [first] = provider.getChildren();
-    assert.ok(first, "a placeholder row renders before any report");
-    assert.equal(first.contextValue, "deslop.status.busy");
+  test("shows the shared Starting… and full-scan rows before the first report arrives", () => {
+    const store = new ReportStore();
+    const provider = metricsPanel(store);
+    const [starting] = provider.getChildren();
+    assertBusyRow(starting, EXPECTED_STARTING_LABEL, EXPECTED_SYNC_SPIN_ICON);
+
+    store.setLifecycle({ kind: "fullScan" });
+    const [fullScan] = provider.getChildren();
+    assertBusyRow(fullScan, EXPECTED_FULL_SCAN_LABEL, EXPECTED_SYNC_SPIN_ICON);
   });
 
-  test("renders 'No duplication detected' when the codebase is clean and the scan has completed", () => {
-    const store = treeStore([], { duplicated_loc: 0, duplication_percent: 0 });
-    // The terminal "clean" verdict is gated on a completed scan: an empty
-    // report alone no longer settles the lifecycle ([VSIX reactivity]).
-    store.setLifecycle({ kind: "ready" });
+  // [VSIX-METRICS-PANEL] [VSIX-SCAN-STATE-ACCEPTANCE] Keep the headline and
+  // folder rows under the calm update row during an update, with distinct icons.
+  test("keeps the headline and breakdown under the update row during an update", () => {
+    const store = treeStore([], {
+      duplication_percent: HEADLINE_DUPLICATION_PERCENT,
+      duplicated_loc: HEADLINE_DUPLICATED_LOC,
+      analysed_loc: 12400,
+      clusters_total: 37,
+      duplicated_files: 9,
+      per_file: [
+        fileMetric(
+          PRIMARY_FILE_METRIC_PATH,
+          STANDARD_ANALYSED_LOC,
+          PRIMARY_DUPLICATION_VALUE,
+          PRIMARY_DUPLICATION_VALUE,
+        ),
+      ],
+      folders: [
+        fileMetric(SOURCE_A_FOLDER, STANDARD_ANALYSED_LOC, PRIMARY_DUPLICATION_VALUE, PRIMARY_DUPLICATION_VALUE),
+        fileMetric(SOURCE_ROOT_FOLDER, STANDARD_ANALYSED_LOC, PRIMARY_DUPLICATION_VALUE, PRIMARY_DUPLICATION_VALUE),
+      ],
+    });
     const provider = metricsPanel(store);
+    const coldStore = new ReportStore();
+    coldStore.setLifecycle({ kind: "fullScan" });
+    const [fullScanRow] = metricsPanel(coldStore).getChildren();
+    assert.ok(fullScanRow, "full-scan row must render before any result exists");
+    assertBusyRow(fullScanRow, EXPECTED_FULL_SCAN_LABEL, EXPECTED_SYNC_SPIN_ICON);
+
+    store.setLifecycle({ kind: "updating", changedFiles: null });
+    const bare = provider.getChildren();
+    const [bareRow, bareHeadline, bareFolder] = bare;
+    assert.ok(bareRow, "update row leads the Duplication panel");
+    assertBusyRow(bareRow, EXPECTED_UPDATING_LABEL, EXPECTED_UPDATING_ICON);
+    assertUpdateTextClean(labelText(bareRow));
+    assert.notEqual(treeIconId(fullScanRow), treeIconId(bareRow), "fullScan and updating icons must differ");
+    assert.ok(bareHeadline instanceof MetricsHeadlineNode, "headline stays beneath the update row");
+    assert.ok(bareFolder instanceof FolderMetricNode, "folder breakdown stays beneath the headline");
+
+    store.setLifecycle({ kind: "updating", changedFiles: THREE_CHANGED_FILES });
+    const [countedRow, countedHeadline] = provider.getChildren();
+    assert.ok(countedRow, "counted update row leads the Duplication panel");
+    assertBusyRow(countedRow, EXPECTED_UPDATING_THREE_FILES_LABEL, EXPECTED_UPDATING_ICON);
+    assertUpdateTextClean(labelText(countedRow));
+    assert.ok(countedHeadline instanceof MetricsHeadlineNode, "headline stays during a counted update");
+
+    store.setLifecycle({ kind: "updating", changedFiles: ONE_CHANGED_FILE });
+    const [singleRow] = provider.getChildren();
+    assert.ok(singleRow, "single-file update row leads");
+    assertBusyRow(singleRow, EXPECTED_UPDATING_ONE_FILE_LABEL, EXPECTED_UPDATING_ICON);
+    assertUpdateTextClean(labelText(singleRow));
+  });
+
+  test("renders 'No duplication detected' only when clean and ready, never during an update", () => {
+    const store = treeStore([], { duplicated_loc: 0, duplication_percent: 0 });
+    store.setLifecycle({ kind: "updating", changedFiles: null });
+    const provider = metricsPanel(store);
+    const [busyOnly] = provider.getChildren();
+    assertBusyRow(busyOnly, EXPECTED_UPDATING_LABEL, EXPECTED_UPDATING_ICON);
+
+    store.setLifecycle({ kind: "ready" });
     const nodes = provider.getChildren();
     assert.equal(nodes.length, 1);
     const [only] = nodes;

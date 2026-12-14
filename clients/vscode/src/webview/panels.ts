@@ -10,6 +10,7 @@ import { COLOR } from "../design";
 import { reportWithDisplayLocations } from "../locations";
 import { logError, logWarn } from "../logging";
 import { ReportStore } from "../reportStore";
+import { scanStatePresentation, type LifecyclePhase } from "../scanState";
 import { anchorForClusterId, ClusterAnchor, clusterPanelFeed } from "../clusterSelection";
 import { PairEndpoint, Report, ReportOccurrence } from "../types/report";
 import { fileStartOccurrence, topOccurrenceInFile } from "../tree/rollup";
@@ -19,6 +20,9 @@ export const HANDLE_MESSAGE_FAILED = "webview: handleMessage failed";
 
 /** #606 The cluster panel asks for the locations of the cluster `n` / `p` moved to. */
 const NAVIGATE_CLUSTER_MESSAGE = "navigate/cluster";
+const SCAN_STATE_MESSAGE = "scan/state";
+const FACET_FILTER_MESSAGE = "facetFilter/set";
+const READY_MESSAGE = "ready";
 
 type PanelKind = "cluster" | "report" | "duplication";
 
@@ -149,19 +153,54 @@ function wirePanel(
     });
   };
   if (selection) return wireClusterFeed(panel, store, selection.anchor, pushReport);
-  // [VSIX-STATE-DIRTY]: webviews mirror the visible projection so an
-  // unsaved edit hides occurrences in lock-step with the tree. Commands
-  // that need cluster-id lookup go through canonical separately.
-  // [FACET-TOP-OFFENDERS-FILTER] The workspace facet filter rides along
-  // so the webview's cluster list agrees with the filtered tree.
+  return wireReportFeed(panel, store, pushReport);
+}
+
+// [VSIX-SCAN-STATE] Post the server's scan state alongside its shared
+// presentation so the report and duplication webviews never reword it.
+function pushScanState(panel: vscode.WebviewPanel, state: LifecyclePhase): void {
+  void panel.webview.postMessage({
+    kind: SCAN_STATE_MESSAGE,
+    state,
+    presentation: scanStatePresentation(state),
+  });
+}
+
+function pushReportFeed(
+  panel: vscode.WebviewPanel,
+  store: ReportStore,
+  pushReport: (report: Report | null) => void,
+): void {
+  void panel.webview.postMessage({
+    kind: FACET_FILTER_MESSAGE,
+    filter: store.facetFilter.value,
+  });
+  pushReport(store.visibleReport.value);
+}
+
+// [VSIX-STATE-DIRTY] [FACET-TOP-OFFENDERS-FILTER] [VSIX-SCAN-STATE] [VSIX-PERF]
+// Separate effects keep scan-state pushes tiny without re-serialising reports.
+function wireReportFeed(
+  panel: vscode.WebviewPanel,
+  store: ReportStore,
+  pushReport: (report: Report | null) => void,
+): vscode.Disposable {
+  const reportSub = effect(() => pushReportFeed(panel, store, pushReport));
+  const scanSub = effect(() => pushScanState(panel, store.lifecycle.value));
+  const onReady = panel.webview.onDidReceiveMessage((message: unknown) => {
+    if (messageKind(message) !== READY_MESSAGE) return;
+    untracked(() => {
+      pushReportFeed(panel, store, pushReport);
+      pushScanState(panel, store.lifecycle.value);
+    });
+    onReady.dispose();
+  });
   return {
-    dispose: effect(() => {
-      void panel.webview.postMessage({
-        kind: "facetFilter/set",
-        filter: store.facetFilter.value,
-      });
-      pushReport(store.visibleReport.value);
-    }),
+    dispose: () => {
+      reportSub();
+      scanSub();
+      onReady.dispose();
+    },
   };
 }
 

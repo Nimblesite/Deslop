@@ -12,7 +12,13 @@ use deslop_core::{
 };
 
 use super::LspBackend;
-use crate::notifications::ReportChangedLspNotification;
+use crate::{
+    cache_seed::running_now, notifications::ReportChangedLspNotification,
+    pass_announcement::PassAnnouncement,
+};
+
+/// An editor event about one document changes one file.
+pub(super) const ONE_FILE: usize = 1;
 
 /// One mutation of the locked session, returning the delta it produced.
 pub(super) trait SessionChange:
@@ -32,7 +38,7 @@ impl LspBackend {
         if paths.is_empty() {
             return;
         }
-        self.apply_session_change(|session| session.apply_changes(paths), None)
+        self.apply_session_change(|session| session.apply_changes(paths), None, paths.len())
             .await;
     }
 
@@ -47,28 +53,22 @@ impl LspBackend {
             path: path.to_path_buf(),
             version,
         });
-        self.apply_session_change(change, analysed_buffer).await;
+        self.apply_session_change(change, analysed_buffer, ONE_FILE)
+            .await;
     }
 
-    /// Runs `change` against the locked session, releases the lock, and
-    /// pushes the resulting report delta to the editor.
+    /// Runs `change`, which touches `changed_files` files, against the
+    /// locked session, releases the lock, and pushes the resulting report
+    /// delta to the editor.
     pub(super) async fn apply_session_change(
         &self,
         change: impl SessionChange,
         analysed_buffer: Option<AnalysedBuffer>,
+        changed_files: usize,
     ) {
-        // [LIVE-OPEN-BUFFERS] The lock covers the change alone. Writing to
-        // an editor that has stopped reading can wait for ever, and no
-        // other reader of the session may wait with it.
-        let outcome = {
-            let session = self.service.session();
-            let mut guard = session.lock().await;
-            let committed = self
-                .commit_change(&mut guard, change, analysed_buffer)
-                .await;
-            drop(guard);
-            committed
-        };
+        let outcome = self
+            .run_session_change(change, analysed_buffer, changed_files)
+            .await;
         match outcome {
             Ok(Some(notification)) => {
                 self.client
@@ -79,6 +79,48 @@ impl LspBackend {
             Ok(None) => {}
             Err(error) => tracing::error!(%error, "failed to apply session change"),
         }
+    }
+
+    /// [LIVE-OPEN-BUFFERS] The lock covers the change alone. Writing to
+    /// an editor that has stopped reading can wait for ever, and no other
+    /// reader of the session may wait with it.
+    ///
+    /// [LIVE-PASS-KIND] The pass is armed and settled inside the lock, so
+    /// its `running` and `idle` can never interleave with another pass's.
+    async fn run_session_change(
+        &self,
+        change: impl SessionChange,
+        analysed_buffer: Option<AnalysedBuffer>,
+        changed_files: usize,
+    ) -> Result<Option<ReportChangedNotification>, LiveError> {
+        let session = self.service.session();
+        let mut guard = session.lock().await;
+        let announcement = self.arm_announcement(&guard, changed_files);
+        let committed = self
+            .commit_change(&mut guard, change, analysed_buffer)
+            .await;
+        if let Some(announcement) = announcement {
+            announcement.settle();
+        }
+        drop(guard);
+        committed
+    }
+
+    /// [LIVE-PASS-KIND] Arms the announcement of the pass this change runs.
+    /// Nothing is armed while the session has no pipeline: the change is
+    /// only queued behind the startup pass, whose own state is already on
+    /// screen ([LIVE-CACHE-SEED-READINESS]).
+    fn arm_announcement(
+        &self,
+        session: &AnalysisSession,
+        changed_files: usize,
+    ) -> Option<PassAnnouncement> {
+        (!session.is_seed_only()).then(|| {
+            PassAnnouncement::arm(
+                self.service.pass_states(),
+                running_now(session, Some(changed_files)),
+            )
+        })
     }
 
     /// Applies `change`, remembers the delta baseline, and converts a

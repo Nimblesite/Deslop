@@ -111,9 +111,16 @@ type EmbeddingProgress {
   message: Option<String>
 }
 
+# [LIVE-PASS-KIND] The kind of pass in flight, decided by the server:
+# a full scan serves no earlier result, an update brings one up to date.
+union AnalysisPass {
+  FullScan
+  Update
+}
+
 union AnalysisState {
   Idle
-  Running { started_at_ms: Int }
+  Running { started_at_ms: Int, pass: AnalysisPass, changed_files: Option<Int> }
   Errored { message: String }
 }
 

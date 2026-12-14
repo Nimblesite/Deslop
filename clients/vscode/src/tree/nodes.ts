@@ -10,6 +10,7 @@ import { clusterSlug } from "../clusterHover";
 import { KIND_ICON, KIND_THEME_COLOR, SEVERITY_DOT } from "../design";
 import { occurrenceDisplayLocation } from "../locations";
 import { resolveWorkspacePath } from "../pathUtils";
+import { ERROR_ICON_ID, type StatusKind } from "../scanState";
 import { formatMass, formatPercent } from "../types/format";
 import { languageForPath } from "../types/languages";
 import { languageIconUri } from "../types/languageIcons";
@@ -43,6 +44,10 @@ export { displayPath, representativePath } from "./paths";
 const TREE_ITEM_ROLE = "treeitem";
 const FILE_NODE_KIND = "file";
 const CANONICAL_OCCURRENCE_INDEX = 0;
+const STATUS_CONTEXT_PREFIX = "deslop.status.";
+const ERROR_FOREGROUND_COLOR = "errorForeground";
+const REVEAL_LOG_COMMAND = "deslop.revealLog";
+const REVEAL_LOG_TITLE = "Reveal Deslop log";
 
 // [VSIX-LANGUAGE-ICONS] Use the same artwork as every webview surface.
 export function languageIcon(language: string): vscode.Uri {
@@ -394,22 +399,23 @@ export class SessionFieldNode extends vscode.TreeItem {
 export class StatusNode extends vscode.TreeItem {
   constructor(
     message: string,
-    kind: "info" | "busy" | "error",
+    kind: StatusKind,
     tooltip?: string,
+    iconId?: string,
   ) {
     super(message, vscode.TreeItemCollapsibleState.None);
-    this.contextValue = `deslop.status.${kind}`;
-    if (kind === "busy") {
-      this.iconPath = new vscode.ThemeIcon("sync~spin");
-    } else if (kind === "error") {
+    this.contextValue = `${STATUS_CONTEXT_PREFIX}${kind}`;
+    if (kind === "error") {
       this.iconPath = new vscode.ThemeIcon(
-        "error",
-        new vscode.ThemeColor("errorForeground"),
+        iconId ?? ERROR_ICON_ID,
+        new vscode.ThemeColor(ERROR_FOREGROUND_COLOR),
       );
       this.command = {
-        command: "deslop.revealLog",
-        title: "Reveal Deslop log",
+        command: REVEAL_LOG_COMMAND,
+        title: REVEAL_LOG_TITLE,
       };
+    } else if (iconId) {
+      this.iconPath = new vscode.ThemeIcon(iconId);
     }
     if (tooltip) this.tooltip = tooltip;
   }

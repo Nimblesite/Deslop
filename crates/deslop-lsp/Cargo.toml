@@ -44,6 +44,7 @@ deslop-core = { path = "../deslop-core", features = ["live", "test-support"] }
 deslop-test-support = { path = "../deslop-test-support" }
 peak_alloc.workspace = true
 tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true

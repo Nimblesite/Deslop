@@ -127,6 +127,9 @@ impl LspBackend {
             resolved_mode,
         );
         session.set_embedding_progress_reporter(Some(progress_reporter(&client)));
+        // [LIVE-PASS-KIND] A full scan with nothing to serve, an update
+        // behind the results a seed restored.
+        let startup_pass = crate::cache_seed::running_now(&session, None);
         // Capture the root and the lock-free report-snapshot handle
         // before moving the session into the Arc — the additive editor
         // reads use both without awaiting the session mutex
@@ -136,10 +139,6 @@ impl LspBackend {
         let analysed_buffers = session.analysed_buffers_handle();
         let exclusion = session.exclusion_handle();
         let session = Arc::new(Mutex::new(session));
-        let service = Arc::new(LiveService::with_first_report(
-            Arc::clone(&session),
-            seeded_from_cache,
-        ));
         let (watcher, scheduler) = crate::file_watch::start(
             &root,
             &config_baseline,
@@ -147,6 +146,10 @@ impl LspBackend {
             exclusion,
             client.clone(),
         )?;
+        let service = Arc::new(
+            LiveService::with_first_report(Arc::clone(&session), seeded_from_cache)
+                .announcing_on(scheduler.state_sender()),
+        );
         let report_changed = scheduler.report_changed_sender();
         let diagnostics = DiagnosticSession::new(
             root.clone(),
@@ -162,7 +165,7 @@ impl LspBackend {
         )
         .inspect_err(|error| tracing::warn!(%error, "ipc_socket_start_failed"));
         let ipc_startup_error = ipc.as_ref().err().map(ToString::to_string);
-        let startup_state = crate::cache_seed::new_startup_state(true);
+        let startup_state = crate::cache_seed::new_startup_state(startup_pass);
         crate::cache_seed::spawn_refresh(crate::cache_seed::RefreshTask {
             session: Arc::clone(&session),
             service: Arc::clone(&service),

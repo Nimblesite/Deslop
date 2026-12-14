@@ -528,7 +528,8 @@ suite("cluster detail panel selection (#173)", () => {
         percent: 0,
         message: undefined,
       });
-      store.setLifecycle({ kind: "analysing" });
+      store.setLifecycle({ kind: "fullScan" });
+      store.setLifecycle({ kind: "updating", changedFiles: 1 });
       store.setPendingEmbeddingModel("nomic-embed-text");
       assert.equal(
         fake.messages.length,

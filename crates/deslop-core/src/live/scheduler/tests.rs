@@ -13,7 +13,7 @@ use tokio::sync::{broadcast::error::TryRecvError, mpsc};
 use super::*;
 use crate::{
     embedding::{EmbeddingMode, NoopProvider},
-    live::{CAP_MS, QUIET_MS},
+    live::{AnalysisPass, CAP_MS, QUIET_MS},
 };
 
 const CHANNEL_SIZE: usize = 4;
@@ -149,12 +149,26 @@ impl SchedulerInputs {
     }
 }
 
+/// Every pass these tests drive changes exactly one path.
+const ONE_CHANGED_FILE: u64 = 1;
+
 /// Pins both state transitions and the absence of a changed report.
 fn assert_completed_pass(
     states: &mut broadcast::Receiver<AnalysisState>,
     reports: &mut broadcast::Receiver<ReportChangedNotification>,
 ) -> Result<()> {
-    assert!(matches!(states.try_recv()?, AnalysisState::Running { .. }));
+    let running = states.try_recv()?;
+    assert!(
+        matches!(
+            running,
+            AnalysisState::Running {
+                pass: AnalysisPass::Update,
+                changed_files: Some(ONE_CHANGED_FILE),
+                ..
+            }
+        ),
+        "[LIVE-PASS-KIND] a watcher pass over a built session is a one-file update: {running:?}"
+    );
     assert!(matches!(states.try_recv()?, AnalysisState::Idle));
     assert!(matches!(reports.try_recv(), Err(TryRecvError::Empty)));
     Ok(())
@@ -225,12 +239,14 @@ async fn use_cached_seed(task: &mut SchedulerTaskState, root: &std::path::Path) 
     Ok(())
 }
 
-/// Queued seed changes expose Running without announcing completion or a report.
+/// [LIVE-PASS-KIND] Queued seed changes ride the startup pass, which is
+/// already announced: the scheduler says nothing, so neither a second
+/// `running` with no `idle` to end it nor a premature `idle` goes out.
 fn assert_deferred_pass(inputs: &mut SchedulerInputs) -> Result<()> {
-    assert!(matches!(
-        inputs.states.try_recv()?,
-        AnalysisState::Running { .. }
-    ));
+    assert!(
+        matches!(inputs.states.try_recv(), Err(TryRecvError::Empty)),
+        "queued seed-only work must not announce a pass of its own"
+    );
     assert!(
         matches!(inputs.states.try_recv(), Err(TryRecvError::Empty)),
         "queued seed-only work must not publish Idle before the pipeline exists"

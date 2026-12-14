@@ -3,12 +3,16 @@
 mod directories;
 mod removals;
 
-use std::{collections::HashSet, path::PathBuf, sync::Arc};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use notify::{event::DataChange, Event, EventHandler, EventKind};
 use tokio::sync::mpsc;
 
-use super::super::{live_exclusion, WatcherHandler};
+use super::super::{live_exclusion, own_outputs, WatcherHandler};
 use crate::config::ExclusionConfig;
 
 /// Burst deliberately exceeds a small watcher queue's capacity.
@@ -29,6 +33,20 @@ const CONFIG_PATH: &str = "workspace-settings";
 const IGNORE_PATH: &str = ".gitignore";
 /// Removed directories must reach descendant eviction without an extension.
 const REMOVED_DIRECTORY: &str = "removed-directory";
+/// The server's own output directory under the watch root.
+const OUTPUT_DIR: &str = ".deslop";
+/// Where the server writes its live cache files.
+const CACHE_DIR: &str = "cache";
+/// A temporary cache file renamed into place, so gone by the time it is seen.
+const CACHE_TEMP: &str = "live-report.json.tmp";
+/// A source-looking file under the output directory is still server output.
+const OUTPUT_SOURCE: &str = "copied.rs";
+/// The atomic-rename event a cache save raises.
+const RENAME: EventKind = EventKind::Modify(notify::event::ModifyKind::Name(
+    notify::event::RenameMode::Any,
+));
+/// The event raised when the cache directory is first created.
+const FOLDER_CREATE: EventKind = EventKind::Create(notify::event::CreateKind::Folder);
 /// Reusable change kind for direct admission checks.
 const CONTENT_CHANGE: EventKind =
     EventKind::Modify(notify::event::ModifyKind::Data(DataChange::Content));
@@ -46,6 +64,7 @@ fn source_paths() -> Vec<PathBuf> {
 fn handler(sender: mpsc::UnboundedSender<PathBuf>) -> WatcherHandler {
     WatcherHandler {
         root: PathBuf::from(directories::WATCH_ROOT),
+        own_outputs: own_outputs(Path::new(directories::WATCH_ROOT)),
         sender,
         allowed: HashSet::from([SOURCE_EXTENSION.to_owned()]),
         exclusion: live_exclusion(Arc::new(ExclusionConfig::empty())),
@@ -137,4 +156,26 @@ fn closed_receiver_allows_callbacks_to_finish() {
     drop(receiver);
     watcher.handle_event(Ok(source_event(&source_paths())));
     assert!(watcher.sender.is_closed());
+}
+
+#[test]
+fn the_servers_own_cache_writes_never_start_a_pass() {
+    let root = PathBuf::from(directories::WATCH_ROOT);
+    let output = root.join(OUTPUT_DIR);
+    let cache = output.join(CACHE_DIR);
+    let source = root.join(FIRST_SOURCE);
+    let (sender, mut receiver) = mpsc::unbounded_channel();
+    let watcher = handler(sender);
+    for (path, kind) in [
+        (output.clone(), FOLDER_CREATE),
+        (cache.clone(), FOLDER_CREATE),
+        (cache.join(CACHE_TEMP), RENAME),
+        (cache.join(CACHE_TEMP), DIRECTORY_REMOVAL),
+        (output.join(OUTPUT_SOURCE), CONTENT_CHANGE),
+        (cache, DIRECTORY_REMOVAL),
+        (source.clone(), CONTENT_CHANGE),
+    ] {
+        watcher.forward_one(path, kind);
+    }
+    assert_delivered(&drain(&mut receiver), &[source]);
 }

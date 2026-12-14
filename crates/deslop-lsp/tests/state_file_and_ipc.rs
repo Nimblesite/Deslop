@@ -34,6 +34,8 @@ use crate::common::{self, poll::poll_until};
 
 #[path = "state_file_and_ipc/harness.rs"]
 mod harness;
+#[path = "state_file_and_ipc/pass_kind.rs"]
+mod pass_kind;
 #[path = "state_file_and_ipc/slow_editor.rs"]
 mod slow_editor;
 

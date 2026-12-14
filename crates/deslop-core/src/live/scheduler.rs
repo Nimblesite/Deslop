@@ -108,6 +108,15 @@ impl Scheduler {
         self.analysis_state.subscribe()
     }
 
+    /// Returns the `analysis/state` broadcast sender, so a pass run outside
+    /// the scheduler — an editor's buffer edit, a manual refresh — announces
+    /// itself on the same ordered stream as the scheduler's own
+    /// ([LIVE-PASS-KIND]).
+    #[must_use]
+    pub fn state_sender(&self) -> tokio::sync::broadcast::Sender<AnalysisState> {
+        self.analysis_state.clone()
+    }
+
     /// Convenience constructor for the default [`SystemClock`].
     #[must_use]
     pub fn with_system_clock(
@@ -216,15 +225,8 @@ impl SchedulerTaskState {
         }
         let changed = self.debouncer.flush();
         let started_at = self.clock.now_ms();
-        broadcast_state(
-            &self.analysis_state,
-            AnalysisState::Running {
-                started_at_ms: started_at,
-            },
-        );
-        let outcome = self.run_pass(&changed).await;
+        self.run_pass(&changed, started_at).await;
         self.rest_after(started_at, changed.len());
-        self.broadcast_outcome(outcome);
     }
 
     /// [LIVE-SCHEDULER-REST] Books the rest the pass that just ended earned.
@@ -253,8 +255,32 @@ impl SchedulerTaskState {
         }
     }
 
-    /// Runs a single `apply_changes` pass and translates the result
-    /// into a wire notification.
+    /// Runs a single `apply_changes` pass and announces it from start to
+    /// finish.
+    ///
+    /// [LIVE-PASS-KIND] Both ends are announced under the session lock. The
+    /// kind is therefore the one this pass runs as — a full scan while the
+    /// session has served nothing, an update of `changed` files after that —
+    /// and no other pass's `running` can overtake this pass's `idle`.
+    async fn run_pass(&mut self, changed: &[PathBuf], started_at_ms: u64) {
+        let session = Arc::clone(&self.session);
+        let mut guard = session.lock().await;
+        // [LIVE-PASS-KIND] A seed-only session folds these changes into
+        // the startup pass, which is already announced and settles the
+        // state itself; a `running` here would have no `idle` to end it.
+        if !guard.is_seed_only() {
+            broadcast_state(
+                &self.analysis_state,
+                guard.running_state(started_at_ms, Some(changed.len())),
+            );
+        }
+        let outcome = self.pass_outcome(&mut guard, changed);
+        self.broadcast_outcome(outcome);
+        drop(guard);
+    }
+
+    /// Applies `changed` and translates the result into a wire
+    /// notification.
     ///
     /// Completes without a notification when subscribers already hold this generation
     /// ([LIVE-SCHEDULER-NOOP]) — announcing it only makes the panel,
@@ -267,17 +293,18 @@ impl SchedulerTaskState {
     /// this pass happened to start from, so a generation an
     /// out-of-band read published silently still reaches subscribers
     /// here rather than being mistaken for a no-op.
-    async fn run_pass(&mut self, changed: &[PathBuf]) -> Result<PassOutcome, String> {
-        let mut guard = self.session.lock().await;
-        let delta = guard
+    fn pass_outcome(
+        &mut self,
+        session: &mut AnalysisSession,
+        changed: &[PathBuf],
+    ) -> Result<PassOutcome, String> {
+        let delta = session
             .apply_changes(changed)
             .map_err(|err| err.to_string())?;
-        if guard.is_seed_only() {
+        if session.is_seed_only() {
             return Ok(PassOutcome::Deferred);
         }
-        let generation = guard.generation();
-        drop(guard);
-        Ok(self.completed_pass(generation, &delta, changed.len()))
+        Ok(self.completed_pass(session.generation(), &delta, changed.len()))
     }
 
     /// Advances `last_announced_generation` past any out-of-band broadcast.

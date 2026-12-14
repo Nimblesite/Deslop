@@ -161,8 +161,12 @@ impl LspBackend {
         let Some(path) = uri_to_path(&params.text_document.uri) else {
             return;
         };
-        self.apply_session_change(|session| session.close_buffer(&path), None)
-            .await;
+        self.apply_session_change(
+            |session| session.close_buffer(&path),
+            None,
+            super::changes::ONE_FILE,
+        )
+        .await;
     }
 
     /// `textDocument/diagnostic`.

@@ -73,12 +73,12 @@ flowchart LR
 One `AnalysisSession` per workspace root, owned by `deslop-lsp`. On `initialize`:
 
 1. Opens `.deslop/cache/` for the root (fingerprint cache + embedding cache).
-2. Runs a full initial analysis (warm cache on second launch → cheap).
-3. Writes the initial report to `.deslop/cache/live-report.json` ([LIVE-SEED-CACHE]) so the next LSP startup can warm-start.
+2. Starts the background pass. With no usable saved result it is a **full scan**; with one it is an **update** behind the results the seed restored ([LIVE-CACHE-SEED], [LIVE-PASS-KIND]). A warm fingerprint store makes either pass cheaper.
+3. Writes the report to `.deslop/cache/live-report.json` ([LIVE-SEED-CACHE]) when that pass completes, so the next LSP startup can warm-start.
 4. Starts the IPC socket ([LIVE-IPC-SOCKET]) — the read surface for the MCP.
 5. Starts the file watcher ([LIVE-WATCHER]).
 6. Starts the re-analysis scheduler ([LIVE-SCHEDULER]).
-7. Sends `ready` with the initial `Report` to the LSP client.
+7. Pushes `analysisState` — `running` with the kind of pass in flight ([LIVE-PASS-KIND]), then `idle` when it completes — to the LSP client.
 
 Shutdown: stop accepting new edits, finish the current pass, flush caches, remove the IPC socket, exit. The session never writes outside `.deslop/cache/` and never modifies source files.
 
@@ -139,11 +139,19 @@ After the **initial** full pipeline pass, after every **cold-pass install** (the
 
 **Use:** the file is an **LSP-private startup cache**, not an IPC channel. On the next LSP startup, [LIVE-CACHE-SEED] (`AnalysisSession::open_for_refresh`) loads it so the editor sees clusters within milliseconds while the cold full pass runs in the background.
 
+### [LIVE-CACHE-DEFAULT] Both caches are on unless the user opts out
+
+The parse store ([PIPELINE-INCREMENTAL]) and this warm-start seed are used by every client without configuration: the fingerprint cache is consulted on every pass and the seed is read on every start. The only ways off are `deslop.incremental = false`, sent by an editor at `initialize`; `[analysis] incremental = false` in `.deslop.toml` ([CONFIG-INCREMENTAL-OPTOUT]); or the CLI's `--no-incremental`. With caching off the seed is neither read nor written, and every start is a full scan.
+
+A restart on an unchanged workspace therefore never presents a from-scratch scan: the seed puts the previous results on screen at once, and the pass that follows is an **update** ([LIVE-PASS-KIND]) whose state says so. The server honours the `incremental`, `minNodes`, `configPath` and embedding settings an editor sends at `initialize` — they are inputs to the seed key ([LIVE-CACHE-SEED-KEY]) — and the process arguments supply only the defaults for an editor that sends none. A server that accepted those settings and ignored them would both compute the wrong key and make the settings do nothing.
+
 ### [LIVE-CACHE-SEED] A session answers from the last run's report while the real pass runs
 
 A cold pass over a large workspace takes seconds, and an editor that shows nothing for those seconds looks broken. So a starting session seeds itself from `{root}/.deslop/cache/live-report.json` — the report the previous session left behind — and answers queries from it immediately, while the real pass runs in the background and replaces it.
 
 The seed is a **cache, never a result**. It is offered only at startup, it is never written back by the session that read it, and the first completed pass overwrites every cluster it supplied. A seed that cannot be read at all is not an error: the session simply starts empty and waits for its own pass. `AnalysisSession::open_for_refresh` implements it; [LIVE-CACHE-SEED-KEY] states the compatibility a seed must satisfy before it may be served, and [LIVE-CLUSTER-OFFSET-FRESHNESS] states what a seeded cluster may claim about how current it is.
+
+A start seeded this way is an **update**, not a scan: the restored results stay on screen while the background pass runs, and the state the server pushes says so ([LIVE-PASS-KIND]). A start with no usable seed is the one case the user sees described as a full scan ([LIVE-COLD-START]).
 
 ### [LIVE-CACHE-SEED-READINESS] Cached startup is not completed analysis
 
@@ -151,9 +159,22 @@ A cached report may appear while the real pipeline is being built, but queuing c
 
 The LSP retains its latest startup state, including the exact error message when a cold refresh fails. A late `initialized` notification receives that retained outcome instead of interpreting an inactive pass as successful `Idle`. Retaining and publishing startup state use the same order, so a late initial notification cannot overwrite a newer startup outcome with an older one. `deslop-lsp/src/cache_seed/tests/readiness.rs` pins the failed-refresh ordering.
 
+### [LIVE-PASS-KIND] The server says which kind of pass is in flight
+
+Every pass the server runs is one of two kinds, and the server — never the client — says which:
+
+- **Full scan** — no earlier result for this workspace is being served when the pass starts: a first run, a start with caching off ([LIVE-CACHE-DEFAULT]), or a start whose saved result was refused ([LIVE-CACHE-SEED-KEY]).
+- **Update** — an earlier result is being served (restored from the seed, or left by the last completed pass) and the pass brings it up to date. A manual refresh with results on screen is an update, because the results stay on screen while it runs.
+
+The rule is stated in terms of what the server is serving, so it cannot disagree with what the client sees: a client is served a result before the pass begins if and only if that pass is an update. The kind is fixed when the pass starts and is never revised while it runs. An update also carries the number of files that caused it whenever the server knows it — the size of the change set for a watcher or editor pass — and omits it otherwise; the startup update behind a seed does not know it yet.
+
+The kind travels with the `running` state on `deslop/analysisState`, so every client renders it from one field ([VSIX-SCAN-STATE](vsix.md#vsix-scan-state-scan-state-is-one-closed-set-decided-by-the-server)). Every pass is announced the same way, whatever caused it: a watcher pass, the startup pass and a manual refresh each push `running` with their kind, then `idle` when they finish. A pass caused by the user editing a buffer speaks only once it has run for 400 ms (`ANNOUNCE_AFTER` in `crates/deslop-lsp/src/pass_announcement.rs`): a keystroke's pass usually ends sooner, and announcing each one would redraw every client twice per keystroke; a slow one is announced once as the update it is and then settles `idle`. A client that connects late is told the current state again on `initialized` ([LIVE-CACHE-SEED-READINESS]), so the kind never depends on which notification arrived first.
+
+**For AI.** In `docs/models/live-ipc.td`: `union AnalysisPass { FullScan | Update }` and `Running { started_at_ms: Int, pass: AnalysisPass, changed_files: Option<Int> }`. The kind is `Update` when the session's generation is at least one — a seed was served or a report was published — and `FullScan` when it is zero; `open_for_refresh` already sets the generation from the seed. Producers: `cache_seed.rs` (the startup pass takes its kind from the seed flag), `scheduler.rs::dispatch_pending` (`Update`, `changed_files = changed.len()`; a pass that defers because no pipeline is installed is not announced: its changes fold into the startup pass, which is already announced and settles the state itself), `backend_changes.rs::run_session_change` (`changed_files = Some(1)` for a buffer edit, armed as a `PassAnnouncement` under the session lock and settled before it is released; nothing is armed while the session is seed-only), and `commands.rs::run_full_refresh` (kind by the same generation rule, announced through `LiveService::announced`). Every producer broadcasts on the scheduler's one state channel (`LiveService::announcing_on`). Regenerate with `make _typediagram-gen`; the generated Rust and TypeScript are never hand-edited.
+
 ### [LIVE-COLD-START] Reach the server during the first scan
 
-With no matching saved report, the language server opens its IPC endpoint and answers the editor handshake while the first analysis runs in the background. MCP report queries return `-32005` until a measured report is available. A failed first pass retains its diagnostic for subsequent queries. Only an absent endpoint carries instructions to start the server. The first published report is generation one, including when the scan genuinely finds no duplicates. Edits received during the first scan are replayed before the resulting report is served.
+With no matching saved report, the language server opens its IPC endpoint and answers the editor handshake while the first analysis runs in the background. This is the one start that is a full scan ([LIVE-PASS-KIND]); every later start in the workspace is an update. MCP report queries return `-32005` until a measured report is available. A failed first pass retains its diagnostic for subsequent queries. Only an absent endpoint carries instructions to start the server. The first published report is generation one, including when the scan genuinely finds no duplicates. Edits received during the first scan are replayed before the resulting report is served.
 
 ### [LIVE-CACHE-SEED-KEY] A seed must have been produced by this run's settings
 
@@ -201,6 +222,10 @@ Use the `notify` crate (cross-platform, zero C deps). Watch the workspace root r
 Events matching `[EXCLUSION-CONFIG]` `exclude` patterns are dropped before debounce. The watcher has no hidden-directory filter and no `.gitignore` pass, so [CONFIG-EXCLUDE-BUILTIN] is its only built-in filter; it must bind the workspace root into the `ExclusionConfig` (`with_scan_root`) or that rule cannot tell a `node_modules` inside the workspace from one the workspace merely sits under.
 
 The LSP supplements the watcher with `textDocument/didChange` and `workspace/didChangeWatchedFiles` from the editor — belt-and-suspenders for in-buffer edits where the OS watcher may lag. Both paths converge on the same `AnalysisSession`.
+
+### [LIVE-WATCHER-OWN-OUTPUT] The server's own writes are not changes
+
+Every event under the workspace's `.deslop/` directory is dropped before debounce, whatever its kind: the server writes its live report, seed key and IPC endpoint there, and discovery never analyses it. Without this, each cache save (a temporary file renamed into place, a new cache directory) started a pass of its own and was announced as an update of files nobody touched. The directory is matched both as given and as the OS reports it (`/var` vs `/private/var` on macOS). Pinned by `the_servers_own_cache_writes_never_start_a_pass` and by `crates/deslop-lsp/tests/state_file_and_ipc/pass_kind.rs`, whose one-file edits must count one changed file.
 
 ### [LIVE-WATCHER-DELIVERY] Bursts retain every admitted change
 
@@ -302,7 +327,7 @@ Suppression of step 6 keys off the **generation**, never off which paths the cha
 
 The scheduler therefore remembers the generation it last announced — seeded at startup from the session, because `initialize` and `reportGet` have already handed subscribers that one — and broadcasts only when the current generation differs from it. Comparing the generation across the pass instead would be a bug: every read calls `refresh_if_stale` ([LIVE-CLUSTER-OFFSET-FRESHNESS]), which ingests pending edits and advances the generation *without* broadcasting, and on a busy editor that read path routinely beats the watcher to the same edit. The pass that follows then finds nothing left to do, and a scheduler asking "did *I* change anything" would go silent on a generation nobody had heard about — freezing the panel on a stale report. Asking "have subscribers heard this generation" covers both origins.
 
-`analysis/state` (`Running` → `Idle`) is still broadcast for every pass — it drives the panel's progress indicator and costs one enum on the wire.
+`analysis/state` (`Running` → `Idle`) is still broadcast for every pass — it carries the pass kind ([LIVE-PASS-KIND]), drives the panel's progress indicator, and costs one enum on the wire.
 
 Without this early-out, steps 4-6 ran on every filesystem event the watcher delivered. One production LSP session spent **11h17m of CPU across 1086 passes** on a 172-file workspace, re-deriving 4,972 clusters from 422,711 fingerprints and 366,765 candidate pairs roughly every 30 seconds; 139 of 157 logged passes published a byte-identical report (#299).
 
@@ -400,7 +425,7 @@ Code: `OpenBuffers` (`crates/deslop-core/src/pipeline/open_buffers.rs`), `Analys
 The LSP pushes three notification types to LSP clients (VSIX, other editors):
 
 - `report/changed` — fires after every pass with a non-empty delta. Payload: `{ generation: u64, summary: ChangeSummary }`. Must fire for pure removals — suppressing it is a bug.
-- `analysis/state` — fires on `idle → running`, `running → idle`, and on scheduler errors.
+- `analysis/state` — fires on `idle → running`, `running → idle`, and on scheduler errors. Every `running` carries the kind of pass in flight and, for an update, the number of changed files when known ([LIVE-PASS-KIND]); the startup pass, buffer-edit passes and manual refreshes announce it too.
 - `embedding/progress` — fires around embedding refreshes. Payload: `{ phase, provider_id, model_id, done, total, percent, message? }`. `percent` is `done / total` as a percentage, computed by the engine's single `percent` function ([METRICS-REPO](pipeline.md#metrics-repo-repo-wide-duplication-metrics)) so a progress readout is derived exactly where every other Deslop percentage is ([PRINCIPLES-ONE-CALCULATION](principles.md#principles-one-calculation)).
 
 The MCP **is** an IPC subscriber. It opens one long-lived `report/subscribe` connection over the socket and re-emits each `report/changed` notification to its own client as `notifications/deslop/reportChanged` ([MCP-NOTIFICATIONS]). It never reads `.deslop/cache/live-report.json` and never watches the workspace.

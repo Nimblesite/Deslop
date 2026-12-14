@@ -8,10 +8,13 @@ import { computed, effect, ReadonlySignal } from "@preact/signals-core";
 import type { LanguageClient } from "vscode-languageclient/node";
 
 import { ReportStore, LifecyclePhase } from "../reportStore";
+import { scanStatePresentation } from "../scanState";
 import {
   applyFacetFilter,
   ClusterKind,
+  EmbeddingProgress,
   FacetFilter,
+  Report,
   ReportCluster,
   RepoMetrics,
   severityLabel,
@@ -61,48 +64,33 @@ export {
   StatusNode,
 } from "./nodes";
 
-const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+const TICK_FRAME_MODULUS = 10;
 const SPINNER_INTERVAL_MS = 120;
+const STARTING_LIFECYCLE_KIND = "starting";
+const FULL_SCAN_LIFECYCLE_KIND = "fullScan";
 const FAILED_LIFECYCLE_KIND = "failed";
 const INFORMATION_STATUS_KIND = "info";
+const NO_DUPLICATION_LABEL = "No duplication detected";
+const NO_SESSION_LABEL = "No session yet";
+const REVEAL_LOG_TOOLTIP_SUFFIX = "\n\nClick to open the Deslop log.";
 const DESLOP_CONFIGURATION_NAMESPACE = "deslop";
 
-// [VSIX reactivity] The busy/error status row for any non-"ready"
-// lifecycle. `hasReport` picks the scan-kind label: the initial cold
-// scan has no report yet ("Scanning workspace…"), while a re-analysis
-// after results exist is an incremental pass ("Analysing changes…").
-// Returns null only when the server has confirmed it is idle ("ready"),
-// which is the SOLE state allowed to render the terminal "No duplication
-// detected" message — the panel must never declare the codebase clean
-// while a scan is still in flight.
-function scanStatus(
-  lifecycle: LifecyclePhase,
-  hasReport: boolean,
-  frame: number,
-): StatusNode | null {
-  if (lifecycle.kind === "ready") return null;
-  if (lifecycle.kind === FAILED_LIFECYCLE_KIND) {
-    return new StatusNode(
-      `Stopped: ${lifecycle.message}`,
-      "error",
-      `${lifecycle.message}\n\nClick to open the Deslop log.`,
-    );
-  }
-  const spinner = SPINNER_FRAMES[frame % SPINNER_FRAMES.length] ?? "";
-  const label =
-    lifecycle.kind === "starting"
-      ? "Starting"
-      : hasReport
-        ? "Analysing changes"
-        : "Scanning workspace";
-  return new StatusNode(`${spinner} ${label}…`, "busy");
+// [VSIX-SCAN-STATE] Builds the shared status row from `scanStatePresentation`
+// so Top Offenders, Duplication, and Session never drift in wording or icon.
+function statusNodeFor(lifecycle: LifecyclePhase, frame: number): StatusNode | null {
+  const presentation = scanStatePresentation(lifecycle, frame);
+  if (!presentation) return null;
+  const tooltip =
+    lifecycle.kind === FAILED_LIFECYCLE_KIND
+      ? `${lifecycle.message}${REVEAL_LOG_TOOLTIP_SUFFIX}`
+      : undefined;
+  return new StatusNode(presentation.label, presentation.kind, tooltip, presentation.iconId);
 }
 
-// [VSIX-PRINCIPLES] An empty data panel. Never declare the codebase clean
-// until the server confirms a completed scan ("ready") — while it works, show
-// progress instead; once idle, a single calm row (principle 2).
+// [VSIX-PRINCIPLES] [VSIX-SCAN-STATE] An empty data panel. Never declare the
+// codebase clean until the server confirms idle ("ready").
 function cleanOrBusy(indicator: StatusNode | null): Node[] {
-  return indicator ? [indicator] : [new StatusNode("No duplication detected", INFORMATION_STATUS_KIND)];
+  return indicator ? [indicator] : [new StatusNode(NO_DUPLICATION_LABEL, INFORMATION_STATUS_KIND)];
 }
 
 export class StatusTicker implements vscode.Disposable {
@@ -115,7 +103,7 @@ export class StatusTicker implements vscode.Disposable {
   acquire(): vscode.Disposable {
     this.subscribers += 1;
     this.handle ??= setInterval(() => {
-      this.frame = (this.frame + 1) % SPINNER_FRAMES.length;
+      this.frame = (this.frame + 1) % TICK_FRAME_MODULUS;
       this.emitter.fire(this.frame);
     }, SPINNER_INTERVAL_MS);
     let released = false;
@@ -183,12 +171,13 @@ abstract class LifecycleAwareProvider implements vscode.TreeDataProvider<Node>, 
   }
 
   private needsAnimation(): boolean {
-    // Animate whenever the server reports work in flight, so BOTH the
-    // initial cold-scan spinner and the incremental "Analysing changes…"
-    // badge tick. The animation settles the moment analysisState reports
-    // idle ("ready") — even if clusters are already on screen.
+    // [VSIX-SCAN-STATE-UPDATING] Only starting and fullScan animate;
+    // updating uses a static icon so it never looks like a from-scratch scan.
     const { lifecycle } = this.store.current;
-    return lifecycle.kind === "starting" || lifecycle.kind === "analysing";
+    return (
+      lifecycle.kind === STARTING_LIFECYCLE_KIND ||
+      lifecycle.kind === FULL_SCAN_LIFECYCLE_KIND
+    );
   }
 
   getTreeItem(node: Node): vscode.TreeItem {
@@ -212,8 +201,8 @@ abstract class LifecycleAwareProvider implements vscode.TreeDataProvider<Node>, 
    * error row alone, never stale findings beneath it.
    */
   protected lifecycleRows(): { indicator: StatusNode | null; failed: Node[] | undefined } {
-    const { report, lifecycle } = this.store.current;
-    const indicator = scanStatus(lifecycle, !!report, this.ticker.currentFrame);
+    const { lifecycle } = this.store.current;
+    const indicator = statusNodeFor(lifecycle, this.ticker.currentFrame);
     if (lifecycle.kind !== FAILED_LIFECYCLE_KIND) return { indicator, failed: undefined };
     return { indicator, failed: indicator ? [indicator] : [] };
   }
@@ -351,11 +340,14 @@ export class MetricsProvider extends LifecycleAwareProvider {
     const { visibleReport } = this.store.current;
     const headline = this.headline.value;
     if (!visibleReport || !headline) {
-      return indicator ? [indicator] : [new StatusNode("No session yet", INFORMATION_STATUS_KIND)];
+      return indicator ? [indicator] : [new StatusNode(NO_SESSION_LABEL, INFORMATION_STATUS_KIND)];
     }
     const metrics = visibleReport.metrics;
     if (metrics.duplicated_loc === 0 && metrics.clusters_total === 0) return cleanOrBusy(indicator);
-    return [headline, ...buildMetricRows(metrics)];
+    // [VSIX-METRICS-PANEL] [VSIX-SCAN-STATE-UPDATING] Lead with the shared
+    // scan-state row while keeping the headline and breakdown intact.
+    const rows: Node[] = [headline, ...buildMetricRows(metrics)];
+    return indicator ? [indicator, ...rows] : rows;
   }
 }
 
@@ -386,16 +378,23 @@ export class SessionProvider extends LifecycleAwareProvider {
 
   getChildren(node?: Node): Node[] {
     if (node) return [];
-    const { report, lifecycle, pendingEmbeddingModel, embeddingProgress } =
-      this.store.current;
-    // Show spinner only before first report arrives, or on error. Once
-    // session data exists it stays visible during re-analysis (stale >
-    // blank); the Top Offenders panel carries the in-flight badge.
-    if (lifecycle.kind === FAILED_LIFECYCLE_KIND || !report) {
-      const status = scanStatus(lifecycle, !!report, this.ticker.currentFrame);
-      if (status) return [status];
+    const { indicator, failed } = this.lifecycleRows();
+    if (failed) return failed;
+    const { report, pendingEmbeddingModel, embeddingProgress } = this.store.current;
+    if (!report) {
+      return indicator ? [indicator] : [new StatusNode(NO_SESSION_LABEL, INFORMATION_STATUS_KIND)];
     }
-    if (!report) return [new StatusNode("No session yet", INFORMATION_STATUS_KIND)];
+    // [VSIX-ACTIVITY-BAR] [VSIX-SCAN-STATE-UPDATING] Lead with the shared
+    // scan-state row whenever a pass is in flight and retain every session row.
+    const rows = this.sessionRows(report, pendingEmbeddingModel, embeddingProgress);
+    return indicator ? [indicator, ...rows] : rows;
+  }
+
+  private sessionRows(
+    report: Report,
+    pendingEmbeddingModel: string | null,
+    embeddingProgress: EmbeddingProgress | null,
+  ): Node[] {
     const activeModel =
       report.embedding_provenance?.model_id ?? "Select model to enable AI matches";
     const model = pendingEmbeddingModel

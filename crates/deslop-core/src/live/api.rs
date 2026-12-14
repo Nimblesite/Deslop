@@ -131,6 +131,10 @@ pub struct LiveService {
     inner: Arc<Mutex<AnalysisSession>>,
     /// [LIVE-COLD-START] None until a first result exists; retains startup failures.
     first_report: watch::Sender<Option<Result<(), String>>>,
+    /// [LIVE-PASS-KIND] The `analysis/state` stream this service's own
+    /// passes are announced on. A server points it at the scheduler's, so
+    /// every producer shares one ordered stream.
+    pass_states: super::notifications::StateSender,
     /// The last [`DELTA_HISTORY_GENERATIONS`] filed report baselines, keyed
     /// by generation, that `report/delta` diffs against ([LIVE-DELTA-HISTORY]).
     /// Each entry stores only sorted id-to-digest tables, releasing the full

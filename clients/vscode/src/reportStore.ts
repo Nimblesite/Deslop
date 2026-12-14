@@ -34,11 +34,11 @@ import {
   compareClusterRank,
 } from "./types/report";
 
-export type LifecyclePhase =
-  | { kind: "starting" }
-  | { kind: "analysing" }
-  | { kind: "ready" }
-  | { kind: "failed"; message: string };
+import type { LifecyclePhase } from "./scanState";
+
+export type { LifecyclePhase } from "./scanState";
+
+const STARTING_PHASE: LifecyclePhase = { kind: "starting" };
 
 export interface ReportState {
   /** Canonical report — what the LSP last published. Use for cluster-id lookups in commands. */
@@ -100,7 +100,7 @@ export class ReportStore implements vscode.Disposable {
   private readonly _generation = signal<number>(0);
   private readonly _revision = signal<number>(0);
   private readonly _sessionEpoch = signal<number>(0);
-  private readonly _lifecycle = signal<LifecyclePhase>({ kind: "starting" });
+  private readonly _lifecycle = signal<LifecyclePhase>(STARTING_PHASE);
   private readonly _pendingEmbeddingModel = signal<string | null>(null);
   private readonly _embeddingProgress = signal<EmbeddingProgress | null>(null);
   private readonly _facetFilter = signal<FacetFilter>({ severities: [] });
@@ -205,13 +205,8 @@ export class ReportStore implements vscode.Disposable {
       // retraction is settled by it — a cluster still absent here is
       // absent on the snapshot's own authority, not on a stale delta's.
       this._retractedClusters.value = new Set();
-      // A report with findings is self-evidently a completed analysis, so
-      // it settles the lifecycle to "ready". An EMPTY report is ambiguous
-      // — it may be a cache seed or a mid-scan snapshot — so the "ready"
-      // verdict is deferred to the server's analysisState idle signal.
-      // This is what stops the panel declaring "No duplication detected"
-      // while a scan is still running ([VSIX reactivity]).
-      if (report.clusters.length > 0) this._lifecycle.value = { kind: "ready" };
+      // [VSIX-SCAN-STATE] A landing report changes results only; scan state
+      // is owned exclusively by deslop/analysisState and session reset.
       this._pendingEmbeddingModel.value = null;
       this._embeddingProgress.value = null;
     });
@@ -286,9 +281,8 @@ export class ReportStore implements vscode.Disposable {
       this._generation.value = delta.to_generation;
       this.acknowledgeBuffers(delta.analysed_buffers);
       this._revision.value += 1;
-      // Same rule as setSnapshot: only a non-empty result settles the
-      // lifecycle; an emptied report waits for the server's idle signal.
-      if (clusters.length > 0) this._lifecycle.value = { kind: "ready" };
+      // [VSIX-SCAN-STATE] A landing delta changes results only; scan state
+      // is settled exclusively by deslop/analysisState.
       this._pendingEmbeddingModel.value = null;
       this._embeddingProgress.value = null;
     });
@@ -367,7 +361,9 @@ export class ReportStore implements vscode.Disposable {
       this._revision.value += 1;
       this._sessionEpoch.value += 1;
       this._retractedClusters.value = new Set();
-      this._lifecycle.value = { kind: "analysing" };
+      // [VSIX-SCAN-STATE-UPDATING] Return to `starting` until the restarted
+      // server announces the pass kind for the new session.
+      this._lifecycle.value = STARTING_PHASE;
       this._pendingEmbeddingModel.value = null;
       this._embeddingProgress.value = null;
     });

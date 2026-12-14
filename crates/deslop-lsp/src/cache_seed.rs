@@ -19,16 +19,18 @@ use crate::notifications::{AnalysisStateLspNotification, ReportChangedLspNotific
 /// Keeps the live editor responsive while the deferred pass runs.
 const LIVE_EMBEDDING_BATCH_SLEEP: Duration = Duration::from_millis(10);
 
-/// [LIVE-CACHE-SEED-READINESS] Retains the cold pass state for late connections.
-pub(crate) fn new_startup_state(running: bool) -> Arc<Mutex<AnalysisState>> {
-    let state = if running {
-        AnalysisState::Running {
-            started_at_ms: now_ms(),
-        }
-    } else {
-        AnalysisState::Idle
-    };
+/// [LIVE-CACHE-SEED-READINESS] Retains the startup pass state for late connections.
+pub(crate) fn new_startup_state(state: AnalysisState) -> Arc<Mutex<AnalysisState>> {
     Arc::new(Mutex::new(state))
+}
+
+/// [LIVE-PASS-KIND] The state of a pass `session` starts now, over
+/// `changed_files` files when the count is known.
+pub(crate) fn running_now(
+    session: &AnalysisSession,
+    changed_files: Option<usize>,
+) -> AnalysisState {
+    session.running_state(now_ms(), changed_files)
 }
 
 /// Starts the cold analysis pass without blocking cache-backed queries.
@@ -218,7 +220,7 @@ async fn push_state(client: &Client, state: AnalysisState) {
 
 /// Milliseconds since the UNIX epoch via the production clock, reused so
 /// the cold-pass `started_at_ms` matches the scheduler's timestamps.
-fn now_ms() -> u64 {
+pub(crate) fn now_ms() -> u64 {
     SystemClock::new().now_ms()
 }
 

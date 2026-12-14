@@ -10,7 +10,10 @@ use super::{
             cluster_overlaps_range, cluster_touches_path, collapse_overlapping_clusters_for_range,
             earliest_byte_for_path, not_listed_by, parse_and_hash_snippet, truncate,
         },
-        wire::{FileReport, FindSimilarInput, FindSimilarRequest, FindSimilarResult},
+        wire::{
+            AnalysisPass, AnalysisState, FileReport, FindSimilarInput, FindSimilarRequest,
+            FindSimilarResult,
+        },
     },
     AnalysisSession,
 };
@@ -20,6 +23,29 @@ use crate::{
 };
 
 impl AnalysisSession {
+    /// [LIVE-PASS-KIND] The kind of pass that would run now: a full scan
+    /// while no result has been served yet, an update once one has.
+    #[must_use]
+    pub const fn pass_kind(&self) -> AnalysisPass {
+        if self.generation == 0 {
+            AnalysisPass::FullScan
+        } else {
+            AnalysisPass::Update
+        }
+    }
+
+    /// [LIVE-PASS-KIND] The state every producer announces when a pass
+    /// starts, so no two of them can word one pass differently.
+    /// `changed_files` is the number of files that caused it, when known.
+    #[must_use]
+    pub fn running_state(&self, started_at_ms: u64, changed_files: Option<usize>) -> AnalysisState {
+        AnalysisState::Running {
+            started_at_ms,
+            pass: self.pass_kind(),
+            changed_files: changed_files.and_then(|count| u64::try_from(count).ok()),
+        }
+    }
+
     /// Resolves a `find_similar` request.
     ///
     /// # Errors

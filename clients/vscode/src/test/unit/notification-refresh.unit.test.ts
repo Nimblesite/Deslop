@@ -7,15 +7,30 @@ import { FIXTURE_ROUTING } from "../cluster.helpers";
 import * as assert from "node:assert/strict";
 import { refreshAfterChange, wireNotifications } from "../../notifications";
 import { ReportStore } from "../../reportStore";
-import type { ChangeSummary, ReportChangedNotification } from "../../types/report";
+import { scanStatePresentation } from "../../scanState";
+import type { AnalysisState, ChangeSummary, ReportChangedNotification } from "../../types/report";
 import { cluster, report, storeWith } from "./tree.helpers";
 import { emptyReport, repoMetrics } from "./report.helpers";
 import { notifyingClient, type ClientReply, type RecordedCall } from "./client.helpers";
+import {
+  assertUpdateTextClean,
+  EXPECTED_FULL_SCAN_LABEL,
+  EXPECTED_SYNC_SPIN_ICON,
+  EXPECTED_UPDATING_ICON,
+  EXPECTED_UPDATING_LABEL,
+  EXPECTED_UPDATING_ONE_FILE_LABEL,
+  EXPECTED_UPDATING_THREE_FILES_LABEL,
+  ONE_CHANGED_FILE,
+  THREE_CHANGED_FILES,
+} from "./scan-state.helpers";
 
 const REPORT_DELTA_METHOD = "deslop/reportDelta";
 const REPORT_CHANGED_METHOD = "deslop/reportChanged";
 const REPORT_GET_METHOD = "deslop/reportGet";
+const ANALYSIS_STATE_METHOD = "deslop/analysisState";
 const LIVE_GENERATION = 3;
+const STARTED_AT_MS = 100;
+const ERROR_MESSAGE = "watcher failed";
 
 /** The literal-finding counters every delta and summary in this suite carries. */
 const NO_LITERAL_FINDING_CHANGES = {
@@ -191,5 +206,100 @@ suite("reportChanged refresh wiring", () => {
         "the store must converge to the live engine report",
     );
     assert.equal(store.current.generation, LIVE_GENERATION, "the store must advance to the live generation");
+  });
+
+  // [VSIX-SCAN-STATE-ACCEPTANCE] [LIVE-PASS-KIND] The analysisState handler
+  // is the sole writer of scan state and maps every wire variant faithfully.
+  test("analysisState handler maps full_scan, update (counted/null), idle, and errored ([VSIX-SCAN-STATE-ACCEPTANCE])", () => {
+    const { client, notify } = notifyingClient();
+    const store = new ReportStore();
+    wireNotifications(client, store);
+
+    const push = (state: AnalysisState): void => notify(ANALYSIS_STATE_METHOD, state);
+
+    push({ state: "running", started_at_ms: STARTED_AT_MS, pass: "full_scan", changed_files: undefined });
+    assert.deepEqual(store.current.lifecycle, { kind: "fullScan" });
+    const fullScanPres = scanStatePresentation(store.current.lifecycle);
+    assert.ok(fullScanPres, "fullScan must produce a presentation");
+    assert.deepEqual(fullScanPres, {
+      label: EXPECTED_FULL_SCAN_LABEL,
+      iconId: EXPECTED_SYNC_SPIN_ICON,
+      kind: "busy",
+    });
+
+    push({ state: "running", started_at_ms: STARTED_AT_MS, pass: "update", changed_files: THREE_CHANGED_FILES });
+    assert.deepEqual(store.current.lifecycle, { kind: "updating", changedFiles: THREE_CHANGED_FILES });
+    const countedPres = scanStatePresentation(store.current.lifecycle);
+    assert.ok(countedPres, "counted update must produce a presentation");
+    assert.deepEqual(countedPres, {
+      label: EXPECTED_UPDATING_THREE_FILES_LABEL,
+      iconId: EXPECTED_UPDATING_ICON,
+      kind: "busy",
+    });
+    assertUpdateTextClean(countedPres.label);
+    assert.notEqual(fullScanPres.iconId, countedPres.iconId, "fullScan and updating icons must differ");
+
+    push({ state: "running", started_at_ms: STARTED_AT_MS, pass: "update", changed_files: ONE_CHANGED_FILE });
+    const singlePres = scanStatePresentation(store.current.lifecycle);
+    assert.ok(singlePres, "single-file update must produce a presentation");
+    assert.deepEqual(singlePres, {
+      label: EXPECTED_UPDATING_ONE_FILE_LABEL,
+      iconId: EXPECTED_UPDATING_ICON,
+      kind: "busy",
+    });
+    assertUpdateTextClean(singlePres.label);
+
+    // JSON null arrives on the wire when the server omits the changed-file count.
+    notify(ANALYSIS_STATE_METHOD, {
+      state: "running",
+      started_at_ms: STARTED_AT_MS,
+      pass: "update",
+      changed_files: null,
+    });
+    assert.deepEqual(store.current.lifecycle, { kind: "updating", changedFiles: null });
+    const barePres = scanStatePresentation(store.current.lifecycle);
+    assert.ok(barePres, "bare update must produce a presentation");
+    assert.deepEqual(barePres, {
+      label: EXPECTED_UPDATING_LABEL,
+      iconId: EXPECTED_UPDATING_ICON,
+      kind: "busy",
+    });
+    assertUpdateTextClean(barePres.label);
+
+    push({ state: "idle" });
+    assert.deepEqual(store.current.lifecycle, { kind: "ready" });
+
+    push({ state: "errored", message: ERROR_MESSAGE });
+    assert.deepEqual(store.current.lifecycle, { kind: "failed", message: ERROR_MESSAGE });
+  });
+
+  // [VSIX-SCAN-STATE-ACCEPTANCE] A snapshot (or delta) carrying clusters that
+  // lands while an update is in flight leaves the scan state `updating`.
+  test("a snapshot with clusters landing during an update leaves scan state updating until idle", async () => {
+    const incoming = report([cluster("kept", 50, "/repo/Kept.cs")]);
+    const { client, notify } = notifyingClient((method) =>
+      method === REPORT_DELTA_METHOD ? null : incoming,
+    );
+    const store = new ReportStore();
+    const schedule = wireNotifications(client, store);
+
+    notify(ANALYSIS_STATE_METHOD, {
+      state: "running",
+      started_at_ms: STARTED_AT_MS,
+      pass: "update",
+      changed_files: THREE_CHANGED_FILES,
+    });
+    notify(REPORT_CHANGED_METHOD, changedPayload(1, { clusters_added: 1, worst_mass: 50 }));
+    await schedule.settled();
+
+    assert.equal(store.current.report?.clusters.length, 1, "the snapshot's clusters must land");
+    assert.deepEqual(
+      store.current.lifecycle,
+      { kind: "updating", changedFiles: THREE_CHANGED_FILES },
+      "landing clusters must not settle an in-flight update to ready",
+    );
+
+    notify(ANALYSIS_STATE_METHOD, { state: "idle" });
+    assert.deepEqual(store.current.lifecycle, { kind: "ready" }, "only server idle settles the scan state");
   });
 });

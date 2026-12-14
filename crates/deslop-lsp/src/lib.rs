@@ -25,6 +25,7 @@ pub mod navigation;
 pub mod notifications;
 pub mod observability;
 mod parent_process;
+mod pass_announcement;
 pub mod position;
 pub mod presentation;
 mod profiling;
