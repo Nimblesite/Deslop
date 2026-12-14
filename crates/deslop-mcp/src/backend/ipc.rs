@@ -93,8 +93,13 @@ fn call_over(
 /// before anything in it is read ([MCP-IPC-WIRE-MISMATCH]). A method the
 /// LSP does not know can then only mean another build, which the stamp
 /// has already refused by name, `-32601` included.
+///
+/// The `result` is moved out of the envelope, never copied: a whole
+/// report is tens of megabytes as a JSON tree, and a copy made while the
+/// envelope and the raw line are still alive tripled the peak of every
+/// call ([MCP-IPC-TRANSPORT]).
 fn decode_response(line: &str, method: &str, endpoint: &Path) -> Result<Value, BackendError> {
-    let response: Value = serde_json::from_str(line.trim())
+    let mut response: Value = serde_json::from_str(line.trim())
         .map_err(|err| BackendError::IpcTransport(format!("ipc response not valid JSON: {err}")))?;
     wire::refuse_foreign_envelope(method, endpoint, &response)?;
     if let Some(error) = response.get("error") {
@@ -109,7 +114,10 @@ fn decode_response(line: &str, method: &str, endpoint: &Path) -> Result<Value, B
         )));
     }
     response
-        .get("result")
-        .cloned()
+        .get_mut("result")
+        .map(Value::take)
         .ok_or_else(|| BackendError::IpcTransport("ipc response missing result".to_owned()))
 }
+
+#[cfg(test)]
+mod tests;
