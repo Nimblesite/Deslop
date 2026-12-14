@@ -242,20 +242,15 @@ async fn use_cached_seed(task: &mut SchedulerTaskState, root: &std::path::Path) 
 /// [LIVE-PASS-KIND] Queued seed changes ride the startup pass, which is
 /// already announced: the scheduler says nothing, so neither a second
 /// `running` with no `idle` to end it nor a premature `idle` goes out.
-fn assert_deferred_pass(inputs: &mut SchedulerInputs) -> Result<()> {
+fn assert_deferred_pass(inputs: &mut SchedulerInputs) {
     assert!(
         matches!(inputs.states.try_recv(), Err(TryRecvError::Empty)),
-        "queued seed-only work must not announce a pass of its own"
-    );
-    assert!(
-        matches!(inputs.states.try_recv(), Err(TryRecvError::Empty)),
-        "queued seed-only work must not publish Idle before the pipeline exists"
+        "queued seed-only work must announce neither a pass of its own nor Idle before the pipeline exists"
     );
     assert!(matches!(
         inputs.reports.try_recv(),
         Err(TryRecvError::Empty)
     ));
-    Ok(())
 }
 
 /// [LIVE-CACHE-SEED-READINESS] Queuing work cannot finish an outstanding cold scan.
@@ -265,7 +260,7 @@ async fn seed_only_scheduler_stays_running_after_queuing_changes() -> Result<()>
     use_cached_seed(&mut task, inputs.root.path()).await?;
     task.debouncer.push(inputs.root.path().join(UNTRACKED_PATH));
     task.dispatch_pending().await;
-    assert_deferred_pass(&mut inputs)?;
+    assert_deferred_pass(&mut inputs);
     assert!(task.session.lock().await.is_seed_only());
     Ok(())
 }
