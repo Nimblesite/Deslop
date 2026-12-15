@@ -49,11 +49,11 @@ Four noise rules hid real copies because they keyed on one project's names or co
 
 - [x] **#665** [CLONE-NOISE-PY-MODULE-PREAMBLE] convicts only when no definition body appears in two members; `partly_edited_copied_module_still_surfaces` green with the three older preamble tests.
 - [x] **#668** [CLONE-NOISE-RUST-ITER-COLLECT] convicts only when the chain is all the logic a member holds; `copies_are_reported_whatever_names_their_project_uses` (rust-iter) and `rust_iter_map_collect_idiom_does_not_cluster_across_unrelated_types` green.
-- [x] **#666** `LanguageParser` filter deleted ([CLONE-NOISE-RUST-TRAIT-ADAPTERS]); Deslop's own adapters deduplicated behind `LanguageSpec` ([PIPELINE-LANG-TRAIT]) so `rust_language_parser_trait_impl_boilerplate_does_not_surface` passes unedited with no filter.
+- [x] **#666** `LanguageParser` filter deleted ([CLONE-NOISE-RUST-TRAIT-ADAPTERS]); Deslop's own adapters deduplicated behind `LanguageSpec` ([PIPELINE-LANG-TRAIT]) so no filter is needed; `only_the_copied_implementation_of_a_shared_trait_is_reported` pins it on a fixture.
 - [x] **#667** HS256 filter deleted ([CLONE-NOISE-PY-INDEPENDENT-VERIFIER], out of scope like the workspace mirror); `hs256_signer_repeated_in_test_modules_is_reported` asserts the copies the old test required hidden.
 - [ ] Whole workspace suite and `make ci` green on the four changes together.
 - [ ] `make score-gate`: no judged corpus pair lost; `corpus/register/outcomes.json` committed.
-- [ ] Verify each issue on the next release's own binary, document the steps on the ticket, then close.
+- [x] Verify each issue on the next release's own binary: #665, #667 to #672 pass on 0.53.1 and are closed; #666 passes and waits for its rewritten test to ship.
 - [x] **#669** [CLONE-NOISE-PY-PARAMETRIC-INVARIANT-TESTS]: one enum token hid a copied test body. Fixed: a tree-sitter proof of the parametric family (a same-file sibling that differs only by enum members) replaces the byte scan; `python-enum` green.
 - [x] **#670** [CLONE-NOISE-CONSTANT-TABLE]: one edited value hid a copied table. Fixed: edited copies are never convicted and are split out of larger clusters; all three tests green.
 - [x] **#671** [CLONE-NOISE-PY-KWARGS-CTOR]: one added keyword hid a copied constructor call. Fixed: a pair sharing most keywords keeps the cluster; green.

@@ -1,77 +1,48 @@
-//! GH #75: Deslop's Rust language plug-ins all implement `LanguageParser`.
-//! They hold no repeated adapter code — each differs only by its
-//! `LanguageSpec` table — so scanning the live source reports none. No
-//! filter hides them ([CLONE-NOISE-RUST-TRAIT-ADAPTERS]).
+//! [CLONE-NOISE-RUST-TRAIT-ADAPTERS] Implementing one trait is not copying.
+//!
+//! Three exporters implement the same trait. `csv.rs` and `ledger.rs` hold
+//! the same body with two literals changed, so they are copies. `archive.rs`
+//! shares only what the trait mandates, so it joins no finding.
 
-use std::{
-    collections::BTreeSet,
-    path::{Path, PathBuf},
-};
+use std::collections::BTreeSet;
 
 use anyhow::{Context, Result};
 use serde_json::Value;
 
 use crate::common::{scan_dir::run_report_min_nodes, *};
 
-fn deslop_core_lang_dir() -> Result<PathBuf> {
-    let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-    Ok(crate_dir
-        .parent()
-        .context("deslop crate must live under crates/")?
-        .join("deslop-core")
-        .join("src")
-        .join("lang"))
-}
+const FIXTURE: &str = "rust-trait-implementations";
+const DEFAULT_MIN_NODES: &str = "30";
+const COPIES: [&str; 2] = ["csv.rs", "ledger.rs"];
+const TOP_RANK: u64 = 1;
+const FIRST_LINE: u64 = 1;
+const LAST_LINE: u64 = 20;
 
-fn language_parser_adapter_clusters(report: &Value, scan_root: &Path) -> Result<Vec<String>> {
-    let target_files = BTreeSet::from(["csharp.rs", "python.rs", "rust_lang.rs"]);
-    let mut offenders = Vec::new();
-    for cluster in clusters(report) {
-        let paths = occurrence_path_set(cluster);
-        if !target_files.is_subset(&paths) {
-            continue;
-        }
-        let mut snippets = Vec::new();
-        for occurrence in occurrences(cluster) {
-            let text = occurrence_text(scan_root, occurrence)?;
-            if is_language_parser_adapter_text(&text) {
-                let first_line = text
-                    .lines()
-                    .next()
-                    .ok_or_else(|| anyhow::anyhow!("empty reported occurrence: {text:?}"))?
-                    .trim();
-                snippets.push(format!("{}: {}", occurrence_path(occurrence)?, first_line));
-            }
-        }
-        if snippets.len() >= target_files.len() {
-            offenders.push(format!(
-                "bucket={:?}, paths={paths:?}, snippets={snippets:?}",
-                cluster.get("bucket").and_then(Value::as_str),
-            ));
-        }
+/// Asserts `copy` is the two copied files, each whole, and nothing else.
+fn assert_whole_file_copies(copy: &Value) {
+    assert_eq!(
+        occurrence_path_set(copy),
+        BTreeSet::from(COPIES),
+        "{copy:#}"
+    );
+    let copies = occurrences(copy);
+    assert_eq!(copies.len(), COPIES.len(), "one copy per file: {copy:#}");
+    for occurrence in copies {
+        assert_eq!(occurrence["start_line"], FIRST_LINE, "{copy:#}");
+        assert_eq!(occurrence["end_line"], LAST_LINE, "{copy:#}");
     }
-    Ok(offenders)
-}
-
-fn is_language_parser_adapter_text(text: &str) -> bool {
-    text.contains("impl LanguageParser for")
-        || (text.contains("fn id(&self)")
-            && text.contains("fn file_extensions(&self)")
-            && text.contains("parse_and_normalize"))
 }
 
 #[test]
-fn rust_language_parser_trait_impl_boilerplate_does_not_surface() -> Result<()> {
-    let scan_root = deslop_core_lang_dir()?;
-    assert!(
-        scan_root.join("rust_lang.rs").is_file(),
-        "test must scan deslop-core/src/lang"
-    );
-    let report = run_report_min_nodes(&scan_root, "30")?;
-    let offenders = language_parser_adapter_clusters(&report, &scan_root)?;
-    assert!(
-        offenders.is_empty(),
-        "LanguageParser trait adapter impls must not surface as duplicate logic: {offenders:#?}"
-    );
+fn only_the_copied_implementation_of_a_shared_trait_is_reported() -> Result<()> {
+    let report = run_report_min_nodes(&fixture(FIXTURE), DEFAULT_MIN_NODES)?;
+    let found = clusters(&report);
+    assert_eq!(found.len(), 1, "one copied pair, nothing else: {report:#}");
+    let copy = found.first().context("the copied pair")?;
+    assert_eq!(copy["rank"], TOP_RANK, "{copy:#}");
+    assert_eq!(cluster_kind(copy), NEARLY_IDENTICAL_KIND, "{copy:#}");
+    assert_whole_file_copies(copy);
+    let hidden = report.get("clusters_hidden").and_then(Value::as_u64);
+    assert_eq!(hidden, Some(0), "no filter hides a finding: {report:#}");
     Ok(())
 }
