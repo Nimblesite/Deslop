@@ -170,6 +170,8 @@ The rule is stated in terms of what the server is serving, so it cannot disagree
 
 The kind travels with the `running` state on `deslop/analysisState`, so every client renders it from one field ([VSIX-SCAN-STATE](vsix.md#vsix-scan-state-scan-state-is-one-closed-set-decided-by-the-server)). Every pass is announced the same way, whatever caused it: a watcher pass, the startup pass and a manual refresh each push `running` with their kind, then `idle` when they finish. A pass caused by the user editing a buffer speaks only once it has run for 400 ms (`ANNOUNCE_AFTER` in `crates/deslop-lsp/src/pass_announcement.rs`): a keystroke's pass usually ends sooner, and announcing each one would redraw every client twice per keystroke; a slow one is announced once as the update it is and then settles `idle`. A client that connects late is told the current state again on `initialized` ([LIVE-CACHE-SEED-READINESS]), so the kind never depends on which notification arrived first.
 
+`running` reaches the client while the pass runs, never with its `idle`. Every announced pass runs through `run_beside_readers` (`crates/deslop-core/src/live/notifications.rs`), which frees the tasks that deliver the notice from the thread the pass is about to occupy. Pinned by `live/notifications/tests.rs`.
+
 **For AI.** In `docs/models/live-ipc.td`: `union AnalysisPass { FullScan | Update }` and `Running { started_at_ms: Int, pass: AnalysisPass, changed_files: Option<Int> }`. The kind is `Update` when the session's generation is at least one — a seed was served or a report was published — and `FullScan` when it is zero; `open_for_refresh` already sets the generation from the seed. Producers: `cache_seed.rs` (the startup pass takes its kind from the seed flag), `scheduler.rs::dispatch_pending` (`Update`, `changed_files = changed.len()`; a pass that defers because no pipeline is installed is not announced: its changes fold into the startup pass, which is already announced and settles the state itself), `backend_changes.rs::run_session_change` (`changed_files = Some(1)` for a buffer edit, armed as a `PassAnnouncement` under the session lock and settled before it is released; nothing is armed while the session is seed-only), and `commands.rs::run_full_refresh` (kind by the same generation rule, announced through `LiveService::announced`). Every producer broadcasts on the scheduler's one state channel (`LiveService::announcing_on`). Regenerate with `make _typediagram-gen`; the generated Rust and TypeScript are never hand-edited.
 
 ### [LIVE-COLD-START] Reach the server during the first scan
@@ -341,6 +343,8 @@ The session reads `.deslop.toml` when the cold scan starts, but the watcher only
 
 The server therefore snapshots the bytes of every watched config path (`ConfigBaseline`) **before** the session reads them. The watcher attaches first and diffs second: any path whose bytes were created, rewritten or deleted since the snapshot is delivered to the scheduler exactly as a live edit would be, and [LIVE-CONFIG-LIVE] rescopes the corpus and publishes a new generation. An edit after the diff raises a real event, so nothing falls between the two. A cache-seeded startup needs no extra step: its watcher attaches before the cold pass reads the config, and edits during that pass are queued and replayed on install ([LIVE-CACHE-SEED]).
 
+A config that cannot be read when the server starts fails the first scan, and the failure names the file. The server keeps watching it: each later save starts the first scan again, so fixing the file brings the results up without restarting the editor. A manual refresh that finishes while the first scan is still running wins: the older scan's result is discarded, so saves made since the refresh are never lost. Pinned by `a_config_broken_at_startup_recovers_when_it_is_fixed` in `crates/deslop-lsp/tests/state_file_and_ipc/pass_kind.rs`.
+
 ### [LIVE-DELTA] Report deltas
 
 `ReportDelta` is the wire diff between two generations. LSP subscribers consume deltas instead of full snapshots so update traffic stays small.
@@ -386,6 +390,7 @@ The `live` module exposes the `LiveApi` trait. The LSP holds a `LiveApi` impl an
 | `report/delta` | `{ since_generation: u64 }` | `ReportDelta \| null` | Pull changes since a known generation. |
 | `report/forFile` | `{ path }` | `FileReport` | Clusters touching this file. |
 | `report/forRange` | `{ path, start_byte, end_byte }` | `Vec<ReportCluster>` | Clusters overlapping the byte range. |
+| `report/hiddenCount` | `HiddenCountParams` | `HiddenCountResult` | How many hidden clusters match one `duplicates` query. Until the first pass installs, a session opened from saved results only knows the repository-wide count and returns that. |
 | `cluster/byId` | `{ id }` | `ReportCluster` | Fetch by stable id. |
 | `pair/compare` | `{ left: { path, start_byte, end_byte }, right: { path, start_byte, end_byte } }` | `PairComparison` | Recompute and return admission evidence for exactly the two named occurrences; never infer endpoints from a cluster. |
 | `duplicates/findSimilar` | `{ path, start_byte, end_byte }` or `{ snippet, language }` | `Vec<ReportCluster>` | Parse + fingerprint + LSH + embedding against the live index. No cache mutation. |
@@ -461,6 +466,7 @@ The MCP resolves the endpoint per call: try the Unix socket where the platform h
 | `report/schemaDoc` | `schema-doc` |
 | `report/forFile` | `duplicates { path, … }` |
 | `report/forRange` | `duplicates { path, start_byte, end_byte, … }` |
+| `report/hiddenCount` | `duplicates`, `rescan` |
 | `cluster/byId` | `cluster-by-id` |
 | `pair/compare` | `compare-pair` |
 | `session/config` | `session` |

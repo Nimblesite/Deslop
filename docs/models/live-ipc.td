@@ -590,6 +590,21 @@ type DuplicatesPage {
 }
 
 # ---------------------------------------------------------------------------
+# Scoped hidden-cluster count query (`report/hiddenCount`, gh #645).
+# ---------------------------------------------------------------------------
+
+type HiddenCountParams {
+  filters: DuplicatesFilters
+  path: Option<String>
+  start_byte: Option<Int>
+  end_byte: Option<Int>
+}
+
+type HiddenCountResult {
+  clusters_hidden: Int
+}
+
+# ---------------------------------------------------------------------------
 # MCP `schema-doc` payload. The schema markdown is large and deliberately
 # lives behind this one-shot tool instead of every report page.
 # ---------------------------------------------------------------------------

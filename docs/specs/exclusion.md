@@ -34,17 +34,16 @@ report_hide = ["**/target/**"]
 
 **Retired sections.** Every finding ranks at its full [RANK-MASS-SUM](pipeline.md#rank-mass-sum-rank-by-duplicated-mass-only) mass. There is no `[visibility]` section: nothing in the engine proves a data table, so `data_clones = "ignore"` had nothing to drop, and a config that carries the section fails to load naming the unknown field `visibility`. `demote`, `data_clone_weight`, and every evidence-weighted `[metrics]` table are invalid because ranking uses mass alone and the repository duplication percentage is unweighted. There is no `[ranking]` section: a config that carries one fails to load as any unknown section does, naming the unknown field `ranking`, and the language server refuses `--ranking-structural-only` as it refuses every startup flag it does not define. A setting nothing reads is never accepted and ignored (`rank_structural_only_policy.rs`, `issue_190_data_table_demote.rs`).
 
-**`[tuning]` section.** Every detection, admission, category and suppression threshold is configurable here. Existing defaults are listed in [FUSED-TUNING-LEVERS]; the new category defaults are in [CLONE-BUCKETS-THRESHOLDS](taxonomy.md#clone-buckets-thresholds-defaults-and-toml-settings). No unnamed or hard-coded category cutoff is permitted. Omitted keys use their named defaults; all surfaces receive the same resolved settings.
+**`[tuning]` section.** Two tables exist. Omitted keys keep their defaults, and every surface receives the same resolved settings.
 
-Use `[tuning.<group>]` tables in `.deslop.toml`, for example `[tuning.routing]`. Key names and defaults come from [CLONE-BUCKETS-THRESHOLDS] and [FUSED-TUNING-LEVERS]; omitted values inherit those defaults.
+| Table | Sets | Keys and defaults |
+|---|---|---|
+| `[tuning.routing]` | Which kind an admitted pair is given | [CLONE-BUCKETS-THRESHOLDS](taxonomy.md#clone-buckets-thresholds-defaults-and-toml-settings) |
+| `[tuning.live]` | The memory ceiling of a live session | `memory_ceiling_mib` ([LIVE-SCHEDULER-MEMORY-CEILING](live.md)) |
 
-Similarity, agreement, and cosine keys must be finite and in `[0.0, 1.0]`; count keys must be `≥ 1`. Ranking multipliers do not exist. Violations are rejected with a named configuration error that identifies the key and invariant. Clamping a bad value is prohibited — it would produce a report the config does not describe.
+Any other table or key under `[tuning]` fails the load by name. A value out of range, or routing keys out of order, is refused with an error that names the key and the file. Clamping a bad value is prohibited — it would produce a report the config does not describe.
 
-Validate category ordering as specified in [CLONE-BUCKETS-THRESHOLDS].
-
-**Cross-key invariants**, each rejected at load because violating it makes a downstream stage unreachable: `content_gate.support_floor ≤ content_gate.promote_floor` (or an unanchored LSH-only pair of [FUSED-CONTENT-GATE] is asked for less than an anchored one); `admission.lsh_only_min_jaccard ≥ admission.fused_threshold` (or the unanchored-pair guard is dead code); `candidates.embedding_min_cosine ≤ admission.fused_threshold` (or embedding candidates are filtered by a bar admission never applies); `content_gate.saturating_token_floor ≤ routing.identical_token_floor` (or a shape match routes `identical` without the gate firing); `representation.minhash_signature_len % representation.lsh_bands == 0`.
-
-**Precedence**, highest first: `--tune <table>.<key>=<value>` CLI flag, then the editor settings channel in `crate::state`, then `[tuning]`, then the compiled default. Resolution happens once at config load into one immutable value; no stage reads a global at comparison time.
+**⏳ Planned, not built:** settings for the admission, candidate and content thresholds in [FUSED-TUNING-LEVERS](fused.md). They are compiled constants today, and there is no command-line flag or editor setting for any threshold. The work is tracked in [accuracy.md](../plans/accuracy.md#tuning-levers-as-configuration--fused-tuning-levers).
 
 ### [EXCLUSION-GENERATED-BANNER] Generated files that only say so in a comment
 
@@ -93,13 +92,15 @@ A generator missing from the table is added here first, together with a test tha
 
 ### [CONFIG-TUNING-CACHE] Representation keys are cache-keyed
 
-`[tuning.representation]` keys change what is hashed or what is dispatched to the embedding provider, so a cached artefact written under one value describes nothing under another. `min_nodes` is already in the fingerprint cache key ([PIPELINE-INCREMENTAL]); the rest are not, because they could not previously vary. The key extends to the whole sub-table in the same change that makes any of them configurable — serving stale fingerprints as fresh is a false negative manufactured by the cache. `rows_per_band` is derived as `minhash_signature_len / lsh_bands` and is never a key.
+**Status: ⏳ Planned.** No setting changes what is hashed today except `min_nodes`, which is already in the fingerprint cache key ([PIPELINE-INCREMENTAL]).
 
-Every other `[tuning]` sub-table applies downstream of both caches and never invalidates them.
+A future setting that changes what is hashed, or what is sent to the embedding provider, must join the cache key in the same change that adds it. Serving fingerprints made under another value as fresh would be a false negative manufactured by the cache. `[tuning.routing]` and `[tuning.live]` apply after both caches and never invalidate them.
 
 ### [CONFIG-TUNING-DECLARED] The report declares the tuning that produced it
 
-A percentage or a cluster count is only meaningful alongside the thresholds that produced it. Every report carries the effective value and source (`default` | `config` | `cli` | `editor`) of each lever: in full in the JSON report ([PRINCIPLES-AUDIENCE-AGENT]), and as a one-line statement — `tuning: defaults`, or `tuning: N overridden` naming them — in the human HTML and text summaries, because a reader comparing two reports must know whether the levers moved before concluding the code did.
+A percentage or a cluster count is only meaningful alongside the thresholds that produced it. The JSON report's `routing` object carries the effective `[tuning.routing]` values of the run.
+
+**⏳ Planned, not built:** the source of each value (`default` or `config`), and one line in the HTML and text reports naming what was overridden. Someone comparing two reports must know whether a setting moved before concluding that the code did.
 
 The corpus gate and its known-failures ratchet ([CORPUS-*]) run at defaults, always. Figures from a tuned run are not comparable to a default run's, and a corpus baseline recorded under non-default tuning is invalid.
 

@@ -25,7 +25,7 @@ use crate::{
     cluster_filters::{split_noise_verbatim_families, split_structural_families, ParseCache},
     error::CoreError,
     pair::cluster_by_transitive_closure,
-    report::{render_report, CacheStats, Report, ReportInputs},
+    report::{render_report_with_hidden, CacheStats, HiddenClusterMeta, Report, ReportInputs},
 };
 
 #[path = "copy_recovery.rs"]
@@ -67,7 +67,7 @@ impl PipelineSession {
         // ledger is dropped here, before the pass allocates anything.
         let shed = self.over_memory_ceiling();
         let previous = previous.filter(|_| !shed);
-        let (report, ledger) = self.render_pass(
+        let (report, hidden, ledger) = self.render_pass(
             config,
             last_pass_stats,
             previous,
@@ -75,6 +75,7 @@ impl PipelineSession {
             &changes,
             dirty_contracts,
         )?;
+        self.last_hidden = hidden;
         self.pair_ledger = ledger;
         Ok(report)
     }
@@ -106,7 +107,7 @@ impl PipelineSession {
         shed: bool,
         changes: &StoreChanges,
         dirty_contracts: HashSet<&'static str>,
-    ) -> Result<(Report, Option<PairLedger>), CoreError> {
+    ) -> Result<(Report, Vec<HiddenClusterMeta>, Option<PairLedger>), CoreError> {
         // [PIPELINE-INCREMENTAL-ANALYSIS-REUSE] Per-language signatures
         // arrive with the store — built at parse/load time, or attached
         // from the parse store on a cache hit — so the render pass
@@ -207,7 +208,7 @@ impl PipelineSession {
         drop(fused_clusters);
         drop(informational_candidates);
         drop(trees);
-        let report = self.render_final_report(
+        let (report, hidden) = self.render_final_report(
             &clusters,
             &shape_families,
             embedding_outcome.provenance,
@@ -216,7 +217,7 @@ impl PipelineSession {
         )?;
         let pair_ledger =
             pair_ledger.map(|ledger| ledger.with_noise_cache(parse_cache.take_carried_noise()));
-        Ok((report, pair_ledger))
+        Ok((report, hidden, pair_ledger))
     }
 
     /// Assembles [`ReportInputs`] and renders the final ranked [`Report`].
@@ -227,7 +228,7 @@ impl PipelineSession {
         embedding_provenance: Option<crate::report::EmbeddingProvenance>,
         cache_stats: CacheStats,
         parse_cache: &ParseCache,
-    ) -> Result<Report, CoreError> {
+    ) -> Result<(Report, Vec<HiddenClusterMeta>), CoreError> {
         let files_skipped = self
             .skipped_files
             .iter()
@@ -238,7 +239,7 @@ impl PipelineSession {
                 reason: reason.clone(),
             })
             .collect();
-        render_report(ReportInputs {
+        render_report_with_hidden(ReportInputs {
             clusters,
             shape_families,
             registry: &self.registry,

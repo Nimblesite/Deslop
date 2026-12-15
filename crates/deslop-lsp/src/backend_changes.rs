@@ -6,7 +6,10 @@
 use std::path::{Path, PathBuf};
 
 use deslop_core::{
-    live::{AnalysisSession, ChangeSummary, LiveError, ReportChangedNotification},
+    live::{
+        pass_ended, run_beside_readers, AnalysisSession, ChangeSummary, LiveError,
+        ReportChangedNotification,
+    },
     wire_generated::AnalysedBuffer,
     ReportDelta,
 };
@@ -100,7 +103,7 @@ impl LspBackend {
             .commit_change(&mut guard, change, analysed_buffer)
             .await;
         if let Some(announcement) = announcement {
-            announcement.settle();
+            announcement.settle(pass_ended(&committed));
         }
         drop(guard);
         committed
@@ -133,7 +136,7 @@ impl LspBackend {
     ) -> Result<Option<ReportChangedNotification>, LiveError> {
         let previous_generation = session.generation();
         let previous_report = session.report();
-        let delta = change(session)?;
+        let delta = run_beside_readers(|| change(session))?;
         let acknowledged = analysed_buffer
             .and_then(|buffer| session.acknowledgement(buffer))
             .is_some();

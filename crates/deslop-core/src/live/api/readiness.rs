@@ -3,10 +3,7 @@
 use tokio::sync::broadcast;
 
 use super::{
-    super::{
-        notifications::{broadcast_state, StateSender},
-        wire::AnalysisState,
-    },
+    super::notifications::{broadcast_state, pass_ended, run_beside_readers, StateSender},
     watch, AnalysisSession, Arc, BTreeMap, LiveService, Mutex,
 };
 
@@ -62,15 +59,8 @@ impl LiveService {
             &self.pass_states,
             session.running_state(started_at_ms, None),
         );
-        let outcome = pass(session);
-        let settled =
-            outcome
-                .as_ref()
-                .err()
-                .map_or(AnalysisState::Idle, |error| AnalysisState::Errored {
-                    message: error.to_string(),
-                });
-        broadcast_state(&self.pass_states, settled);
+        let outcome = run_beside_readers(|| pass(session));
+        broadcast_state(&self.pass_states, pass_ended(&outcome));
         outcome
     }
 
@@ -94,6 +84,18 @@ impl LiveService {
             }
             *state = next;
             true
+        });
+    }
+
+    /// [LIVE-CONFIG-STARTUP] Forgets a failed first scan when it starts again, so
+    /// readers hear that it is in progress. A usable report is never forgotten.
+    pub fn restart_first_report(&self) {
+        let _restarted = self.first_report.send_if_modified(|state| {
+            let failed = matches!(state, Some(Err(_)));
+            if failed {
+                *state = None;
+            }
+            failed
         });
     }
 

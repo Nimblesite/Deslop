@@ -36,6 +36,7 @@ pub(super) fn dispatch(
         "report/get" => dispatch_report_get(service, handle),
         "report/forFile" => dispatch_report_for_file(params, service, handle),
         "report/forRange" => dispatch_report_for_range(params, service, handle),
+        "report/hiddenCount" => dispatch_hidden_count(params, service, handle),
         "cluster/byId" => dispatch_cluster_by_id(params, service, handle),
         "pair/compare" => dispatch_pair_compare(params, service, handle),
         "merge/plan" => dispatch_merge_plan(params, service, handle),
@@ -97,6 +98,20 @@ fn dispatch_report_for_range(
         usize::try_from(end_byte).map_err(|_| rpc_error(INVALID_PARAMS, "end_byte overflow"))?;
     let clusters = handle.block_on(service.report_for_range(Path::new(path), start, end));
     serde_json::to_value(&clusters).map_err(|err| rpc_serialise_error(&err))
+}
+
+/// Delegates `report/hiddenCount` to [`LiveApi::hidden_count`].
+fn dispatch_hidden_count(
+    params: &Value,
+    service: &Arc<LiveService>,
+    handle: &Handle,
+) -> Result<Value, Value> {
+    let query: deslop_core::wire_generated::HiddenCountParams =
+        serde_json::from_value(params.clone())
+            .map_err(|error| rpc_error(INVALID_PARAMS, error.to_string()))?;
+    let clusters_hidden = handle.block_on(service.hidden_count(&query));
+    let result = deslop_core::wire_generated::HiddenCountResult { clusters_hidden };
+    serde_json::to_value(result).map_err(|err| rpc_serialise_error(&err))
 }
 
 /// Delegates `cluster/byId` to [`LiveApi::cluster_by_id`].

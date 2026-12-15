@@ -87,8 +87,8 @@ const PATH_FILTER_CASES: ReadonlyArray<readonly [string, readonly string[]]> = [
   ["nowhere.rs", []],
 ];
 const LAST_CLUSTER_INDEX = 2;
-const RUNNING_STATE = { kind: "analysis/state", state: { state: "running", started_at_ms: 1 } };
-const ERRORED_STATE = { kind: "analysis/state", state: { state: "errored", message: "engine restarting" } };
+const RUNNING_STATE = { kind: "scan/state", state: { kind: "fullScan" } };
+const ERRORED_STATE = { kind: "scan/state", state: { kind: "failed", message: "engine restarting" } };
 
 /** One order the host can deliver a cluster panel's first messages in. */
 interface LoadingOrder {
@@ -104,10 +104,10 @@ const selectCluster = (index: number) => ({ kind: "select/cluster", id: sampleRe
 const snapshotMessage = { kind: "report/snapshot", report: sampleReport };
 const deltaMessage = { kind: "report/delta", report: sampleReport };
 
-/** An analysis state arriving before the selection: the panel must stay loading through either. */
+/** A scan state arriving before the selection: the panel must stay loading through either. */
 const STATE_FIRST_ORDERS: ReadonlyArray<readonly [state: string, message: unknown, clusterIndex: number]> = [
-  ["running", RUNNING_STATE, FIRST_CLUSTER_INDEX],
-  ["errored", ERRORED_STATE, SECOND_CLUSTER_INDEX],
+  ["fullScan", RUNNING_STATE, FIRST_CLUSTER_INDEX],
+  ["failed", ERRORED_STATE, SECOND_CLUSTER_INDEX],
 ];
 
 const LOADING_ORDERS: readonly LoadingOrder[] = [
@@ -118,7 +118,7 @@ const LOADING_ORDERS: readonly LoadingOrder[] = [
   { name: "select then delta", clusterIndex: LAST_CLUSTER_INDEX,
     beforeCluster: [selectCluster(LAST_CLUSTER_INDEX)], deliver: () => [deltaMessage] },
   ...STATE_FIRST_ORDERS.map(([state, message, clusterIndex]) => ({
-    name: `analysis ${state}, then select and snapshot`,
+    name: `scan ${state}, then select and snapshot`,
     clusterIndex,
     beforeCluster: [message, selectCluster(clusterIndex)],
     deliver: () => [snapshotMessage],

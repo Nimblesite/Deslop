@@ -37,7 +37,7 @@ use crate::{
     discover::{is_ignore_rule_path, DiscoveredFile, DiscoveryResult, IgnoreMatcher},
     error::CoreError,
     lang::LanguageParser,
-    report::{CacheStats, Report},
+    report::{CacheStats, HiddenClusterMeta, Report},
     report_metrics::AnalysedLines,
     state::{FileId, FileRegistry, LivePaths},
 };
@@ -95,6 +95,9 @@ pub struct PipelineSession {
     /// [PIPELINE-INCREMENTAL-ANALYSIS-PAIRS] The pairs the last render kept, when a live
     /// edit may re-pair incrementally from them.
     pair_ledger: Option<pair_ledger::PairLedger>,
+    /// Compact filterable metadata for clone clusters hidden by the last render
+    /// ([MCP-TOOL-DUPLICATES]).
+    pub(super) last_hidden: Vec<HiddenClusterMeta>,
     /// Languages whose corpus-wide contract declarations changed since the last
     /// render, invalidating carried polymorphic verdicts for those languages (#616).
     pub(super) dirty_contract_languages: HashSet<&'static str>,
@@ -229,6 +232,13 @@ impl PipelineSession {
     #[must_use]
     pub const fn min_nodes(&self) -> u32 {
         self.min_nodes
+    }
+
+    /// Filterable metadata for hidden clone clusters from the most recent render
+    /// ([MCP-TOOL-DUPLICATES]).
+    #[must_use]
+    pub fn hidden_clusters(&self) -> &[HiddenClusterMeta] {
+        &self.last_hidden
     }
 
     /// Updates whether future change passes consult the fingerprint cache.

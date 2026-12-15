@@ -137,6 +137,30 @@ fn report_hide_keeps_mixed_cluster_and_flags_hidden_occurrence() -> Result<()> {
 /// The label every report puts on an occurrence `report_hide` matched.
 const HIDDEN_LABEL: &str = "(hidden by your config)";
 
+/// The terminal summary names the files behind its count: the visible one
+/// by name, the hidden one only as left out, in both lines that list files.
+fn assert_summary_counts_only_visible_files(summary: &str) {
+    let rows: Vec<&str> = summary
+        .lines()
+        .filter(|line| line.contains("1 occurrences") && line.contains(" in "))
+        .collect();
+    assert_eq!(
+        rows.len(),
+        2,
+        "highest-mass line and finding row: {summary}"
+    );
+    for row in rows {
+        assert!(
+            row.ends_with("Alpha.cs (+1 hidden by your config)"),
+            "one visible occurrence is one named file: {row}"
+        );
+        assert!(
+            !row.contains("Beta.cs"),
+            "the hidden file is not counted: {row}"
+        );
+    }
+}
+
 // Implements [EXCLUSION-CONFIG] in the text report (GH #659): the header
 // counts visible occurrences only, so a listed hidden occurrence must say
 // it is hidden or the block contradicts its own header.
@@ -148,7 +172,10 @@ fn text_report_labels_the_hidden_occurrence_its_header_does_not_count() -> Resul
         "deslop.toml",
         Some("[defaults]\nreport_hide = [\"**/Beta.cs\"]\n"),
     )?;
-    let _assertion = cmd.args(["--min-nodes", "8"]).assert().success();
+    let assertion = cmd.args(["--min-nodes", "8"]).assert().success();
+    assert_summary_counts_only_visible_files(&String::from_utf8_lossy(
+        &assertion.get_output().stderr,
+    ));
     let text = fs::read_to_string(outputs_under(tmp.path()).txt)?;
     let block: Vec<&str> = text
         .lines()

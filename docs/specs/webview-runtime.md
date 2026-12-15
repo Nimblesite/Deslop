@@ -23,9 +23,10 @@ The extension host owns data shaping ([VSIX-PRINCIPLES](vsix.md#vsix-principles)
 |---|---|---|
 | `report/snapshot` | `report` | Replaces `report`, bumps `lastUpdatedAt`. The full current snapshot. |
 | `report/delta` | `report` | Same writer as snapshot — replaces `report`, bumps `lastUpdatedAt`. (The host always sends a whole report; the webview never reassembles a delta.) |
-| `analysis/state` | `state` | Sets `analysisState` (`idle` / `analysing` / …). Lifecycle ticks alone do not re-push the report ([vsix.md §VSIX-PERF](vsix.md#vsix-perf)). |
+| `scan/state` | `state`, `presentation?` | Sets `scanState` and `scanPresentation` (`starting` / `fullScan` / `updating` / `ready` / `failed`) from the server's `deslop/analysisState` ([VSIX-SCAN-STATE](vsix.md#vsix-scan-state-scan-state-is-one-closed-set-decided-by-the-server)). Lifecycle ticks alone do not re-push the report ([vsix.md §VSIX-PERF](vsix.md#vsix-perf)). |
 | `select/cluster` | `id` (`string \| null`) | Sets `selectedClusterId` and marks the selection received. The cluster panel pushes this after each feed so the opened cluster stays resolved across id churn. |
 | `filter/set` | `filters` | Sets the `filters` signal (severity / kind / pathGlob) used by the report webview. |
+| `facetFilter/set` | `filter` | Sets the workspace `facetFilter` signal shared across the report webview and tree ([FACET-TOP-OFFENDERS-FILTER](vsix.md#facet-top-offenders-filter)). |
 
 **Webview → host messages.** The webview posts intents the host turns into real VS Code commands (`handleMessage` in `panels.ts`); an unknown `kind` is a no-op, never a throw:
 
@@ -41,7 +42,7 @@ The host pushes the **visible projection** for the report and duplication webvie
 
 ## [VSIX-REACTIVITY-WEBVIEW] Webviews mirror the signal graph
 
-**Webviews are built with Preact + `@preact/signals`, not plain React, not manual `useState` ceremony, not event emitters.** `clients/vscode/webview-ui/src/store.ts` exports the `signal<T>` collection: `report`, `selectedClusterId`, `analysisState`, `filters`, `severityByClusterId` (a `computed` over `report`). The extension process posts `postMessage` updates that the webview handler writes into signals; no other path mutates webview state. Components are function components using `@preact/signals` — `const cluster = selectedCluster.value` — not effects, not refs, not class lifecycle. No direct DOM manipulation, no untyped `any` escapes, no `setTimeout`-driven state. If a piece of UI feels like it needs imperative wiring, it's wrong — fold it into a signal or a computed. (The webview-side store is also referenced in code as `[VSIX-WEBVIEW-REACTIVITY]`; the two ids name the same contract.)
+**Webviews are built with Preact + `@preact/signals`, not plain React, not manual `useState` ceremony, not event emitters.** `clients/vscode/webview-ui/src/store.ts` exports the `signal<T>` collection: `report`, `selectedClusterId`, `scanState`, `scanPresentation`, `filters`, `facetFilter`, `severityByClusterId` (a `computed` over `report`). The extension process posts `postMessage` updates that the webview handler writes into signals; no other path mutates webview state. Components are function components using `@preact/signals` — `const cluster = selectedCluster.value` — not effects, not refs, not class lifecycle. No direct DOM manipulation, no untyped `any` escapes, no `setTimeout`-driven state. If a piece of UI feels like it needs imperative wiring, it's wrong — fold it into a signal or a computed. (The webview-side store is also referenced in code as `[VSIX-WEBVIEW-REACTIVITY]`; the two ids name the same contract.)
 
 ## [VSIX-WEBVIEW] Cluster detail webview
 

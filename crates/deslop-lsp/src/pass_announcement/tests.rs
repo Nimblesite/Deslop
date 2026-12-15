@@ -13,6 +13,8 @@ const CHANNEL_SIZE: usize = 8;
 const STARTED_AT_MS: u64 = 1_700_000_000_000;
 /// The file one keystroke changes.
 const ONE_FILE: u64 = 1;
+/// What a failed pass reports.
+const FAILURE: &str = "the pass failed";
 /// Just short of the announcement delay.
 const ONE_MS: Duration = Duration::from_millis(1);
 
@@ -38,7 +40,7 @@ async fn a_pass_that_finishes_quickly_says_nothing() {
     tokio::time::advance(ANNOUNCE_AFTER.saturating_sub(ONE_MS)).await;
     let_timer_run().await;
     assert_eq!(seen.try_recv(), Err(TryRecvError::Empty));
-    pass.settle();
+    pass.settle(AnalysisState::Idle);
     tokio::time::advance(ANNOUNCE_AFTER).await;
     let_timer_run().await;
     assert_eq!(
@@ -49,8 +51,15 @@ async fn a_pass_that_finishes_quickly_says_nothing() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_slow_pass_is_announced_once_and_then_settles_idle() {
-    for kind in [AnalysisPass::Update, AnalysisPass::FullScan] {
+async fn a_slow_pass_is_announced_once_and_then_settles_with_its_outcome() {
+    let errored = AnalysisState::Errored {
+        message: FAILURE.to_owned(),
+    };
+    for (kind, ended) in [
+        (AnalysisPass::Update, AnalysisState::Idle),
+        (AnalysisPass::FullScan, AnalysisState::Idle),
+        (AnalysisPass::Update, errored),
+    ] {
         let (states, mut seen) = broadcast::channel(CHANNEL_SIZE);
         let pass = PassAnnouncement::arm(&states, running(kind));
         let_timer_run().await;
@@ -65,8 +74,12 @@ async fn a_slow_pass_is_announced_once_and_then_settles_idle() {
             Err(TryRecvError::Empty),
             "one pass is announced once however long it runs"
         );
-        pass.settle();
-        assert_eq!(seen.try_recv(), Ok(AnalysisState::Idle));
+        pass.settle(ended.clone());
+        assert_eq!(
+            seen.try_recv(),
+            Ok(ended),
+            "a failed pass never reads as ready"
+        );
         assert_eq!(seen.try_recv(), Err(TryRecvError::Empty));
     }
 }

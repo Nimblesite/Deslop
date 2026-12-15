@@ -99,7 +99,7 @@ Pair records identify both endpoints and may include their evidence and admissio
 
 Use the shared pair measurement and admission rules ([FUSED-CONTENT-GATE], [FUSED-STRATEGY-BOUNDED-MAX]). Exact text proof selects Identical. A consistent rename, parameter substitution or near-copy selects NearlyIdentical. An established copy with substantial edits selects LooselySimilar. Independent evidence of equivalent behaviour with different code selects SameBehavior.
 
-Identical normalized structure with no or negligible content similarity and no independent evidence strong enough to establish a clone selects StructuralOnly. Failing `content_gate.support_floor` or `content_gate.promote_floor` is not enough: moderate content similarity is not negligible. Near-zero content uses `routing.shape_only_max_content`; category defaults and TOML keys are listed below. Missing measurements are unknown, not proof of zero similarity.
+Identical normalized structure with no or negligible content similarity and no independent evidence strong enough to establish a clone selects StructuralOnly. Failing `content_gate.support_floor` or `content_gate.promote_floor` is not enough: moderate content similarity is not negligible. Near-zero content uses `tuning.routing.shape_only_max_content`; category defaults and TOML keys are listed below. Missing measurements are unknown, not proof of zero similarity.
 
 Do not lower admission thresholds merely to repair a misleading label. Consistent renaming, parameter substitutions and shared copied operations are content evidence even when many raw names or literals differ. Classification must consider that evidence. Every relation lacking meaningful content similarity and independent evidence strong enough to establish a clone is excluded from metrics regardless of its label.
 
@@ -124,7 +124,7 @@ similar_min_content = 0.50
 shape_only_max_content = 0.05
 ```
 
-All values must be finite and within `[0, 1]`; require `shape_only_max_content < similar_min_content <= nearly_identical_min_content`. Reject invalid settings. [FUSED-TUNING-LEVERS] lists the existing admission, structural, token and embedding thresholds with their defaults; all remain configurable through `.deslop.toml`. Classification must not confuse admission floors with the near-zero ceiling. Record effective settings in reports. Before implementation is accepted, corpus and CLI assertions must verify every default, boundary and override, including changed arguments/messages remaining Nearly identical.
+All values must be finite and within `[0, 1]`; require `shape_only_max_content < similar_min_content <= nearly_identical_min_content`. Reject invalid settings. [FUSED-TUNING-LEVERS] lists the admission, structural, token and embedding thresholds with their defaults; those are compiled constants, not settings. Classification must not confuse admission floors with the near-zero ceiling. Record effective settings in reports. Before implementation is accepted, corpus and CLI assertions must verify every default, boundary and override, including changed arguments/messages remaining Nearly identical.
 
 ### [CLONE-BUCKETS-IDENTICAL] Identity needs source text
 

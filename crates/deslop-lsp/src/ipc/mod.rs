@@ -10,7 +10,7 @@
 //!
 //! Single-shot reads (one request → one response, connection closes):
 //! - `report/get`, `report/forFile`, `report/forRange`,
-//!   `cluster/byId`, `session/config`
+//!   `report/hiddenCount`, `cluster/byId`, `session/config`
 //!
 //! Single-shot compute:
 //! - `duplicates/findSimilar`, `embedding/listModels`,

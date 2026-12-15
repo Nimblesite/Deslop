@@ -8,8 +8,8 @@ use std::{
 use deslop_core::{
     report::ReportCluster,
     wire_generated::{
-        DuplicatesFilters, EmbeddingModelList, McpSessionConfig, PairComparisonParams,
-        RescanPayload, SchemaDocPayload, SetEmbeddingModelResponse,
+        DuplicatesFilters, EmbeddingModelList, HiddenCountParams, McpSessionConfig,
+        PairComparisonParams, RescanPayload, SchemaDocPayload, SetEmbeddingModelResponse,
     },
     Report,
 };
@@ -67,10 +67,17 @@ pub(super) fn call_rescan(backend: &dyn McpBackend, args: &Value) -> Result<Valu
     let paths = extract_optional_paths(args, "paths")?;
     let progress = backend.mark_changed(&paths).map_err(backend_to_rpc)?;
     let report = backend.report_get().map_err(backend_to_rpc)?;
+    let hidden = backend
+        .hidden_count(&HiddenCountParams {
+            filters: filters.clone(),
+            ..HiddenCountParams::default()
+        })
+        .map_err(backend_to_rpc)?;
     let page = build_page(
         &report,
         progress.generation,
         &report.clusters,
+        hidden,
         shape,
         &filters,
     );
@@ -190,14 +197,42 @@ fn duplicates_page_value(
     report: &Report,
     candidates: &[ReportCluster],
 ) -> Result<Value, JsonRpcError> {
+    let filters = extract_filters(args)?;
+    let hidden_query = hidden_count_params(args, &filters)?;
+    let clusters_hidden = backend
+        .hidden_count(&hidden_query)
+        .map_err(backend_to_rpc)?;
     let page = build_page(
         report,
         backend.generation(),
         candidates,
+        clusters_hidden,
         extract_page_shape(args)?,
-        &extract_filters(args)?,
+        &filters,
     );
     to_value(&page)
+}
+
+/// Builds the `report/hiddenCount` query matching the active filters and scope.
+fn hidden_count_params(
+    args: &Value,
+    filters: &DuplicatesFilters,
+) -> Result<HiddenCountParams, JsonRpcError> {
+    Ok(HiddenCountParams {
+        filters: filters.clone(),
+        path: args
+            .get(PATH_FIELD)
+            .map(|_| extract_string(args, PATH_FIELD))
+            .transpose()?,
+        start_byte: args
+            .get(START_BYTE_FIELD)
+            .map(|_| extract_usize(args, START_BYTE_FIELD))
+            .transpose()?,
+        end_byte: args
+            .get(END_BYTE_FIELD)
+            .map(|_| extract_usize(args, END_BYTE_FIELD))
+            .transpose()?,
+    })
 }
 
 /// Resolves the optional duplicates file/range scope.

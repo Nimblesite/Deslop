@@ -20,7 +20,7 @@ use tokio::{
 use super::{
     clock::{Clock, SystemClock},
     debouncer::Debouncer,
-    notifications::{broadcast_report_changed, broadcast_state},
+    notifications::{broadcast_report_changed, broadcast_state, run_beside_readers},
     session::AnalysisSession,
     wire::{AnalysisState, ChangeSummary, ReportChangedNotification},
 };
@@ -274,7 +274,7 @@ impl SchedulerTaskState {
                 guard.running_state(started_at_ms, Some(changed.len())),
             );
         }
-        let outcome = self.pass_outcome(&mut guard, changed);
+        let outcome = run_beside_readers(|| self.pass_outcome(&mut guard, changed));
         self.broadcast_outcome(outcome);
         drop(guard);
     }

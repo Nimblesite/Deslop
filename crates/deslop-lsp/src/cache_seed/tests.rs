@@ -56,7 +56,7 @@ async fn persist_first_pass(root: &Path) -> Result<(), Box<dyn std::error::Error
     assert!(!fixture.seeded, "a fresh workspace has no saved report");
     assert_eq!(fixture.task.session.lock().await.generation(), 0);
     let (pipeline, report) = initialise_in_background(&fixture.task).await?;
-    commit_refresh(fixture.task, pipeline, report).await;
+    commit_refresh(&fixture.task, pipeline, report).await?;
     Ok(())
 }
 
@@ -88,10 +88,10 @@ async fn background_initialise_and_commit_pushes_report_and_idle_state(
 
     let (pipeline, report) = initialise_in_background(&fixture.task).await?;
 
-    let join = tokio::spawn(commit_refresh(fixture.task, pipeline, report));
+    let join = tokio::spawn(async move { commit_refresh(&fixture.task, pipeline, report).await });
     let first = next_client_frame(&mut fixture.socket).await?;
     let second = next_client_frame(&mut fixture.socket).await?;
-    join.await?;
+    join.await??;
 
     assert_eq!(
         first.pointer(METHOD_POINTER).and_then(Value::as_str),
@@ -289,7 +289,7 @@ fn refresh_fixture(
     let (client, socket) = initialized_loopback_client();
     let (report_changed, report_changed_rx) = tokio::sync::broadcast::channel(8);
     let task = RefreshTask {
-        service: Arc::new(LiveService::new(Arc::clone(&session))),
+        service: Arc::new(LiveService::with_first_report(Arc::clone(&session), seeded)),
         session,
         client,
         root: root.to_path_buf(),

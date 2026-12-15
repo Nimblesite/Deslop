@@ -60,6 +60,7 @@ pub fn build_page(
     report: &Report,
     generation: u64,
     candidates: &[ReportCluster],
+    clusters_hidden: usize,
     shape: PageShape,
     filters: &DuplicatesFilters,
 ) -> DuplicatesPage {
@@ -87,7 +88,7 @@ pub fn build_page(
         files_analysed: report.files_analysed,
         files_skipped: report.files_skipped.clone(),
         min_nodes: report.min_nodes,
-        clusters_hidden: report.clusters_hidden,
+        clusters_hidden,
         embedding_provenance: report.embedding_provenance.clone(),
         cache_stats: report.cache_stats,
         metrics: page_metrics(report, shape.pagination.include_per_file),

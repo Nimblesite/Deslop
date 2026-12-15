@@ -19,11 +19,11 @@ This page is written for you, the coding agent. It tells you how to find Deslop 
 
 1. Identify the absolute repository root and read its agent instructions and `.deslop.toml`. Bind MCP's `--root` to that directory. Run `session {}` once and verify its `root`; a connection to another repository is not a useful empty result.
 2. Request `duplicates {"detail":"summary","limit":5}`. Omitted `kinds` inherits the configured `[total] include`, normally `identical` and `nearly_identical`. The response's `filters.kinds` tells you the effective selection. To inspect only exact copies, request `{"kinds":["identical"],"detail":"summary","limit":5}`; an explicit list replaces configuration for that call, and `[]` selects none. Invalid kind names are errors.
-3. Scope to the area you will edit with `path` or `path_contains`. A substring matches any occurrence; the summary's first occurrence may be elsewhere. Use `cluster-by-id` and inspect all members before editing. Keep overview pages small; request full occurrences for a selected cluster rather than hundreds of full clusters.
+3. Scope to the area you will edit with `path` or `path_contains`. When `path_contains` is active, the summary's `first_occurrence` surfaces the first occurrence inside that path, and `clusters_hidden` counts only hidden clone clusters matching your active filters and scope. Use `cluster-by-id` and inspect all members before editing. Keep overview pages small; request full occurrences for a selected cluster rather than hundreds of full clusters.
 4. Before adding a helper or other code unit, call `find-similar` with `snippet` and the registered `language`. Inspect both `clusters` and `existing`. A disk report cannot perform this in-memory snippet query. A caller-supplied kind selection applies to clusters; `existing` occurrences have no cluster kind.
 5. Run the project's tests after editing and query the changed paths again. The live index refreshes automatically. Use `rescan` only to recover suspected watcher lag; it is not required after every edit. `merge-plan` is optional: use it only when the returned verdict supports the language and transformation. An `ai_or_human` verdict is not an executable merge.
 
-`metrics` describes configured whole-repository totals even when the cluster page is filtered. `total_clusters` describes the filtered query. Never present one as the other's denominator, compare different tool versions as if only the source changed, or infer that every reported similarity is safe to refactor.
+`metrics` describes configured whole-repository totals even when the cluster page is filtered. `total_clusters` and `clusters_hidden` describe the filtered query. Never present one as the other's denominator, compare different tool versions as if only the source changed, or infer that every reported similarity is safe to refactor.
 
 ## What you are working with
 
@@ -118,7 +118,7 @@ An error, a timeout or an empty answer from a failing server is not evidence tha
 | No Deslop tools, or the connection fails | The MCP client is not configured, or the server did not start. | Use the CLI. Tell the user the MCP server is not connected. |
 | `LspNotRunning` | No editor engine is running for this folder. The error names the endpoint it tried. | Check that the editor is open on this repository and that the MCP server's `--root` is the same folder. Meanwhile use the CLI. |
 | An error naming two different Deslop versions | `deslop-mcp` and `deslop-lsp` come from different builds. | Use the CLI. Tell the user to reinstall the extension and point the MCP client at the binary inside it. |
-| Still analysing, or results that do not reflect your edits | The analysis has not caught up. | Call `rescan` with the `paths` you changed. If it is still behind, use the CLI. |
+| Still analysing, or results that do not reflect your edits | The initial cold scan is still running (it reports progress and asks to retry), or incremental updates have not caught up. | Wait briefly and retry during cold start; for lagging edits, call `rescan` with the `paths` you changed. If it is still behind, use the CLI. |
 | An answer that contradicts the code you can read, such as no match for code you can see copied | A possible accuracy defect. | Confirm with the CLI and report the difference to the user with the cluster id or snippet. |
 
 ## If the MCP server is unavailable, use the CLI

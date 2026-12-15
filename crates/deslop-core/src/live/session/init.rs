@@ -17,6 +17,8 @@ use super::{
     },
     AnalysisSession,
 };
+use tokio::sync::Notify;
+
 use crate::{
     config::ExclusionConfig,
     delta::ReportDelta,
@@ -217,6 +219,24 @@ impl AnalysisSession {
         Ok(previous_report)
     }
 
+    /// The signal that a configuration file changed while no pass had installed
+    /// ([LIVE-CONFIG-STARTUP]).
+    #[must_use]
+    pub fn config_changed(&self) -> Arc<Notify> {
+        Arc::clone(&self.config_changed)
+    }
+
+    /// [LIVE-CONFIG-STARTUP] Readies a failed startup to run again, or returns
+    /// `false` when a pipeline is already installed. The next pass reads every
+    /// file from disk, so changes queued before it are not replayed on top.
+    pub fn restart_first_pass(&mut self) -> bool {
+        let failed = self.is_seed_only();
+        if failed {
+            self.pending_changes.clear();
+        }
+        failed
+    }
+
     /// Public, explicit seed-cache write. Called after the LSP cold
     /// pass installs the freshly-built pipeline so the next LSP
     /// startup has a warm cache. Must NOT be called on per-pass
@@ -284,6 +304,7 @@ impl AnalysisSession {
             min_nodes: init.min_nodes,
             pipeline: init.pipeline,
             pending_changes: BTreeSet::new(),
+            config_changed: Arc::default(),
             report_snapshot: Arc::new(RwLock::new(Arc::clone(&latest_report))),
             latest_report,
             generation: 1,

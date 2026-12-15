@@ -5,7 +5,10 @@
 //! subscribers fall behind silently — broadcast channels drop the
 //! oldest message rather than blocking the scheduler ([LIVE-PERF-BUDGETS]).
 
-use tokio::sync::broadcast::Sender;
+use tokio::{
+    runtime::{Handle, RuntimeFlavor},
+    sync::broadcast::Sender,
+};
 
 use super::wire::{AnalysisState, ReportChangedNotification};
 
@@ -27,3 +30,29 @@ pub fn broadcast_report_changed(
 pub fn broadcast_state(sender: &StateSender, state: AnalysisState) {
     let _result = sender.send(state);
 }
+
+/// [LIVE-PASS-KIND] Runs an announced pass without holding back its own
+/// announcement. A broadcast queues its reader behind the task that sent it,
+/// on the same worker, where no idle worker can steal it. A pass that went
+/// straight on to block that worker therefore delivered `running` only when
+/// it ended. Handing the worker's queue over first lets every reader run
+/// beside the pass. A current-thread runtime has no other worker to take it.
+pub fn run_beside_readers<T>(pass: impl FnOnce() -> T) -> T {
+    match Handle::try_current().map(|handle| handle.runtime_flavor()) {
+        Ok(RuntimeFlavor::MultiThread) => tokio::task::block_in_place(pass),
+        _ => pass(),
+    }
+}
+
+/// The state a finished pass leaves behind: `idle`, or the failure it hit.
+pub fn pass_ended<T, E: std::fmt::Display>(outcome: &Result<T, E>) -> AnalysisState {
+    outcome
+        .as_ref()
+        .err()
+        .map_or(AnalysisState::Idle, |error| AnalysisState::Errored {
+            message: error.to_string(),
+        })
+}
+
+#[cfg(test)]
+mod tests;

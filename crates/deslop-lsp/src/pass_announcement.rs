@@ -30,7 +30,7 @@ enum Stage {
 
 /// One editor-driven pass's pending announcement. Arm it under the session
 /// lock when the pass starts and settle it before the lock is released, so
-/// its `running` and `idle` can never interleave with another pass's.
+/// its `running` and its outcome can never interleave with another pass's.
 #[derive(Debug)]
 pub(crate) struct PassAnnouncement {
     /// The `analysis/state` stream every producer shares.
@@ -57,13 +57,13 @@ impl PassAnnouncement {
         }
     }
 
-    /// Ends the pass: `idle` follows a `running` that went out, and a pass
+    /// Ends the pass: `ended` follows a `running` that went out, and a pass
     /// that was never announced ends as silently as it ran.
-    pub(crate) fn settle(self) {
+    pub(crate) fn settle(self, ended: AnalysisState) {
         self.timer.abort();
         let mut stage = self.stage.lock().unwrap_or_else(PoisonError::into_inner);
         if *stage == Stage::Announced {
-            broadcast_state(&self.states, AnalysisState::Idle);
+            broadcast_state(&self.states, ended);
         }
         *stage = Stage::Settled;
     }
