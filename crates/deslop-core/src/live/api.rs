@@ -416,12 +416,3 @@ fn registry_error_to_live(error: RegistryError, endpoint: Option<&str>) -> LiveE
         },
     }
 }
-
-/// Convenience constructor that wraps `session` in a [`LiveService`].
-/// Free function (not a method) so the call site reads
-/// `service_from_session(session)` whether or not the caller already
-/// holds a service builder type.
-#[must_use]
-pub fn service_from_session(session: Arc<Mutex<AnalysisSession>>) -> LiveService {
-    LiveService::new(session)
-}

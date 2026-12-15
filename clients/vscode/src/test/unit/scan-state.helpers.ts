@@ -36,7 +36,6 @@ export const UPDATING_SINGLE_FILE_PHASE: LifecyclePhase = { kind: "updating", ch
 export const UPDATING_COUNTED_PHASE: LifecyclePhase = { kind: "updating", changedFiles: THREE_CHANGED_FILES };
 
 export const BUSY_CONTEXT = "deslop.status.busy";
-export const ERROR_CONTEXT = "deslop.status.error";
 export const INFO_CONTEXT = "deslop.status.info";
 
 export const FORBIDDEN_UPDATE_WORDS: readonly string[] = [
