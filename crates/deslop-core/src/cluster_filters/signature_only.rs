@@ -67,7 +67,11 @@ fn snippet_body_shape_when_signature_only<'src>(
 ) -> Option<Vec<body_shape::ShapeToken<'src>>> {
     let tree = parse_for(snippet)?;
     let root = tree.root_node();
-    let required = enclosing_kind(root, snippet.range, required_signature_kinds(snippet.language));
+    let required = enclosing_kind(
+        root,
+        snippet.range,
+        required_signature_kinds(snippet.language),
+    );
     if required.is_some() {
         return Some(Vec::new());
     }

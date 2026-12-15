@@ -19,6 +19,7 @@ use crate::{
     ast::ByteRange,
     lsh::SIGNATURE_LEN,
     registry_fixtures::{pair_ids, REQUESTED_RS, STORED_RS},
+    source_facts::CodeLines,
     state::FileRegistry,
 };
 
@@ -422,7 +423,7 @@ fn the_binding_digest_is_stable_per_address_and_distinct_across_addresses() {
 #[test]
 fn the_blob_format_revisions_are_pinned() {
     assert_eq!(
-        MAGIC, 0xC0DE_D181,
+        MAGIC, 0xC0DE_D182,
         "the layout magic changes only when the byte layout changes; \
          superseded values must stay rejected, never reused"
     );

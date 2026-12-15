@@ -21,8 +21,8 @@ mod asserts;
 
 /// The covered-statement precondition and the statement shapes it reads.
 mod statements;
-use statements::{admissible_statements, CoveredStatements};
 pub(super) use statements::is_statement_shape;
+use statements::{admissible_statements, CoveredStatements};
 
 /// Bound-result flow for invariant adapter calls in scenario scaffolding.
 mod dataflow;

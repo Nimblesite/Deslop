@@ -4,7 +4,7 @@ use crate::{
     ast::NormalizedNode,
     error::CoreError,
     lang::{
-        shared::{build_normalised_root, file_root, normalise_node, parse_source},
+        shared::{build_normalised_root, file_root, normalise_node},
         LanguageParser, LanguageSpec,
     },
     state::FileId,

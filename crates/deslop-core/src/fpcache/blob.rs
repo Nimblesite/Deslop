@@ -10,7 +10,10 @@
 
 use std::io::{self, Cursor, Read};
 
-use super::CachedFile;
+use super::{
+    facts_codec::{decode_facts, encode_facts, encoded_facts_len},
+    CachedFile,
+};
 use crate::{
     ast::{ByteRange, NormalizedNode},
     fingerprint::Fingerprint,
@@ -27,14 +30,16 @@ pub(super) use bounds::{read_bounded, MAX_BLOB_BYTES};
 /// Magic number at the top of every cache blob, bumped whenever the
 /// blob layout changes — `0xC0DE_D17E` was the pre-signature layout and
 /// `0xC0DE_D17F` the pre-binding-digest one and `0xC0DE_D180` the
-/// 64-bit signature-slot one ([LSH-SIGNATURE-SLOT-WIDTH]), so a blob
+/// 64-bit signature-slot one ([LSH-SIGNATURE-SLOT-WIDTH]) and
+/// `0xC0DE_D181` the one without source facts, so a blob
 /// written by any of them decodes as a magic mismatch (a plain miss) and
 /// is rewritten in the current format by the store that follows.
 pub(super) const MAGIC: u32 = 0xC0DE_D182;
 
 /// Semantic revision of the values inside a blob, folded into the
 /// binding digest. Bumped whenever parsing, normalisation,
-/// fingerprinting, or signature construction changes *meaning* without
+/// fingerprinting, signature construction, comment kinds, or the
+/// generator banners change in *meaning* without
 /// changing the blob layout. Deliberately independent of
 /// [`super::TOOL_VERSION`]: the workspace version is a permanently-
 /// reused development string (`0.0.0-dev`), so the directory partition
@@ -306,7 +311,10 @@ fn ensure_fully_consumed(cursor: &Cursor<&[u8]>) -> io::Result<()> {
 /// `min_record_len` bytes fit in the bytes remaining, so a corrupt
 /// count becomes `InvalidData` (a miss) before it can size any
 /// allocation ([PIPELINE-INCREMENTAL-INTEGRITY]).
-pub(super) fn read_record_count(cursor: &mut Cursor<&[u8]>, min_record_len: usize) -> io::Result<usize> {
+pub(super) fn read_record_count(
+    cursor: &mut Cursor<&[u8]>,
+    min_record_len: usize,
+) -> io::Result<usize> {
     let count = u64_to_usize(read_u64(&mut *cursor)?)?;
     ensure_remaining(cursor, count, min_record_len)?;
     Ok(count)

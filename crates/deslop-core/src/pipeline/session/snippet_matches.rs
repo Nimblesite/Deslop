@@ -8,7 +8,6 @@ use std::path::PathBuf;
 use super::PipelineSession;
 use crate::{
     ast::ByteRange,
-    cluster_filters::ParseCache,
     fingerprint::Fingerprint,
     report::ReportOccurrence,
     report_hide::{MemberFile, ReportHide},

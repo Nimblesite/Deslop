@@ -8,7 +8,6 @@ use crate::{
     cluster_filters::{noise_workers, NOISE_CHUNK_CLUSTERS},
     config::ExclusionConfig,
     fingerprint::Fingerprint,
-    lang::LanguageParser,
     observe::elapsed_ms,
     report_boilerplate::build_boilerplate_hints,
     report_hide::{MemberFile, ReportHide},
@@ -140,9 +139,9 @@ pub struct ReportInputs<'a, S: BuildHasher> {
 /// visibility decision across worker threads sharing one parse cache,
 /// scheduling clusters in minimum-member-file locality order so the
 /// bounded CST LRU stays hot while returning results in exact input order.
-fn materialise_all<'a, S: BuildHasher + Sync>(
-    inputs: &ReportInputs<'a, S>,
-    report_sources: &ReportSources<'a>,
+fn materialise_all<S: BuildHasher + Sync>(
+    inputs: &ReportInputs<'_, S>,
+    report_sources: &ReportSources,
     hide: &ReportHide<'_>,
 ) -> Result<Vec<MaterialisedCluster>, crate::CoreError> {
     let mut order: Vec<usize> = (0..inputs.clusters.len()).collect();

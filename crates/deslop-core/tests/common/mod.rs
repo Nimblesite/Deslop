@@ -24,6 +24,7 @@ use deslop_core::{
     render_report,
     report::{CacheStats, ParseCache},
     report_metrics::AnalysedSources,
+    source_facts::{parse_with_facts, SourceFacts},
     state::{FileId, FileRegistry},
     EmbeddingProvenance, ExclusionConfig, Report, ReportInputs,
 };
@@ -357,6 +358,15 @@ pub(crate) struct ReportFixture {
     analysed: AnalysedSources,
 }
 
+/// The facts the pipeline reads off `source`'s own parse.
+fn source_facts(language: &str, source: &str, file_id: FileId) -> SourceFacts {
+    deslop_core::pipeline::default_parsers()
+        .iter()
+        .find(|parser| parser.id() == language)
+        .and_then(|parser| parse_with_facts(parser.as_ref(), source.as_bytes(), file_id).ok())
+        .map_or_else(SourceFacts::default, |(_, facts)| facts)
+}
+
 impl ReportFixture {
     /// Creates an empty fixture whose files all carry `language`.
     pub(crate) fn new(scan_root: &Path, language: &'static str) -> Self {
@@ -391,10 +401,9 @@ impl ReportFixture {
         let _old = self.paths.insert(path.to_owned(), file_id);
         let _old = self.sources.insert(file_id, source.as_bytes().to_vec());
         let _old = self.file_languages.insert(file_id, self.language);
-        let _old = self.analysed.insert(
-            file_id,
-            u64::try_from(source.lines().count()).unwrap_or(u64::MAX),
-        );
+        let _old = self
+            .analysed
+            .insert(file_id, source_facts(self.language, source, file_id));
         file_id
     }
 
@@ -450,7 +459,6 @@ impl ReportFixture {
     pub(crate) fn render(&self, clusters: &[Cluster]) -> Result<deslop_core::Report> {
         let exclusion = ExclusionConfig::empty();
         let parse_cache = ParseCache::new();
-        let parsers = deslop_core::pipeline::default_parsers();
         render_report(ReportInputs {
             shape_families: &[],
             clusters,
@@ -461,7 +469,6 @@ impl ReportFixture {
             min_nodes: 15,
             scan_root: &self.scan_root,
             exclusion: &exclusion,
-            parsers: &parsers,
             embedding_provenance: Some(EmbeddingProvenance {
                 provider_id: "stub".to_owned(),
                 model_id: "report-fixture".to_owned(),

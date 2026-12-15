@@ -177,10 +177,10 @@ pub(crate) type MaterialisedCluster = (ReportCluster, bool, ConvictionState);
 
 /// Materialises one cluster and its visibility decision together, so
 /// the metrics count exactly the clusters the report renders.
-pub(crate) fn materialise_with_visibility<'a, S: BuildHasher>(
-    cluster: &'a crate::cluster::Cluster,
+pub(crate) fn materialise_with_visibility<S: BuildHasher>(
+    cluster: &crate::cluster::Cluster,
     inputs: &ReportInputs<'_, S>,
-    report_sources: &ReportSources<'a>,
+    report_sources: &ReportSources,
     hide: &ReportHide<'_>,
 ) -> MaterialisedCluster {
     let report_cluster = cluster_to_report(

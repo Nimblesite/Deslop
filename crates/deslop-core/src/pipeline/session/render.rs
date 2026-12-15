@@ -249,7 +249,6 @@ impl PipelineSession {
             min_nodes: self.min_nodes,
             scan_root: &self.root,
             exclusion: &self.exclusion,
-            parsers: &self.parsers,
             embedding_provenance,
             cache_stats,
             sources: &self.sources,

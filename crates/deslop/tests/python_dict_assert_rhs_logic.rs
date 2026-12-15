@@ -83,3 +83,35 @@ fn a_computed_right_operand_is_not_payload_noise() -> Result<()> {
     assert_no_pair_surface_on_cluster(cluster, "python dict assert rhs");
     Ok(())
 }
+
+/// The same two tests without their module docstrings. Only then does the
+/// reported range sit inside the test function, where the payload rule of
+/// [CLONE-NOISE-PY-DICT-FIXTURE] reads its differing keys.
+#[test]
+fn the_copy_is_whole_without_module_docstrings() -> Result<()> {
+    const LAST_LINE: u64 = 8;
+    let report = run_report(&fixture("python-dict-assert-rhs-logic-bare"), 12)?;
+    let found = clusters(&report);
+    let copy = found
+        .first()
+        .ok_or_else(|| anyhow::anyhow!("nothing reported: {report:#}"))?;
+    assert_eq!(
+        occurrence_files(copy),
+        vec!["test_ledger_period.py", "test_statement_window.py"],
+        "{copy:#}"
+    );
+    for occurrence in occurrences(copy) {
+        assert_eq!(
+            field(occurrence, "start_line").as_u64(),
+            Some(1),
+            "{copy:#}"
+        );
+        assert_eq!(
+            field(occurrence, "end_line").as_u64(),
+            Some(LAST_LINE),
+            "{copy:#}"
+        );
+    }
+    assert_eq!(clusters_hidden(&report), 0, "{report:#}");
+    Ok(())
+}

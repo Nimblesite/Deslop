@@ -6,12 +6,12 @@ use super::*;
 use crate::{
     ast::ByteRange,
     buckets::{ClusterKind, TotalInclude},
-    cluster_filters::ParseCache,
     config::ExclusionConfig,
     fingerprint::Fingerprint,
     report_hide::ReportHide,
     report_render::{cluster_to_report, ReportSources},
     report_weight::rank_by_mass,
+    source_facts::CodeLines,
 };
 
 /// Three two-line files, all retained in the denominator.
@@ -74,6 +74,14 @@ impl Corpus {
             diff: None,
             total_include: &TotalInclude::default(),
         })
+    }
+}
+
+/// Every non-blank line of `source` is code.
+fn facts(source: &[u8]) -> SourceFacts {
+    SourceFacts {
+        code_lines: CodeLines::outside(&[], source),
+        generated: false,
     }
 }
 

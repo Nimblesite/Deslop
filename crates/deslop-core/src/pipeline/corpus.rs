@@ -27,8 +27,8 @@ use crate::{
     lang::LanguageParser,
     report::CacheStats,
     report_metrics::AnalysedSources,
-    source_facts::parse_with_facts,
     sibling::{collect_tree_fingerprints, TreeFingerprints},
+    source_facts::parse_with_facts,
     state::FileId,
 };
 
