@@ -72,9 +72,11 @@ const MIN_NODES: u32 = 4;
 /// Every file in the fixture is read and measured.
 const FILES_ANALYSED: u64 = 3;
 
-/// Lines in the pair file, and in the two control files together.
-const PAIR_FILE_LOC: u64 = 21;
-const CONTROL_FILES_LOC: u64 = 27;
+/// Code lines in the pair file, and in the two control files together.
+/// Their docstrings, comments and blank lines are not counted
+/// ([METRICS-CODE-LINES]), so the copies are all the code there is.
+const PAIR_FILE_LOC: u64 = 12;
+const CONTROL_FILES_LOC: u64 = 16;
 const ANALYSED_LOC: u64 = PAIR_FILE_LOC + CONTROL_FILES_LOC;
 
 /// The repeated unit: a six-line function, twice.

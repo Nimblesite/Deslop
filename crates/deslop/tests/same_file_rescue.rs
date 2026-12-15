@@ -275,8 +275,8 @@ const PROVIDER_MIN_NODES: u32 = 30;
 const PROVIDER_FILE_COUNT: u64 = 2;
 const PROVIDER_PAIR_SIZE: u64 = 2;
 const PROVIDER_FINDING_COUNT: u64 = 2;
-/// [METRICS-TOTAL-INCLUDE] Lines covered by the included nearly-identical variants (22 + 22 = 44).
-const PROVIDER_DUPLICATED_LINES: u64 = 44;
+/// [METRICS-TOTAL-INCLUDE] Lines covered by the included nearly-identical variants (19 + 19 = 38 code lines).
+const PROVIDER_DUPLICATED_LINES: u64 = 38;
 
 #[test]
 fn same_file_generic_variants_survive_a_wider_cross_file_clone() -> Result<()> {

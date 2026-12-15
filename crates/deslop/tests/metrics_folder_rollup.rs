@@ -11,7 +11,7 @@ use std::{fs, path::Path};
 
 use crate::common::{seeded::CLONE_BODY, signals::assert_no_pair_surface_on_cluster, *};
 
-/// Twelve clean lines for `src/a/clean.rs`. Every block has its own
+/// Eleven clean code lines, under one doc comment, for `src/a/clean.rs`. Every block has its own
 /// shape — one guard `if`, one two-arm `match` — because a repeated
 /// shape would be a *real* duplicate and the detector would rightly
 /// cluster it. Its lines must stay in the `src/a` and `src`
@@ -29,7 +29,7 @@ pub fn format_size(bytes: u64) -> String {\n\
     \x20   }\n\
 }\n";
 
-/// Seven clean lines for `lib/gamma.rs` — an iterator chain, shaped
+/// Five clean code lines, under two of doc comment, for `lib/gamma.rs` — an iterator chain, shaped
 /// like nothing else here, so the `lib` folder has zero duplicated
 /// lines and must be absent from `folders` entirely.
 const GAMMA_SOURCE: &str = "/// Counts the vowels in `text`, case-sensitively,\n\
@@ -116,21 +116,21 @@ fn folder_rollup_rows_are_engine_computed() -> Result<()> {
     let clone = expect_cluster_spanning(&report, &["alpha.rs", "beta.rs"])?;
     assert_no_pair_surface_on_cluster(clone, "folder rollup");
 
-    // Repo headline first — 14 duplicated of 35 analysed lines = 40%.
-    assert_eq!(metric_field(&report, "analysed_loc").as_u64(), Some(35));
+    // Repo headline first — 14 duplicated of 30 code lines = 46.67%.
+    assert_eq!(metric_field(&report, "analysed_loc").as_u64(), Some(30));
     assert_eq!(metric_field(&report, "duplicated_loc").as_u64(), Some(14));
     let repo_percent = metric_field(&report, "duplication_percent")
         .as_f64()
         .unwrap_or(f64::NAN);
     assert!(
-        approx(repo_percent, 100.0 * 14.0 / 35.0),
-        "repo percent {repo_percent} must be 100 × 14 / 35 = 40"
+        approx(repo_percent, 100.0 * 14.0 / 30.0),
+        "repo percent {repo_percent} must be 100 × 14 / 30"
     );
 
     let rows = folder_rows(&report);
     let paths: Vec<&str> = rows.iter().map(|(path, ..)| path.as_str()).collect();
     // Exactly the duplicated prefixes, worst-first ([METRICS-REPO]):
-    // src/b 87.5% → src 50% → src/a 35%. `lib` holds only clean code, so
+    // src/b 100% → src 56% → src/a 38.9%. `lib` holds only clean code, so
     // it must not appear at all, and paths are `/`-joined scan-root
     // prefixes on every platform.
     assert_eq!(
@@ -140,12 +140,12 @@ fn folder_rollup_rows_are_engine_computed() -> Result<()> {
     );
 
     let expected_rows = [
-        // beta.rs alone: 7 duplicated of 8 lines.
-        ("src/b", 8, 7, 100.0 * 7.0 / 8.0),
-        // Both copies plus the clean file: 14 of 28.
-        ("src", 28, 14, 100.0 * 14.0 / 28.0),
-        // alpha.rs plus the 12-line clean file: 7 of 20.
-        ("src/a", 20, 7, 100.0 * 7.0 / 20.0),
+        // beta.rs alone: its 7 code lines, the comment above them uncounted.
+        ("src/b", 7, 7, 100.0),
+        // Both copies plus the clean file: 14 of 25.
+        ("src", 25, 14, 100.0 * 14.0 / 25.0),
+        // alpha.rs plus the clean file's 11 code lines: 7 of 18.
+        ("src/a", 18, 7, 100.0 * 7.0 / 18.0),
     ];
     for (row, expected) in rows.iter().zip(expected_rows) {
         assert_folder(row, expected);
