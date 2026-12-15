@@ -3,6 +3,7 @@
 
 import * as vscode from "vscode";
 
+import { utf8ByteOffset } from "../commands/register";
 import {
   ClusterKind,
   ReportCluster,
@@ -53,14 +54,4 @@ export function requestParams(
     start_byte: utf8ByteOffset(doc, range.start),
     end_byte: utf8ByteOffset(doc, range.end),
   };
-}
-
-export function utf8ByteOffset(
-  doc: vscode.TextDocument,
-  position: vscode.Position,
-): number {
-  const text = doc.getText(
-    new vscode.Range(new vscode.Position(0, 0), position),
-  );
-  return Buffer.byteLength(text, "utf8");
 }
