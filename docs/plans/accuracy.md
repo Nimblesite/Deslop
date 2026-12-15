@@ -97,8 +97,6 @@ Embeddings propose and support exact pairs. They never create cluster evidence, 
 The cluster-evidence wire, ranking multipliers, weighted metrics and `[ranking]` configuration are gone; pair evidence lives only on explicit endpoint comparisons.
 
 - [ ] Literal findings separate from clone closure: the wire separation exists, but the literal detector is unimplemented (`report.rs` emits empty `literal_findings`). Tracked in [features.md](features.md#literal-and-constant-findings).
-- [ ] Sweep for stale references to removed cluster fields: `clone_category.rs` docs still cite `ReportCluster.category`.
-- [ ] #641: no code reads `[visibility] data_clones = "ignore"`, though [EXCLUSION-CONFIG] says it removes proven data tables.
 - [ ] Whole-system proof: full `make ci`, installed-VSIX check of category names/order, explicit comparisons, diagnostic defaults/overrides and clone-only totals; then [spec-check](../../.agents/skills/spec-check/SKILL.md) and [ci-prep](../../.agents/skills/ci-prep/SKILL.md).
 
 ## Tuning levers as configuration — [FUSED-TUNING-LEVERS]

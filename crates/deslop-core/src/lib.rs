@@ -18,7 +18,6 @@
 pub mod ast;
 pub mod boilerplate;
 pub mod buckets;
-pub mod clone_category;
 pub mod cluster;
 mod cluster_filters;
 #[cfg(any(test, feature = "test-support"))]
@@ -69,7 +68,6 @@ pub mod version_contract;
 /// `OllamaModelInfo` from here.
 pub mod wire_generated;
 
-pub use clone_category::CloneCategory;
 pub use cluster_filters::ParseCache;
 pub use config::{BoilerplateImportsMode, ExclusionConfig, DEFAULT_CONFIG_FILENAME};
 pub use delta::{DeltaBaseline, ReportDelta};

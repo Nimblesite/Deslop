@@ -127,7 +127,7 @@ union AnalysisState {
 # ---------------------------------------------------------------------------
 # Domain wire types — also travel on the live wire, also the JSON the CLI
 # writes to disk. Extracted from `crates/deslop-core/src/{report,delta,
-# report_metrics,report_boilerplate,report_hints}.rs`.
+# report_metrics,report_boilerplate}.rs`.
 # ---------------------------------------------------------------------------
 
 union ThresholdSource {
