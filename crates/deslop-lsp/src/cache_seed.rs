@@ -37,20 +37,42 @@ pub(crate) fn running_now(
 pub(crate) fn spawn_refresh(task: RefreshTask) {
     let _join = tokio::spawn(async move {
         push_initial_state(&task.client, &task.startup_state).await;
-        let result = initialise_in_background(&task).await;
-        finish_refresh(task, result).await;
+        while !finish_refresh(&task, initialise_in_background(&task).await).await
+            && restart_after_config_change(&task).await
+        {}
     });
 }
 
-/// Publishes the cold pass result after background initialization returns.
+/// Publishes the cold pass result after background initialization returns,
+/// and says whether it was installed.
 async fn finish_refresh(
-    task: RefreshTask,
+    task: &RefreshTask,
     result: Result<(PipelineSession, deslop_core::Report), LiveError>,
-) {
-    match result {
+) -> bool {
+    let installed = match result {
         Ok((pipeline, report)) => commit_refresh(task, pipeline, report).await,
-        Err(error) => fail_refresh(&task, &error).await,
+        Err(error) => Err(error),
+    };
+    if let Err(error) = &installed {
+        fail_refresh(task, error).await;
     }
+    installed.is_ok()
+}
+
+/// [LIVE-CONFIG-STARTUP] Waits for an edit to the configuration that a failed
+/// startup read, then announces the next attempt. Returns `false` when a
+/// manual refresh has already recovered the session.
+async fn restart_after_config_change(task: &RefreshTask) -> bool {
+    let changed = task.session.lock().await.config_changed();
+    changed.notified().await;
+    let session = task.session.lock().await;
+    let failed = session.is_seed_only();
+    let running = running_now(&session, None);
+    drop(session);
+    if failed {
+        publish_state(&task.client, &task.startup_state, running).await;
+    }
+    failed
 }
 
 /// Inputs required to run and commit the deferred cold pass.
@@ -117,7 +139,11 @@ async fn initialise_in_background(
 /// Installs the freshly-built pipeline on the session, computes the
 /// delta, retains the previous snapshot, and pushes the report-changed
 /// + state notifications.
-async fn commit_refresh(task: RefreshTask, pipeline: PipelineSession, report: deslop_core::Report) {
+async fn commit_refresh(
+    task: &RefreshTask,
+    pipeline: PipelineSession,
+    report: deslop_core::Report,
+) -> Result<(), LiveError> {
     let installed = {
         let mut guard = task.session.lock().await;
         let previous_generation = guard.generation();
@@ -140,13 +166,7 @@ async fn commit_refresh(task: RefreshTask, pipeline: PipelineSession, report: de
             (previous_generation, previous_report, generation, delta)
         })
     };
-    let (previous_generation, previous_report, generation, delta) = match installed {
-        Ok(installed) => installed,
-        Err(error) => {
-            fail_refresh(&task, &error).await;
-            return;
-        }
-    };
+    let (previous_generation, previous_report, generation, delta) = installed?;
     task.service.finish_first_report(Ok(()));
     task.service
         .remember_snapshot(previous_generation, previous_report)
@@ -161,6 +181,7 @@ async fn commit_refresh(task: RefreshTask, pipeline: PipelineSession, report: de
         .await;
     // [LIVE-CACHE-SEED-READINESS] Installation and deferred replay are complete.
     publish_state(&task.client, &task.startup_state, AnalysisState::Idle).await;
+    Ok(())
 }
 
 /// Wakes first-report readers with the same error the editor sees.

@@ -15,6 +15,8 @@ use std::{
     sync::{Arc, RwLock},
 };
 
+use tokio::sync::Notify;
+
 pub use queries::{report_for_file_in, report_for_range_in};
 
 use super::{
@@ -54,6 +56,9 @@ pub struct AnalysisSession {
     /// however often it changed. Replayed in [`Self::install_pipeline`]
     /// when the background pass commits.
     pending_changes: BTreeSet<PathBuf>,
+    /// Signalled when a configuration file changes before the first pass has
+    /// installed, so a startup it broke can run again ([LIVE-CONFIG-STARTUP]).
+    config_changed: Arc<Notify>,
     /// Atomic snapshot of the current report.
     latest_report: Arc<Report>,
     /// Lock-free mirror of [`Self::latest_report`] ([LSP-NON-INTERFERENCE]).
@@ -213,6 +218,13 @@ impl AnalysisSession {
         &self.root
     }
 
+    /// The signal that a configuration file changed while no pass had installed
+    /// ([LIVE-CONFIG-STARTUP]).
+    #[must_use]
+    pub fn config_changed(&self) -> Arc<Notify> {
+        Arc::clone(&self.config_changed)
+    }
+
     /// [LIVE-CACHE-SEED] Returns `true` while the session is serving
     /// query results from the cached `live-report.json` and the
     /// background full pass has not yet committed its pipeline.
@@ -242,6 +254,9 @@ impl AnalysisSession {
     pub fn apply_changes(&mut self, changed: &[PathBuf]) -> Result<ReportDelta, LiveError> {
         if self.pipeline.is_none() {
             self.pending_changes.extend(changed.iter().cloned());
+            if self.reloads_config(changed) {
+                self.config_changed.notify_one();
+            }
             return Ok(ReportDelta::between(
                 Some((self.generation, &self.latest_report)),
                 self.generation,

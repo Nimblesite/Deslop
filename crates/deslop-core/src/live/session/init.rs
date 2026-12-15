@@ -284,6 +284,7 @@ impl AnalysisSession {
             min_nodes: init.min_nodes,
             pipeline: init.pipeline,
             pending_changes: BTreeSet::new(),
+            config_changed: Arc::default(),
             report_snapshot: Arc::new(RwLock::new(Arc::clone(&latest_report))),
             latest_report,
             generation: 1,

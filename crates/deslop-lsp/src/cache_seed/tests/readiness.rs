@@ -62,7 +62,7 @@ async fn late_initialization_preserves_the_cold_refresh_error() -> TestResult {
         message: FAILURE_MESSAGE.to_owned(),
     };
     let expected = error.to_string();
-    finish_refresh(fixture.task, Err(error)).await;
+    assert!(!finish_refresh(&fixture.task, Err(error)).await);
     assert_failure(&mut fixture.socket, &expected).await?;
     assert!(session.lock().await.is_seed_only());
     push_initial_state(&client, &startup).await;
@@ -147,13 +147,14 @@ async fn cold_pass_remains_active_until_pending_changes_are_committed() -> TestR
     let mut guard = session.lock().await;
     let expected_files = queue_new_file(&mut guard, root.path())?;
     let client = fixture.task.client.clone();
-    let mut completion = Box::pin(finish_refresh(fixture.task, Ok(pipeline)));
+    let mut completion = Box::pin(finish_refresh(&fixture.task, Ok(pipeline)));
     assert!(futures::poll!(completion.as_mut()).is_pending());
     assert_initial_running(&client, &startup, &mut fixture.socket).await?;
     drop(guard);
-    let ((), committed) = tokio::join!(
+    let (installed, committed) = tokio::join!(
         completion,
         assert_committed(&session, &startup, &mut fixture.socket, expected_files)
     );
+    assert!(installed, "the cold pass must install");
     committed
 }

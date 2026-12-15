@@ -343,6 +343,8 @@ The session reads `.deslop.toml` when the cold scan starts, but the watcher only
 
 The server therefore snapshots the bytes of every watched config path (`ConfigBaseline`) **before** the session reads them. The watcher attaches first and diffs second: any path whose bytes were created, rewritten or deleted since the snapshot is delivered to the scheduler exactly as a live edit would be, and [LIVE-CONFIG-LIVE] rescopes the corpus and publishes a new generation. An edit after the diff raises a real event, so nothing falls between the two. A cache-seeded startup needs no extra step: its watcher attaches before the cold pass reads the config, and edits during that pass are queued and replayed on install ([LIVE-CACHE-SEED]).
 
+A config that cannot be read when the server starts fails the first scan, and the failure names the file. The server keeps watching it: each later save starts the first scan again, so fixing the file brings the results up without restarting the editor. Pinned by `a_config_broken_at_startup_recovers_when_it_is_fixed` in `crates/deslop-lsp/tests/state_file_and_ipc/pass_kind.rs`.
+
 ### [LIVE-DELTA] Report deltas
 
 `ReportDelta` is the wire diff between two generations. LSP subscribers consume deltas instead of full snapshots so update traffic stays small.
