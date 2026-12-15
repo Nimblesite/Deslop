@@ -12,7 +12,7 @@ import { ReportStore } from "../../reportStore";
 import { fileMetric, labelText, metricsPanel, treeStore } from "./tree.helpers";
 import {
   assertBusyRow,
-  assertUpdateTextClean,
+  assertLeadingScanRow,
   EXPECTED_FULL_SCAN_LABEL,
   EXPECTED_STARTING_LABEL,
   EXPECTED_SYNC_SPIN_ICON,
@@ -20,9 +20,12 @@ import {
   EXPECTED_UPDATING_LABEL,
   EXPECTED_UPDATING_ONE_FILE_LABEL,
   EXPECTED_UPDATING_THREE_FILES_LABEL,
-  ONE_CHANGED_FILE,
-  THREE_CHANGED_FILES,
+  FULL_SCAN_PHASE,
+  READY_PHASE,
   treeIconId,
+  UPDATING_BARE_PHASE,
+  UPDATING_COUNTED_PHASE,
+  UPDATING_SINGLE_FILE_PHASE,
 } from "./scan-state.helpers";
 
 const STANDARD_ANALYSED_LOC = 100;
@@ -120,8 +123,8 @@ suite("MetricsProvider", () => {
 
   // [VSIX-METRICS-PANEL] [VSIX-SCAN-STATE-ACCEPTANCE] Keep the headline and
   // folder rows under the calm update row during an update, with distinct icons.
-  test("keeps the headline and breakdown under the update row during an update", () => {
-    const store = treeStore([], {
+  function headlineMetricsStore(): ReportStore {
+    return treeStore([], {
       duplication_percent: HEADLINE_DUPLICATION_PERCENT,
       duplicated_loc: HEADLINE_DUPLICATED_LOC,
       analysed_loc: 12400,
@@ -140,45 +143,40 @@ suite("MetricsProvider", () => {
         fileMetric(SOURCE_ROOT_FOLDER, STANDARD_ANALYSED_LOC, PRIMARY_DUPLICATION_VALUE, PRIMARY_DUPLICATION_VALUE),
       ],
     });
+  }
+
+  test("keeps the headline and breakdown under the update row during an update", () => {
+    const store = headlineMetricsStore();
     const provider = metricsPanel(store);
     const coldStore = new ReportStore();
-    coldStore.setLifecycle({ kind: "fullScan" });
-    const [fullScanRow] = metricsPanel(coldStore).getChildren();
-    assert.ok(fullScanRow, "full-scan row must render before any result exists");
-    assertBusyRow(fullScanRow, EXPECTED_FULL_SCAN_LABEL, EXPECTED_SYNC_SPIN_ICON);
+    const { row: fullScanRow } = assertLeadingScanRow(
+      coldStore, metricsPanel(coldStore), FULL_SCAN_PHASE, EXPECTED_FULL_SCAN_LABEL, EXPECTED_SYNC_SPIN_ICON,
+    );
 
-    store.setLifecycle({ kind: "updating", changedFiles: null });
-    const bare = provider.getChildren();
-    const [bareRow, bareHeadline, bareFolder] = bare;
-    assert.ok(bareRow, "update row leads the Duplication panel");
-    assertBusyRow(bareRow, EXPECTED_UPDATING_LABEL, EXPECTED_UPDATING_ICON);
-    assertUpdateTextClean(labelText(bareRow));
+    const { row: bareRow, nodes: bare } = assertLeadingScanRow(
+      store, provider, UPDATING_BARE_PHASE, EXPECTED_UPDATING_LABEL, EXPECTED_UPDATING_ICON,
+    );
+    const [, bareHeadline, bareFolder] = bare;
     assert.notEqual(treeIconId(fullScanRow), treeIconId(bareRow), "fullScan and updating icons must differ");
     assert.ok(bareHeadline instanceof MetricsHeadlineNode, "headline stays beneath the update row");
     assert.ok(bareFolder instanceof FolderMetricNode, "folder breakdown stays beneath the headline");
 
-    store.setLifecycle({ kind: "updating", changedFiles: THREE_CHANGED_FILES });
-    const [countedRow, countedHeadline] = provider.getChildren();
-    assert.ok(countedRow, "counted update row leads the Duplication panel");
-    assertBusyRow(countedRow, EXPECTED_UPDATING_THREE_FILES_LABEL, EXPECTED_UPDATING_ICON);
-    assertUpdateTextClean(labelText(countedRow));
-    assert.ok(countedHeadline instanceof MetricsHeadlineNode, "headline stays during a counted update");
+    const { nodes: counted } = assertLeadingScanRow(
+      store, provider, UPDATING_COUNTED_PHASE, EXPECTED_UPDATING_THREE_FILES_LABEL, EXPECTED_UPDATING_ICON,
+    );
+    assert.ok(counted[1] instanceof MetricsHeadlineNode, "headline stays during a counted update");
 
-    store.setLifecycle({ kind: "updating", changedFiles: ONE_CHANGED_FILE });
-    const [singleRow] = provider.getChildren();
-    assert.ok(singleRow, "single-file update row leads");
-    assertBusyRow(singleRow, EXPECTED_UPDATING_ONE_FILE_LABEL, EXPECTED_UPDATING_ICON);
-    assertUpdateTextClean(labelText(singleRow));
+    assertLeadingScanRow(
+      store, provider, UPDATING_SINGLE_FILE_PHASE, EXPECTED_UPDATING_ONE_FILE_LABEL, EXPECTED_UPDATING_ICON,
+    );
   });
 
   test("renders 'No duplication detected' only when clean and ready, never during an update", () => {
     const store = treeStore([], { duplicated_loc: 0, duplication_percent: 0 });
-    store.setLifecycle({ kind: "updating", changedFiles: null });
     const provider = metricsPanel(store);
-    const [busyOnly] = provider.getChildren();
-    assertBusyRow(busyOnly, EXPECTED_UPDATING_LABEL, EXPECTED_UPDATING_ICON);
+    assertLeadingScanRow(store, provider, UPDATING_BARE_PHASE, EXPECTED_UPDATING_LABEL, EXPECTED_UPDATING_ICON);
 
-    store.setLifecycle({ kind: "ready" });
+    store.setLifecycle(READY_PHASE);
     const nodes = provider.getChildren();
     assert.equal(nodes.length, 1);
     const [only] = nodes;
@@ -187,37 +185,7 @@ suite("MetricsProvider", () => {
   });
 
   test("headline shows the duplication score and opens the report", () => {
-    const provider = metricsPanel(
-      treeStore([], {
-        duplication_percent: HEADLINE_DUPLICATION_PERCENT,
-        duplicated_loc: HEADLINE_DUPLICATED_LOC,
-        analysed_loc: 12400,
-        clusters_total: 37,
-        duplicated_files: 9,
-        per_file: [
-          fileMetric(
-            PRIMARY_FILE_METRIC_PATH,
-            STANDARD_ANALYSED_LOC,
-            PRIMARY_DUPLICATION_VALUE,
-            PRIMARY_DUPLICATION_VALUE,
-          ),
-        ],
-        folders: [
-          fileMetric(
-            SOURCE_A_FOLDER,
-            STANDARD_ANALYSED_LOC,
-            PRIMARY_DUPLICATION_VALUE,
-            PRIMARY_DUPLICATION_VALUE,
-          ),
-          fileMetric(
-            SOURCE_ROOT_FOLDER,
-            STANDARD_ANALYSED_LOC,
-            PRIMARY_DUPLICATION_VALUE,
-            PRIMARY_DUPLICATION_VALUE,
-          ),
-        ],
-      }),
-    );
+    const provider = metricsPanel(headlineMetricsStore());
     const [headline] = provider.getChildren();
     assert.ok(headline instanceof MetricsHeadlineNode, "first row is the headline");
     assert.match(labelText(headline), /18\.4%/);

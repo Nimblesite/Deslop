@@ -7,7 +7,7 @@ import { ReportStore } from "../../reportStore";
 import { cluster, labelText, report, sessionPanel, storeWith, treeStore } from "./tree.helpers";
 import {
   assertBusyRow,
-  assertUpdateTextClean,
+  assertLeadingScanRow,
   EXPECTED_ERROR_ICON,
   EXPECTED_FULL_SCAN_LABEL,
   EXPECTED_STARTING_LABEL,
@@ -16,19 +16,17 @@ import {
   EXPECTED_UPDATING_LABEL,
   EXPECTED_UPDATING_ONE_FILE_LABEL,
   EXPECTED_UPDATING_THREE_FILES_LABEL,
-  ONE_CHANGED_FILE,
-  THREE_CHANGED_FILES,
+  FULL_SCAN_PHASE,
   treeIconId,
+  UPDATING_BARE_PHASE,
+  UPDATING_COUNTED_PHASE,
+  UPDATING_SINGLE_FILE_PHASE,
 } from "./scan-state.helpers";
 
 const STRING_TYPE_NAME = "string";
 const EMBEDDING_MODEL_LABEL = "Embedding model";
 const SESSION_ROW_COUNT = 5;
 const LEADING_SCAN_ROW_COUNT = 1;
-const FULL_SCAN_PHASE = { kind: "fullScan" } as const;
-const UPDATING_COUNTED_PHASE = { kind: "updating", changedFiles: THREE_CHANGED_FILES } as const;
-const UPDATING_SINGLE_FILE_PHASE = { kind: "updating", changedFiles: ONE_CHANGED_FILE } as const;
-const UPDATING_BARE_PHASE = { kind: "updating", changedFiles: null } as const;
 
 /** No LSP client resolved — the panel reports a stopped session. */
 const NO_CLIENT = (): LanguageClient | undefined => undefined;
@@ -84,35 +82,23 @@ suite("SessionProvider", () => {
   test("leads with the update row (with and without a changed-file count) and keeps every session row", () => {
     const store = treeStore([cluster("a", 1, "/f")]);
     const provider = sessionPanel(store, NO_CLIENT);
+    const totalWithScan = SESSION_ROW_COUNT + LEADING_SCAN_ROW_COUNT;
 
-    store.setLifecycle(FULL_SCAN_PHASE);
-    const [fullScanRow] = provider.getChildren();
-    assert.ok(fullScanRow, "full scan row must lead");
-    assertBusyRow(fullScanRow, EXPECTED_FULL_SCAN_LABEL, EXPECTED_SYNC_SPIN_ICON);
-
-    store.setLifecycle(UPDATING_COUNTED_PHASE);
-    const counted = provider.getChildren();
-    const [countedRow] = counted;
-    assert.equal(counted.length, SESSION_ROW_COUNT + LEADING_SCAN_ROW_COUNT, "update row plus the five session rows");
-    assert.ok(countedRow, "counted update row must lead");
-    assertBusyRow(countedRow, EXPECTED_UPDATING_THREE_FILES_LABEL, EXPECTED_UPDATING_ICON);
-    assertUpdateTextClean(labelText(countedRow));
+    const { row: fullScanRow } = assertLeadingScanRow(
+      store, provider, FULL_SCAN_PHASE, EXPECTED_FULL_SCAN_LABEL, EXPECTED_SYNC_SPIN_ICON,
+    );
+    const { row: countedRow } = assertLeadingScanRow(
+      store, provider, UPDATING_COUNTED_PHASE, EXPECTED_UPDATING_THREE_FILES_LABEL, EXPECTED_UPDATING_ICON, totalWithScan,
+    );
     assert.notEqual(treeIconId(fullScanRow), treeIconId(countedRow), "fullScan and updating icons must differ");
     assert.equal(provider.getChildren(countedRow).length, 0, "the scan row has no children");
 
-    store.setLifecycle(UPDATING_SINGLE_FILE_PHASE);
-    const [singleRow] = provider.getChildren();
-    assert.ok(singleRow, "single-file update row must lead");
-    assertBusyRow(singleRow, EXPECTED_UPDATING_ONE_FILE_LABEL, EXPECTED_UPDATING_ICON);
-    assertUpdateTextClean(labelText(singleRow));
-
-    store.setLifecycle(UPDATING_BARE_PHASE);
-    const bare = provider.getChildren();
-    const [bareRow] = bare;
-    assert.equal(bare.length, SESSION_ROW_COUNT + LEADING_SCAN_ROW_COUNT, "update row plus the five session rows");
-    assert.ok(bareRow, "bare update row must lead");
-    assertBusyRow(bareRow, EXPECTED_UPDATING_LABEL, EXPECTED_UPDATING_ICON);
-    assertUpdateTextClean(labelText(bareRow));
+    assertLeadingScanRow(
+      store, provider, UPDATING_SINGLE_FILE_PHASE, EXPECTED_UPDATING_ONE_FILE_LABEL, EXPECTED_UPDATING_ICON,
+    );
+    const { nodes: bare } = assertLeadingScanRow(
+      store, provider, UPDATING_BARE_PHASE, EXPECTED_UPDATING_LABEL, EXPECTED_UPDATING_ICON, totalWithScan,
+    );
     const labels = bare.map((n) => (typeof n.label === STRING_TYPE_NAME ? n.label : ""));
     assert.deepEqual(
       labels.slice(LEADING_SCAN_ROW_COUNT),

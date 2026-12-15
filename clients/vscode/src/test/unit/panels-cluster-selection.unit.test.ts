@@ -5,7 +5,6 @@
 // blanking to "No cluster selected." once the captured id no longer resolves.
 
 import * as assert from "node:assert/strict";
-import * as vscode from "vscode";
 
 import * as logging from "../../logging";
 import { HANDLE_MESSAGE_FAILED, openClusterPanel } from "../../webview/panels";
@@ -16,6 +15,7 @@ import { fakeExtensionContext as fakeCtx } from "./package.helpers";
 import { reportWithClusters } from "./report.helpers";
 import { occurrence as occ, wireCluster } from "../cluster.helpers";
 import { storeWith } from "./report-store.helpers";
+import { lastOfKind, withStubbedWebviewPanel, type FakeWebviewPanel } from "./webview-panel.helpers";
 
 const PRIMARY_CLUSTER_ID = "aaaaaaaa";
 const NEIGHBOUR_CLUSTER_ID = "99999999";
@@ -86,52 +86,7 @@ interface PostedMessage {
   report?: Report;
 }
 
-interface FakePanel {
-  panel: vscode.WebviewPanel;
-  messages: PostedMessage[];
-  fireReady(): void;
-  fireMessage(message: unknown): void;
-  fireDispose(): void;
-}
-
-function fakeWebviewPanel(): FakePanel {
-  const messages: PostedMessage[] = [];
-  const receivers: ((message: unknown) => void)[] = [];
-  const disposers: (() => void)[] = [];
-  const webview = {
-    cspSource: "vscode-resource:",
-    html: "",
-    asWebviewUri: (uri: vscode.Uri) => uri,
-    postMessage: (message: PostedMessage) => {
-      messages.push(message);
-      return Promise.resolve(true);
-    },
-    onDidReceiveMessage: (handler: (message: unknown) => void) => {
-      receivers.push(handler);
-      return {
-        dispose: () => {
-          const index = receivers.indexOf(handler);
-          if (index >= 0) receivers.splice(index, 1);
-        },
-      };
-    },
-  };
-  const panel = {
-    webview,
-    reveal: () => {},
-    onDidDispose: (handler: () => void) => {
-      disposers.push(handler);
-      return { dispose: () => {} };
-    },
-  } as unknown as vscode.WebviewPanel;
-  return {
-    panel,
-    messages,
-    fireReady: () => receivers.slice().forEach((handler) => handler({ kind: "ready" })),
-    fireMessage: (message: unknown) => receivers.slice().forEach((handler) => handler(message)),
-    fireDispose: () => disposers.slice().forEach((handler) => handler()),
-  };
-}
+type FakePanel = FakeWebviewPanel<PostedMessage>;
 
 function clusterOf(id: string, mass: number, occurrences: ReportOccurrence[]): ReportCluster {
   return wireCluster({
@@ -151,10 +106,6 @@ function reanalyse(store: ReportStore, workspace: ReportCluster[]): ReportCluste
   const reanalysed = workspace.map((cluster) => ({ ...cluster, id: `${cluster.id}-next` }));
   store.setSnapshot(reportOf(reanalysed), INITIAL_GENERATION + 1);
   return reanalysed;
-}
-
-function lastOfKind(messages: PostedMessage[], kind: string): PostedMessage | undefined {
-  return [...messages].reverse().find((message) => message.kind === kind);
 }
 
 /** The two clusters of the navigation fixture, as the report publishes them. */
@@ -182,18 +133,13 @@ function withClusterPanel(
   body: (fake: FakePanel) => void,
   ready = true,
 ): void {
-  const fake = fakeWebviewPanel();
-  const windowApi = vscode.window as unknown as { createWebviewPanel: unknown };
-  const original = windowApi.createWebviewPanel;
-  windowApi.createWebviewPanel = () => fake.panel;
-  try {
-    openClusterPanel(fakeCtx(), store, clusterId);
-    if (ready) fake.fireReady();
-    body(fake);
-  } finally {
-    fake.fireDispose(); // tear down the module-level activePanels entry
-    windowApi.createWebviewPanel = original;
-  }
+  withStubbedWebviewPanel<PostedMessage>(
+    () => openClusterPanel(fakeCtx(), store, clusterId),
+    (fake) => {
+      if (ready) fake.fireReady();
+      body(fake);
+    },
+  );
 }
 
 suite("cluster detail panel selection (#173)", () => {

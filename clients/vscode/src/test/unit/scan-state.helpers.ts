@@ -4,6 +4,8 @@
 
 import * as assert from "node:assert/strict";
 import * as vscode from "vscode";
+import type { ReportStore } from "../../reportStore";
+import type { LifecyclePhase, ScanStatePresentation } from "../../scanState";
 
 export const EXPECTED_STARTING_LABEL = "Starting…";
 export const EXPECTED_FULL_SCAN_LABEL = "Scanning workspace…";
@@ -24,6 +26,12 @@ export const EXPECTED_STATUS_BAR_UPDATING_THREE_FILES = " · $(arrow-circle-up) 
 export const ONE_CHANGED_FILE = 1;
 export const THREE_CHANGED_FILES = 3;
 export const ZERO_CHANGED_FILES = 0;
+
+export const FULL_SCAN_PHASE: LifecyclePhase = { kind: "fullScan" };
+export const READY_PHASE: LifecyclePhase = { kind: "ready" };
+export const UPDATING_BARE_PHASE: LifecyclePhase = { kind: "updating", changedFiles: null };
+export const UPDATING_SINGLE_FILE_PHASE: LifecyclePhase = { kind: "updating", changedFiles: ONE_CHANGED_FILE };
+export const UPDATING_COUNTED_PHASE: LifecyclePhase = { kind: "updating", changedFiles: THREE_CHANGED_FILES };
 
 export const BUSY_CONTEXT = "deslop.status.busy";
 export const ERROR_CONTEXT = "deslop.status.error";
@@ -76,4 +84,46 @@ export function assertBusyRow(
   const actualLabel = typeof row.label === "string" ? row.label : row.label?.label ?? "";
   assert.equal(actualLabel, expectedLabel, "status row label must match [VSIX-SCAN-STATE]");
   assert.equal(treeIconId(row), expectedIcon, "status row icon id must match [VSIX-SCAN-STATE]");
+}
+
+/** Asserts a busy ScanStatePresentation matches label/icon and obeys update copy rules. */
+export function assertBusyPresentation(
+  presentation: ScanStatePresentation | null | undefined,
+  expectedLabel: string,
+  expectedIcon: string,
+  message?: string,
+): ScanStatePresentation {
+  const description = message ?? `expected presentation "${expectedLabel}"`;
+  assert.ok(presentation, description);
+  assert.deepEqual(
+    presentation,
+    { label: expectedLabel, iconId: expectedIcon, kind: "busy" },
+    description,
+  );
+  if (expectedIcon === EXPECTED_UPDATING_ICON) assertUpdateTextClean(presentation.label);
+  return presentation;
+}
+
+/** Sets `phase` on `store`, reads `provider.getChildren()`, and asserts the leading busy row. */
+export function assertLeadingScanRow<T extends vscode.TreeItem>(
+  store: ReportStore,
+  provider: { getChildren(): T[] },
+  phase: LifecyclePhase,
+  expectedLabel: string,
+  expectedIcon: string,
+  expectedTotalRows?: number,
+): { readonly row: T; readonly nodes: T[] } {
+  store.setLifecycle(phase);
+  const nodes = provider.getChildren();
+  const [row] = nodes;
+  if (expectedTotalRows !== undefined) {
+    assert.equal(nodes.length, expectedTotalRows, `expected ${expectedTotalRows} rows for "${expectedLabel}"`);
+  }
+  assert.ok(row, `expected leading row "${expectedLabel}"`);
+  assertBusyRow(row, expectedLabel, expectedIcon);
+  if (expectedIcon === EXPECTED_UPDATING_ICON) {
+    const label = typeof row.label === "string" ? row.label : row.label?.label ?? "";
+    assertUpdateTextClean(label);
+  }
+  return { row, nodes };
 }

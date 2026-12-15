@@ -7,7 +7,7 @@ import { delta } from "./report-store.helpers";
 import { HIGHEST_CLUSTER_MASS, HIGH_CLUSTER_MASS, TIED_CLUSTER_MASS, MIXED_FILE_PATH, REPO_A_PATH, REPO_B_PATH, FIRST_CLUSTER_ID, SECOND_CLUSTER_ID, FIRST_FIXTURE_PATH, PAIR_COUNT, SECOND_GENERATION, CACHE_HIT_COUNT, EXPECTED_TREE_REFRESH_COUNT, MIN_VISIBLE_NODE_COUNT, LOW_CLUSTER_WEIGHT, DIRTY_OCCURRENCE_START_BYTE, DIRTY_FILE_PATH, reportOccurrence, withOccurrences } from "./tree.topOffenders.fixtures";
 import {
   assertBusyRow,
-  assertUpdateTextClean,
+  assertLeadingScanRow,
   EXPECTED_FULL_SCAN_LABEL,
   EXPECTED_STARTING_LABEL,
   EXPECTED_SYNC_SPIN_ICON,
@@ -15,17 +15,15 @@ import {
   EXPECTED_UPDATING_LABEL,
   EXPECTED_UPDATING_ONE_FILE_LABEL,
   EXPECTED_UPDATING_THREE_FILES_LABEL,
+  FULL_SCAN_PHASE,
   INFO_CONTEXT,
-  ONE_CHANGED_FILE,
-  THREE_CHANGED_FILES,
+  READY_PHASE,
   treeIconId,
+  UPDATING_BARE_PHASE,
+  UPDATING_COUNTED_PHASE,
+  UPDATING_SINGLE_FILE_PHASE,
 } from "./scan-state.helpers";
 
-const FULL_SCAN_PHASE = { kind: "fullScan" } as const;
-const READY_PHASE = { kind: "ready" } as const;
-const UPDATING_BARE_PHASE = { kind: "updating", changedFiles: null } as const;
-const UPDATING_COUNTED_PHASE = { kind: "updating", changedFiles: THREE_CHANGED_FILES } as const;
-const UPDATING_SINGLE_FILE_PHASE = { kind: "updating", changedFiles: ONE_CHANGED_FILE } as const;
 const STARTING_ROW_COUNT = 1;
 const TWO_CLUSTER_ROW_COUNT = 2;
 
@@ -75,18 +73,13 @@ suite("TopOffendersProvider lifecycle", () => {
   test("leads with the Updating results… row during an update and keeps every cluster row", () => {
     const store = storeWith(report([cluster(FIRST_CLUSTER_ID, HIGHEST_CLUSTER_MASS, REPO_A_PATH), cluster(SECOND_CLUSTER_ID, HIGH_CLUSTER_MASS, REPO_B_PATH)]));
     const provider = topOffenders(store);
-    store.setLifecycle(FULL_SCAN_PHASE);
-    const [fullScanRow] = provider.getChildren();
-    assert.ok(fullScanRow, "full scan row must exist");
-    assertBusyRow(fullScanRow, EXPECTED_FULL_SCAN_LABEL, EXPECTED_SYNC_SPIN_ICON);
-
-    store.setLifecycle(UPDATING_BARE_PHASE);
-    const nodes = provider.getChildren();
-    const [updateRow] = nodes;
-    assert.equal(nodes.length, TWO_CLUSTER_ROW_COUNT + STARTING_ROW_COUNT, "update row plus both cluster rows");
-    assert.ok(updateRow, "update row must lead the list");
-    assertBusyRow(updateRow, EXPECTED_UPDATING_LABEL, EXPECTED_UPDATING_ICON);
-    assertUpdateTextClean(labelText(updateRow));
+    const { row: fullScanRow } = assertLeadingScanRow(
+      store, provider, FULL_SCAN_PHASE, EXPECTED_FULL_SCAN_LABEL, EXPECTED_SYNC_SPIN_ICON,
+    );
+    const { row: updateRow, nodes } = assertLeadingScanRow(
+      store, provider, UPDATING_BARE_PHASE, EXPECTED_UPDATING_LABEL, EXPECTED_UPDATING_ICON,
+      TWO_CLUSTER_ROW_COUNT + STARTING_ROW_COUNT,
+    );
     const labels = nodes.map(labelText);
     assert.ok(labels.some((l) => /A\.cs/.test(l)), "existing clusters stay visible during the update");
     assert.ok(labels.some((l) => /B\.cs/.test(l)), "the second cluster stays visible during the update");
@@ -100,21 +93,16 @@ suite("TopOffendersProvider lifecycle", () => {
   test("an update names the changed-file count exactly, with a singular for one file", () => {
     const store = storeWith(report([cluster(FIRST_CLUSTER_ID, HIGHEST_CLUSTER_MASS, REPO_A_PATH)]));
     const provider = topOffenders(store);
-    store.setLifecycle(UPDATING_COUNTED_PHASE);
-    const nodes = provider.getChildren();
-    const [countedRow] = nodes;
-    assert.equal(nodes.length, TWO_CLUSTER_ROW_COUNT, "update row plus the cluster row");
-    assert.ok(countedRow, "counted update row must lead");
-    assertBusyRow(countedRow, EXPECTED_UPDATING_THREE_FILES_LABEL, EXPECTED_UPDATING_ICON);
-    assertUpdateTextClean(labelText(countedRow));
-
-    store.setLifecycle(UPDATING_SINGLE_FILE_PHASE);
-    const singleNodes = provider.getChildren();
-    const [singleRow, clusterRow] = singleNodes;
-    assert.equal(singleNodes.length, TWO_CLUSTER_ROW_COUNT);
-    assert.ok(singleRow && clusterRow, "update row and existing cluster row must both render");
-    assertBusyRow(singleRow, EXPECTED_UPDATING_ONE_FILE_LABEL, EXPECTED_UPDATING_ICON);
-    assertUpdateTextClean(labelText(singleRow));
+    assertLeadingScanRow(
+      store, provider, UPDATING_COUNTED_PHASE, EXPECTED_UPDATING_THREE_FILES_LABEL, EXPECTED_UPDATING_ICON,
+      TWO_CLUSTER_ROW_COUNT,
+    );
+    const { nodes: singleNodes } = assertLeadingScanRow(
+      store, provider, UPDATING_SINGLE_FILE_PHASE, EXPECTED_UPDATING_ONE_FILE_LABEL, EXPECTED_UPDATING_ICON,
+      TWO_CLUSTER_ROW_COUNT,
+    );
+    const [, clusterRow] = singleNodes;
+    assert.ok(clusterRow, "existing cluster row must stay beneath the update row");
     assert.match(labelText(clusterRow), /A\.cs/, "the cluster row stays beneath the update row");
   });
 

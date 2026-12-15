@@ -251,22 +251,36 @@ fn the_index_answers_every_large_subtree_and_no_small_one() -> Result<(), String
     Ok(())
 }
 
-#[test]
-fn twins_sharing_a_span_and_a_mass_are_answered_only_when_they_agree() -> Result<(), String> {
-    let leaves = MERKLE_INDEX_MIN_NODES;
-    let differing = node(
+/// Builds a block holding two zero-width bushes at byte 4.
+fn twin_block(first: &'static str, second: &'static str, leaves: usize) -> NormalizedNode {
+    node(
         "block",
         0,
         9,
         vec![
-            zero_width_bush("alpha", 4, leaves),
-            zero_width_bush("beta", 4, leaves),
+            zero_width_bush(first, 4, leaves),
+            zero_width_bush(second, 4, leaves),
         ],
-    );
-    let index = MerkleIndex::of(&differing);
-    let [alpha, beta] = differing.children() else {
-        return Err("the fixture has two differing twins".to_owned());
+    )
+}
+
+/// Indexes `tree` and returns its two expected children.
+fn indexed_pair<'a>(
+    tree: &'a NormalizedNode,
+    expected: &str,
+) -> Result<(MerkleIndex, &'a NormalizedNode, &'a NormalizedNode), String> {
+    let index = MerkleIndex::of(tree);
+    let [first, second] = tree.children() else {
+        return Err(expected.to_owned());
     };
+    Ok((index, first, second))
+}
+
+#[test]
+fn twins_sharing_a_span_and_a_mass_are_answered_only_when_they_agree() -> Result<(), String> {
+    let leaves = MERKLE_INDEX_MIN_NODES;
+    let differing = twin_block("alpha", "beta", leaves);
+    let (index, alpha, beta) = indexed_pair(&differing, "the fixture has two differing twins")?;
     assert_ne!(rehashed(alpha), rehashed(beta), "the twins differ in kind");
     assert_eq!(
         index.hash_of(alpha),
@@ -293,19 +307,8 @@ fn twins_sharing_a_span_and_a_mass_are_answered_only_when_they_agree() -> Result
         "both twins were walked in full"
     );
 
-    let agreeing = node(
-        "block",
-        0,
-        9,
-        vec![
-            zero_width_bush("alpha", 4, leaves),
-            zero_width_bush("alpha", 4, leaves),
-        ],
-    );
-    let index = MerkleIndex::of(&agreeing);
-    let [first, second] = agreeing.children() else {
-        return Err("the fixture has two agreeing twins".to_owned());
-    };
+    let agreeing = twin_block("alpha", "alpha", leaves);
+    let (index, first, second) = indexed_pair(&agreeing, "the fixture has two agreeing twins")?;
     assert_eq!(
         index.hash_of(first),
         Some(rehashed(first)),
@@ -316,18 +319,14 @@ fn twins_sharing_a_span_and_a_mass_are_answered_only_when_they_agree() -> Result
     Ok(())
 }
 
-#[cfg(target_pointer_width = "64")]
 #[test]
 fn an_offset_past_the_index_width_is_rehashed_not_truncated() -> Result<(), String> {
-    let past = usize::try_from(u32::MAX).map_err(|error| error.to_string())? + 1;
+    let past = usize::try_from(u64::from(u32::MAX) + 1).map_err(|error| error.to_string())?;
     let leaves = MERKLE_INDEX_MIN_NODES;
     let far = bush("far", past, leaves);
     let near = bush("near", 0, leaves);
     let tree = node("block", 0, past + leaves, vec![near, far]);
-    let index = MerkleIndex::of(&tree);
-    let [near, far] = tree.children() else {
-        return Err("the fixture has two children".to_owned());
-    };
+    let (index, near, far) = indexed_pair(&tree, "the fixture has two children")?;
     assert_eq!(
         index.hash_of(near),
         Some(rehashed(near)),

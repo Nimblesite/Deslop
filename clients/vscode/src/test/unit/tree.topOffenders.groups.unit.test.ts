@@ -2,7 +2,6 @@ import * as assert from "node:assert/strict";
 import * as vscode from "vscode";
 import { FileNode, FolderNode } from "../../tree/providers";
 import { KindGroupNode, Node } from "../../tree/nodes";
-import { ReportStore } from "../../reportStore";
 import { CLUSTER_KINDS, INFORMATIONAL_FINDING, kindTitle } from "../../types/report";
 import { cluster, firstChildOf, iconColorId, labelText, report, storeWith, tooltipText, topOffenders, withGroupBy } from "./tree.helpers";
 import { KIND_THEME_COLOR } from "../../design";
@@ -252,9 +251,8 @@ suite("TopOffendersProvider groups", () => {
 
   test("file mode occurrence leaves match cluster mode byte-for-byte", async () => {
     // [VSIX-TOP-OFFENDERS-FILE-MODE] No special-case rendering for leaves.
-    const store = new ReportStore();
     const c = cluster("only", 100, "/repo/src/Mixed.cs", 7, 14, "error");
-    store.setSnapshot(report([c]), 0);
+    const store = storeWith(report([c]));
     const provider = topOffenders(store);
 
     let clusterModeOccurrences: Node[] = [];

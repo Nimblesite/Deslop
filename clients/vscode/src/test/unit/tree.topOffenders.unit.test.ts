@@ -3,7 +3,6 @@ import * as fs from "node:fs";
 import { tempFile } from "../unit/temp-file.helpers";
 import * as vscode from "vscode";
 import { openOccurrence } from "../../commands/register";
-import { ReportStore } from "../../reportStore";
 import { INFORMATIONAL_FINDING, kindTitle, ReportOccurrence } from "../../types/report";
 import { cluster, iconColorId, labelText, report, storeWith, tooltipText, topOffenders, twoRowsOf, useClusterGrouping } from "./tree.helpers";
 import { FIXTURE_KIND } from "../cluster.helpers";
@@ -71,14 +70,12 @@ suite("TopOffendersProvider", () => {
     // Cluster slug leads, rank moves to the grey description with the
     // literal word "rank". Slug length is shared with the hover bubble
     // (see clusterHover.ts::clusterSlug).
-    const store = new ReportStore();
     const clusterId = "1802186da488862f";
-    store.setSnapshot(
+    const store = storeWith(
       report([
         cluster(clusterId, HIGHEST_CLUSTER_MASS, "/repo/src/Worst.cs"),
         cluster("c0ffee1234567890", HIGH_CLUSTER_MASS, "/repo/src/Next.cs"),
       ]),
-      0,
     );
     const provider = topOffenders(store);
     const [first, second] = twoRowsOf(provider, ["first cluster row must render", "second cluster row must render"]);
@@ -153,11 +150,9 @@ suite("TopOffendersProvider", () => {
   });
 
   test("issue_47_cluster_tooltip_keeps_labeled_cluster_id_after_human_description", () => {
-    const store = new ReportStore();
     const clusterId = "1802186da488862f";
-    store.setSnapshot(
+    const store = storeWith(
       report([cluster(clusterId, 48_936.95, "/repo/src/ICD10/CliE2ETests.cs")]),
-      0,
     );
     const provider = topOffenders(store);
     const [node] = provider.getChildren();
@@ -253,9 +248,8 @@ suite("TopOffendersProvider", () => {
   });
 
   test("expanding a cluster node yields OccurrenceNode children", () => {
-    const store = new ReportStore();
     const c = cluster("a", LOW_CLUSTER_WEIGHT, "/f1");
-    store.setSnapshot(report([c]), 0);
+    const store = storeWith(report([c]));
     const provider = topOffenders(store);
     const roots = provider.getChildren();
     const kids = provider.getChildren(roots[0]);
@@ -279,13 +273,11 @@ suite("TopOffendersProvider", () => {
   });
 
   test("compare with canonical context values hide non-actionable rows (#14)", () => {
-    const store = new ReportStore();
     const singleOccurrence = withOccurrences(cluster("single", 5, "/single"), [
       reportOccurrence("/single"),
     ]);
-    store.setSnapshot(
+    const store = storeWith(
       report([cluster("multi", LOW_CLUSTER_WEIGHT, FIRST_FIXTURE_PATH), singleOccurrence]),
-      0,
     );
     const provider = topOffenders(store);
     const [multi, single] = twoRowsOf(provider, ["multi-occurrence cluster root must exist", "single-occurrence cluster root must exist"]);

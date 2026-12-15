@@ -370,6 +370,19 @@ mod tests {
             .ok_or_else(|| "parse produced no tree".into())
     }
 
+    fn assert_touching_matches_filtered(node: Node<'_>, range: ByteRange) {
+        let touching: Vec<(usize, usize)> = named_children_touching(node, range)
+            .iter()
+            .map(|child| (child.start_byte(), child.end_byte()))
+            .collect();
+        let filtered: Vec<(usize, usize)> = named_children(node)
+            .into_iter()
+            .filter(|child| child.start_byte() < range.end && child.end_byte() > range.start)
+            .map(|child| (child.start_byte(), child.end_byte()))
+            .collect();
+        assert_eq!(touching, filtered, "{} at {range:?}", node.kind());
+    }
+
     #[test]
     fn named_children_touching_matches_the_filtered_full_walk(
     ) -> Result<(), Box<dyn std::error::Error>> {
@@ -381,16 +394,7 @@ mod tests {
             PAST_THE_END,
             ByteRange { start: 3, end: 8 },
         ] {
-            let touching: Vec<(usize, usize)> = named_children_touching(root, range)
-                .iter()
-                .map(|child| (child.start_byte(), child.end_byte()))
-                .collect();
-            let filtered: Vec<(usize, usize)> = named_children(root)
-                .into_iter()
-                .filter(|child| child.start_byte() < range.end && child.end_byte() > range.start)
-                .map(|child| (child.start_byte(), child.end_byte()))
-                .collect();
-            assert_eq!(touching, filtered, "range {range:?}");
+            assert_touching_matches_filtered(root, range);
         }
         assert_eq!(named_children_touching(root, SECOND_STATEMENT).len(), 1);
         assert_eq!(named_children_touching(root, WHOLE_SOURCE).len(), 3);
@@ -402,16 +406,7 @@ mod tests {
     const DART_WIDGET: &str = "class ExampleApp extends StatelessWidget {\n  const ExampleApp({super.key});\n  @override\n  Widget build(BuildContext context) {\n    return MaterialApp(home: Text(\"alpha\"));\n  }\n}\n";
 
     fn assert_touching_agrees_everywhere(node: Node<'_>, range: ByteRange) {
-        let touching: Vec<(usize, usize)> = named_children_touching(node, range)
-            .iter()
-            .map(|child| (child.start_byte(), child.end_byte()))
-            .collect();
-        let filtered: Vec<(usize, usize)> = named_children(node)
-            .into_iter()
-            .filter(|child| child.start_byte() < range.end && child.end_byte() > range.start)
-            .map(|child| (child.start_byte(), child.end_byte()))
-            .collect();
-        assert_eq!(touching, filtered, "{} at {range:?}", node.kind());
+        assert_touching_matches_filtered(node, range);
         for child in named_children(node) {
             assert_touching_agrees_everywhere(child, range);
         }

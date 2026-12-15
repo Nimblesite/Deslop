@@ -13,7 +13,7 @@ import { cluster, report, storeWith } from "./tree.helpers";
 import { emptyReport, repoMetrics } from "./report.helpers";
 import { notifyingClient, type ClientReply, type RecordedCall } from "./client.helpers";
 import {
-  assertUpdateTextClean,
+  assertBusyPresentation,
   EXPECTED_FULL_SCAN_LABEL,
   EXPECTED_SYNC_SPIN_ICON,
   EXPECTED_UPDATING_ICON,
@@ -219,35 +219,30 @@ suite("reportChanged refresh wiring", () => {
 
     push({ state: "running", started_at_ms: STARTED_AT_MS, pass: "full_scan", changed_files: undefined });
     assert.deepEqual(store.current.lifecycle, { kind: "fullScan" });
-    const fullScanPres = scanStatePresentation(store.current.lifecycle);
-    assert.ok(fullScanPres, "fullScan must produce a presentation");
-    assert.deepEqual(fullScanPres, {
-      label: EXPECTED_FULL_SCAN_LABEL,
-      iconId: EXPECTED_SYNC_SPIN_ICON,
-      kind: "busy",
-    });
+    const fullScanPres = assertBusyPresentation(
+      scanStatePresentation(store.current.lifecycle),
+      EXPECTED_FULL_SCAN_LABEL,
+      EXPECTED_SYNC_SPIN_ICON,
+      "fullScan must produce a presentation",
+    );
 
     push({ state: "running", started_at_ms: STARTED_AT_MS, pass: "update", changed_files: THREE_CHANGED_FILES });
     assert.deepEqual(store.current.lifecycle, { kind: "updating", changedFiles: THREE_CHANGED_FILES });
-    const countedPres = scanStatePresentation(store.current.lifecycle);
-    assert.ok(countedPres, "counted update must produce a presentation");
-    assert.deepEqual(countedPres, {
-      label: EXPECTED_UPDATING_THREE_FILES_LABEL,
-      iconId: EXPECTED_UPDATING_ICON,
-      kind: "busy",
-    });
-    assertUpdateTextClean(countedPres.label);
+    const countedPres = assertBusyPresentation(
+      scanStatePresentation(store.current.lifecycle),
+      EXPECTED_UPDATING_THREE_FILES_LABEL,
+      EXPECTED_UPDATING_ICON,
+      "counted update must produce a presentation",
+    );
     assert.notEqual(fullScanPres.iconId, countedPres.iconId, "fullScan and updating icons must differ");
 
     push({ state: "running", started_at_ms: STARTED_AT_MS, pass: "update", changed_files: ONE_CHANGED_FILE });
-    const singlePres = scanStatePresentation(store.current.lifecycle);
-    assert.ok(singlePres, "single-file update must produce a presentation");
-    assert.deepEqual(singlePres, {
-      label: EXPECTED_UPDATING_ONE_FILE_LABEL,
-      iconId: EXPECTED_UPDATING_ICON,
-      kind: "busy",
-    });
-    assertUpdateTextClean(singlePres.label);
+    assertBusyPresentation(
+      scanStatePresentation(store.current.lifecycle),
+      EXPECTED_UPDATING_ONE_FILE_LABEL,
+      EXPECTED_UPDATING_ICON,
+      "single-file update must produce a presentation",
+    );
 
     // JSON null arrives on the wire when the server omits the changed-file count.
     notify(ANALYSIS_STATE_METHOD, {
@@ -257,14 +252,12 @@ suite("reportChanged refresh wiring", () => {
       changed_files: null,
     });
     assert.deepEqual(store.current.lifecycle, { kind: "updating", changedFiles: null });
-    const barePres = scanStatePresentation(store.current.lifecycle);
-    assert.ok(barePres, "bare update must produce a presentation");
-    assert.deepEqual(barePres, {
-      label: EXPECTED_UPDATING_LABEL,
-      iconId: EXPECTED_UPDATING_ICON,
-      kind: "busy",
-    });
-    assertUpdateTextClean(barePres.label);
+    assertBusyPresentation(
+      scanStatePresentation(store.current.lifecycle),
+      EXPECTED_UPDATING_LABEL,
+      EXPECTED_UPDATING_ICON,
+      "bare update must produce a presentation",
+    );
 
     push({ state: "idle" });
     assert.deepEqual(store.current.lifecycle, { kind: "ready" });

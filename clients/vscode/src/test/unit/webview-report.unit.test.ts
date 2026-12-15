@@ -12,7 +12,7 @@ import { openDuplicationReportPanel, openReportPanel } from "../../webview/panel
 import { fakeExtensionContext as fakeCtx } from "./package.helpers";
 import { cluster, report } from "./tree.helpers";
 import {
-  assertUpdateTextClean,
+  assertBusyPresentation,
   EXPECTED_FULL_SCAN_LABEL,
   EXPECTED_STARTING_LABEL,
   EXPECTED_SYNC_SPIN_ICON,
@@ -20,9 +20,13 @@ import {
   EXPECTED_UPDATING_LABEL,
   EXPECTED_UPDATING_ONE_FILE_LABEL,
   EXPECTED_UPDATING_THREE_FILES_LABEL,
-  ONE_CHANGED_FILE,
-  THREE_CHANGED_FILES,
+  FULL_SCAN_PHASE,
+  READY_PHASE,
+  UPDATING_BARE_PHASE,
+  UPDATING_COUNTED_PHASE,
+  UPDATING_SINGLE_FILE_PHASE,
 } from "./scan-state.helpers";
+import { lastOfKind, withStubbedWebviewPanel } from "./webview-panel.helpers";
 import {
   clusterBadgeLabelTemplates,
   descendants,
@@ -76,13 +80,6 @@ function hasOccurrenceCountCall(root: ts.Node): boolean {
   ).length > 0;
 }
 
-function lastOfKind(
-  messages: readonly PostedWebviewMessage[],
-  kind: string,
-): PostedWebviewMessage | undefined {
-  return [...messages].reverse().find((message) => message.kind === kind);
-}
-
 function countOfKind(messages: readonly PostedWebviewMessage[], kind: string): number {
   return messages.filter((message) => message.kind === kind).length;
 }
@@ -92,49 +89,10 @@ function withWebviewPanel(
   store: ReportStore,
   body: (captured: CapturedPanel) => void,
 ): void {
-  const messages: PostedWebviewMessage[] = [];
-  const receivers: ((message: unknown) => void)[] = [];
-  const disposers: (() => void)[] = [];
-  const panel = {
-    webview: {
-      cspSource: "vscode-resource:",
-      html: "",
-      asWebviewUri: (uri: vscode.Uri) => uri,
-      postMessage: (message: PostedWebviewMessage) => {
-        messages.push(message);
-        return Promise.resolve(true);
-      },
-      onDidReceiveMessage: (handler: (message: unknown) => void) => {
-        receivers.push(handler);
-        return {
-          dispose: () => {
-            const index = receivers.indexOf(handler);
-            if (index >= 0) receivers.splice(index, 1);
-          },
-        };
-      },
-    },
-    reveal: () => {},
-    onDidDispose: (handler: () => void) => {
-      disposers.push(handler);
-      return { dispose: () => {} };
-    },
-  } as unknown as vscode.WebviewPanel;
-  const windowApi = vscode.window as unknown as { createWebviewPanel: unknown };
-  const original = windowApi.createWebviewPanel;
-  windowApi.createWebviewPanel = () => panel;
-  try {
-    openFn(fakeCtx(), store);
-    body({
-      messages,
-      fireReady: () => {
-        for (const handler of receivers.slice()) handler({ kind: "ready" });
-      },
-    });
-  } finally {
-    for (const handler of disposers.slice()) handler();
-    windowApi.createWebviewPanel = original;
-  }
+  withStubbedWebviewPanel<PostedWebviewMessage>(
+    () => openFn(fakeCtx(), store),
+    (fake) => body({ messages: fake.messages, fireReady: fake.fireReady }),
+  );
 }
 
 function assertPanelScanStates(
@@ -143,20 +101,20 @@ function assertPanelScanStates(
 ): void {
   const store = new ReportStore();
   withWebviewPanel(openFn, store, (captured) => {
-    const initial = lastOfKind(captured.messages, SCAN_STATE_MESSAGE);
-    assert.deepEqual(initial?.presentation, {
-      label: EXPECTED_STARTING_LABEL,
-      iconId: EXPECTED_SYNC_SPIN_ICON,
-      kind: "busy",
-    }, `${panelName} starts in Starting…`);
+    assertBusyPresentation(
+      lastOfKind(captured.messages, SCAN_STATE_MESSAGE)?.presentation,
+      EXPECTED_STARTING_LABEL,
+      EXPECTED_SYNC_SPIN_ICON,
+      `${panelName} starts in Starting…`,
+    );
 
-    store.setLifecycle({ kind: "fullScan" });
-    const fullScan = lastOfKind(captured.messages, SCAN_STATE_MESSAGE);
-    assert.deepEqual(fullScan?.presentation, {
-      label: EXPECTED_FULL_SCAN_LABEL,
-      iconId: EXPECTED_SYNC_SPIN_ICON,
-      kind: "busy",
-    }, `${panelName} posts Scanning workspace… for a full scan`);
+    store.setLifecycle(FULL_SCAN_PHASE);
+    const fullScan = assertBusyPresentation(
+      lastOfKind(captured.messages, SCAN_STATE_MESSAGE)?.presentation,
+      EXPECTED_FULL_SCAN_LABEL,
+      EXPECTED_SYNC_SPIN_ICON,
+      `${panelName} posts Scanning workspace… for a full scan`,
+    );
 
     store.setSnapshot(
       report([cluster("a1b2c3d4", SAMPLE_CLUSTER_MASS, "/repo/Alpha.cs")]),
@@ -165,40 +123,30 @@ function assertPanelScanStates(
     const snapshotsAfterSeed = countOfKind(captured.messages, REPORT_SNAPSHOT_MESSAGE);
     assert.equal(snapshotsAfterSeed, 1, `${panelName} receives the seeded report snapshot`);
 
-    store.setLifecycle({ kind: "updating", changedFiles: null });
-    const bareUpdate = lastOfKind(captured.messages, SCAN_STATE_MESSAGE);
-    assert.ok(bareUpdate?.presentation, `${panelName} posts update presentation`);
-    assert.deepEqual(bareUpdate.presentation, {
-      label: EXPECTED_UPDATING_LABEL,
-      iconId: EXPECTED_UPDATING_ICON,
-      kind: "busy",
-    });
-    assertUpdateTextClean(bareUpdate.presentation.label);
+    store.setLifecycle(UPDATING_BARE_PHASE);
+    const bareUpdate = assertBusyPresentation(
+      lastOfKind(captured.messages, SCAN_STATE_MESSAGE)?.presentation,
+      EXPECTED_UPDATING_LABEL,
+      EXPECTED_UPDATING_ICON,
+      `${panelName} posts update presentation`,
+    );
     assert.notEqual(
-      fullScan?.presentation?.iconId,
-      bareUpdate.presentation.iconId,
+      fullScan.iconId,
+      bareUpdate.iconId,
       `${panelName} fullScan and updating icons must differ`,
     );
 
-    store.setLifecycle({ kind: "updating", changedFiles: THREE_CHANGED_FILES });
-    const countedUpdate = lastOfKind(captured.messages, SCAN_STATE_MESSAGE);
-    assert.ok(countedUpdate?.presentation);
-    assert.deepEqual(countedUpdate.presentation, {
-      label: EXPECTED_UPDATING_THREE_FILES_LABEL,
-      iconId: EXPECTED_UPDATING_ICON,
-      kind: "busy",
-    });
-    assertUpdateTextClean(countedUpdate.presentation.label);
-
-    store.setLifecycle({ kind: "updating", changedFiles: ONE_CHANGED_FILE });
-    const singleUpdate = lastOfKind(captured.messages, SCAN_STATE_MESSAGE);
-    assert.ok(singleUpdate?.presentation);
-    assert.deepEqual(singleUpdate.presentation, {
-      label: EXPECTED_UPDATING_ONE_FILE_LABEL,
-      iconId: EXPECTED_UPDATING_ICON,
-      kind: "busy",
-    });
-    assertUpdateTextClean(singleUpdate.presentation.label);
+    for (const [phase, expectedLabel] of [
+      [UPDATING_COUNTED_PHASE, EXPECTED_UPDATING_THREE_FILES_LABEL],
+      [UPDATING_SINGLE_FILE_PHASE, EXPECTED_UPDATING_ONE_FILE_LABEL],
+    ] as const) {
+      store.setLifecycle(phase);
+      assertBusyPresentation(
+        lastOfKind(captured.messages, SCAN_STATE_MESSAGE)?.presentation,
+        expectedLabel,
+        EXPECTED_UPDATING_ICON,
+      );
+    }
 
     assert.equal(
       countOfKind(captured.messages, REPORT_SNAPSHOT_MESSAGE),
@@ -206,7 +154,7 @@ function assertPanelScanStates(
       `${panelName} lifecycle updates must not re-serialise or clear the held report ([VSIX-PERF])`,
     );
 
-    store.setLifecycle({ kind: "ready" });
+    store.setLifecycle(READY_PHASE);
     const ready = lastOfKind(captured.messages, SCAN_STATE_MESSAGE);
     assert.equal(ready?.presentation, null, `${panelName} clears the status banner on ready`);
 
