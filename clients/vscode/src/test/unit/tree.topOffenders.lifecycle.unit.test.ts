@@ -8,6 +8,7 @@ import { HIGHEST_CLUSTER_MASS, HIGH_CLUSTER_MASS, TIED_CLUSTER_MASS, MIXED_FILE_
 import {
   assertBusyRow,
   assertLeadingScanRow,
+  assertWaitsForResults,
   EXPECTED_FULL_SCAN_LABEL,
   EXPECTED_STARTING_LABEL,
   EXPECTED_SYNC_SPIN_ICON,
@@ -53,6 +54,14 @@ suite("TopOffendersProvider lifecycle", () => {
       /No duplication/,
       "must not declare the codebase clean until the server reports idle",
     );
+  });
+
+  test("waits for results, never claims the codebase clean, when idle lands before the report", () => {
+    const store = new ReportStore();
+    const provider = topOffenders(store);
+    assertWaitsForResults(store, provider);
+    store.setSnapshot(report([]), 0);
+    assert.deepEqual(provider.getChildren().map(labelText), ["No duplication detected"]);
   });
 
   test("declares 'No duplication detected' only once the server reports idle (ready) with no clusters", () => {

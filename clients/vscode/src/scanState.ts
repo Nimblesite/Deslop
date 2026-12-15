@@ -33,6 +33,8 @@ export const STARTING_LABEL = "Starting…";
 export const FULL_SCAN_LABEL = "Scanning workspace…";
 export const UPDATING_LABEL = "Updating results…";
 export const STOPPED_PREFIX = "Stopped: ";
+/** [VSIX-SCAN-STATE] The server is idle, but its report has not landed here yet. */
+export const WAITING_LABEL = "Waiting for results…";
 
 const UPDATING_PREFIX = "Updating results";
 const SINGLE_FILE_COUNT = 1;

@@ -13,6 +13,7 @@ import { fileMetric, labelText, metricsPanel, treeStore } from "./tree.helpers";
 import {
   assertBusyRow,
   assertLeadingScanRow,
+  assertWaitsForResults,
   EXPECTED_FULL_SCAN_LABEL,
   EXPECTED_STARTING_LABEL,
   EXPECTED_SYNC_SPIN_ICON,
@@ -119,6 +120,7 @@ suite("MetricsProvider", () => {
     store.setLifecycle({ kind: "fullScan" });
     const [fullScan] = provider.getChildren();
     assertBusyRow(fullScan, EXPECTED_FULL_SCAN_LABEL, EXPECTED_SYNC_SPIN_ICON);
+    assertWaitsForResults(store, provider);
   });
 
   // [VSIX-METRICS-PANEL] [VSIX-SCAN-STATE-ACCEPTANCE] Keep the headline and

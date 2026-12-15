@@ -6,6 +6,7 @@ import {
   ERROR_STATUS_KIND,
   SYNC_SPIN_ICON_ID,
   UPDATING_ICON_ID,
+  WAITING_LABEL,
   type ScanStatePresentation,
 } from "../../../src/scanState";
 import { COLOR, FONT } from "../theme";
@@ -14,7 +15,6 @@ const STATUS_ROLE = "status";
 const ALERT_ROLE = "alert";
 const UPDATING_GLYPH = "↑";
 const ERROR_GLYPH = "✕";
-const NO_RESULTS_LABEL = "No duplication detected.";
 const EMPTY_PADDING = "24px";
 
 const BANNER_STYLE = {
@@ -77,7 +77,7 @@ export function ScanStateEmpty({
       {presentation ? (
         <ScanStateBanner presentation={presentation} />
       ) : (
-        <p style={{ color: COLOR.onSurfaceMuted }}>{NO_RESULTS_LABEL}</p>
+        <p style={{ color: COLOR.onSurfaceMuted }}>{WAITING_LABEL}</p>
       )}
     </main>
   );

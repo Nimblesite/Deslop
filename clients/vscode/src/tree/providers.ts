@@ -8,7 +8,7 @@ import { computed, effect, ReadonlySignal } from "@preact/signals-core";
 import type { LanguageClient } from "vscode-languageclient/node";
 
 import { ReportStore, LifecyclePhase } from "../reportStore";
-import { scanStatePresentation } from "../scanState";
+import { scanStatePresentation, WAITING_LABEL } from "../scanState";
 import {
   applyFacetFilter,
   ClusterKind,
@@ -71,7 +71,6 @@ const FULL_SCAN_LIFECYCLE_KIND = "fullScan";
 const FAILED_LIFECYCLE_KIND = "failed";
 const INFORMATION_STATUS_KIND = "info";
 const NO_DUPLICATION_LABEL = "No duplication detected";
-const NO_SESSION_LABEL = "No session yet";
 const REVEAL_LOG_TOOLTIP_SUFFIX = "\n\nClick to open the Deslop log.";
 const DESLOP_CONFIGURATION_NAMESPACE = "deslop";
 
@@ -90,7 +89,13 @@ function statusNodeFor(lifecycle: LifecyclePhase, frame: number): StatusNode | n
 // [VSIX-PRINCIPLES] [VSIX-SCAN-STATE] An empty data panel. Never declare the
 // codebase clean until the server confirms idle ("ready").
 function cleanOrBusy(indicator: StatusNode | null): Node[] {
-  return indicator ? [indicator] : [new StatusNode(NO_DUPLICATION_LABEL, INFORMATION_STATUS_KIND)];
+  return [indicator ?? new StatusNode(NO_DUPLICATION_LABEL, INFORMATION_STATUS_KIND)];
+}
+
+// [VSIX-SCAN-STATE] A panel without a report. The server's idle can arrive
+// before the report it announces, so idle alone is never a verdict.
+function waitingOrBusy(indicator: StatusNode | null): Node[] {
+  return [indicator ?? new StatusNode(WAITING_LABEL, INFORMATION_STATUS_KIND)];
 }
 
 export class StatusTicker implements vscode.Disposable {
@@ -268,7 +273,8 @@ export class TopOffendersProvider extends LifecycleAwareProvider {
     const { indicator, failed } = this.lifecycleRows();
     if (failed) return failed;
     const { visibleReport } = this.store.current;
-    if (!visibleReport || visibleReport.clusters.length === 0) return cleanOrBusy(indicator);
+    if (!visibleReport) return waitingOrBusy(indicator);
+    if (visibleReport.clusters.length === 0) return cleanOrBusy(indicator);
     const roots = buildRoots(visibleReport.clusters, visibleReport.metrics.total_includes);
     // [req: incremental indicator] Keep clusters visible during a
     // re-analysis (stale > blank) and lead with a busy badge so the user
@@ -339,9 +345,7 @@ export class MetricsProvider extends LifecycleAwareProvider {
     if (failed) return failed;
     const { visibleReport } = this.store.current;
     const headline = this.headline.value;
-    if (!visibleReport || !headline) {
-      return indicator ? [indicator] : [new StatusNode(NO_SESSION_LABEL, INFORMATION_STATUS_KIND)];
-    }
+    if (!visibleReport || !headline) return waitingOrBusy(indicator);
     const metrics = visibleReport.metrics;
     if (metrics.duplicated_loc === 0 && metrics.clusters_total === 0) return cleanOrBusy(indicator);
     // [VSIX-METRICS-PANEL] [VSIX-SCAN-STATE-UPDATING] Lead with the shared
@@ -381,9 +385,7 @@ export class SessionProvider extends LifecycleAwareProvider {
     const { indicator, failed } = this.lifecycleRows();
     if (failed) return failed;
     const { report, pendingEmbeddingModel, embeddingProgress } = this.store.current;
-    if (!report) {
-      return indicator ? [indicator] : [new StatusNode(NO_SESSION_LABEL, INFORMATION_STATUS_KIND)];
-    }
+    if (!report) return waitingOrBusy(indicator);
     // [VSIX-ACTIVITY-BAR] [VSIX-SCAN-STATE-UPDATING] Lead with the shared
     // scan-state row whenever a pass is in flight and retain every session row.
     const rows = this.sessionRows(report, pendingEmbeddingModel, embeddingProgress);
