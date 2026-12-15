@@ -266,6 +266,22 @@ pub(crate) fn relative_to_scan_root(absolute: &Path, scan_root: &Path) -> PathBu
     crate::paths::reported(absolute.strip_prefix(scan_root).unwrap_or(absolute))
 }
 
+/// [LIVE-FILE-LOOKUP] The spelling a report uses for the file a caller names,
+/// absolute or relative to `scan_root`, so a lookup compares whole paths and
+/// `sub/a.rs` never answers for `a.rs`. A caller that reaches the workspace
+/// through another name, such as a symlinked root, is resolved first.
+#[must_use]
+pub fn report_path(scan_root: &Path, path: &Path) -> PathBuf {
+    let absolute = crate::paths::absolute_under(scan_root, path);
+    if absolute.starts_with(scan_root) {
+        return relative_to_scan_root(&absolute, scan_root);
+    }
+    relative_to_scan_root(
+        &crate::pipeline::canonical_source_path(&absolute),
+        &crate::pipeline::canonical_source_path(scan_root),
+    )
+}
+
 /// Resolves the report path for `file_id`.
 pub(crate) fn display_path(file_id: FileId, registry: &FileRegistry, scan_root: &Path) -> PathBuf {
     registry

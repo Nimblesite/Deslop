@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use crate::{
     buckets::{ClusterKind, TotalInclude},
-    report::{canonical_language, Report, ReportCluster},
+    report::{canonical_language, report_path, Report, ReportCluster},
     wire_generated::{DuplicatesFilters, HiddenCountParams},
 };
 
@@ -104,13 +104,6 @@ pub fn matches_duplicate_filter_fields(
             .is_none_or(has_path_fragment)
 }
 
-/// Compares an occurrence path against a query path, accepting either a full
-/// match or a suffix match so workspace-relative queries match absolute paths.
-#[must_use]
-pub fn occurrence_path_matches(occurrence: &Path, query: &Path) -> bool {
-    occurrence == query || occurrence.ends_with(query) || query.ends_with(occurrence)
-}
-
 /// Inclusive/exclusive byte-range overlap test.
 #[must_use]
 pub const fn ranges_overlap(
@@ -128,12 +121,17 @@ pub const fn ranges_overlap(
 pub fn count_matching_hidden(
     hidden: &[HiddenClusterMeta],
     report: &Report,
+    root: &Path,
     query: &HiddenCountParams,
 ) -> usize {
+    let target = query
+        .path
+        .as_deref()
+        .map(|path| report_path(root, Path::new(path)));
     let filters = effective_duplicate_filters(report, &query.filters);
     hidden
         .iter()
-        .filter(|item| matches_scope(item, query))
+        .filter(|item| matches_scope(item, target.as_deref(), query))
         .filter(|item| {
             matches_duplicate_filter_fields(
                 &filters,
@@ -152,20 +150,19 @@ pub fn count_matching_hidden(
 }
 
 /// Checks whether a hidden cluster touches the optional file or byte-range scope.
-fn matches_scope(item: &HiddenClusterMeta, query: &HiddenCountParams) -> bool {
-    let Some(path) = query.path.as_deref() else {
+fn matches_scope(
+    item: &HiddenClusterMeta,
+    target: Option<&Path>,
+    query: &HiddenCountParams,
+) -> bool {
+    let Some(target) = target else {
         return true;
     };
-    let target = Path::new(path);
     match (query.start_byte, query.end_byte) {
         (Some(start), Some(end)) => item.occurrences.iter().any(|occ| {
-            occurrence_path_matches(&occ.path, target)
-                && ranges_overlap(occ.start_byte, occ.end_byte, start, end)
+            occ.path == target && ranges_overlap(occ.start_byte, occ.end_byte, start, end)
         }),
-        _ => item
-            .occurrences
-            .iter()
-            .any(|occ| occurrence_path_matches(&occ.path, target)),
+        _ => item.occurrences.iter().any(|occ| occ.path == target),
     }
 }
 

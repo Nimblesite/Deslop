@@ -17,7 +17,7 @@ use std::{
 use deslop_core::{
     buckets::ClusterKind,
     live::FileReport,
-    report::{ReportCluster, ReportOccurrence},
+    report::{report_path, ReportCluster, ReportOccurrence},
     report_facts::clone_kind_left_out_of_total,
 };
 use lsp_types::{
@@ -43,6 +43,7 @@ pub fn build_for_file(
     total_includes: &[ClusterKind],
 ) -> Vec<Diagnostic> {
     let primary_path = absolute_path(&report.path, workspace_root);
+    let path = report_path(workspace_root, &report.path);
     let primary_source = std::fs::read_to_string(&primary_path).unwrap_or_default();
     let mut source_cache: HashMap<PathBuf, String> = HashMap::new();
     report
@@ -51,7 +52,7 @@ pub fn build_for_file(
         .flat_map(|cluster| {
             build_for_cluster(
                 cluster,
-                &report.path,
+                &path,
                 workspace_root,
                 &primary_source,
                 &mut source_cache,
@@ -96,7 +97,7 @@ fn build_for_cluster(
     cluster
         .occurrences
         .iter()
-        .filter(|occ| occurrence_matches_path(occ, path))
+        .filter(|occ| occurrence_matches_path(occ, path, workspace_root))
         .map(|occ| {
             occurrence_to_diagnostic(
                 occ,
@@ -134,9 +135,14 @@ fn occurrence_to_diagnostic(
     }
 }
 
-/// Returns `true` when the occurrence matches the file the report applies to.
-pub(crate) fn occurrence_matches_path(occurrence: &ReportOccurrence, path: &Path) -> bool {
-    occurrence.path == path || occurrence.path.ends_with(path) || path.ends_with(&occurrence.path)
+/// [LIVE-FILE-LOOKUP] Returns `true` when the occurrence lies in `path`
+/// itself, never in a file that only shares its name.
+pub(crate) fn occurrence_matches_path(
+    occurrence: &ReportOccurrence,
+    path: &Path,
+    workspace_root: &Path,
+) -> bool {
+    report_path(workspace_root, &occurrence.path) == path
 }
 
 /// [SEVERITY-DESLOP-MAP] The single category-to-diagnostic resolver.
@@ -185,7 +191,7 @@ fn related_info_for(
     let canonical = cluster
         .occurrences
         .iter()
-        .find(|occ| !occurrence_matches_path(occ, path))?;
+        .find(|occ| !occurrence_matches_path(occ, path, workspace_root))?;
     canonical_item(canonical, workspace_root, cache).map(|item| vec![item])
 }
 

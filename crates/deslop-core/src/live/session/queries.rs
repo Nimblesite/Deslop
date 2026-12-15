@@ -19,7 +19,7 @@ use super::{
 };
 use crate::{
     lang::LanguageParser,
-    report::{count_matching_hidden, Report, ReportCluster},
+    report::{count_matching_hidden, report_path, Report, ReportCluster},
     wire_generated::HiddenCountParams,
 };
 
@@ -77,7 +77,7 @@ impl AnalysisSession {
     /// lock-free snapshot read share one implementation.
     #[must_use]
     pub fn report_for_file(&self, path: &Path) -> FileReport {
-        report_for_file_in(&self.latest_report, path)
+        report_for_file_in(&self.latest_report, &self.root, path)
     }
 
     /// Returns clusters overlapping a byte range in `path`. Thin wrapper
@@ -89,7 +89,7 @@ impl AnalysisSession {
         start_byte: usize,
         end_byte: usize,
     ) -> Vec<ReportCluster> {
-        report_for_range_in(&self.latest_report, path, start_byte, end_byte)
+        report_for_range_in(&self.latest_report, &self.root, path, start_byte, end_byte)
     }
 
     /// Counts hidden clone clusters matching `query`'s active filters and
@@ -99,7 +99,12 @@ impl AnalysisSession {
         self.pipeline
             .as_ref()
             .map_or(self.latest_report.clusters_hidden, |pipeline| {
-                count_matching_hidden(pipeline.hidden_clusters(), &self.latest_report, query)
+                count_matching_hidden(
+                    pipeline.hidden_clusters(),
+                    &self.latest_report,
+                    &self.root,
+                    query,
+                )
             })
     }
 
@@ -189,7 +194,13 @@ impl AnalysisSession {
             .subtree_occurrences(snippet_hashes)
             .iter()
             .flat_map(|(path, range)| {
-                report_for_range_in(&self.latest_report, path, range.start, range.end)
+                report_for_range_in(
+                    &self.latest_report,
+                    &self.root,
+                    path,
+                    range.start,
+                    range.end,
+                )
             })
             .map(|cluster| cluster.id)
             .collect();
@@ -224,14 +235,15 @@ impl AnalysisSession {
 /// lock-free editor reads so both surfaces filter and sort identically
 /// ([LSP-NON-INTERFERENCE]).
 #[must_use]
-pub fn report_for_file_in(report: &Report, path: &Path) -> FileReport {
+pub fn report_for_file_in(report: &Report, root: &Path, path: &Path) -> FileReport {
+    let target = report_path(root, path);
     let mut clusters: Vec<ReportCluster> = report
         .clusters
         .iter()
-        .filter(|cluster| cluster_touches_path(cluster, path))
+        .filter(|cluster| cluster_touches_path(cluster, &target))
         .cloned()
         .collect();
-    clusters.sort_by_key(|cluster| earliest_byte_for_path(cluster, path));
+    clusters.sort_by_key(|cluster| earliest_byte_for_path(cluster, &target));
     let total_occurrences: usize = clusters.iter().map(crate::report::occurrence_count).sum();
     FileReport {
         path: path.to_path_buf(),
@@ -246,15 +258,17 @@ pub fn report_for_file_in(report: &Report, path: &Path) -> FileReport {
 #[must_use]
 pub fn report_for_range_in(
     report: &Report,
+    root: &Path,
     path: &Path,
     start_byte: usize,
     end_byte: usize,
 ) -> Vec<ReportCluster> {
+    let target = report_path(root, path);
     let clusters = report
         .clusters
         .iter()
-        .filter(|cluster| cluster_overlaps_range(cluster, path, start_byte, end_byte))
+        .filter(|cluster| cluster_overlaps_range(cluster, &target, start_byte, end_byte))
         .cloned()
         .collect();
-    collapse_overlapping_clusters_for_range(clusters, path, start_byte, end_byte)
+    collapse_overlapping_clusters_for_range(clusters, &target, start_byte, end_byte)
 }

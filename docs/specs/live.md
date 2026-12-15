@@ -398,6 +398,9 @@ The `live` module exposes the `LiveApi` trait. The LSP holds a `LiveApi` impl an
 | `embedding/setModel` | `{ provider_id, model_id, endpoint? }` | `EmbeddingProvenance \| null` | Switch the live embedding model; write workspace settings. |
 | `session/config` | `{}` | `SessionConfig` | min-nodes, languages, embedding provenance, exclusion config, cache dir. |
 
+### [LIVE-FILE-LOOKUP] One file answers for itself
+A caller names a file by its absolute path or by its path from the workspace root. Either is turned into the spelling the report uses (`report_path` in `crates/deslop-core/src/report_render.rs`) and compared whole. A file that only shares a name, such as `Alpha.cs` beside `sub/Alpha.cs`, never matches. `report/forFile`, `report/forRange`, `report/hiddenCount`, the diagnostics, the code lenses and the code actions all use this one rule. Pinned by `crates/deslop-mcp/tests/cli/duplicates_same_name.rs` and `a_namesake_in_another_folder_carries_no_badges_or_findings` in `crates/deslop-lsp/tests/code_lens.rs`.
+
 ### [LIVE-RESCAN-FRESHNESS] Single-call rescan freshness
 `rescan` (the `deslop.lsp.refreshReport` IPC method) blocks until a fresh full pass completes and returns that pass's report — never one from before the refresh. The `paths` argument is informational; the LSP always runs a full `refresh_full` under the session lock. The response's `generation` and `clusters` fields are drawn from the same post-refresh generation, so one call surfaces the post-edit state — eliminated clusters disappear and surviving clusters carry post-edit offsets without a second call.
 

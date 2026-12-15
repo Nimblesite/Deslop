@@ -21,6 +21,7 @@ mod cold_start;
 mod duplicates;
 mod duplicates_filters;
 mod duplicates_hidden;
+mod duplicates_same_name;
 mod find_similar;
 mod ipc_startup;
 mod path_safety;
