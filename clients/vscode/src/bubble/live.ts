@@ -15,14 +15,14 @@ import { COLOR, KIND_COLOR } from "../design";
 import { ReportStore } from "../reportStore";
 import { ANALYSED_LANGUAGE_IDS } from "../types/languages";
 import {
-  ClusterKind,
   ReportCluster,
   clusterSeverity,
-  compareClusterRank,
+  kindCountsTowardTotal,
   type Severity,
 } from "../types/report";
 import { BubbleInlayProvider } from "./inlay";
 import { bubblePresentation, type BubblePresentation } from "./presentation";
+import { bestBubbleCluster, probeRange, requestParams } from "./probeHelpers";
 import { bubbleHover, ghostText, inlineText } from "./renderParts";
 
 export { shortPath } from "../pathUtils";
@@ -435,32 +435,10 @@ export class LiveBubble implements vscode.Disposable {
       (cluster) => cluster.id === active.clusterId,
     );
     const totalIncludes = report.metrics.total_includes;
-    const isExcluded = current !== undefined && !totalIncludes.includes(current.kind);
+    const isExcluded = current !== undefined && !kindCountsTowardTotal(current.kind, totalIncludes);
     if (!current || isExcluded) this.clearBubble();
     else if (active.severity !== clusterSeverity(current)) this.render(active.editor, active.range, [current]);
   }
-}
-
-function bestBubbleCluster(
-  reportClusters: ReportCluster[],
-  probeClusters: ReportCluster[],
-  dismissedClusters: Set<string>,
-  retractedClusters: ReadonlySet<string>,
-  totalIncludes: readonly ClusterKind[],
-): ReportCluster | undefined {
-  const byId = new Map(reportClusters.map((cluster) => [cluster.id, cluster]));
-  // [VSIX-LIVE-BUBBLE] The bubble fires only when the range belongs to a
-  // reported duplicate component: a probe hit that the visible report
-  // does not confirm has no engine verdict behind it and does not render.
-  // Counts come from the report's cluster, never the probe's own shape.
-  return probeClusters
-    .map((cluster) => byId.get(cluster.id))
-    .filter((cluster): cluster is ReportCluster => cluster !== undefined)
-    .filter((cluster) => !retractedClusters.has(cluster.id))
-    .filter((cluster) => !dismissedClusters.has(cluster.id))
-    .filter((cluster) => totalIncludes.includes(cluster.kind))
-    // Worst first is the engine's ranking, tie-break included.
-    .sort(compareClusterRank)[0];
 }
 
 // The probe's budget deadline fired: record the expiry so the completion
@@ -469,37 +447,4 @@ function bestBubbleCluster(
 function expireProbe(dispatch: ProbeDispatch): void {
   dispatch.expired = true;
   dispatch.cancellation.cancel();
-}
-
-// The probed range: from the edit's start through the inserted text.
-function probeRange(
-  doc: vscode.TextDocument,
-  change: vscode.TextDocumentContentChangeEvent,
-): vscode.Range {
-  const start = change.range.start;
-  const end = doc.positionAt(doc.offsetAt(start) + change.text.length);
-  return new vscode.Range(start, end);
-}
-
-// Wire params for deslop/reportForRange: byte offsets, because the
-// LSP indexes by UTF-8 bytes while VS Code positions are UTF-16 based.
-function requestParams(
-  doc: vscode.TextDocument,
-  range: vscode.Range,
-): { path: string; start_byte: number; end_byte: number } {
-  return {
-    path: doc.uri.fsPath,
-    start_byte: utf8ByteOffset(doc, range.start),
-    end_byte: utf8ByteOffset(doc, range.end),
-  };
-}
-
-function utf8ByteOffset(
-  doc: vscode.TextDocument,
-  position: vscode.Position,
-): number {
-  const text = doc.getText(
-    new vscode.Range(new vscode.Position(0, 0), position),
-  );
-  return Buffer.byteLength(text, "utf8");
 }
