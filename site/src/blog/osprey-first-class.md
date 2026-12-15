@@ -108,7 +108,7 @@ python_sources = ["src/domain.py", "src/storage.py"]
 
 The Python entry file and the listed files opt into Osprey. Paths are literal files relative to the manifest, not directory-wide or glob selections. Other `.py` files retain ordinary Python identity.
 
-The project `flavor` setting accepts `default`, `ml` or `python` and overrides the syntax for sources claimed by that project. Without an override, a marker that contradicts the extension produces an error. Malformed manifests and unknown flavor values also produce errors. Source roots default to `src` when present, otherwise the project directory; `source_roots` overrides this default. Nested projects take precedence.
+The project `flavor` setting accepts `default`, `ml`, `python`, `typescript` or `dart` and overrides the syntax for sources claimed by that project. Without an override, a marker that contradicts the extension produces an error. Malformed manifests and unknown flavor values also produce errors. Source roots default to `src` when present, otherwise the project directory; `source_roots` overrides this default. Nested projects take precedence.
 
 ## Long live the bird
 
