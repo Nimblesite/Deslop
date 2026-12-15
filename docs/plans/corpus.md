@@ -11,7 +11,6 @@ Landed already: the scan-scope rails ([CORPUS-SCOPE]), curated precision surface
 - **Most repositories carry no curated ground truth.** Only flutter, tornado, nest and tokio curate `must_find`/`must_find_type2`; django, react, jellyfin, laravel, hugo and fsharp curate none. An empty report passes them on recall.
 - **No manifest curates `must_not_cluster` or `max_rank`.** The precision and rank surfaces exist and judge nothing.
 - **Determinism is asserted on 2 of 10 repositories** (`corpus_determinism_nest_typescript`, `corpus_determinism_jellyfin_csharp`), and [PIPELINE-DETERMINISM] is what makes every other figure quotable.
-- **A check id proves a check ran, not that it judged.** A repository with empty curated lists still "passes" `recall`, `type2_recall` and `precision`, and the `known-failures.json` ratchet reads that as evidence.
 - **A green scheduled slice reads as full coverage.** Nothing asserts the summary names the skipped repositories.
 
 ## Work
@@ -42,7 +41,7 @@ Hand-verified ground truth at the nest/tokio bar — a real diff quoted in `veri
 
 - [ ] `corpus_manifest_contract.rs`: every manifest carries curated ground truth in all three categories, and every shipped language has at least one curated repository — landed as a ratchet on today's counts.
 - [ ] Assert the scheduled summary names the skipped repositories.
-- [ ] A check whose curated input is empty reports **unasserted**, distinct from **passed**; the baseline ratchet never reads one as the other.
+- [x] A check whose curated input is empty reports **unasserted**, distinct from **passed**; the baseline ratchet never reads one as the other.
 
 ### Smooth
 

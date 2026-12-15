@@ -38,6 +38,7 @@ fn a_tracked_failure_is_known_and_an_untracked_one_is_new() {
     let outcome = check_outcome(
         REPO,
         &[PASSING_CHECK, TRACKED_CHECK, UNTRACKED_CHECK],
+        &[],
         &failures,
         &baseline,
         true,

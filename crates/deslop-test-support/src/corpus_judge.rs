@@ -86,15 +86,21 @@ pub struct Judged<'a> {
     report_path: Option<&'a Path>,
     /// What the scan cost, up to its exit.
     cost: &'a ProcessCost,
-    /// Every check the test evaluated.
-    evaluated: &'a [&'a str],
+    /// Every check that had something to judge.
+    evaluated: Vec<&'static str>,
+    /// The checks the manifest curates nothing for.
+    unasserted: Vec<&'static str>,
 }
 
 impl<'a> Judged<'a> {
     /// A scan `kind` made of `name`, before its report is known.
     #[must_use]
     pub fn new(kind: Scan, name: &'a str, manifest: &'a Value, cost: &'a ProcessCost) -> Self {
-        let (label, scored, evaluated) = kind.identity(name);
+        let (label, scored, checks) = kind.identity(name);
+        let (evaluated, unasserted) = checks
+            .iter()
+            .copied()
+            .partition(|check| asserts_something(check, manifest));
         Self {
             name,
             label,
@@ -103,6 +109,7 @@ impl<'a> Judged<'a> {
             report_path: None,
             cost,
             evaluated,
+            unasserted,
         }
     }
 
@@ -131,7 +138,8 @@ impl<'a> Judged<'a> {
             cost: self.cost,
             checks: check_outcome(
                 self.name,
-                self.evaluated,
+                &self.evaluated,
+                &self.unasserted,
                 failures,
                 baseline,
                 accuracy_curated(self.manifest),
@@ -157,7 +165,7 @@ pub fn publish_then_judge(judged: &Judged<'_>, failures: &[Failure]) -> Result<(
     let baseline = Baseline::load()?;
     let run_name = running_test()?;
     let _scorecard = publish(&judged.record(&run_name, failures, &baseline))?;
-    fail_on(judged.name, judged.evaluated, failures, &baseline);
+    fail_on(judged.name, &judged.evaluated, failures, &baseline);
     Ok(())
 }
 
@@ -176,7 +184,8 @@ pub fn publish_crash(error: anyhow::Error, kind: Scan, name: &str, manifest: &Va
     };
     let failures = [Failure::new(SCAN_CHECK, crash.reason.clone())];
     let judged = Judged {
-        evaluated: SCAN_CHECKS,
+        evaluated: SCAN_CHECKS.to_vec(),
+        unasserted: Vec::new(),
         ..Judged::new(kind, name, manifest, &crash.cost)
     };
     publish_then_judge(&judged, &failures)?;
@@ -214,6 +223,26 @@ fn fail_on(name: &str, evaluated: &[&str], failures: &[Failure], baseline: &Base
     );
 }
 
+/// [CORPUS-REPORT-CHECKS] Whether `manifest` gives `check` anything to judge.
+/// A check that iterates an empty curated list cannot fail, so counting it as
+/// a pass would claim accuracy nobody asserted.
+#[must_use]
+pub fn asserts_something(check: &str, manifest: &Value) -> bool {
+    let clones = array(manifest, "must_find");
+    let renames = array(manifest, "must_find_type2");
+    match check {
+        "recall" => !clones.is_empty(),
+        "type2_recall" => !renames.is_empty(),
+        "recall_quality" => clones
+            .iter()
+            .chain(renames)
+            .any(|entry| entry.get("max_rank").is_some()),
+        "precision" => !array(manifest, "must_not_cluster").is_empty(),
+        "boilerplate_rank" => manifest.get("must_not_rank_first").is_some(),
+        _ => true,
+    }
+}
+
 /// [CORPUS-RECALL] Whether the manifest curates any accuracy claim at all: a
 /// duplicate that must be found, or a ranking rule. Without one, a run checks
 /// scope and resource ceilings only.
@@ -223,3 +252,6 @@ pub fn accuracy_curated(manifest: &Value) -> bool {
         !array(manifest, "must_find").is_empty() || !array(manifest, "must_find_type2").is_empty();
     recall || manifest.get("must_not_rank_first").is_some()
 }
+
+#[cfg(test)]
+mod tests;
