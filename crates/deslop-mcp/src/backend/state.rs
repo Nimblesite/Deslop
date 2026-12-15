@@ -33,7 +33,7 @@ use deslop_core::{
         },
     },
     report::ReportCluster,
-    wire_generated::{PairComparison, PairComparisonParams},
+    wire_generated::{HiddenCountParams, HiddenCountResult, PairComparison, PairComparisonParams},
     EmbeddingProvenance, EmbeddingSpec, Report,
 };
 use serde_json::{json, Value};
@@ -54,6 +54,8 @@ const SESSION_CONFIG: &str = "session/config";
 const REPORT_FOR_FILE: &str = "report/forFile";
 /// The clusters touching one byte range.
 const REPORT_FOR_RANGE: &str = "report/forRange";
+/// The hidden-cluster count matching one scoped query.
+const REPORT_HIDDEN_COUNT: &str = "report/hiddenCount";
 /// The clusters similar to a range or snippet.
 const FIND_SIMILAR: &str = "duplicates/findSimilar";
 /// One cluster by id.
@@ -243,6 +245,20 @@ impl McpBackend for LiveBackend {
             }),
         )?;
         wire::decode(REPORT_FOR_RANGE, &self.ipc_socket, result)
+    }
+
+    fn hidden_count(&self, params: &HiddenCountParams) -> Result<usize, BackendError> {
+        let mut wire_params = params.clone();
+        if let Some(path) = params.path.as_deref() {
+            let resolved = crate::safety::resolve_within_root(&self.root, Path::new(path))?;
+            wire_params.path = Some(resolved.to_string_lossy().into_owned());
+        }
+        let body = serde_json::to_value(&wire_params)
+            .map_err(|error| BackendError::IpcTransport(error.to_string()))?;
+        let result = ipc_call(&self.root, REPORT_HIDDEN_COUNT, &body)?;
+        let decoded: HiddenCountResult =
+            wire::decode(REPORT_HIDDEN_COUNT, &self.ipc_socket, result)?;
+        Ok(decoded.clusters_hidden)
     }
 
     fn find_similar(

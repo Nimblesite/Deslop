@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use deslop_core::{
     live::wire::{ChangeSummary, EmbeddingModelInfo},
     report::{CacheStats, ReportCluster, ReportOccurrence},
-    wire_generated::{PairComparison, PairComparisonParams},
+    wire_generated::{HiddenCountParams, PairComparison, PairComparisonParams},
     CoreError, EmbeddingProvenance, EmbeddingSpec, Report,
 };
 use thiserror::Error;
@@ -141,6 +141,15 @@ pub trait McpBackend: Send + Sync {
         start_byte: usize,
         end_byte: usize,
     ) -> Result<Vec<ReportCluster>, BackendError>;
+
+    /// Counts hidden clone clusters matching `params`'s active filters and
+    /// optional file or byte-range scope ([MCP-TOOL-DUPLICATES]).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BackendError::Path`] when `params.path` resolves outside the
+    /// workspace root, or IPC transport errors.
+    fn hidden_count(&self, params: &HiddenCountParams) -> Result<usize, BackendError>;
 
     /// Returns the clusters most similar to a range on an open file
     /// (no snippet rebuild) or to a freestanding snippet.

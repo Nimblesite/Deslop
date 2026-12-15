@@ -21,7 +21,7 @@ use crate::{
     embedding::{EmbeddingMode, EmbeddingProvider, OllamaModelInfo},
     lang::LanguageParser,
     pipeline::{EmbeddingSettings, PipelineSession},
-    report::{Report, ReportCluster, ReportOccurrence},
+    report::{occurrence_path_matches, ranges_overlap, Report, ReportCluster, ReportOccurrence},
     sibling::collect_tree_fingerprints,
     state::FileRegistry,
 };
@@ -184,23 +184,6 @@ pub(super) fn earliest_byte_for_path(cluster: &ReportCluster, path: &Path) -> us
         .map(|occurrence| occurrence.start_byte)
         .min()
         .unwrap_or(usize::MAX)
-}
-
-/// Compares an occurrence path against a query path, accepting either
-/// a full match or a suffix match (so workspace-relative queries find
-/// absolute occurrence paths).
-fn occurrence_path_matches(occurrence: &Path, query: &Path) -> bool {
-    occurrence == query || occurrence.ends_with(query) || query.ends_with(occurrence)
-}
-
-/// Inclusive/exclusive byte-range overlap test.
-fn ranges_overlap(
-    left_start: usize,
-    left_end: usize,
-    right_start: usize,
-    right_end: usize,
-) -> bool {
-    left_start < right_end && right_start < left_end
 }
 
 /// Parses `snippet` and returns the structural hashes for every

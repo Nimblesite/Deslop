@@ -20,9 +20,14 @@ use crate::{
 
 mod fold_fragment;
 mod hidden;
+mod hidden_meta;
 use hidden::{
     absorb_shape_only_into_visible_clones, log_hidden_cluster, materialise_with_visibility,
     MaterialisedCluster, NOISE_TOTALS_RUN_STAGE,
+};
+pub use hidden_meta::{
+    count_matching_hidden, effective_duplicate_filters, matches_duplicate_filter_fields,
+    occurrence_path_matches, ranges_overlap, HiddenClusterMeta, HiddenOccurrence,
 };
 
 /// The render-stage parse cache, re-exported where [`ReportInputs`]
@@ -206,6 +211,19 @@ pub(crate) fn collect_complete_slots<T>(
 pub fn render_report<S: BuildHasher + Sync>(
     inputs: ReportInputs<'_, S>,
 ) -> Result<Report, crate::CoreError> {
+    render_report_with_hidden(inputs).map(|(report, _)| report)
+}
+
+/// Converts closure components to the canonical report alongside compact
+/// filterable metadata for hidden clone clusters ([MCP-TOOL-DUPLICATES]).
+///
+/// # Errors
+///
+/// Returns [`crate::CoreError::WorkerPool`] if the persistent worker pool
+/// cannot be created.
+pub fn render_report_with_hidden<S: BuildHasher + Sync>(
+    inputs: ReportInputs<'_, S>,
+) -> Result<(Report, Vec<HiddenClusterMeta>), crate::CoreError> {
     let started = Instant::now();
     let report_sources =
         ReportSources::with_paths(inputs.sources, inputs.registry, inputs.scan_root);
@@ -230,10 +248,12 @@ pub fn render_report<S: BuildHasher + Sync>(
         .zip(&materialised)
         .filter_map(|(cluster, (_, hidden, _))| (!hidden).then_some(cluster))
         .collect();
-    let clusters_hidden = materialised
+    let hidden_clusters: Vec<HiddenClusterMeta> = materialised
         .iter()
         .filter(|(cluster, hidden, _)| *hidden && cluster.kind.is_clone())
-        .count();
+        .map(|(cluster, _, _)| HiddenClusterMeta::from_cluster(cluster))
+        .collect();
+    let clusters_hidden = hidden_clusters.len();
     let mut clusters: Vec<ReportCluster> = materialised
         .into_iter()
         .filter_map(|(cluster, hidden, _)| if hidden { None } else { Some(cluster) })
@@ -277,27 +297,30 @@ pub fn render_report<S: BuildHasher + Sync>(
         elapsed_ms = elapsed_ms(started),
         "mass-ranked report built"
     );
-    Ok(Report {
-        tool_version: crate::version().to_owned(),
-        min_nodes: inputs.min_nodes,
-        files_analysed: inputs.files_analysed,
-        files_skipped: inputs.files_skipped,
-        clusters_hidden,
-        cache_stats: inputs.cache_stats,
-        metrics,
-        routing: inputs.exclusion.routing(),
-        schema_doc: SCHEMA_DOC.to_owned(),
-        boilerplate_hints,
-        embedding_provenance: inputs.embedding_provenance,
-        clusters,
-        clusters_outside_diff: None,
-        literal_findings: Vec::new(),
-        literal_findings_total: 0,
-        literal_findings_hidden: 0,
-        literal_findings_capped: false,
-        literal_max_findings: UNLIMITED_LITERAL_FINDINGS,
-        analysed_buffers: None,
-    })
+    Ok((
+        Report {
+            tool_version: crate::version().to_owned(),
+            min_nodes: inputs.min_nodes,
+            files_analysed: inputs.files_analysed,
+            files_skipped: inputs.files_skipped,
+            clusters_hidden,
+            cache_stats: inputs.cache_stats,
+            metrics,
+            routing: inputs.exclusion.routing(),
+            schema_doc: SCHEMA_DOC.to_owned(),
+            boilerplate_hints,
+            embedding_provenance: inputs.embedding_provenance,
+            clusters,
+            clusters_outside_diff: None,
+            literal_findings: Vec::new(),
+            literal_findings_total: 0,
+            literal_findings_hidden: 0,
+            literal_findings_capped: false,
+            literal_max_findings: UNLIMITED_LITERAL_FINDINGS,
+            analysed_buffers: None,
+        },
+        hidden_clusters,
+    ))
 }
 
 /// [LANG-CAND-OSPREY] File labels follow the parser used by this generation.

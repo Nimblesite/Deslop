@@ -25,7 +25,7 @@ use crate::{
     delta::{DeltaBaseline, ReportDelta},
     embedding::{EmbeddingProvider, ProviderRegistry, RegistryError},
     report::{EmbeddingProvenance, PairComparison, PairComparisonParams, Report, ReportCluster},
-    wire_generated::AnalysedBuffer,
+    wire_generated::{AnalysedBuffer, HiddenCountParams},
 };
 
 /// Pseudo-provider accepted by `deslop/embeddingSetModel` to disable embeddings.
@@ -57,6 +57,9 @@ pub trait LiveApi: Send + Sync + std::fmt::Debug {
         start_byte: usize,
         end_byte: usize,
     ) -> Vec<ReportCluster>;
+
+    /// `report/hiddenCount` — hidden clone clusters matching a scoped MCP query.
+    async fn hidden_count(&self, params: &HiddenCountParams) -> usize;
 
     /// `cluster/byId` — fetch cluster by stable id.
     ///
@@ -267,6 +270,10 @@ impl LiveApi for LiveService {
     ) -> Vec<ReportCluster> {
         self.refreshed(|session| session.report_for_range(path, start_byte, end_byte))
             .await
+    }
+
+    async fn hidden_count(&self, params: &HiddenCountParams) -> usize {
+        self.refreshed(|session| session.hidden_count(params)).await
     }
 
     async fn cluster_by_id(&self, id: &str) -> Result<ReportCluster, LiveError> {

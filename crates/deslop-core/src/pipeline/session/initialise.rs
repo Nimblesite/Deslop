@@ -195,6 +195,7 @@ impl PipelineSession {
             registry,
             store,
             pair_ledger: None,
+            last_hidden: Vec::new(),
             dirty_contract_languages: HashSet::new(),
             takes_edits,
             sources: corpus.sources,
