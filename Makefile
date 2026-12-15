@@ -509,6 +509,14 @@ _test-corpus-ci-full: CORPUS_REPOS = $(CORPUS_REPOS_FULL)
 _test-corpus-ci-full: CORPUS_TESTS = $(CORPUS_TESTS_FULL)
 _test-corpus-ci-full: _test-corpus-ci
 
+## _corpus-coverage: which pinned repositories the scheduled slice scans and
+##                   which it skips, for the workflow's summary ([CORPUS-CI]).
+_corpus-coverage:
+	@echo "> **Scheduled runs cover a slice, not the corpus.**"
+	@echo "> Scanned: $(CORPUS_REPOS)."
+	@echo "> Skipped: $(filter-out $(CORPUS_REPOS),$(CORPUS_REPOS_FULL))."
+	@echo "> Re-run with \`full\`, or use \`make test-corpus\` locally, for the rest."
+
 # Where the recipe above parks libtest's own list of the names it will answer
 # to, so a selector that resolves to nothing fails loudly instead of passing
 # green over zero repositories.

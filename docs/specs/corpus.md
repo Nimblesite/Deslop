@@ -397,7 +397,7 @@ Every recorded result names the commit of the engine that produced it, in full, 
 
 The corpus workflow is scheduled and dispatchable, and has **no `pull_request` trigger**. It reports; it does not gate. Merges must not depend on a suite that is red on tracked defects, and a suite that is red on tracked defects must not be quietly weakened to make it green.
 
-Scheduled runs scan a slice sized to finish in about a minute, not the whole corpus. The job summary states which repositories were skipped, so a green scheduled run is never misread as full coverage. The slice is selected by `--exact`, never by substring: a filter that matches part of a test name selects nothing the day a test is renamed, and an empty run reports green (gh #412).
+Scheduled runs scan a slice sized to finish in about a minute, not the whole corpus. The job summary names every repository scanned and every one skipped, both read from the Makefile by `make _corpus-coverage`, so a green scheduled run is never misread as full coverage. Pinned by `scripts/repository/test-selection.test.mjs`. The slice is selected by `--exact`, never by substring: a filter that matches part of a test name selects nothing the day a test is renamed, and an empty run reports green (gh #412).
 
 Every test in the suite is `#[ignore]`d under [SKIP-TOO-LARGE-FOR-CI] and cites **gh #422**, which records why — each scan's measured cost is its manifest's `ceilings` (`corpus/flutter.json` alone needs gigabytes of memory and minutes of wall time, far past a hosted runner) — and the memory work that would let these tests move into the PR gate. `--ignored` is what selects them; nothing is selected by name. See [release.md §TEST-SELECTION-SKIP](release.md).
 
