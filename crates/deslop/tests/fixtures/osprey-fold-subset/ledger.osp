@@ -1,7 +1,7 @@
 fn renderOpen(invoices, index, acc) = match index == listLength(invoices) {
     true => acc
     false => match listGet(invoices, index) {
-        Error _ => acc
+        Error { message: _ } => acc
         Success { value } => {
             let chunk = match isSettled(value) {
                 true => ""
@@ -15,7 +15,7 @@ fn renderOpen(invoices, index, acc) = match index == listLength(invoices) {
 fn renderOpenRefunds(refunds, index, acc) = match index == listLength(refunds) {
     true => acc
     false => match listGet(refunds, index) {
-        Error _ => acc
+        Error { message: _ } => acc
         Success { value } => {
             let chunk = match isClosedRefund(value) {
                 true => ""
@@ -29,7 +29,7 @@ fn renderOpenRefunds(refunds, index, acc) = match index == listLength(refunds) {
 fn renderOpenCredits(credits, index, acc) = match index == listLength(credits) {
     true => acc
     false => match listGet(credits, index) {
-        Error _ => acc
+        Error { message: _ } => acc
         Success { value } => {
             let chunk = match isAppliedCredit(value) {
                 true => ""
@@ -39,3 +39,11 @@ fn renderOpenCredits(credits, index, acc) = match index == listLength(credits) {
         }
     }
 }
+
+fn nl(acc: string, chunk: string) = "${acc}\n${chunk}"
+fn isSettled(invoice: string) = invoice == "settled"
+fn renderInvoice(invoice: string) = "Invoice ${invoice}"
+fn isClosedRefund(refund: int) = refund < 1
+fn renderRefund(refund: int) = "${refund} refunded"
+fn isAppliedCredit(credit: bool) = !credit
+fn renderCredit(credit: bool) = if credit { "open" } else { "applied" }

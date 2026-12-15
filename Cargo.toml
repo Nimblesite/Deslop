@@ -44,8 +44,8 @@ tree-sitter-fsharp = "=0.3.12"
 tree-sitter-go = "=0.25.0"
 tree-sitter-c = "=0.24.2"
 # [LANG-CAND-OSPREY] Both native grammars share one immutable upstream delivery.
-tree-sitter-osprey = { git = "https://github.com/Nimblesite/osprey", rev = "093f04242c7d8b2f56d8d5051dd813b9e9d280f3" }
-tree-sitter-osprey-ml = { git = "https://github.com/Nimblesite/osprey", rev = "093f04242c7d8b2f56d8d5051dd813b9e9d280f3" }
+tree-sitter-osprey = { git = "https://github.com/Nimblesite/osprey", rev = "131deb21ada95321d610df79478af8ba919e62dc" }
+tree-sitter-osprey-ml = { git = "https://github.com/Nimblesite/osprey", rev = "131deb21ada95321d610df79478af8ba919e62dc" }
 ignore = "=0.4.33"
 blake3 = "=1.8.7"
 rayon = "=1.12.0"

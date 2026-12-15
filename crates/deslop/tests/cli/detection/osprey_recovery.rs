@@ -4,7 +4,7 @@ use super::*;
 
 const FIXTURE: &str = "osprey-ml";
 const FILES: [&str; 2] = ["alpha.ospml", "beta.ospml"];
-const UNFINISHED_DECLARATION: &str = "\nunfinished value =\n    if value > then\n        value +\n";
+const UNFINISHED_DECLARATION: &str = "\nunfinished value =\n    if value > =>\n        value +\n";
 const MIN_NODES: &str = "10";
 const EXPECTED_CLUSTER_COUNT: usize = 1;
 const EXPECTED_RANK: u64 = 1;

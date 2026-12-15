@@ -1,9 +1,9 @@
 //! Persist a draft through the chosen capability.
-effect Drafts { save: fn(string, string) -> Result<int, Error> }
-fn saveDraft(path: string, text: string) = match perform Drafts.save(path, text) {
-    Success count => if count > 0 { "Saved" } else { "Empty" }
-    Error { message } => "Retry"
+effect Drafts { save: fn(string, string) -> Result<int, string> }
+fn saveDraft(path: string, text: string) -> string = {
+    let count = perform Drafts.save(path, text) ?: 0
+    if count > 2 { "Saved" } else { "Empty" }
 }
 let offline = handler Drafts {
-    save path text => Error { message: "offline" }
+    save _target _body => Error { message: "offline" }
 }

@@ -42,6 +42,7 @@ const LITERAL_KINDS: &[&str] = &[
     "interpolated_string",
     "string_content",
     "escape_sequence",
+    "discipline_text",
 ];
 
 /// A source surface with its own native CST and cache identity.

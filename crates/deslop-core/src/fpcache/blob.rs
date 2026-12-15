@@ -67,7 +67,9 @@ pub(super) const MAGIC: u32 = 0xC0DE_D181;
 ///   windows by structural mass before building token signatures.
 /// - 7: [LANG-CAND-CSHARP-RAW-STRING] collapses C# raw strings to
 ///   `__literal__`, putting their text in the content frontier.
-pub(super) const SEMANTIC_EPOCH: u32 = 7;
+/// - 8: [LANG-CAND-OSPREY] the Osprey v0.42.0 grammars name and nest nodes
+///   differently, and a discipline line's text is a literal.
+pub(super) const SEMANTIC_EPOCH: u32 = 8;
 
 /// Bytes of blob header preceding the payload: the magic plus the
 /// 32-byte binding digest.

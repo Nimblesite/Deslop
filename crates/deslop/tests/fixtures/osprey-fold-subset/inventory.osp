@@ -1,7 +1,7 @@
 fn unshelvedFrom(crates, labels, index, acc) = match index == listLength(crates) {
     true => acc
     false => match listGet(crates, index) {
-        Error _ => acc
+        Error { message: _ } => acc
         Success { value } => {
             let next = match shelfClaimed(labels, value.aisle, 0) {
                 true => acc
@@ -9,5 +9,15 @@ fn unshelvedFrom(crates, labels, index, acc) = match index == listLength(crates)
             }
             unshelvedFrom(crates, labels, satAdd(index, 1), next)
         }
+    }
+}
+
+type Crate = { aisle: string, weight: int }
+
+fn shelfClaimed(labels: List<string>, aisle: string, index: int) -> bool = match index == listLength(labels) {
+    true => false
+    false => match listGet(labels, index) {
+        Error { message: _ } => false
+        Success { value } => value == aisle || shelfClaimed(labels, aisle, satAdd(index, 1))
     }
 }

@@ -4,7 +4,7 @@
     {
       "name": "Osprey",
       "url": "https://github.com/Nimblesite/osprey.git",
-      "sha": "1b3ba2b16eebca0fbae7baf0823eac2b69870ae5",
+      "sha": "131deb21ada95321d610df79478af8ba919e62dc",
       "language": "osprey",
       "why": "Osprey has no register at all. Its own repository is the largest body of hand-written Osprey there is: compiler examples, the hunt and LLM packages in both the default `.osp` and ML `.ospml` flavours, and a hand-written C runtime, so one pass also gives C its first judged pairs."
     },

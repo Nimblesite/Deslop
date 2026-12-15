@@ -7,7 +7,7 @@ def describe(value):
     adjusted = value * multiplier + step
     if adjusted > boundary:
         return adjusted - value + step
-    if value > zero:
+    elif value > zero:
         return adjusted + value * step
     else:
         return adjusted - value * step

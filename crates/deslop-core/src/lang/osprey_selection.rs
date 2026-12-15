@@ -12,6 +12,10 @@ use std::{
 pub(crate) const MANIFEST: &str = "osprey.toml";
 /// Ordinary Python identity before an explicit Osprey opt-in.
 const PYTHON_ID: &str = "python";
+/// Identity of the grammar that reads the TypeScript flavor.
+const TYPESCRIPT_ID: &str = "typescript";
+/// Identity of the grammar that reads the Dart flavor.
+const DART_ID: &str = "dart";
 /// Metadata payload recognized inside a leading comment node.
 const MARKER: &str = "osprey: flavor=";
 /// The one flavor that opts an ordinary `.py` file into Osprey.
@@ -260,12 +264,14 @@ fn default_roots(directory: &Path) -> Vec<PathBuf> {
     })]
 }
 
-/// Map the compiler's three flavor names to independent grammar/cache identities.
+/// Map the compiler's flavor names to independent grammar/cache identities.
 fn flavor_language(flavor: &str, path: &Path) -> Result<&'static str, CoreError> {
     match flavor {
         "default" => Ok(LANGUAGE_ID),
         "ml" => Ok(ML_LANGUAGE_ID),
         "python" => Ok(PYTHON_LANGUAGE_ID),
+        "typescript" => Ok(TYPESCRIPT_ID),
+        "dart" => Ok(DART_ID),
         _ => Err(selection_error(path, "unknown Osprey flavor")),
     }
 }

@@ -18,7 +18,7 @@ const EXCLUDED_FILE: &str = "tools.py";
 const EXCLUDED_SOURCE: &str = "# osprey: flavor=default\ndef ignored():\n    return 0\n";
 const CONFIG_FILE: &str = ".deslop.toml";
 const EXCLUDED_CONFIG: &str = "[defaults]\nexclude = [\"tools.py\"]\n";
-const MALFORMED_ML: &str = "describe value =\n    if value > then\n        value +\n";
+const MALFORMED_ML: &str = "describe value =\n    if value > =>\n        value +\n";
 const ML_PARSE_ERROR: &str = "tree-sitter failed to produce a parse tree for osprey-ml";
 const ML_THIRD_COPY: &str = "gamma.ospml";
 const ML_FILES_ANALYSED: usize = 2;
@@ -37,6 +37,9 @@ const DEFAULT_FILES: [&str; 2] = [DEFAULT_FILE, "beta.osp"];
 const DEFAULT_LANGUAGE: &str = "osprey";
 const DEFAULT_PROJECT: &str =
     "[project]\npython_sources = [\"alpha.py\", \"beta.py\"]\nflavor = \"default\"\n";
+const TYPESCRIPT_SOURCE: &str = "function describe(value: int): int {\n  if (value > 0) {\n    return value + 1;\n  }\n  return value - 1;\n}\n";
+const DART_SOURCE: &str =
+    "int describe(int value) {\n  if (value > 0) {\n    return value + 1;\n  }\n  return value - 1;\n}\n";
 const EXCLUDED_DIRECTORY: &str = "vendor";
 const EXCLUDED_DIRECTORY_CONFIG: &str = "[defaults]\nexclude = [\"vendor/**\"]\n";
 const MALFORMED_MANIFEST: &str = "[project\nflavor = \n";
@@ -332,6 +335,23 @@ fn explicit_project_flavor_overrides_the_file_extension() -> Result<()> {
     }
     let json = scan_flavor_root(&root, tmp.path())?;
     assert_flavor_report(&json, PYTHON_FILES, DEFAULT_LANGUAGE, true)
+}
+
+/// Osprey's TypeScript and Dart flavors are read by those languages' grammars.
+#[test]
+fn project_flavor_accepts_every_flavor_the_compiler_does() -> Result<()> {
+    for (flavor, source) in [("typescript", TYPESCRIPT_SOURCE), ("dart", DART_SOURCE)] {
+        let manifest = format!(
+            "[project]\npython_sources = [\"alpha.py\", \"beta.py\"]\nflavor = \"{flavor}\"\n"
+        );
+        let (tmp, root) = seeded_with_manifest(PROJECT_FIXTURE, None, manifest)?;
+        for file in PYTHON_FILES {
+            fs::write(root.join(file), source)?;
+        }
+        let json = scan_flavor_root(&root, tmp.path())?;
+        assert_only_flavor_pair(&json, PYTHON_FILES, flavor, "one selected pair")?;
+    }
+    Ok(())
 }
 
 #[test]

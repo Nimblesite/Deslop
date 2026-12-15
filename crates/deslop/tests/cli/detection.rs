@@ -19,6 +19,8 @@ mod data_rows;
 mod edited_copies;
 #[path = "detection/osprey.rs"]
 mod osprey;
+#[path = "detection/osprey_disciplines.rs"]
+mod osprey_disciplines;
 #[path = "detection/osprey_flavors.rs"]
 mod osprey_flavors;
 #[path = "detection/osprey_fold.rs"]
