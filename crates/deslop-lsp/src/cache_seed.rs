@@ -44,13 +44,21 @@ pub(crate) fn spawn_refresh(task: RefreshTask) {
 }
 
 /// Publishes the cold pass result after background initialization returns,
-/// and says whether it was installed.
+/// and says whether the session now has a pipeline. A failure counts only
+/// while there is none: a scan that a manual refresh has overtaken cannot
+/// spoil the results that refresh delivered ([LIVE-CACHE-SEED]).
 async fn finish_refresh(
     task: &RefreshTask,
     result: Result<(PipelineSession, deslop_core::Report), LiveError>,
 ) -> bool {
+    let overtaken = !task.session.lock().await.is_seed_only();
     let installed = match result {
         Ok((pipeline, report)) => commit_refresh(task, pipeline, report).await,
+        Err(error) if overtaken => {
+            tracing::warn!(%error, "overtaken first scan failed");
+            settle_idle(task).await;
+            Ok(())
+        }
         Err(error) => Err(error),
     };
     if let Err(error) = &installed {
@@ -139,7 +147,8 @@ async fn initialise_in_background(
 
 /// Installs the freshly-built pipeline on the session, computes the
 /// delta, retains the previous snapshot, and pushes the report-changed
-/// + state notifications.
+/// and state notifications. A scan that a manual refresh has overtaken only
+/// settles the state: the installed report is newer ([LIVE-CACHE-SEED]).
 async fn commit_refresh(
     task: &RefreshTask,
     pipeline: PipelineSession,
@@ -147,6 +156,11 @@ async fn commit_refresh(
 ) -> Result<(), LiveError> {
     let installed = {
         let mut guard = task.session.lock().await;
+        if !guard.is_seed_only() {
+            drop(guard);
+            settle_idle(task).await;
+            return Ok(());
+        }
         let previous_generation = guard.generation();
         let previous_report = guard.report();
         guard.install_pipeline(pipeline, report).map(|_previous| {
@@ -181,13 +195,26 @@ async fn commit_refresh(
         .send_notification::<ReportChangedLspNotification>(notification)
         .await;
     // [LIVE-CACHE-SEED-READINESS] Installation and deferred replay are complete.
-    publish_state(&task.client, &task.startup_state, AnalysisState::Idle).await;
+    settle_idle(task).await;
     Ok(())
 }
 
-/// Wakes first-report readers with the same error the editor sees.
+/// Ends the startup pass: the session holds usable results.
+async fn settle_idle(task: &RefreshTask) {
+    publish_state(&task.client, &task.startup_state, AnalysisState::Idle).await;
+}
+
+/// Wakes first-report readers with the same error the editor sees, unless the
+/// pass installed its report and only the changes queued behind it failed:
+/// that report is usable, and the next change runs them again.
 async fn fail_refresh(task: &RefreshTask, error: &LiveError) {
-    task.service.finish_first_report(Err(error.to_string()));
+    let unusable = task.session.lock().await.is_seed_only();
+    let outcome = if unusable {
+        Err(error.to_string())
+    } else {
+        Ok(())
+    };
+    task.service.finish_first_report(outcome);
     report_refresh_error(&task.client, &task.startup_state, error).await;
 }
 

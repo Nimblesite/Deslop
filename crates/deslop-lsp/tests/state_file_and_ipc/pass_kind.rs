@@ -69,13 +69,18 @@ fn wait_errored(stdout: &mut BufReader<ChildStdout>, step: &str) -> Result<()> {
     }
 }
 
-/// Asserts the next state announces a scan from scratch.
+/// Waits for the next pass to be announced and asserts it is a scan from
+/// scratch. `initialized` repeats the current state, so the failure already
+/// seen can arrive a second time first ([LIVE-PASS-KIND]).
 fn assert_full_scan(stdout: &mut BufReader<ChildStdout>, step: &str) -> Result<()> {
-    let running = next_state(stdout)?;
+    let mut state = next_state(stdout)?;
+    while at(&state, "state").as_str() == Some(ERRORED) {
+        state = next_state(stdout)?;
+    }
     ensure!(
-        at(&running, "state").as_str() == Some(RUNNING)
-            && at(&running, "pass").as_str() == Some(FULL_SCAN_PASS),
-        "{step}: saving the config must start the first scan again: {running}"
+        at(&state, "state").as_str() == Some(RUNNING)
+            && at(&state, "pass").as_str() == Some(FULL_SCAN_PASS),
+        "{step}: saving the config must start the first scan again: {state}"
     );
     Ok(())
 }

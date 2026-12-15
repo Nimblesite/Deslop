@@ -4,6 +4,7 @@ use super::*;
 
 const QUEUED_PATH: &str = "Queued.cs";
 const EMPTY_SOURCE: &str = "";
+const FIXTURE_FILE_COUNT: usize = 2;
 const ADDED_FILE_COUNT: usize = 1;
 const FAILURE_MESSAGE: &str = "cold startup failed";
 const CONFIG_FILE: &str = ".deslop.toml";
@@ -212,5 +213,50 @@ async fn saving_the_config_restarts_a_failed_first_scan_once() -> TestResult {
         !restart_after_config_change(task).await,
         "an installed session has nothing to restart"
     );
+    Ok(())
+}
+
+/// [LIVE-CACHE-SEED] A manual refresh can finish while the first scan is still
+/// running. The older scan then has nothing to add: installing it would put
+/// back files as they were before the refresh and lose every later save.
+#[tokio::test]
+async fn a_first_scan_overtaken_by_a_refresh_never_replaces_newer_results() -> TestResult {
+    let root = tempfile::tempdir()?;
+    let startup = new_startup_state(startup_pass(AnalysisPass::FullScan));
+    let mut fixture = refresh_fixture(root.path(), Arc::clone(&startup))?;
+    let (task, socket) = (&fixture.task, &mut fixture.socket);
+    let overtaken = initialise_in_background(task).await;
+
+    let refreshed = crate::commands::run_full_refresh(&task.service).await?;
+    assert!(refreshed.recovered, "the refresh supplied the first report");
+    let saved = root.path().join(QUEUED_PATH);
+    std::fs::write(&saved, EMPTY_SOURCE)?;
+    let _delta = task.session.lock().await.apply_changes(&[saved])?;
+    let (generation, report) = {
+        let guard = task.session.lock().await;
+        (guard.generation(), guard.report())
+    };
+
+    let failed = LiveError::SchedulerBusy {
+        message: FAILURE_MESSAGE.to_owned(),
+    };
+    assert!(finish_refresh(task, Err(failed)).await);
+    let _idle = state_frame(socket, IDLE_STATE, "its failure spoils nothing").await?;
+    assert_eq!(task.service.first_report_status(), Some(Ok(())));
+
+    assert!(finish_refresh(task, overtaken).await);
+    let _idle = state_frame(socket, IDLE_STATE, "the overtaken scan still settles").await?;
+    let guard = task.session.lock().await;
+    assert_eq!(
+        guard.generation(),
+        generation,
+        "nothing newer was published"
+    );
+    assert!(
+        Arc::ptr_eq(&guard.report(), &report),
+        "the newer report stays"
+    );
+    drop(guard);
+    assert_eq!(report.files_analysed, FIXTURE_FILE_COUNT + ADDED_FILE_COUNT);
     Ok(())
 }

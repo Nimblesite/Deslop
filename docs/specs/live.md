@@ -343,7 +343,7 @@ The session reads `.deslop.toml` when the cold scan starts, but the watcher only
 
 The server therefore snapshots the bytes of every watched config path (`ConfigBaseline`) **before** the session reads them. The watcher attaches first and diffs second: any path whose bytes were created, rewritten or deleted since the snapshot is delivered to the scheduler exactly as a live edit would be, and [LIVE-CONFIG-LIVE] rescopes the corpus and publishes a new generation. An edit after the diff raises a real event, so nothing falls between the two. A cache-seeded startup needs no extra step: its watcher attaches before the cold pass reads the config, and edits during that pass are queued and replayed on install ([LIVE-CACHE-SEED]).
 
-A config that cannot be read when the server starts fails the first scan, and the failure names the file. The server keeps watching it: each later save starts the first scan again, so fixing the file brings the results up without restarting the editor. Pinned by `a_config_broken_at_startup_recovers_when_it_is_fixed` in `crates/deslop-lsp/tests/state_file_and_ipc/pass_kind.rs`.
+A config that cannot be read when the server starts fails the first scan, and the failure names the file. The server keeps watching it: each later save starts the first scan again, so fixing the file brings the results up without restarting the editor. A manual refresh that finishes while the first scan is still running wins: the older scan's result is discarded, so saves made since the refresh are never lost. Pinned by `a_config_broken_at_startup_recovers_when_it_is_fixed` in `crates/deslop-lsp/tests/state_file_and_ipc/pass_kind.rs`.
 
 ### [LIVE-DELTA] Report deltas
 
@@ -390,6 +390,7 @@ The `live` module exposes the `LiveApi` trait. The LSP holds a `LiveApi` impl an
 | `report/delta` | `{ since_generation: u64 }` | `ReportDelta \| null` | Pull changes since a known generation. |
 | `report/forFile` | `{ path }` | `FileReport` | Clusters touching this file. |
 | `report/forRange` | `{ path, start_byte, end_byte }` | `Vec<ReportCluster>` | Clusters overlapping the byte range. |
+| `report/hiddenCount` | `HiddenCountParams` | `HiddenCountResult` | How many hidden clusters match one `duplicates` query. Until the first pass installs, a session opened from saved results only knows the repository-wide count and returns that. |
 | `cluster/byId` | `{ id }` | `ReportCluster` | Fetch by stable id. |
 | `pair/compare` | `{ left: { path, start_byte, end_byte }, right: { path, start_byte, end_byte } }` | `PairComparison` | Recompute and return admission evidence for exactly the two named occurrences; never infer endpoints from a cluster. |
 | `duplicates/findSimilar` | `{ path, start_byte, end_byte }` or `{ snippet, language }` | `Vec<ReportCluster>` | Parse + fingerprint + LSH + embedding against the live index. No cache mutation. |
@@ -465,6 +466,7 @@ The MCP resolves the endpoint per call: try the Unix socket where the platform h
 | `report/schemaDoc` | `schema-doc` |
 | `report/forFile` | `duplicates { path, … }` |
 | `report/forRange` | `duplicates { path, start_byte, end_byte, … }` |
+| `report/hiddenCount` | `duplicates`, `rescan` |
 | `cluster/byId` | `cluster-by-id` |
 | `pair/compare` | `compare-pair` |
 | `session/config` | `session` |

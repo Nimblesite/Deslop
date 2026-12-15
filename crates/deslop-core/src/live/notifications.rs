@@ -44,5 +44,15 @@ pub fn run_beside_readers<T>(pass: impl FnOnce() -> T) -> T {
     }
 }
 
+/// The state a finished pass leaves behind: `idle`, or the failure it hit.
+pub fn pass_ended<T, E: std::fmt::Display>(outcome: &Result<T, E>) -> AnalysisState {
+    outcome
+        .as_ref()
+        .err()
+        .map_or(AnalysisState::Idle, |error| AnalysisState::Errored {
+            message: error.to_string(),
+        })
+}
+
 #[cfg(test)]
 mod tests;

@@ -3,10 +3,7 @@
 use tokio::sync::broadcast;
 
 use super::{
-    super::{
-        notifications::{broadcast_state, run_beside_readers, StateSender},
-        wire::AnalysisState,
-    },
+    super::notifications::{broadcast_state, pass_ended, run_beside_readers, StateSender},
     watch, AnalysisSession, Arc, BTreeMap, LiveService, Mutex,
 };
 
@@ -63,14 +60,7 @@ impl LiveService {
             session.running_state(started_at_ms, None),
         );
         let outcome = run_beside_readers(|| pass(session));
-        let settled =
-            outcome
-                .as_ref()
-                .err()
-                .map_or(AnalysisState::Idle, |error| AnalysisState::Errored {
-                    message: error.to_string(),
-                });
-        broadcast_state(&self.pass_states, settled);
+        broadcast_state(&self.pass_states, pass_ended(&outcome));
         outcome
     }
 
