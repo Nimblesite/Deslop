@@ -465,13 +465,15 @@ Every duplicated line counts once regardless of which admitted pair made it reac
 
 Content-evidence arithmetic (`A`, `R`, the asymptotic rename-evidence factor, and the routing floors) and duplicated mass are **derived or defect fixes**, not literature — their provenance rows in [FUSED-TUNING-LEVERS] say so.
 
-Every numeric constant above is a configurable default, never a hard-coded value — provenance in [FUSED-TUNING-LEVERS], surface in [exclusion.md](exclusion.md), migration in [accuracy.md](../plans/accuracy.md#tuning-levers-as-configuration--fused-tuning-levers).
+Every numeric constant above has a recorded provenance in [FUSED-TUNING-LEVERS]. What a user can set today is listed in [exclusion.md](exclusion.md); turning the rest into settings is planned in [accuracy.md](../plans/accuracy.md#tuning-levers-as-configuration--fused-tuning-levers).
 
 ### [FUSED-TUNING-LEVERS] Every threshold is a configuration item with a recorded provenance
 
+**Status: ⏳ Planned.** The keys below are compiled constants today: no config table, command-line flag or editor setting reads them. The settings that exist are in [EXCLUSION-CONFIG]. This section records each value's provenance and the rule the migration must meet.
+
 Every numeric cutoff for detection, admission, classification or suppression must have a named default and a `.deslop.toml` setting. Validate it at load and record its effective value in the report ([EXCLUSION-CONFIG], [CONFIG-TUNING-DECLARED]). Existing defaults are listed here; new classification defaults are listed separately in [CLONE-BUCKETS-THRESHOLDS](taxonomy.md#clone-buckets-thresholds-defaults-and-toml-settings) and require corpus validation. Rank actual clones using the unchanged mass formula.
 
-**Unhardcoding is behaviour-preserving.** A run with no `[tuning]` section, no `--tune` flag, and no editor override produces a byte-identical report to the pre-migration build on every fixture and every corpus repository. Changing a *default* is a separate change with its own failing test, its own provenance entry, and its own corpus measurement — widening one during the migration is how an unhardcoding refactor becomes an undetected recall loss.
+**Unhardcoding is behaviour-preserving.** A run that overrides nothing produces a byte-identical report to the pre-migration build on every fixture and every corpus repository. Changing a *default* is a separate change with its own failing test, its own provenance entry, and its own corpus measurement — widening one during the migration is how an unhardcoding refactor becomes an undetected recall loss.
 
 **Provenance is part of the spec.** A threshold with no recorded justification is an unfalsifiable claim, so each default carries one of four kinds: **literature** (a published operating point, cited by its [TECH-*] id), **defect** (an observed false positive or negative — it says what the value must *not* admit, which beats a curve; the open governing issues are listed in [accuracy.md](../plans/accuracy.md)), **derived** (follows from the fused algebra or another lever, with the derivation stated), or **unrecorded** (a tracked gap, not a resting state — each earns a citation, a defect, or a measured sweep).
 
@@ -513,7 +515,7 @@ Every numeric cutoff for detection, admission, classification or suppression mus
 
 The retired `suppression.embedding_mega_*` constants are not levers. They projected pair embedding evidence onto a closure component and then tried to repair admission after closure. That path is forbidden and must be deleted; a false embedding pair is rejected by endpoint-keyed admission guards before it can join a component.
 
-**Representation parameters** — `min_nodes` (30), `kgram_width` (5), `minhash_signature_len` (128), `lsh_bands` (32), `sibling_max_window_width` (8), `max_ast_depth` (500), `embedding_chars_per_token` (3) — are levers too, but they change what is hashed or dispatched, so they are cache-keyed ([CONFIG-TUNING-CACHE]) rather than free to vary per run.
+**Representation parameters** — `min_nodes` (30), `kgram_width` (5), `minhash_signature_len` (128), `lsh_bands` (32), `sibling_max_window_width` (8), `max_ast_depth` (500), `embedding_chars_per_token` (3) — are levers too, but they change what is hashed or dispatched, so each must be cache-keyed ([CONFIG-TUNING-CACHE]) before it can vary per run.
 
 **Not levers, and never configuration.** `MIN_REPORTABLE_MEMBERS = 2` (`cluster.rs:63`) is definitional — a cluster of one is not duplication. `HNSW_SEED` (`embedding/pairs.rs:31`) is determinism ([PIPELINE-DETERMINISM]); a configurable seed makes runs irreproducible. `F64_MAX_EXACT_INTEGER*` and `F64_TWO_POW_32` (`cluster.rs:388`–`393`) are IEEE-754 facts. `MAGIC` (`fpcache.rs:32`) and `MANIFEST_VERSION` (`version_contract.rs:10`) are format identity. Presentation and transport limits — `LIVE_WIRE_OCCURRENCE_CAP`, `SNIPPET_PREVIEW_LINES`, `CHANNEL_CAPACITY`, `BROADCAST_CAPACITY`, `MIN_CLUSTER_ID_PREFIX_LEN`, and the debouncer's `QUIET_MS` / `CAP_MS` — change what a surface shows or how promptly, never which clusters exist; if ever exposed they belong to a `[live]` or `[report]` section.
 
