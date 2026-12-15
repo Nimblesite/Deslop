@@ -65,11 +65,12 @@ async fn finish_refresh(
 async fn restart_after_config_change(task: &RefreshTask) -> bool {
     let changed = task.session.lock().await.config_changed();
     changed.notified().await;
-    let session = task.session.lock().await;
-    let failed = session.is_seed_only();
+    let mut session = task.session.lock().await;
+    let failed = session.restart_first_pass();
     let running = running_now(&session, None);
     drop(session);
     if failed {
+        task.service.restart_first_report();
         publish_state(&task.client, &task.startup_state, running).await;
     }
     failed

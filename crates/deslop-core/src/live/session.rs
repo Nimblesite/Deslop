@@ -218,13 +218,6 @@ impl AnalysisSession {
         &self.root
     }
 
-    /// The signal that a configuration file changed while no pass had installed
-    /// ([LIVE-CONFIG-STARTUP]).
-    #[must_use]
-    pub fn config_changed(&self) -> Arc<Notify> {
-        Arc::clone(&self.config_changed)
-    }
-
     /// [LIVE-CACHE-SEED] Returns `true` while the session is serving
     /// query results from the cached `live-report.json` and the
     /// background full pass has not yet committed its pipeline.

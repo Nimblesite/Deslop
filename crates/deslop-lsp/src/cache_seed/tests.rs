@@ -289,7 +289,7 @@ fn refresh_fixture(
     let (client, socket) = initialized_loopback_client();
     let (report_changed, report_changed_rx) = tokio::sync::broadcast::channel(8);
     let task = RefreshTask {
-        service: Arc::new(LiveService::new(Arc::clone(&session))),
+        service: Arc::new(LiveService::with_first_report(Arc::clone(&session), seeded)),
         session,
         client,
         root: root.to_path_buf(),

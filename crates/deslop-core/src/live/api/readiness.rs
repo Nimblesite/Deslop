@@ -97,6 +97,18 @@ impl LiveService {
         });
     }
 
+    /// [LIVE-CONFIG-STARTUP] Forgets a failed first scan when it starts again, so
+    /// readers hear that it is in progress. A usable report is never forgotten.
+    pub fn restart_first_report(&self) {
+        let _restarted = self.first_report.send_if_modified(|state| {
+            let failed = matches!(state, Some(Err(_)));
+            if failed {
+                *state = None;
+            }
+            failed
+        });
+    }
+
     /// Waits for a usable report, including one supplied by a valid seed.
     ///
     /// # Errors

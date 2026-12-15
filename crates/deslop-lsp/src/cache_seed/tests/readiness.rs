@@ -6,6 +6,9 @@ const QUEUED_PATH: &str = "Queued.cs";
 const EMPTY_SOURCE: &str = "";
 const ADDED_FILE_COUNT: usize = 1;
 const FAILURE_MESSAGE: &str = "cold startup failed";
+const CONFIG_FILE: &str = ".deslop.toml";
+const BROKEN_CONFIG: &str = "[threshold]\nmax_duplication_percent = 3.5%\n";
+const GENERATION_POINTER: &str = "/params/generation";
 const MESSAGE_POINTER: &str = "/params/message";
 
 /// Shared error boundary for the startup lifecycle fixture.
@@ -157,4 +160,57 @@ async fn cold_pass_remains_active_until_pending_changes_are_committed() -> TestR
     );
     assert!(installed, "the cold pass must install");
     committed
+}
+
+/// [LIVE-CONFIG-STARTUP] Saving a fixed config runs the failed first scan again
+/// exactly once: readers stop hearing the old failure while it runs, and the
+/// save that started it is not analysed a second time on top of its result.
+#[tokio::test]
+async fn saving_the_config_restarts_a_failed_first_scan_once() -> TestResult {
+    let root = tempfile::tempdir()?;
+    let config = root.path().join(CONFIG_FILE);
+    let startup = new_startup_state(startup_pass(AnalysisPass::FullScan));
+    let mut fixture = refresh_fixture(root.path(), Arc::clone(&startup))?;
+    let (task, socket) = (&fixture.task, &mut fixture.socket);
+    std::fs::write(&config, BROKEN_CONFIG)?;
+    let failure = initialise_in_background(task).await;
+    let message = failure.as_ref().err().map(ToString::to_string);
+    let message = message.ok_or("a broken config must fail the scan")?;
+    assert!(message.contains(CONFIG_FILE), "{message}");
+    assert!(!finish_refresh(task, failure).await);
+    assert_failure(socket, &message).await?;
+    assert_eq!(task.service.first_report_status(), Some(Err(message)));
+
+    std::fs::write(&config, EMPTY_SOURCE)?;
+    let _queued = task.session.lock().await.apply_changes(&[config])?;
+    assert!(restart_after_config_change(task).await);
+    let _running = state_frame(socket, RUNNING_STATE, "the retry is announced").await?;
+    assert_eq!(
+        task.service.first_report_status(),
+        None,
+        "in progress again"
+    );
+    assert!(matches!(
+        *startup.lock().await,
+        AnalysisState::Running { .. }
+    ));
+
+    let retried = initialise_in_background(task).await;
+    let (installed, report) =
+        tokio::join!(finish_refresh(task, retried), next_client_frame(socket));
+    assert!(installed, "the fixed config must install a report");
+    assert_eq!(
+        report?.pointer(GENERATION_POINTER).and_then(Value::as_u64),
+        Some(1),
+        "the save that started the scan must not trigger a second pass"
+    );
+    let _idle = state_frame(socket, IDLE_STATE, "the retry settles").await?;
+    assert_eq!(task.service.first_report_status(), Some(Ok(())));
+
+    task.session.lock().await.config_changed().notify_one();
+    assert!(
+        !restart_after_config_change(task).await,
+        "an installed session has nothing to restart"
+    );
+    Ok(())
 }
