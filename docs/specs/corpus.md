@@ -390,6 +390,7 @@ Every recorded result names the commit of the engine that produced it, in full, 
 - **Locally, `make test-corpus` ignores the file entirely** and fails on everything. Local runs stay honest.
 - **`make _test-corpus-ci` reads it** and fails only on checks *not* recorded — that is the regression gate, and it is what the scheduled workflow runs.
 - Adding an entry is admitting a defect shipped. Fixing it and deleting the entry is the only correct exit. Widening a ceiling or deleting an assertion to clear an entry is prohibited.
+- `_checks` describes exactly the checks the gates evaluate. A retired check leaves the file and the gate together, so the scorecard never counts a pass for a check that did not run. Pinned by `corpus_manifest_contract.rs`.
 - Check ids are rank-independent by construction: ranks move between runs while [PIPELINE-DETERMINISM] is unmet, so a rank-bearing key would churn the baseline into uselessness.
 
 ### [CORPUS-CI] Scheduled, never blocking

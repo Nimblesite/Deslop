@@ -28,7 +28,6 @@ pub const GATE_CHECKS: &[&str] = &[
     "precision",
     "boilerplate_rank",
     "data_table_rank",
-    "fused_bounded_max",
     "cluster_contract",
     "cluster_mass",
     "cluster_rank",

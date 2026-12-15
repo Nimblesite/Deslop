@@ -18,11 +18,7 @@
 
 use serde_json::Value;
 
-use crate::{corpus::Failure, report_field::ReportField};
-
-/// The check id a disagreement is recorded under, matching the key in
-/// `corpus/known-failures.json`.
-const DETERMINISM_CHECK: &str = "determinism";
+use crate::{corpus::Failure, corpus_judge::DETERMINISM_CHECK, report_field::ReportField};
 
 /// Report fields two scans of one corpus state are allowed to disagree
 /// on. `cache_stats` counts what the second run read from the first

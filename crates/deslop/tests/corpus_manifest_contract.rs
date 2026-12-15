@@ -13,11 +13,12 @@
 //! filter would have taken them anyway: `--skip corpus_` matched this file's
 //! whole target by its name alone (gh #412).
 
-use std::fs;
+use std::{collections::BTreeSet, fs};
 
 use anyhow::{Context, Result};
 use deslop_test_support::{
-    corpus::{describes_a_repository, file_stem, prose_field, repo_root},
+    corpus::{describes_a_repository, file_stem, prose_field, repo_root, KNOWN_FAILURES_PATH},
+    corpus_judge::{DETERMINISM_CHECKS, GATE_CHECKS, SCAN_CHECKS},
     read_json,
 };
 use serde_json::Value;
@@ -196,4 +197,55 @@ fn assert_valid_cluster_band(name: &str, manifest: &Value) {
         "{name}: `expect_clusters` must have a positive `min` no greater than `max`; without \
          a curated band, a repository-wide detection collapse or explosion passes silently"
     );
+}
+
+/// One keyed section of the known-failures baseline.
+fn baseline_section(name: &str) -> Result<serde_json::Map<String, Value>> {
+    let baseline: Value = read_json(&repo_root().join(KNOWN_FAILURES_PATH))?;
+    baseline
+        .get(name)
+        .and_then(Value::as_object)
+        .cloned()
+        .with_context(|| format!("the baseline carries {name}"))
+}
+
+/// Every check some corpus gate evaluates.
+fn evaluated_checks() -> BTreeSet<&'static str> {
+    [GATE_CHECKS, DETERMINISM_CHECKS, SCAN_CHECKS]
+        .concat()
+        .into_iter()
+        .collect()
+}
+
+/// [CORPUS-BASELINE] A description nothing evaluates promises accuracy cover
+/// that does not exist, and a check nobody describes cannot be read.
+#[test]
+fn the_baseline_describes_exactly_the_checks_the_gates_evaluate() -> Result<()> {
+    let described = baseline_section("_checks")?;
+    let named: BTreeSet<&str> = described.keys().map(String::as_str).collect();
+    assert_eq!(named, evaluated_checks(), "described against evaluated");
+    for (check, description) in &described {
+        let prose = description.as_str().unwrap_or_default().trim();
+        assert!(!prose.is_empty(), "{check} needs a description");
+    }
+    Ok(())
+}
+
+/// [CORPUS-BASELINE] A tracked failure names a check that runs and its issue.
+#[test]
+fn every_tracked_failure_names_a_real_check_and_its_issue() -> Result<()> {
+    let evaluated = evaluated_checks();
+    let issues = baseline_section("_issues")?;
+    for (repository, checks) in baseline_section("known_failures")? {
+        for check in checks.as_array().context("a list of check ids")? {
+            let id = check.as_str().context("a check id")?;
+            assert!(evaluated.contains(id), "{repository} tracks unknown {id}");
+            let issue = issues.get(&format!("{repository}/{id}"));
+            assert!(
+                issue.is_some_and(Value::is_u64),
+                "{repository}/{id} has no issue"
+            );
+        }
+    }
+    Ok(())
 }
