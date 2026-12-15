@@ -176,9 +176,10 @@ fn python_class(node: &Node<'_>, kind: &str, source: &[u8]) -> Option<&'static s
 fn osprey_class(node: &Node<'_>, kind: &str, source: &[u8]) -> Option<&'static str> {
     match kind {
         "fn" | "let" | "mut" | "if" | "else" | "match" | "effect" | "perform" | "handler"
-        | "return" | "resume" | "type" | "import" | "export" | "namespace" | "module"
-        | "static" | "mask" | "then" | "with" | "in" | "rec" | "and" | "of" | "await" | "spawn"
-        | "send" | "recv" | "select" | "kernel" => Some("keyword"),
+        | "handle" | "finally" | "return" | "resume" | "type" | "import" | "use" | "try"
+        | "extern" | "signature" | "opaque" | "as" | "where" | "yield" | "timeout" | "theorem"
+        | "uses" | "export" | "namespace" | "module" | "static" | "mask" | "with" | "in"
+        | "await" | "spawn" | "send" | "recv" | "select" | "kernel" => Some("keyword"),
         "doc_comment" | "inner_doc_comment" => Some("comment"),
         "escape_sequence" => Some("string"),
         "identifier" => identifier_class(node, source),

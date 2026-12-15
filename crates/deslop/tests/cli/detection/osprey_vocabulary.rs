@@ -1,5 +1,5 @@
 //! [FUSED-CONTENT-GATE-RENAME] [FUSED-SHARED-SUBTREE-CORE] Two Osprey effect
-//! handlers with one shape, eight renamed names, five kept names and no
+//! handlers with one shape, nine renamed names, five kept names and no
 //! surviving literal are a different vocabulary over one shape, not a copy.
 //! Neither the aligned pair nor a lopsided window of it may be reported; the
 //! verbatim pair beside them stays the only finding.

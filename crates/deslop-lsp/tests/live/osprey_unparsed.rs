@@ -33,7 +33,7 @@ const BROKEN_FILE: &str = "alpha.ospml";
 const PEER_FILE: &str = "beta.ospml";
 const THIRD_COPY: &str = "gamma.ospml";
 const ML_LANGUAGE: &str = "osprey-ml";
-const MALFORMED_ML: &str = "describe value =\n    if value > then\n        value +\n";
+const MALFORMED_ML: &str = "describe value =\n    if value > =>\n        value +\n";
 const ML_PARSE_ERROR: &str = "tree-sitter failed to produce a parse tree for osprey-ml";
 const DEEP_FILE: &str = "deep.py";
 const DEEP_NESTING: usize = 700;

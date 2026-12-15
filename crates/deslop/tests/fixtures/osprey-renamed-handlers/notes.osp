@@ -1,9 +1,9 @@
 /// Persist a note through the chosen capability.
-effect Notes { store: fn(string, string) -> Result<int, Error> }
-fn saveNote(name: string, content: string) = match perform Notes.store(name, content) {
-    Success size => if size > 1 { "Stored" } else { "Blank" }
-    Error { detail } => "Again"
+effect Notes { store: fn(string, string) -> Result<int, string> }
+fn saveNote(name: string, content: string) -> string = {
+    let size = perform Notes.store(name, content) ?: 3
+    if size > 5 { "Stored" } else { "Blank" }
 }
 let disconnected = handler Notes {
-    store name content => Error { detail: "unavailable" }
+    store _title _entry => Error { message: "unavailable" }
 }

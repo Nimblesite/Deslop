@@ -47,10 +47,10 @@ const FULL_SCORE = 1;
 const REPORT_TIMEOUT_MS = 30_000;
 // The handler files' retained extents: drafts' `//!` line comment is not part of
 // its first declaration (byte 51 on), notes' `///` doc comment is (byte 0 on).
-const DRAFTS_WHOLE: PairEndpoint = { path: HANDLER_LEFT, start_byte: 51, end_byte: 380 };
-const NOTES_WHOLE: PairEndpoint = { path: HANDLER_RIGHT, start_byte: 0, end_byte: 393 };
+const DRAFTS_WHOLE: PairEndpoint = { path: HANDLER_LEFT, start_byte: 51, end_byte: 360 };
+const NOTES_WHOLE: PairEndpoint = { path: HANDLER_RIGHT, start_byte: 0, end_byte: 372 };
 // notes' effect + function, without its `let disconnected = handler …`.
-const NOTES_WITHOUT_HANDLER: PairEndpoint = { path: HANDLER_RIGHT, start_byte: 0, end_byte: 298 };
+const NOTES_WITHOUT_HANDLER: PairEndpoint = { path: HANDLER_RIGHT, start_byte: 0, end_byte: 275 };
 // Literals that differ between the two handler copies; the diff must show both sides of each.
 const DRAFTS_ONLY_TEXT = ["saveDraft", "\"offline\""];
 const NOTES_ONLY_TEXT = ["saveNote", "\"unavailable\""];
