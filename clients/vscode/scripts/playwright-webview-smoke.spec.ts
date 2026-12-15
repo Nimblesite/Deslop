@@ -87,8 +87,8 @@ const PATH_FILTER_CASES: ReadonlyArray<readonly [string, readonly string[]]> = [
   ["nowhere.rs", []],
 ];
 const LAST_CLUSTER_INDEX = 2;
-const RUNNING_STATE = { kind: "analysis/state", state: { state: "running", started_at_ms: 1 } };
-const ERRORED_STATE = { kind: "analysis/state", state: { state: "errored", message: "engine restarting" } };
+const RUNNING_STATE = { kind: "scan/state", state: { kind: "fullScan" } };
+const ERRORED_STATE = { kind: "scan/state", state: { kind: "failed", message: "engine restarting" } };
 
 /** One order the host can deliver a cluster panel's first messages in. */
 interface LoadingOrder {

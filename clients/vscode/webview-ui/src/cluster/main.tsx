@@ -1,7 +1,7 @@
 import { useEffect } from "preact/hooks";
 import {
-  analysisState, clusterLoading, clusters, focusedOccurrenceIndex, pickedOccurrence, post,
-  mountApp, selectedCluster, selectedClusterId, severityByClusterId, shortcutHelpExpanded,
+  clusterLoading, clusters, focusedOccurrenceIndex, pickedOccurrence, post,
+  mountApp, scanState, selectedCluster, selectedClusterId, severityByClusterId, shortcutHelpExpanded,
 } from "../store";
 import { KIND_COLOR } from "../theme";
 import { ClusterBadge } from "../components/ClusterBadge";
@@ -36,7 +36,7 @@ function ClusterApp() {
   }, []);
   if (clusterLoading.value) return <ClusterLoading />;
   if (!cluster) return <main class="cluster-panel"><p>No cluster selected.</p></main>;
-  return <main class="cluster-panel" style={{ opacity: analysisState.value.state === "errored" ? 0.5 : 1 }}>
+  return <main class="cluster-panel" style={{ opacity: scanState.value.kind === "failed" ? 0.5 : 1 }}>
     <ClusterHeader cluster={cluster} />
     <OccurrenceList cluster={cluster} focusedIndex={focusedIndexFor(cluster)} accent={KIND_COLOR[cluster.kind]} />
     <ClusterNavigation /><HotkeyHelp />
