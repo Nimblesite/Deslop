@@ -18,13 +18,13 @@ lang: zh
 
 先阅读仓库指令和 `.deslop.toml`，确认绝对根目录。调用一次 `session {}` 并核实 `root`，再从 `duplicates {"detail":"summary","limit":5}` 开始。省略 `kinds` 时继承 `[total] include`，默认是 `identical` 和 `nearly_identical`；响应的 `filters.kinds` 给出实际选择。使用 `kinds:["identical"]` 只看完全相同的副本，显式数组只覆盖本次调用，`[]` 不选择任何簇。无效种类会报错。先检查已安装工具的版本和 `tools/list`，旧版本可能没有这些参数。
 
-用路径缩小范围，再用 `cluster-by-id` 读取成员并检查源码。`path_contains` 可以匹配任意成员，概览里的第一个成员可能在别处。添加代码前调用 `find-similar`，同时检查 `clusters` 和 `existing`；后者是没有簇种类的单次出现，不受 `kinds` 过滤。修改后运行项目测试并重新查询路径。实时索引会自动刷新，`rescan` 仅用于怀疑监听器落后时恢复。`merge-plan` 是可选的，不支持该语言或返回 `ai_or_human` 时依据源码和测试重构，不要反复重试。
+用 `path` 或 `path_contains` 缩小范围：启用 `path_contains` 时，概览里的 `first_occurrence` 优先返回匹配该路径的第一个成员，且 `clusters_hidden` 只统计符合当前过滤与范围条件的隐藏克隆簇。再用 `cluster-by-id` 读取全部成员并检查源码。添加代码前调用 `find-similar`，同时检查 `clusters` 和 `existing`；后者是没有簇种类的单次出现，不受 `kinds` 过滤。修改后运行项目测试并重新查询路径。实时索引会自动刷新，`rescan` 仅用于怀疑监听器落后时恢复。`merge-plan` 是可选的，不支持该语言或返回 `ai_or_human` 时依据源码和测试重构，不要反复重试。
 
 **MCP 不正常时先读已有 JSON。** 检查 `.deslop/deslop-report.json`、项目自定义 `--output` 路径，以及 `.deslop/cache/live-report.json`。直接用 JSON 解析器读取，不必重新渲染。记下文件位置和 `tool_version`，修改前核实当前源码路径和字节范围。磁盘快照可能早于编辑，重新渲染不会刷新分析；空结果或失败工具不能证明没有重复。
 
 没有可用报告或报告过旧时，从仓库根目录运行配套 CLI：macOS/Linux 用 `"$DESLOP" . --notext --nohtml --no-color`，PowerShell 用 `& $deslop . --notext --nohtml --no-color`。JSON 写到 `.deslop/deslop-report.json`；`--output <prefix>` 改为 `<prefix>.json`。缓存默认开启，后续运行复用内容未变的解析结果；不要加 `--no-incremental` 或删除缓存。若 `.deslop.toml` 设置了 `[analysis] incremental = false`，应遵守并说明，不能偷偷覆盖。保持根目录、配置、二进制版本和嵌入策略一致。磁盘报告不能查询尚未写入的片段；先阅读已有源码，再用缓存扫描验证修改。
 
-过滤后的 `total_clusters` 与整个仓库的 `metrics` 不是同一范围。用 `page.next_offset` 继续读取，直到 `has_more` 为 false；出现 `truncated` 或 `occurrences_truncated` 时继续读取遗漏成员。若字节上限导致零行，不要重复无法前进的游标，应减小概览请求并关闭逐文件指标。不要把不同版本、配置或范围的百分比直接作比较。
+过滤后的 `total_clusters` 与 `clusters_hidden` 都只描述当前查询，与整个仓库的 `metrics` 不是同一范围。用 `page.next_offset` 继续读取，直到 `has_more` 为 false；出现 `truncated` 或 `occurrences_truncated` 时继续读取遗漏成员。若字节上限导致零行，不要重复无法前进的游标，应减小概览请求并关闭逐文件指标。不要把不同版本、配置或范围的百分比直接作比较。
 
 本页面向编码智能体，介绍工具连接、缓存和安全去重。先检查工具版本与 `tools/list`；旧版本可能不支持这里的全部参数。为 MCP 客户端做连接设置的人类请看[AI 智能体](/zh/docs/ai-integration/)。
 
@@ -100,7 +100,7 @@ MCP 的每个回答都来自编辑器的实时分析，并随文件变化而更�
 | 工具 | 用途 |
 | --- | --- |
 | `find-similar` | **写代码之前**询问是否已有等价代码。传入 `snippet` 和 `language`，或 `path` 加 `start_byte` 和 `end_byte`。同时读取 `clusters` 与 `existing`：后者列出片段代码已在簇之外出现过一次的位置。`clusters` 为空而 `existing` 非空，意味着你正要制造一个重复。 |
-| `duplicates` | 按严重程度从高到低列出簇。用 `path`（及 `start_byte`/`end_byte`）限定范围；用 `languages`、`path_contains`、`severities` 或 `min_size` 过滤。每页默认 5 个簇；概览时用 `detail: "summary"` 加较大的 `limit`，并用 `offset` 翻页，直到 `offset + returned >= total_clusters`。 |
+| `duplicates` | 按影响从高到低列出簇。用 `path`（及 `start_byte`/`end_byte`）限定范围；用 `kinds`、`languages`、`path_contains`、`severities` 或 `min_size` 过滤。先用较小的 `detail: "summary"` 页面，再用 `offset` 翻页，直到读完所有匹配簇。 |
 | `cluster-by-id` | 修改某个簇之前获取它的全部出现位置。每页 100 个，用 `offset` 翻页。 |
 | `merge-plan` | 手动编辑前，获取合并某个簇的只读计划，其中包含 `WorkspaceEdit`。 |
 | `compare-pair` | 获取引擎对两个指定出现位置的证据。簇本身不携带配对测量值。 |
@@ -121,7 +121,7 @@ MCP 的每个回答都来自编辑器的实时分析，并随文件变化而更�
 | 没有 Deslop 工具，或连接失败 | MCP 客户端未配置，或服务器未启动。 | 使用 CLI，并告知用户 MCP 服务器未连接。 |
 | `LspNotRunning` | 没有为该文件夹运行的编辑器引擎。错误中会写明尝试过的端点。 | 确认编辑器打开的是这个仓库，且 MCP 服务器的 `--root` 是同一文件夹。在此期间使用 CLI。 |
 | 错误中出现两个不同的 Deslop 版本 | `deslop-mcp` 与 `deslop-lsp` 来自不同构建。 | 使用 CLI。请用户重装扩展，并让 MCP 客户端指向扩展内的二进制。 |
-| 仍在分析中，或结果没有反映你的编辑 | 分析尚未跟上。 | 用你修改过的 `paths` 调用 `rescan`。仍然落后就改用 CLI。 |
+| 仍在分析中，或结果没有反映你的编辑 | 初始冷启动扫描仍在进行（会返回进度并提示重试），或增量更新尚未跟上。 | 冷启动期间稍候重试；编辑后结果滞后时，用修改过的 `paths` 调用 `rescan`。仍然落后就改用 CLI。 |
 | 结果与你读到的代码矛盾，例如明明看到复制的代码却没有匹配 | 可能是准确性缺陷。 | 用 CLI 核实，并把差异连同簇 ID 或片段报告给用户。 |
 
 <span id="cli-fallback"></span>
