@@ -15,6 +15,9 @@ use serde::{Deserialize, Serialize};
 pub struct CheckOutcome {
     /// Every check id the test ran, in the order it ran them.
     pub evaluated: Vec<String>,
+    /// Checks the manifest curates nothing for. They judged nothing, so they
+    /// are neither passed nor failed.
+    pub unasserted: Vec<String>,
     /// Whether the manifest curates any accuracy claim at all. False means the
     /// run checked scope and resource ceilings only, so a pass there says
     /// nothing about whether detection on the repository is correct.

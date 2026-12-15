@@ -214,17 +214,24 @@ fn absolute_path_leaves_absolute_untouched_and_joins_relative() {
 }
 
 #[test]
-fn occurrence_matches_path_handles_relative_absolute_skew() {
-    let absolute = Path::new("/ws/src/Alpha.cs");
-    let relative_occ = occurrence("src/Alpha.cs", 0, 1);
-    assert!(occurrence_matches_path(&relative_occ, absolute));
-    let absolute_occ = occurrence("/ws/src/Alpha.cs", 0, 1);
-    assert!(occurrence_matches_path(
-        &absolute_occ,
-        Path::new("src/Alpha.cs")
-    ));
-    let unrelated = occurrence("Gamma.cs", 0, 1);
-    assert!(!occurrence_matches_path(&unrelated, Path::new("Delta.cs")));
+fn occurrence_matches_path_compares_whole_paths_under_the_workspace() {
+    let workspace = Path::new("/ws");
+    let file = Path::new("src/Alpha.cs");
+    for (occurrence_path, matches) in [
+        ("src/Alpha.cs", true),
+        ("/ws/src/Alpha.cs", true),
+        ("Alpha.cs", false),
+        ("lib/src/Alpha.cs", false),
+        ("/other/src/Alpha.cs", false),
+        ("src/Gamma.cs", false),
+    ] {
+        assert_eq!(
+            occurrence_matches_path(&occurrence(occurrence_path, 0, 1), file, workspace),
+            matches,
+            "{occurrence_path} against {}",
+            file.display()
+        );
+    }
 }
 
 #[test]

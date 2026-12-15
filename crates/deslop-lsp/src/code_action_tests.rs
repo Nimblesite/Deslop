@@ -138,7 +138,7 @@ fn clustered_fixture(
     let path = dir.path().join(name);
     fs::write(&path, &source)?;
     let uri = crate::backend::path_to_uri(&path).ok_or_else(|| anyhow!("absolute fixture path"))?;
-    let report = report_with_cluster(&path, spans_of(&source)?);
+    let report = report_with_cluster(Path::new(name), spans_of(&source)?);
     Ok(Fixture {
         dir,
         path,

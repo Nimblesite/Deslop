@@ -27,7 +27,6 @@ export const ERROR_ICON_ID = "error";
 
 export const BUSY_STATUS_KIND: StatusKind = "busy";
 export const ERROR_STATUS_KIND: StatusKind = "error";
-export const INFO_STATUS_KIND: StatusKind = "info";
 
 export const STARTING_LABEL = "Starting…";
 export const FULL_SCAN_LABEL = "Scanning workspace…";

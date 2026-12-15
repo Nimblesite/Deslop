@@ -2,6 +2,7 @@
 // and pure path helpers.
 
 import * as assert from "node:assert/strict";
+import * as nodePath from "node:path";
 import * as vscode from "vscode";
 import { StatusBar, sameFile, shortPath } from "../../commands/statusBar";
 import { ReportStore } from "../../reportStore";
@@ -19,6 +20,9 @@ import {
   THREE_CHANGED_FILES,
 } from "./scan-state.helpers";
 
+const ROOT_FILE = "Invoice.cs";
+const NESTED_FILE = "billing/Invoice.cs";
+const OTHER_FILE = "Order.cs";
 const CLOSE_ALL_EDITORS = "workbench.action.closeAllEditors";
 const RETIRED_ANALYSING_METHOD = "setAnalysing";
 const EXPECTED_READY_TEXT = "dedup · 1 findings · #1=Alpha.cs · embed=off";
@@ -100,10 +104,40 @@ suite("statusBar ([VSIX-STATUS-BAR] [VSIX-SCAN-STATE-ACCEPTANCE])", () => {
     }
   });
 
-  test("sameFile compares exact + suffix forms", () => {
-    assert.equal(sameFile("/a/b/file.cs", "/a/b/file.cs"), true);
-    assert.equal(sameFile("/a/b/file.cs", "file.cs"), true);
-    assert.equal(sameFile("/a/b/file.cs", "/x/file.cs"), false);
+  test("[LIVE-FILE-LOOKUP] sameFile answers for one file, never for a namesake", () => {
+    const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    assert.ok(root, "path lookups need the fixture workspace");
+    const cases: readonly (readonly [string, string, boolean])[] = [
+      [ROOT_FILE, ROOT_FILE, true],
+      [nodePath.join(root, ROOT_FILE), ROOT_FILE, true],
+      [nodePath.join(root, NESTED_FILE), NESTED_FILE, true],
+      [nodePath.join(root, NESTED_FILE), ROOT_FILE, false],
+      [NESTED_FILE, ROOT_FILE, false],
+      [`/elsewhere/${ROOT_FILE}`, ROOT_FILE, false],
+      [`My${ROOT_FILE}`, ROOT_FILE, false],
+    ];
+    for (const [left, right, same] of cases) {
+      assert.equal(sameFile(left, right), same, `${left} against ${right}`);
+      assert.equal(sameFile(right, left), same, `${right} against ${left}`);
+    }
+  });
+
+  test("[LIVE-FILE-LOOKUP] an unsaved edit hides only its own file, not a namesake", () => {
+    const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    assert.ok(root, "path lookups need the fixture workspace");
+    const store = new ReportStore();
+    const paths = [ROOT_FILE, NESTED_FILE, OTHER_FILE];
+    const cluster = wireCluster({ id: "namesakes", occurrences: paths.map((path) => occurrence(path, 0, 1)) });
+    store.setSnapshot({ ...report(), clusters: [cluster] }, 1);
+    const visible = (): string[] =>
+      store.current.visibleReport?.clusters.flatMap((item) => item.occurrences.map(({ path }) => path)) ?? [];
+    assert.deepEqual(visible(), paths);
+    store.markFileDirty(nodePath.join(root, NESTED_FILE), 1);
+    assert.deepEqual(visible(), [ROOT_FILE, OTHER_FILE], "the root namesake stays visible");
+    assert.equal(store.isFileDirty(NESTED_FILE), true);
+    assert.equal(store.isFileDirty(ROOT_FILE), false);
+    store.clearFileDirty(NESTED_FILE);
+    assert.deepEqual(visible(), paths, "saving restores the edited file");
   });
 
   test("shortPath strips everything before the last separator", () => {

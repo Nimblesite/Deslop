@@ -27,8 +27,10 @@ use hidden::{
 };
 pub use hidden_meta::{
     count_matching_hidden, effective_duplicate_filters, matches_duplicate_filter_fields,
-    occurrence_path_matches, ranges_overlap, HiddenClusterMeta, HiddenOccurrence,
+    ranges_overlap, HiddenClusterMeta, HiddenOccurrence,
 };
+
+pub use crate::report_render::report_path;
 
 /// The render-stage parse cache, re-exported where [`ReportInputs`]
 /// carries it ([CLONE-NOISE-REPARSE-CACHE]).

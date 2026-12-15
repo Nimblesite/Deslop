@@ -143,12 +143,6 @@ impl HostLoad {
             logical_cores: std::thread::available_parallelism().map_or(1, usize::from),
         }
     }
-
-    /// More runnable work than cores: every timing taken now is contended.
-    #[must_use]
-    pub fn is_contended(self) -> bool {
-        self.one_minute > f64::from(u32::try_from(self.logical_cores).unwrap_or(u32::MAX))
-    }
 }
 
 /// Kills a measured scan's whole process tree once its deadline passes.

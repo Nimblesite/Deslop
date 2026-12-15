@@ -28,12 +28,6 @@ When a filter is active, the first root row states the active filter and offers 
 
 Top Offenders offers Clone Category, Folder, Language, File and No Grouping in one picker. Groups follow their worst member’s engine rank ([VSIX-TOP-OFFENDERS-SORT]); use the names in [CLONE-KIND-LABELS](taxonomy.md#clone-kind-labels-use-the-same-names-everywhere) and the informational handling in [CLONE-BUCKETS-STRUCTURAL-ONLY] in every mode. Omit empty groups. Preserve engine rank for clone rows; show informational match counts separately from clone counts.
 
-### [FACET-GROUP-BY-TYPE] Every clone category has a plain group title
-
-Grouping and facet surfaces title a category with the chip its category already carries, so one concept is spelled one way everywhere. The logic category carries no chip — it is the ordinary case, not a special one — and titles as `Code clones` rather than rendering an empty heading or leaking an enum name into the UI.
-
-The title is a property of the category, resolved once by `CloneCategory::group_title`, so the tree, the webview facet list and the HTML report cannot title the same category three ways. This is orthogonal to [FACET-GROUP-BY-KIND]: kind is how strongly two occurrences match, category is what sort of code they are.
-
 ### [FACET-REPORT-WEBVIEW] Full-report webview filters
 
 The full-report webview filters by diagnostic severity, kind and path. It preserves engine ordering and applies [CLONE-BUCKETS-STRUCTURAL-ONLY] to informational findings. Filtering never changes reported totals.

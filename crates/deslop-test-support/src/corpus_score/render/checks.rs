@@ -19,10 +19,19 @@ fn outcome_cell(outcome: &CheckOutcome) -> String {
         " (ceilings only)"
     };
     format!(
-        "{}/{} pass{caveat}",
+        "{}/{} pass{}{caveat}",
         outcome.passed(),
-        outcome.evaluated.len()
+        outcome.evaluated.len(),
+        unasserted_note(outcome)
     )
+}
+
+/// How many checks had nothing curated to judge, when any did.
+fn unasserted_note(outcome: &CheckOutcome) -> String {
+    match outcome.unasserted.len() {
+        0 => String::new(),
+        count => format!(", {count} unasserted"),
+    }
 }
 
 /// A failure's check id, marked new or already tracked.
@@ -110,4 +119,5 @@ const CHECKS_INTRO: &str =
          and its resource ceilings. `known` failures are tracked in \
          `corpus/known-failures.json`; a `NEW` one is a regression. `ceilings only` means \
          the manifest curates no accuracy claim, so a pass there says nothing about whether \
-         detection is correct. `—` means the run evaluated none.";
+         detection is correct. An `unasserted` check had nothing \
+         curated to judge, so it neither passed nor failed. `—` means the run evaluated none.";

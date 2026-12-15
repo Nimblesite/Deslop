@@ -73,19 +73,26 @@ pub struct Record<'a> {
 pub fn check_outcome(
     repo: &str,
     evaluated: &[&str],
+    unasserted: &[&str],
     failures: &[Failure],
     baseline: &Baseline,
     accuracy_curated: bool,
 ) -> CheckOutcome {
     let known = baseline.known_for(repo);
     CheckOutcome {
-        evaluated: evaluated.iter().map(|check| (*check).to_owned()).collect(),
+        evaluated: owned(evaluated),
+        unasserted: owned(unasserted),
         accuracy_curated,
         failures: failures
             .iter()
             .map(|failure| recorded(failure, &known))
             .collect(),
     }
+}
+
+/// Check ids as a record stores them.
+fn owned(checks: &[&str]) -> Vec<String> {
+    checks.iter().map(|check| (*check).to_owned()).collect()
 }
 
 /// One failure as the scorecard records it.

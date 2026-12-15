@@ -165,6 +165,7 @@ fn checked_by(engine_id: &str, failures: Vec<CheckFailure>) -> BTreeMap<String, 
         evaluated: [PASSING_CHECK, TRACKED_CHECK, NEW_CHECK]
             .map(str::to_owned)
             .into(),
+        unasserted: Vec::new(),
         accuracy_curated: true,
         failures,
     };

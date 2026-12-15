@@ -74,7 +74,7 @@ fn write_checks(root: &Path, failed: bool, known: bool) -> Result<()> {
     write(
         root,
         CHECKS,
-        &json!({"evaluated": [CHECK], "accuracy_curated": true, "failures": failures}),
+        &json!({"evaluated": [CHECK], "unasserted": [], "accuracy_curated": true, "failures": failures}),
     )
 }
 
@@ -134,7 +134,7 @@ fn curated_checks_cannot_impersonate_accepted_judgments() -> Result<()> {
     for known in [true, false] {
         let failure = json!({"check": CHECK, "detail": DETAIL, "known": known,
             "tracked_in": OUTCOMES_PATH, "regression": false});
-        let checks = json!({"evaluated": [CHECK], "accuracy_curated": true, "failures": [failure]});
+        let checks = json!({"evaluated": [CHECK], "unasserted": [], "accuracy_curated": true, "failures": [failure]});
         write(root.path(), CHECKS, &checks)?;
         assert_verdict(command(root.path())?, true)?;
     }

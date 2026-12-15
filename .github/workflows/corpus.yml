@@ -1,8 +1,7 @@
 name: Corpus accuracy
 
-# [CORPUS-CI] Deliberately NOT triggered by `pull_request`. The corpus suite is currently
-# red on tracked defects (#166, #301, #331, #336), so it must never sit in the
-# merge path. It reports; it does not gate.
+# [CORPUS-CI] Deliberately NOT triggered by `pull_request`. The corpus suite may be
+# red on tracked defects, so it must never sit in the merge path. It reports; it does not gate.
 #
 # Failures already recorded in `corpus/known-failures.json` are printed and
 # pass. Anything NOT recorded there fails this workflow — that is the
@@ -117,11 +116,7 @@ jobs:
 
             if [ "${PARTIAL:-0}" = "1" ]; then
               echo ""
-              echo "> **Scheduled runs cover a slice, not the corpus.** Only \`tokio\` (control)"
-              echo "> and \`nest\` (reproduces #301) are scanned, to keep clone + scan around a"
-              echo "> minute. Precision defects #331 (Dart) and #336 (F#) are **not** gated here:"
-              echo "> those repositories peak above 13 GB (#166). Re-run with \`full\`, or use"
-              echo "> \`make test-corpus\` locally, for the whole corpus."
+              make -s _corpus-coverage
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 

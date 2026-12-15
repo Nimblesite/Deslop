@@ -254,9 +254,10 @@ impl LspBackend {
         // never the session mutex — so the additive badges never block the
         // editor.
         let report = read_report_snapshot(&self.report_snapshot);
-        let file_report = report_for_file_in(&report, &path);
+        let file_report = report_for_file_in(&report, &self.workspace_root, &path);
         Some(code_lens::build_for_file(
             &file_report,
+            &self.workspace_root,
             &report.metrics.total_includes,
         ))
     }

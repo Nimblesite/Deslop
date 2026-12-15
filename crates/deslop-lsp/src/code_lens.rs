@@ -11,7 +11,7 @@ use std::path::Path;
 use deslop_core::{
     buckets::ClusterKind,
     live::FileReport,
-    report::{ReportCluster, ReportOccurrence},
+    report::{report_path, ReportCluster, ReportOccurrence},
     report_facts::clone_kind_left_out_of_total,
 };
 use lsp_types::{CodeLens, Command, Position, Range};
@@ -33,23 +33,32 @@ const FIRST_COLUMN: u32 = 0;
 /// diagnostic ([SEVERITY-DIAGNOSTICS-EXCLUDED]): the editor greys it out,
 /// so nothing in the code may badge it as counted duplication.
 #[must_use]
-pub fn build_for_file(report: &FileReport, total_includes: &[ClusterKind]) -> Vec<CodeLens> {
+pub fn build_for_file(
+    report: &FileReport,
+    workspace_root: &Path,
+    total_includes: &[ClusterKind],
+) -> Vec<CodeLens> {
+    let path = report_path(workspace_root, &report.path);
     report
         .clusters
         .iter()
         .filter(|cluster| !clone_kind_left_out_of_total(cluster.kind, total_includes))
-        .flat_map(|cluster| lenses_for_cluster(cluster, &report.path))
+        .flat_map(|cluster| lenses_for_cluster(cluster, &path, workspace_root))
         .collect()
 }
 
 /// Builds one code lens per occurrence of `cluster` that lives in
 /// `path`.
-fn lenses_for_cluster(cluster: &ReportCluster, path: &Path) -> Vec<CodeLens> {
+fn lenses_for_cluster(
+    cluster: &ReportCluster,
+    path: &Path,
+    workspace_root: &Path,
+) -> Vec<CodeLens> {
     cluster
         .occurrences
         .iter()
         .enumerate()
-        .filter(|(_, occurrence)| occurrence_matches_path(occurrence, path))
+        .filter(|(_, occurrence)| occurrence_matches_path(occurrence, path, workspace_root))
         .map(|(index, occurrence)| lens_for_occurrence(cluster, index, occurrence))
         .collect()
 }

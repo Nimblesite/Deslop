@@ -11,6 +11,8 @@ use deslop_core::{
 
 use super::*;
 
+/// Root every relative path in these reports resolves against.
+const WORKSPACE: &str = "/ws";
 const ALPHA_FILE: &str = "Alpha.cs";
 const PAIR_SIZE: usize = 2;
 /// One-based first lines of the two Alpha.cs occurrences below.
@@ -93,7 +95,7 @@ fn build_for_file_emits_one_lens_per_matching_occurrence_with_full_command() -> 
         clusters: vec![cluster],
         total_occurrences,
     };
-    let lenses = build_for_file(&report, &ALL_CLONES);
+    let lenses = build_for_file(&report, Path::new(WORKSPACE), &ALL_CLONES);
     assert_eq!(
         lenses.len(),
         PAIR_SIZE,
@@ -165,32 +167,6 @@ fn build_for_file_emits_one_lens_per_matching_occurrence_with_full_command() -> 
 }
 
 #[test]
-fn occurrence_matches_path_handles_relative_and_absolute_skew() {
-    let absolute = Path::new("/ws/src/Alpha.cs");
-    let relative_occ = occurrence("src/Alpha.cs", 0, 1);
-    assert!(
-        occurrence_matches_path(&relative_occ, absolute),
-        "absolute report path ends_with relative occurrence path"
-    );
-    let absolute_occ = occurrence("/ws/src/Alpha.cs", 0, 1);
-    let relative = Path::new("src/Alpha.cs");
-    assert!(
-        occurrence_matches_path(&absolute_occ, relative),
-        "absolute occurrence path ends_with relative report path"
-    );
-    let equal_occ = occurrence("Beta.cs", 0, 1);
-    assert!(
-        occurrence_matches_path(&equal_occ, Path::new("Beta.cs")),
-        "exact equality still matches"
-    );
-    let no_match = occurrence("Gamma.cs", 0, 1);
-    assert!(
-        !occurrence_matches_path(&no_match, Path::new("Delta.cs")),
-        "unrelated paths do not match"
-    );
-}
-
-#[test]
 fn build_for_file_with_no_matching_cluster_returns_empty_vec() {
     let cluster = make_cluster("c", vec![occurrence("Other.cs", 0, 5)]);
     let total_occurrences = cluster.occurrences.len();
@@ -199,7 +175,7 @@ fn build_for_file_with_no_matching_cluster_returns_empty_vec() {
         clusters: vec![cluster],
         total_occurrences,
     };
-    let lenses = build_for_file(&report, &ALL_CLONES);
+    let lenses = build_for_file(&report, Path::new(WORKSPACE), &ALL_CLONES);
     assert!(lenses.is_empty(), "nothing from a non-matching cluster");
 }
 
@@ -413,7 +389,7 @@ fn alpha_report(kind: ClusterKind) -> FileReport {
 #[test]
 fn a_kind_the_total_excludes_gets_no_lens() {
     for kind in EXCLUDED_BY_DEFAULT {
-        let lenses = build_for_file(&alpha_report(kind), &DEFAULT_INCLUDES);
+        let lenses = build_for_file(&alpha_report(kind), Path::new(WORKSPACE), &DEFAULT_INCLUDES);
         assert!(
             lenses.is_empty(),
             "{kind:?} is excluded from the default total, so it gets no lens: {lenses:?}"
@@ -429,7 +405,7 @@ fn assert_one_lens_per_occurrence(
     why: &str,
 ) {
     for kind in kinds {
-        let lenses = build_for_file(&alpha_report(kind), includes);
+        let lenses = build_for_file(&alpha_report(kind), Path::new(WORKSPACE), includes);
         assert_eq!(lenses.len(), PAIR_SIZE, "{kind:?} {why}: {lenses:?}");
     }
 }

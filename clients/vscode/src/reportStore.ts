@@ -33,6 +33,7 @@ import {
   projectDiagnosticSeverity,
   compareClusterRank,
 } from "./types/report";
+import { fileKey } from "./pathUtils";
 
 import type { LifecyclePhase } from "./scanState";
 
@@ -296,7 +297,7 @@ export class ReportStore implements vscode.Disposable {
    * this file and any cluster that drops below two visible occurrences.
    */
   markFileDirty(path: string, version?: number): void {
-    const key = normalisePath(path);
+    const key = fileKey(path);
     if (this._dirtyFiles.value.has(key) && this._dirtyFiles.value.get(key) === version) return;
     const next = new Map(this._dirtyFiles.value);
     next.set(key, version);
@@ -310,7 +311,7 @@ export class ReportStore implements vscode.Disposable {
    * until this turns false.
    */
   isFileDirty(path: string): boolean {
-    return this._dirtyFiles.value.has(normalisePath(path));
+    return this._dirtyFiles.value.has(fileKey(path));
   }
 
   /**
@@ -325,7 +326,7 @@ export class ReportStore implements vscode.Disposable {
 
   /** [LIVE-OPEN-BUFFERS] Reveal only the editor version this report analysed. */
   private acknowledgeBuffer(buffer: AnalysedBuffer): void {
-    if (this._dirtyFiles.value.get(normalisePath(buffer.path)) !== buffer.version) return;
+    if (this._dirtyFiles.value.get(fileKey(buffer.path)) !== buffer.version) return;
     this.clearFileDirty(buffer.path);
   }
 
@@ -336,7 +337,7 @@ export class ReportStore implements vscode.Disposable {
    * report again ([VSIX-STATE-DIRTY]).
    */
   clearFileDirty(path: string): void {
-    const key = normalisePath(path);
+    const key = fileKey(path);
     if (!this._dirtyFiles.value.has(key)) return;
     const next = new Map(this._dirtyFiles.value);
     next.delete(key);
@@ -391,7 +392,7 @@ function projectVisible(canonical: Report | null, dirty: ReadonlyMap<string, num
   let changed = false;
   const clusters: ReportCluster[] = [];
   for (const cluster of canonical.clusters) {
-    const kept = cluster.occurrences.filter((occurrence) => !occurrenceIsDirty(occurrence.path, dirty));
+    const kept = cluster.occurrences.filter((occurrence) => !dirty.has(fileKey(occurrence.path)));
     const removed = cluster.occurrences.length - kept.length;
     if (removed === 0) {
       clusters.push(cluster);
@@ -417,20 +418,4 @@ function projectVisible(canonical: Report | null, dirty: ReadonlyMap<string, num
     ...canonical,
     clusters,
   };
-}
-
-function occurrenceIsDirty(occurrencePath: string, dirty: ReadonlyMap<string, number | undefined>): boolean {
-  const left = normalisePath(occurrencePath);
-  for (const dirtyPath of dirty.keys()) {
-    if (samePathOrSuffix(left, dirtyPath) || samePathOrSuffix(dirtyPath, left)) return true;
-  }
-  return false;
-}
-
-function samePathOrSuffix(left: string, right: string): boolean {
-  return left === right || right.endsWith(`/${left}`);
-}
-
-function normalisePath(value: string): string {
-  return value.replace(/\\/g, "/");
 }

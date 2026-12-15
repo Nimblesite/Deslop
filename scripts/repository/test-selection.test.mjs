@@ -72,6 +72,9 @@ const MODULE_SEPARATOR = "::";
 // `corpus_` into an `--exact` loop and scan nothing.
 const CORPUS_WORKFLOW = ".github/workflows/corpus.yml";
 const CORPUS_WORKFLOW_STEP = "Run corpus suite";
+// The step that writes the job summary, and the target that lists its coverage.
+const CORPUS_SUMMARY_STEP = "Publish report";
+const CORPUS_COVERAGE_TARGET = "_corpus-coverage";
 const CORPUS_MAKE_TARGETS = ["_test-corpus-ci", "_test-corpus-ci-full"];
 
 // The exact substrings the release gate used to filter on. Each names hermetic
@@ -413,5 +416,35 @@ test("[TEST-SELECTION-SKIP] no feature can gate the corpus suite out of a build"
         `that is the exact mechanism that dropped \`${CORPUS_TARGET}\` out of ` +
         `\`${ALL_TARGETS_FLAG}\``,
     );
+  }
+});
+
+// [CORPUS-CI] The nightly run scans a slice, so its summary must say which
+// pinned repositories it did not reach. A list typed into the workflow drifts
+// from the Makefile and a green night then reads as the whole corpus.
+test("[CORPUS-CI] the nightly summary names every repository scanned and every one skipped", () => {
+  const coverage = execFileSync("make", ["-s", "--no-print-directory", CORPUS_COVERAGE_TARGET], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  });
+  const listed = (label) => {
+    const line = coverage.split("\n").find((text) => text.includes(label));
+    assert.ok(line, `\`make ${CORPUS_COVERAGE_TARGET}\` must print a \`${label}\` line`);
+    return words(line.slice(line.indexOf(label) + label.length).replace(/\.$/, ""));
+  };
+  const scanned = listed("Scanned:");
+  const skipped = listed("Skipped:");
+  assert.deepEqual(scanned, variable(CORPUS_REPOS_VARIABLE));
+  assert.ok(skipped.length > 0, "the slice is smaller than the corpus, so something is skipped");
+  assert.deepEqual(skipped.filter((name) => scanned.includes(name)), [], "no repository is both");
+  assert.deepEqual(
+    [...scanned, ...skipped].sort(),
+    [...variable(CORPUS_REPOS_FULL_VARIABLE)].sort(),
+    "scanned and skipped together are the whole corpus",
+  );
+  const publish = stepBody(readFileSync(resolve(repoRoot, CORPUS_WORKFLOW), "utf8"), CORPUS_SUMMARY_STEP);
+  assert.ok(publish.includes(`make -s ${CORPUS_COVERAGE_TARGET}`), "the summary prints that list");
+  for (const name of variable(CORPUS_REPOS_FULL_VARIABLE)) {
+    assert.ok(!words(publish).includes(`\`${name}\``), `the workflow must not type \`${name}\` itself`);
   }
 });

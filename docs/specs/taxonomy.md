@@ -136,14 +136,12 @@ These describe dedicated findings rather than research clone types. They never t
 
 | Finding kind | Wire label | Purpose | Status |
 |---|---|---|---|
-| `Logic` | `logic` | Ordinary code repetition. | Shipped |
-| `DataTable` | `data` | Repeated data-table shape. | Shipped |
 | `MagicLiteral` | `magic_literal` | Repeated inline literal. | Planned |
 | `ShadowedConstant` | `shadowed_constant` | Inline value already named by a constant. | Planned |
 | `ConstantDuplicate` | `constant_duplicate` | Same constant declared repeatedly. | Planned |
 | `ConstantDrift` | `constant_drift` | Same constant name resolves to conflicting values. | Planned |
 | `ConstantAlias` | `constant_alias` | One value has several constant names. | Planned |
 
-Only the shipped kinds exist in code: `CloneCategory::all()` lists `Logic` and `DataTable`, and every report carries one of those two wire labels. The five planned kinds arrive with the literal finding family ([LITERAL-CATEGORY](literals.md), [features.md](../plans/features.md#literal-and-constant-findings)) and join the registry then.
+None of these kinds exists in code yet, and no cluster carries a category ([RANK-CATEGORY](pipeline.md#rank-category-category-never-changes-mass)). The five planned kinds arrive with the literal finding family ([LITERAL-CATEGORY](literals.md), [features.md](../plans/features.md#literal-and-constant-findings)) and form the registry then.
 
 Dedicated literal records follow [LITERAL-WIRE]. Generated wire models must keep informational findings distinct from clone counts and ranking; update `docs/models/live-ipc.td`, never hand-written wire types.

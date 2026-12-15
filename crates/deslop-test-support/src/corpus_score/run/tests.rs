@@ -73,10 +73,12 @@ const PEAK_RSS_MB: u64 = 7_947;
 /// The curated checks it evaluated, and the one that failed.
 const PASSING_CHECK: &str = "recall";
 const FAILING_CHECK: &str = "memory";
+/// A check the manifest curates nothing for.
+const UNASSERTED_CHECK: &str = "precision";
 const FAILURE_DETAIL: &str = "peak RSS 9100MB exceeds the 9000MB ceiling";
 /// The rows the scorecard must carry for that scan.
 const ACCURACY_ROW: &str = "| flutter (dart) | no register | — | — | — | — |";
-const CHECKS_ROW: &str = "| flutter (dart) | 1/2 pass | `memory` (NEW) |";
+const CHECKS_ROW: &str = "| flutter (dart) | 1/2 pass, 1 unasserted | `memory` (NEW) |";
 const COST_ROW: &str = "| flutter (dart) | 2 | 295.00 s | 1210.50 s | 781% | 7947 MB |";
 const WALL_ROW: &str = "| wall | 295.00 s |";
 const CPU_TIME_ROW: &str = "| CPU time | 1210.50 s |";
@@ -102,6 +104,7 @@ fn measured() -> RunCost {
 fn check_outcome(evaluated: &[&str], failures: &[(&str, &str, bool)]) -> CheckOutcome {
     CheckOutcome {
         evaluated: evaluated.iter().map(|check| (*check).to_owned()).collect(),
+        unasserted: Vec::new(),
         accuracy_curated: true,
         failures: failures
             .iter()
@@ -114,12 +117,16 @@ fn check_outcome(evaluated: &[&str], failures: &[(&str, &str, bool)]) -> CheckOu
     }
 }
 
-/// The fixture's curated checks: one passed, one failed and untracked.
+/// The fixture's curated checks: one passed, one failed and untracked, and
+/// one had nothing to judge.
 fn checked() -> CheckOutcome {
-    check_outcome(
-        &[PASSING_CHECK, FAILING_CHECK],
-        &[(FAILING_CHECK, FAILURE_DETAIL, false)],
-    )
+    CheckOutcome {
+        unasserted: vec![UNASSERTED_CHECK.to_owned()],
+        ..check_outcome(
+            &[PASSING_CHECK, FAILING_CHECK],
+            &[(FAILING_CHECK, FAILURE_DETAIL, false)],
+        )
+    }
 }
 
 /// Writes `value` as JSON under `root`.

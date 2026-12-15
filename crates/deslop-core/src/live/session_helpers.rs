@@ -21,7 +21,7 @@ use crate::{
     embedding::{EmbeddingMode, EmbeddingProvider, OllamaModelInfo},
     lang::LanguageParser,
     pipeline::{EmbeddingSettings, PipelineSession},
-    report::{occurrence_path_matches, ranges_overlap, Report, ReportCluster, ReportOccurrence},
+    report::{ranges_overlap, Report, ReportCluster, ReportOccurrence},
     sibling::collect_tree_fingerprints,
     state::FileRegistry,
 };
@@ -104,7 +104,7 @@ pub(super) fn cluster_touches_path(cluster: &ReportCluster, path: &Path) -> bool
     cluster
         .occurrences
         .iter()
-        .any(|occurrence| occurrence_path_matches(occurrence.path.as_path(), path))
+        .any(|occurrence| occurrence.path == path)
 }
 
 /// Returns `true` when at least one occurrence overlaps the given
@@ -116,7 +116,7 @@ pub(super) fn cluster_overlaps_range(
     end_byte: usize,
 ) -> bool {
     cluster.occurrences.iter().any(|occurrence| {
-        occurrence_path_matches(occurrence.path.as_path(), path)
+        occurrence.path == path
             && ranges_overlap(
                 occurrence.start_byte,
                 occurrence.end_byte,
@@ -161,7 +161,7 @@ fn cluster_overlap_range(
     cluster
         .occurrences
         .iter()
-        .filter(|occurrence| occurrence_path_matches(occurrence.path.as_path(), path))
+        .filter(|occurrence| occurrence.path == path)
         .filter(|occurrence| {
             ranges_overlap(
                 occurrence.start_byte,
@@ -180,7 +180,7 @@ pub(super) fn earliest_byte_for_path(cluster: &ReportCluster, path: &Path) -> us
     cluster
         .occurrences
         .iter()
-        .filter(|occurrence| occurrence_path_matches(occurrence.path.as_path(), path))
+        .filter(|occurrence| occurrence.path == path)
         .map(|occurrence| occurrence.start_byte)
         .min()
         .unwrap_or(usize::MAX)

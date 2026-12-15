@@ -75,7 +75,13 @@ pub fn build_for_range(input: &CodeActionInput<'_>) -> Vec<CodeActionOrCommand> 
     let start_byte = byte_for_position(text, input.range.start);
     let end_byte = byte_for_position(text, input.range.end);
     let mut actions = Vec::new();
-    for cluster in &report_for_range_in(input.report, input.path, start_byte, end_byte) {
+    for cluster in &report_for_range_in(
+        input.report,
+        input.workspace_root,
+        input.path,
+        start_byte,
+        end_byte,
+    ) {
         let Some(parser) = cluster
             .occurrences
             .first()

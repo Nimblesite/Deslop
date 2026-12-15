@@ -24,8 +24,6 @@ pub mod registry;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 
-use std::sync::Arc;
-
 pub use cache::{bytes_hash, content_hash, EmbeddingCache};
 pub use mode::{EmbeddingMode, ParseModeError};
 pub use noop::{NoopProvider, NOOP_PROVIDER_ID};
@@ -38,22 +36,3 @@ pub use provider::{
     EmbeddingProvider, EmbeddingSpec, ProviderError, DEFAULT_MAX_INPUT_CHARS, DEFAULT_PROVIDER_ID,
 };
 pub use registry::{ProviderRegistry, RegistryError};
-
-/// Attempts to connect to Ollama. Returns `Some(provider)` when Ollama
-/// is reachable and `None` otherwise so callers can fall through to
-/// the "no embeddings" code path without crash-looping.
-///
-/// For interactive server processes (LSP, MCP) embeddings are optional
-/// per [LSP-EMBEDDING-CONSENT] — the server must stay alive regardless
-/// of mode. The caller decides how to log the failure (`error` for
-/// `Required`, `warn` for `Auto`).
-#[must_use]
-pub fn try_connect_ollama(endpoint: &str, model: &str) -> Option<Arc<dyn EmbeddingProvider>> {
-    match OllamaProvider::connect(endpoint, model) {
-        Ok(provider) => Some(Arc::new(provider)),
-        Err(err) => {
-            tracing::warn!(%err, endpoint, model, "ollama_unreachable");
-            None
-        }
-    }
-}

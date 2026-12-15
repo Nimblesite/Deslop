@@ -43,6 +43,10 @@ const LENSES: [(u64, &str, usize, usize); 5] = [
     (25, METHODS_TITLE_PREFIX, METHODS_CLUSTER, 2),
 ];
 const FIRST_COLUMN: u64 = 0;
+/// Holds a file named like [`FIXTURE_FILE`] with nothing duplicated in it.
+const NAMESAKE_FOLDER: &str = "sub";
+const NAMESAKE_FILE: &str = "sub/Tiers.cs";
+const NAMESAKE_SOURCE: &str = "class Holder { string name; }\n";
 
 /// True once the published report holds clusters.
 fn has_clusters(report: &Value) -> bool {
@@ -221,5 +225,33 @@ fn lens_and_diagnostic_sit_on_the_same_line_and_say_the_same_thing() -> Result<(
             "both name the same cluster: {item}"
         );
     }
+    Ok(())
+}
+
+/// [LIVE-FILE-LOOKUP] A file in a folder that shares the name of a duplicated
+/// file at the root carries none of that file's badges or findings (gh #718).
+#[test]
+fn a_namesake_in_another_folder_carries_no_badges_or_findings() -> Result<()> {
+    let (mut session, _report) = settled_session()?;
+    let namesake = session.workspace.path().join(NAMESAKE_FILE);
+    std::fs::create_dir_all(session.workspace.path().join(NAMESAKE_FOLDER))?;
+    std::fs::write(&namesake, NAMESAKE_SOURCE)?;
+    let params = json!({ "textDocument": { "uri": session.file_uri(NAMESAKE_FILE)?.as_str() } });
+    let lenses = session.call(CODE_LENS, &params)?;
+    assert_eq!(json_array(&lenses, "/result")?.len(), 0, "{lenses}");
+    let findings = session.call(DIAGNOSTIC, &params)?;
+    assert_eq!(
+        json_array(&findings, "/result/items")?.len(),
+        0,
+        "{findings}"
+    );
+
+    let params = document_params(&session)?;
+    let lenses = session.call(CODE_LENS, &params)?;
+    assert_eq!(
+        json_array(&lenses, "/result")?.len(),
+        LENSES.len(),
+        "{lenses}"
+    );
     Ok(())
 }

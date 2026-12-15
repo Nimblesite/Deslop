@@ -106,7 +106,7 @@ impl DiagnosticSession {
         settings: &DiagnosticSettings,
     ) -> Vec<Diagnostic> {
         diagnostics::build_for_file(
-            &report_for_file_in(report, path),
+            &report_for_file_in(report, &self.root, path),
             &self.root,
             settings,
             &report.metrics.total_includes,
