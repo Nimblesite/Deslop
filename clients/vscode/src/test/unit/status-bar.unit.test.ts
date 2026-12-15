@@ -4,7 +4,8 @@
 import * as assert from "node:assert/strict";
 import * as nodePath from "node:path";
 import * as vscode from "vscode";
-import { StatusBar, sameFile, shortPath } from "../../commands/statusBar";
+import { StatusBar, shortPath } from "../../commands/statusBar";
+import { isFile } from "../../pathUtils";
 import { ReportStore } from "../../reportStore";
 import { Report } from "../../types/report";
 import { emptyReport, repoMetrics } from "./report.helpers";
@@ -104,7 +105,7 @@ suite("statusBar ([VSIX-STATUS-BAR] [VSIX-SCAN-STATE-ACCEPTANCE])", () => {
     }
   });
 
-  test("[LIVE-FILE-LOOKUP] sameFile answers for one file, never for a namesake", () => {
+  test("[LIVE-FILE-LOOKUP] isFile answers for one file, never for a namesake", () => {
     const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     assert.ok(root, "path lookups need the fixture workspace");
     const cases: readonly (readonly [string, string, boolean])[] = [
@@ -115,10 +116,14 @@ suite("statusBar ([VSIX-STATUS-BAR] [VSIX-SCAN-STATE-ACCEPTANCE])", () => {
       [NESTED_FILE, ROOT_FILE, false],
       [`/elsewhere/${ROOT_FILE}`, ROOT_FILE, false],
       [`My${ROOT_FILE}`, ROOT_FILE, false],
+      [nodePath.join(root, "billing", "..", ROOT_FILE), ROOT_FILE, true],
+      [nodePath.join(root, `..${ROOT_FILE}`), `..${ROOT_FILE}`, true],
+      [nodePath.join(nodePath.dirname(root), ROOT_FILE), ROOT_FILE, false],
+      [`${root}-other/${ROOT_FILE}`, ROOT_FILE, false],
     ];
     for (const [left, right, same] of cases) {
-      assert.equal(sameFile(left, right), same, `${left} against ${right}`);
-      assert.equal(sameFile(right, left), same, `${right} against ${left}`);
+      assert.equal(isFile(left)(right), same, `${left} against ${right}`);
+      assert.equal(isFile(right)(left), same, `${right} against ${left}`);
     }
   });
 

@@ -19,7 +19,7 @@ import { effect } from "@preact/signals-core";
 import { clusterHoverMarkdown } from "../clusterHover";
 import { ReportStore } from "../reportStore";
 import { KIND_COLOR } from "../design";
-import { sameFile } from "../pathUtils";
+import { isFile } from "../pathUtils";
 import { debounce, Debounced, ScheduleFn } from "../util/debounce";
 import {
   CLUSTER_KINDS,
@@ -74,14 +74,14 @@ export class DecorationManager implements vscode.Disposable {
   // from the projection). The document buffer is built lazily and exactly once —
   // only when this editor actually owns an occurrence.
   private redraw(editor: vscode.TextEditor, report: Report): void {
-    const activePath = editor.document.uri.fsPath;
+    const inActiveFile = isFile(editor.document.uri.fsPath);
     const buckets = new Map<ClusterKind, vscode.DecorationOptions[]>(
       CLUSTER_KINDS.map((kind) => [kind, []]),
     );
     let buffer: Buffer | undefined;
     for (const cluster of decoratableClusters(report)) {
       for (const occurrence of cluster.occurrences) {
-        if (!sameFile(occurrence.path, activePath)) continue;
+        if (!inActiveFile(occurrence.path)) continue;
         buffer ??= Buffer.from(editor.document.getText(), UTF8_ENCODING);
         const range = rangeFromBuffer(editor.document, buffer, occurrence);
         if (range) buckets.get(cluster.kind)?.push({ range });
@@ -148,4 +148,3 @@ export function rangeFromBuffer(
   return new vscode.Range(start, end);
 }
 
-export { sameFile } from "../pathUtils";

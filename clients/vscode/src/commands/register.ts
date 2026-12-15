@@ -5,7 +5,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 
 import { ReportStore } from "../reportStore";
-import { sameFile } from "../pathUtils";
+import { isFile } from "../pathUtils";
 import { openClusterPanel, openDuplicationReportPanel, openReportPanel } from "../webview/panels";
 import { showHtmlReport } from "../webview/htmlReport";
 import { pickEmbeddingModel } from "./embeddingPicker";
@@ -241,7 +241,8 @@ export async function jumpToNextOccurrence(
     vscode.window.showInformationMessage("Deslop: no cluster at cursor.");
     return;
   }
-  const others = cluster.occurrences.filter((o) => !sameFile(o.path, activePath));
+  const inActiveFile = isFile(activePath);
+  const others = cluster.occurrences.filter((o) => !inActiveFile(o.path));
   const next = others[0] ?? cluster.occurrences[0];
   if (!next) return;
   await openOccurrence(next).catch(() => undefined);
@@ -387,9 +388,10 @@ export function findClusterContaining(
   position: vscode.Position,
 ): ReportCluster | undefined {
   const byte = utf8ByteOffset(document, position);
+  const inThisFile = isFile(filePath);
   return clusters.find((c) =>
     c.occurrences.some(
-      (o) => sameFile(o.path, filePath) && byte >= o.start_byte && byte <= o.end_byte,
+      (o) => inThisFile(o.path) && byte >= o.start_byte && byte <= o.end_byte,
     ),
   );
 }
