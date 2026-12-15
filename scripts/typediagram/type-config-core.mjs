@@ -175,18 +175,29 @@ export const CORE_TYPE_CONFIG = {
       message: "Diagnostic message populated only when `phase == Failed`.",
     },
   },
+  AnalysisPass: {
+    docs: "[LIVE-PASS-KIND] The kind of pass in flight, decided by the server.",
+    derives: ["Debug", "Clone", "Copy", "Serialize", "Deserialize", "PartialEq", "Eq"],
+    serdeAttrs: ['rename_all = "snake_case"'],
+    variantDocs: {
+      FullScan: "No earlier result is being served: the first results are still to come.",
+      Update: "An earlier result is being served and this pass brings it up to date.",
+    },
+  },
   AnalysisState: {
     docs: "Wire payload for the `analysis/state` notification.",
-    derives: ["Debug", "Clone", "Serialize", "Deserialize"],
+    derives: ["Debug", "Clone", "Serialize", "Deserialize", "PartialEq", "Eq"],
     serdeAttrs: ['tag = "state"', 'rename_all = "snake_case"'],
-    fieldOverrides: { started_at_ms: "u64" },
+    fieldOverrides: { started_at_ms: "u64", changed_files: "Option<u64>" },
     variantDocs: {
       Idle: "Scheduler is idle — no pass in flight.",
-      Running: "Scheduler is processing a pass started at `started_at_ms`.",
+      Running: "A pass of kind `pass` started at `started_at_ms` ([LIVE-PASS-KIND]).",
       Errored: "Scheduler is parked on an error; `message` carries the diagnostic.",
     },
     fieldDocs: {
       started_at_ms: "Millisecond timestamp the pass started.",
+      pass: "Whether the pass is a full scan or an update of results already served.",
+      changed_files: "Files whose change caused an update, when the server knows the count.",
       message: "Human-readable diagnostic.",
     },
   },

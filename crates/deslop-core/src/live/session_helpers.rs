@@ -19,11 +19,10 @@ use super::{
 };
 use crate::{
     embedding::{EmbeddingMode, EmbeddingProvider, OllamaModelInfo},
-    fingerprint::collect_fingerprints,
     lang::LanguageParser,
     pipeline::{EmbeddingSettings, PipelineSession},
     report::{Report, ReportCluster, ReportOccurrence},
-    sibling::collect_sibling_fingerprints,
+    sibling::collect_tree_fingerprints,
     state::FileRegistry,
 };
 
@@ -222,16 +221,11 @@ pub(super) fn parse_and_hash_snippet(
             message: source.to_string(),
         })?;
     let min_usize = usize::try_from(min_nodes).unwrap_or(usize::MAX);
-    let mut hashes: Vec<[u8; 32]> = collect_fingerprints(&normalised, min_usize)
+    Ok(collect_tree_fingerprints(&normalised, min_usize, None)
+        .fingerprints
         .into_iter()
         .map(|fingerprint| fingerprint.hash)
-        .collect();
-    hashes.extend(
-        collect_sibling_fingerprints(&normalised, min_usize)
-            .into_iter()
-            .map(|fingerprint| fingerprint.hash),
-    );
-    Ok(hashes)
+        .collect())
 }
 
 /// [MCP-TOOL-FINDSIMILAR-EXISTING] The matches no returned cluster

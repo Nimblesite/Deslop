@@ -91,25 +91,31 @@ suite("extension coverage branches", () => {
     );
   });
 
-  test("wireNotifications maps idle and errored analysis states into lifecycle", () => {
+  test("wireNotifications maps full_scan, update, idle, and errored analysis states into lifecycle", () => {
     const { client, notify } = notifyingClient();
     const notifyState = (state: AnalysisState): void => notify("deslop/analysisState", state);
     const store = new ReportStore();
 
     wireNotifications(client, store);
-    // [VSIX reactivity] The LSP now sends the tagged AnalysisState object
-    // ({state:"running",…}); the handler reads `state.state`, so every
-    // branch must drive the lifecycle. The previous bare-string payload
-    // left `state.state` undefined and silently disabled all of this.
-    // Each transition is captured into its own const so the assertions
-    // don't collapse the shared discriminant to `never`.
-    notifyState({ state: "running", started_at_ms: 1 });
-    const running: LifecyclePhase = store.current.lifecycle;
-    assert.equal(running.kind, "analysing");
+    // [VSIX-SCAN-STATE] [LIVE-PASS-KIND] The LSP sends the tagged AnalysisState
+    // object with `pass` and `changed_files` on every running state. Each
+    // transition is captured into its own const so assertions don't collapse
+    // the shared discriminant to `never`.
+    notifyState({ state: "running", started_at_ms: 1, pass: "full_scan", changed_files: undefined });
+    const fullScan: LifecyclePhase = store.current.lifecycle;
+    assert.deepEqual(fullScan, { kind: "fullScan" });
+
+    notifyState({ state: "running", started_at_ms: 2, pass: "update", changed_files: 3 });
+    const updating: LifecyclePhase = store.current.lifecycle;
+    assert.deepEqual(updating, { kind: "updating", changedFiles: 3 });
+
+    notifyState({ state: "running", started_at_ms: 3, pass: "update", changed_files: undefined });
+    const updatingBare: LifecyclePhase = store.current.lifecycle;
+    assert.deepEqual(updatingBare, { kind: "updating", changedFiles: null });
 
     notifyState({ state: "idle" });
     const idle: LifecyclePhase = store.current.lifecycle;
-    assert.equal(idle.kind, "ready");
+    assert.deepEqual(idle, { kind: "ready" });
 
     notifyState({ state: "errored", message: "Analysis failed: bad fixture" });
     const failed: LifecyclePhase = store.current.lifecycle;

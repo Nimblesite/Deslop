@@ -37,7 +37,7 @@ struct SeededStartup {
 /// Seeds a fresh workspace so the cold pass must install its real pipeline.
 async fn seeded_startup() -> TestResult<SeededStartup> {
     let root = tempfile::tempdir()?;
-    let startup = new_startup_state(true);
+    let startup = new_startup_state(startup_pass(AnalysisPass::FullScan));
     let fixture = seeded_refresh(root.path(), Arc::clone(&startup)).await?;
     let session = Arc::clone(&fixture.task.session);
     Ok(SeededStartup {

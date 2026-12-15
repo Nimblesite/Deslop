@@ -22,12 +22,12 @@ use crate::{
     boilerplate::BoilerplateRange,
     discover::DiscoveredFile,
     error::CoreError,
-    fingerprint::{collect_non_boilerplate_fingerprints, Fingerprint},
+    fingerprint::Fingerprint,
     fpcache::{sweep_store, CachedFile, FingerprintCache},
     lang::LanguageParser,
     report::CacheStats,
     report_metrics::{count_analysed_lines, AnalysedLines},
-    sibling::collect_non_boilerplate_sibling_fingerprints,
+    sibling::{collect_tree_fingerprints, TreeFingerprints},
     state::FileId,
 };
 
@@ -450,13 +450,13 @@ fn fingerprints_for(
     language: &str,
     build: Option<&mut CorpusBuildStats>,
 ) -> Vec<Fingerprint> {
-    let mut fingerprints = collect_non_boilerplate_fingerprints(normalised, min_nodes, language);
-    let exact_count = fingerprints.len();
-    fingerprints.extend(collect_non_boilerplate_sibling_fingerprints(
-        normalised, min_nodes, language,
-    ));
+    let TreeFingerprints {
+        fingerprints,
+        subtrees,
+        node_digests: _,
+    } = collect_tree_fingerprints(normalised, min_nodes, Some(language));
     if let Some(build) = build {
-        build.add_fingerprint_kinds(exact_count, fingerprints.len().saturating_sub(exact_count));
+        build.add_fingerprint_kinds(subtrees, fingerprints.len().saturating_sub(subtrees));
     }
     fingerprints
 }

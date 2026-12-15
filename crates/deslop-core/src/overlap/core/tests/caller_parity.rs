@@ -449,7 +449,7 @@ fn is_interior_window(source: &str, endpoint: &PairEndpoint) -> Result<bool, Str
 fn encloses_strictly(node: &NormalizedNode, span: ByteRange) -> bool {
     (node.kind == FUNCTION_DEFINITION && node.byte_range.strictly_encloses(span))
         || node
-            .children
+            .children()
             .iter()
             .any(|child| encloses_strictly(child, span))
 }

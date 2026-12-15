@@ -77,7 +77,7 @@ fn a_go_file_is_never_a_view_because_its_package_clause_is_mandated() -> Result<
         "no view may span the package clause: {fingerprints:?}"
     );
     let top_level_views = tree
-        .children
+        .children()
         .iter()
         .filter(|child| {
             fingerprints

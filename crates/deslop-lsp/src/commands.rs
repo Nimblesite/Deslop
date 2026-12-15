@@ -2,7 +2,7 @@
 //! ([LSP-COMMANDS]).
 
 use deslop_core::{
-    live::{ChangeSummary, LiveApi, LiveError, ReportChangedNotification},
+    live::{AnalysisSession, ChangeSummary, LiveApi, LiveError, ReportChangedNotification},
     render::render_html,
     report::{Report, LIVE_WIRE_OCCURRENCE_CAP},
 };
@@ -114,7 +114,13 @@ pub(crate) async fn run_full_refresh(
         let recovered = guard.is_seed_only();
         let previous_generation = guard.generation();
         let previous_report = guard.report();
-        let delta = guard.refresh_full()?;
+        // [LIVE-PASS-KIND] A refresh with results on screen is an update;
+        // one recovering a failed first scan is a full scan.
+        let delta = service.announced(
+            &mut guard,
+            crate::cache_seed::now_ms(),
+            AnalysisSession::refresh_full,
+        )?;
         if recovered {
             guard.persist_seed_cache();
         }

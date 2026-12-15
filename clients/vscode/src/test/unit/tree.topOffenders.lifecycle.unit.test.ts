@@ -4,29 +4,50 @@ import { StatusTicker, TopOffendersProvider } from "../../tree/providers";
 import { ReportStore } from "../../reportStore";
 import { assertRootCollapsible, cluster, countTreeRefreshes, labelText, report, storeWith, topOffenders, useClusterGrouping, withGroupBy } from "./tree.helpers";
 import { delta } from "./report-store.helpers";
-import { HIGHEST_CLUSTER_MASS, HIGH_CLUSTER_MASS, TIED_CLUSTER_MASS, MIXED_FILE_PATH, REPO_A_PATH, REPO_B_PATH, ANALYSING_PHASE, FIRST_CLUSTER_ID, SECOND_CLUSTER_ID, FIRST_FIXTURE_PATH, PAIR_COUNT, SECOND_GENERATION, CACHE_HIT_COUNT, EXPECTED_TREE_REFRESH_COUNT, MIN_VISIBLE_NODE_COUNT, LOW_CLUSTER_WEIGHT, DIRTY_OCCURRENCE_START_BYTE, DIRTY_FILE_PATH, reportOccurrence, withOccurrences } from "./tree.topOffenders.fixtures";
+import { HIGHEST_CLUSTER_MASS, HIGH_CLUSTER_MASS, TIED_CLUSTER_MASS, MIXED_FILE_PATH, REPO_A_PATH, REPO_B_PATH, FIRST_CLUSTER_ID, SECOND_CLUSTER_ID, FIRST_FIXTURE_PATH, PAIR_COUNT, SECOND_GENERATION, CACHE_HIT_COUNT, EXPECTED_TREE_REFRESH_COUNT, MIN_VISIBLE_NODE_COUNT, LOW_CLUSTER_WEIGHT, DIRTY_OCCURRENCE_START_BYTE, DIRTY_FILE_PATH, reportOccurrence, withOccurrences } from "./tree.topOffenders.fixtures";
+import {
+  assertBusyRow,
+  assertLeadingScanRow,
+  EXPECTED_FULL_SCAN_LABEL,
+  EXPECTED_STARTING_LABEL,
+  EXPECTED_SYNC_SPIN_ICON,
+  EXPECTED_UPDATING_ICON,
+  EXPECTED_UPDATING_LABEL,
+  EXPECTED_UPDATING_ONE_FILE_LABEL,
+  EXPECTED_UPDATING_THREE_FILES_LABEL,
+  FULL_SCAN_PHASE,
+  INFO_CONTEXT,
+  READY_PHASE,
+  treeIconId,
+  UPDATING_BARE_PHASE,
+  UPDATING_COUNTED_PHASE,
+  UPDATING_SINGLE_FILE_PHASE,
+} from "./scan-state.helpers";
+
+const STARTING_ROW_COUNT = 1;
+const TWO_CLUSTER_ROW_COUNT = 2;
 
 suite("TopOffendersProvider lifecycle", () => {
   useClusterGrouping();
 
-  test("renders an Analysing… placeholder before the first report arrives", () => {
+  test("renders a Starting… row with the spin icon before the first report arrives", () => {
     const store = new ReportStore();
     const provider = topOffenders(store);
     const nodes = provider.getChildren();
-    assert.equal(nodes.length, 1);
+    assert.equal(nodes.length, STARTING_ROW_COUNT);
+    assertBusyRow(nodes[0], EXPECTED_STARTING_LABEL, EXPECTED_SYNC_SPIN_ICON);
   });
 
-  // [VSIX reactivity] The reported bug: a large codebase shows "No
-  // duplication detected" while it is still being scanned. The terminal
-  // clean verdict must wait until the server confirms it is idle.
-  test("never claims 'No duplication detected' before the scan completes", () => {
+  // [VSIX-SCAN-STATE] A full scan (no report yet) leads with the exact
+  // `Scanning workspace…` spinner row and never claims the codebase clean.
+  test("leads with the Scanning workspace… spinner row during a full scan with no report", () => {
     const store = new ReportStore();
-    store.setLifecycle({ kind: ANALYSING_PHASE });
+    store.setLifecycle(FULL_SCAN_PHASE);
     store.setSnapshot(report([]), 0);
     const provider = topOffenders(store);
     const [only] = provider.getChildren();
-    assert.ok(only, "a progress row must render while scanning");
-    assert.equal(only.contextValue, "deslop.status.busy", "mid-scan empty state shows a busy row");
+    assert.ok(only, "a progress row must render during a full scan");
+    assertBusyRow(only, EXPECTED_FULL_SCAN_LABEL, EXPECTED_SYNC_SPIN_ICON);
     assert.doesNotMatch(
       labelText(only),
       /No duplication/,
@@ -36,35 +57,84 @@ suite("TopOffendersProvider lifecycle", () => {
 
   test("declares 'No duplication detected' only once the server reports idle (ready) with no clusters", () => {
     const store = storeWith(report([]));
-    store.setLifecycle({ kind: "ready" });
+    store.setLifecycle(READY_PHASE);
     const provider = topOffenders(store);
-    const [only] = provider.getChildren();
+    const nodes = provider.getChildren();
+    const [only] = nodes;
+    assert.equal(nodes.length, STARTING_ROW_COUNT);
     assert.ok(only);
-    assert.equal(only.contextValue, "deslop.status.info");
+    assert.equal(only.contextValue, INFO_CONTEXT);
     assert.match(labelText(only), /No duplication detected/);
   });
 
-  // [req: incremental indicator] An edit-triggered re-analysis keeps the
-  // existing clusters on screen (stale > blank) and leads with a busy
-  // badge so the user can see an update is in flight.
-  test("leads with an 'Analysing changes…' badge during incremental re-analysis", () => {
+  // [VSIX-SCAN-STATE-ACCEPTANCE] [VSIX-SCAN-STATE-UPDATING] An update leads
+  // with the exact `Updating results…` row, keeps every cluster row, and the
+  // two busy rows carry different iconPath.id values.
+  test("leads with the Updating results… row during an update and keeps every cluster row", () => {
     const store = storeWith(report([cluster(FIRST_CLUSTER_ID, HIGHEST_CLUSTER_MASS, REPO_A_PATH), cluster(SECOND_CLUSTER_ID, HIGH_CLUSTER_MASS, REPO_B_PATH)]));
-    store.setLifecycle({ kind: ANALYSING_PHASE });
     const provider = topOffenders(store);
-    const nodes = provider.getChildren();
-    const [first] = nodes;
-    assert.ok(first, "a badge row leads the list during re-analysis");
-    assert.equal(first.contextValue, "deslop.status.busy", "the badge is a busy row");
-    assert.match(
-      labelText(first),
-      /Analysing changes/,
-      "the badge names the in-flight incremental work",
+    const { row: fullScanRow } = assertLeadingScanRow(
+      store, provider, FULL_SCAN_PHASE, EXPECTED_FULL_SCAN_LABEL, EXPECTED_SYNC_SPIN_ICON,
+    );
+    const { row: updateRow, nodes } = assertLeadingScanRow(
+      store, provider, UPDATING_BARE_PHASE, EXPECTED_UPDATING_LABEL, EXPECTED_UPDATING_ICON,
+      TWO_CLUSTER_ROW_COUNT + STARTING_ROW_COUNT,
     );
     const labels = nodes.map(labelText);
-    assert.ok(
-      labels.some((l) => /A\.cs/.test(l)),
-      "existing clusters stay visible during re-analysis",
+    assert.ok(labels.some((l) => /A\.cs/.test(l)), "existing clusters stay visible during the update");
+    assert.ok(labels.some((l) => /B\.cs/.test(l)), "the second cluster stays visible during the update");
+    assert.notEqual(
+      treeIconId(fullScanRow),
+      treeIconId(updateRow),
+      "fullScan (sync~spin) and updating (arrow-circle-up) must carry different iconPath.id values",
     );
+  });
+
+  test("an update names the changed-file count exactly, with a singular for one file", () => {
+    const store = storeWith(report([cluster(FIRST_CLUSTER_ID, HIGHEST_CLUSTER_MASS, REPO_A_PATH)]));
+    const provider = topOffenders(store);
+    assertLeadingScanRow(
+      store, provider, UPDATING_COUNTED_PHASE, EXPECTED_UPDATING_THREE_FILES_LABEL, EXPECTED_UPDATING_ICON,
+      TWO_CLUSTER_ROW_COUNT,
+    );
+    const { nodes: singleNodes } = assertLeadingScanRow(
+      store, provider, UPDATING_SINGLE_FILE_PHASE, EXPECTED_UPDATING_ONE_FILE_LABEL, EXPECTED_UPDATING_ICON,
+      TWO_CLUSTER_ROW_COUNT,
+    );
+    const [, clusterRow] = singleNodes;
+    assert.ok(clusterRow, "existing cluster row must stay beneath the update row");
+    assert.match(labelText(clusterRow), /A\.cs/, "the cluster row stays beneath the update row");
+  });
+
+  test("animation ticker runs only for starting and fullScan, never for updating ([VSIX-SCAN-STATE-UPDATING])", () => {
+    class CountingTicker extends StatusTicker {
+      active = 0;
+      override acquire(): vscode.Disposable {
+        this.active += 1;
+        const inner = super.acquire();
+        return {
+          dispose: () => {
+            this.active -= 1;
+            inner.dispose();
+          },
+        };
+      }
+    }
+    const store = new ReportStore();
+    const ticker = new CountingTicker();
+    const provider = new TopOffendersProvider(store, ticker);
+    try {
+      assert.equal(ticker.active, 1, "starting acquires the ticker");
+      store.setLifecycle(FULL_SCAN_PHASE);
+      assert.equal(ticker.active, 1, "fullScan keeps the ticker running");
+      store.setLifecycle(UPDATING_BARE_PHASE);
+      assert.equal(ticker.active, 0, "updating releases the ticker because its icon is static");
+      store.setLifecycle(READY_PHASE);
+      assert.equal(ticker.active, 0, "ready keeps the ticker stopped");
+    } finally {
+      provider.dispose();
+      ticker.dispose();
+    }
   });
 
   test("setting flip refreshes the tree", () => {
@@ -91,6 +161,7 @@ suite("TopOffendersProvider lifecycle", () => {
 
   test("reacts to LSP-fed store snapshots and deltas", () => {
     const store = new ReportStore();
+    store.setLifecycle(READY_PHASE);
     const ticker = new StatusTicker();
     const provider = new TopOffendersProvider(store, ticker);
     const treeRefreshes = countTreeRefreshes(provider);
@@ -238,18 +309,19 @@ suite("TopOffendersProvider lifecycle", () => {
     assert.match(labelText(errorNode), /Stopped: crash/);
   });
 
-  test("retains existing clusters during re-analysis — stale > blank ([VSIX-REACTIVITY-TREE])", async () => {
+  test("retains existing clusters during an update — stale > blank ([VSIX-REACTIVITY-TREE])", async () => {
     const store = storeWith(
       report([
         cluster(FIRST_CLUSTER_ID, HIGHEST_CLUSTER_MASS, REPO_A_PATH),
         cluster(SECOND_CLUSTER_ID, HIGH_CLUSTER_MASS, REPO_B_PATH),
       ]),
     );
-    store.setLifecycle({ kind: ANALYSING_PHASE });
+    store.setLifecycle(UPDATING_COUNTED_PHASE);
     await withGroupBy("cluster", () => {
       const provider = topOffenders(store);
       const nodes = provider.getChildren();
-      assert.ok(nodes.length >= MIN_VISIBLE_NODE_COUNT, "cluster rows must remain visible during re-analysis");
+      assert.ok(nodes.length >= MIN_VISIBLE_NODE_COUNT + STARTING_ROW_COUNT, "update row plus both cluster rows must remain visible");
+      assertBusyRow(nodes[0], EXPECTED_UPDATING_THREE_FILES_LABEL, EXPECTED_UPDATING_ICON);
       const labels = nodes.map(labelText);
       assert.ok(labels.some((l) => /A\.cs/i.test(l) || /c1/i.test(l)), "A.cs cluster must stay visible");
       assert.ok(labels.some((l) => /B\.cs/i.test(l) || /c2/i.test(l)), "B.cs cluster must stay visible");

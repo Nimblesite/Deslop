@@ -1,6 +1,18 @@
 //! First-report availability shared by editor and MCP transports ([LIVE-COLD-START]).
 
-use super::{watch, AnalysisSession, Arc, BTreeMap, LiveService, Mutex};
+use tokio::sync::broadcast;
+
+use super::{
+    super::{
+        notifications::{broadcast_state, StateSender},
+        wire::AnalysisState,
+    },
+    watch, AnalysisSession, Arc, BTreeMap, LiveService, Mutex,
+};
+
+/// Room in the stream of a service nobody has pointed at a scheduler: the
+/// states it announces have no reader, so one slot is all it needs.
+const UNOBSERVED_STATE_CAPACITY: usize = 1;
 
 impl LiveService {
     /// Creates a service whose transports can distinguish an unfinished first
@@ -8,12 +20,58 @@ impl LiveService {
     #[must_use]
     pub fn with_first_report(session: Arc<Mutex<AnalysisSession>>, readable: bool) -> Self {
         let (first_report, _) = watch::channel(readable.then_some(Ok(())));
+        let (pass_states, _) = broadcast::channel(UNOBSERVED_STATE_CAPACITY);
         Self {
             inner: session,
             first_report,
+            pass_states,
             previous_reports: Arc::new(Mutex::new(BTreeMap::new())),
             ollama_endpoint: crate::embedding::DEFAULT_OLLAMA_ENDPOINT.to_owned(),
         }
+    }
+
+    /// [LIVE-PASS-KIND] Announces this service's own passes on `states` —
+    /// the scheduler's stream in a server.
+    #[must_use]
+    pub fn announcing_on(mut self, states: StateSender) -> Self {
+        self.pass_states = states;
+        self
+    }
+
+    /// The `analysis/state` stream this service's passes are announced on.
+    #[must_use]
+    pub const fn pass_states(&self) -> &StateSender {
+        &self.pass_states
+    }
+
+    /// [LIVE-PASS-KIND] Runs a pass over the whole workspace between its
+    /// `running` and its `idle` or `errored`. Call it holding the session
+    /// lock: both ends then go out inside this pass's turn, and no other
+    /// pass's state can land between them.
+    ///
+    /// # Errors
+    ///
+    /// Whatever `pass` returns.
+    pub fn announced<T, E: std::fmt::Display>(
+        &self,
+        session: &mut AnalysisSession,
+        started_at_ms: u64,
+        pass: impl FnOnce(&mut AnalysisSession) -> Result<T, E>,
+    ) -> Result<T, E> {
+        broadcast_state(
+            &self.pass_states,
+            session.running_state(started_at_ms, None),
+        );
+        let outcome = pass(session);
+        let settled =
+            outcome
+                .as_ref()
+                .err()
+                .map_or(AnalysisState::Idle, |error| AnalysisState::Errored {
+                    message: error.to_string(),
+                });
+        broadcast_state(&self.pass_states, settled);
+        outcome
     }
 
     /// Returns the first-pass outcome. None means analysis is still in progress.

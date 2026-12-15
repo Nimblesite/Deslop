@@ -243,23 +243,23 @@ export async function activate(
   );
 
   if (client) {
-    reportStore.setLifecycle({ kind: "analysing" });
-    // Armed before start() so the initial Running transition is counted
-    // as session one — subscribing later would make the first *restart*
-    // look like the initial session and skip its reset.
+    // [VSIX-SCAN-STATE-UPDATING] Leave the store in `starting` until the server
+    // announces its pass kind, and register notifications BEFORE start() so the
+    // first deslop/analysisState is never missed. wireSessionReset is armed
+    // before start() too so the initial Running transition counts as session one.
     context.subscriptions.push(wireSessionReset(client, reportStore));
+    wireNotifications(client, reportStore);
     try {
       await client.start();
     } catch (err) {
       surfaceStartupFailure(err, reportStore);
       return currentApi();
     }
-    wireNotifications(client, reportStore);
     await seedInitialReport(client, reportStore);
   } else {
     // No workspace folder → nothing to analyse. The LSP was not started
     // (#201), so settle into the idle state rather than a perpetual scan
-    // spinner. `scanStatus` renders "ready" as a clean empty view.
+    // spinner. `scanStatePresentation` renders "ready" as a clean empty view.
     reportStore.setLifecycle({ kind: "ready" });
   }
   context.subscriptions.push(

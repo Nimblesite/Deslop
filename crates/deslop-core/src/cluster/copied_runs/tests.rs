@@ -9,7 +9,7 @@ use crate::{
     ast::{ByteRange, NormalizedNode},
     buckets::ClusterKind,
     cluster::{duplicate_mass, identity::Unnamed, ClusterKindJudge},
-    fingerprint::{subtree_hash, Fingerprint, HashScratch},
+    fingerprint::{subtree_hash, Fingerprint, HashScratch, NodeHasher},
     sibling::window_hash_for_nodes,
     state::{FileId, FileRegistry},
 };
@@ -100,19 +100,9 @@ impl ClusterKindJudge for SourceJudge {
 fn tree(file_id: FileId) -> NormalizedNode {
     let children = CHILD_SPANS
         .into_iter()
-        .map(|byte_range| NormalizedNode {
-            kind: "statement",
-            children: Vec::new(),
-            byte_range,
-            file_id,
-        })
+        .map(|byte_range| NormalizedNode::new("statement", Vec::new(), byte_range, file_id))
         .collect();
-    NormalizedNode {
-        kind: "file",
-        children,
-        byte_range: MAXIMAL,
-        file_id,
-    }
+    NormalizedNode::new("file", children, MAXIMAL, file_id)
 }
 
 fn draft(files: [FileId; COPIES], range: ByteRange, nodes: usize, hash: [u8; 32]) -> Unnamed {
@@ -194,8 +184,8 @@ fn coalesced_renamed(
 /// or nothing when the window lies outside the tree.
 fn window_digest(file: FileId, (first, last): (usize, usize)) -> Option<[u8; 32]> {
     let tree = tree(file);
-    let run: Vec<&NormalizedNode> = tree.children.get(first..=last)?.iter().collect();
-    Some(window_hash_for_nodes(&run))
+    let run: Vec<&NormalizedNode> = tree.children().get(first..=last)?.iter().collect();
+    Some(window_hash_for_nodes(&run, &mut NodeHasher::new(None)))
 }
 
 fn member_ranges(view: &Unnamed) -> Vec<ByteRange> {

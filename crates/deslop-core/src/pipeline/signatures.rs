@@ -185,7 +185,7 @@ fn emit_window_members(
     filled: &mut Filled,
     out: &mut [Signature],
 ) {
-    let child_count = frame.node.children.len();
+    let child_count = frame.node.children().len();
     for width in 2..=MAX_WINDOW_WIDTH {
         for start in 0..child_count {
             let end = start.saturating_add(width);
@@ -207,8 +207,8 @@ fn emit_window_from(
     out: &mut [Signature],
 ) {
     let (Some(first), Some(last)) = (
-        frame.node.children.get(start),
-        frame.node.children.get(end.saturating_sub(1)),
+        frame.node.children().get(start),
+        frame.node.children().get(end.saturating_sub(1)),
     ) else {
         return;
     };
@@ -332,7 +332,7 @@ fn fold_file(
 ) {
     let mut stack = vec![FoldFrame::new(tree)];
     while let Some(frame) = stack.last_mut() {
-        if let Some(child) = frame.node.children.get(frame.next_child) {
+        if let Some(child) = frame.node.children().get(frame.next_child) {
             frame.next_child = frame.next_child.saturating_add(1);
             stack.push(FoldFrame::new(child));
             continue;

@@ -70,6 +70,7 @@ export function occurrenceCount(cluster: ReportCluster): number {
 // typediagram-gen` (chained into `make vsix-build`) regenerates it.
 export type {
   AnalysedBuffer,
+  AnalysisPass,
   AnalysisState,
   ChangeSummary,
   EmbeddingModelInfo,

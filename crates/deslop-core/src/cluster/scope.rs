@@ -19,7 +19,7 @@ use crate::{
     cluster_filters::function_kinds,
     fingerprint::Fingerprint,
     state::FileId,
-    tokens::resolve_fingerprint_nodes,
+    tokens::resolve_fingerprint,
 };
 
 /// The authored declaration enclosing an occurrence, resolved against
@@ -87,8 +87,7 @@ impl<'trees, L: BuildHasher> DeclarationScopes<'trees, L> {
     /// window — or `None` when its range resolves to neither
     /// ([PIPELINE-CLUSTER-EXACT-SCOPE-MATCHED]).
     pub(crate) fn top_nodes(&self, member: &Fingerprint) -> Option<Vec<&'trees NormalizedNode>> {
-        let tree = self.trees.tree(member.file_id)?;
-        resolve_fingerprint_nodes(tree, member)
+        resolve_fingerprint(self.trees, member)
     }
 
     /// Whether the occurrence is a run of whole authored functions: its

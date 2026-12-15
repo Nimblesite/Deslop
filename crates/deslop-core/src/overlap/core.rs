@@ -35,7 +35,7 @@ use crate::{
         ContentEvidence,
     },
     fingerprint::{is_literal_data_subtree, is_viewless_root, visit_fingerprints, Fingerprint},
-    tokens::resolve_fingerprint_nodes,
+    tokens::resolve_fingerprint,
 };
 
 /// Core pairing unit tests ([FUSED-SHARED-SUBTREE-CORE]).
@@ -122,8 +122,7 @@ pub(super) fn resolve<'tree>(
     tree_index: &'tree dyn crate::ast::TreeSource,
     endpoint: &Fingerprint,
 ) -> Option<Resolved<'tree>> {
-    let root = tree_index.tree(endpoint.file_id)?;
-    let nodes = resolve_fingerprint_nodes(root, endpoint)?;
+    let nodes = resolve_fingerprint(tree_index, endpoint)?;
     let mut subtrees = HashMap::new();
     for node in &nodes {
         visit_fingerprints(node, EVERY_SUBTREE, |node, fingerprint| {
@@ -201,7 +200,7 @@ fn align_leftovers(
         let (Some(ours), Some(theirs)) = (left.get(left_at), right.get(right_at)) else {
             continue;
         };
-        if ours.children.is_empty() && theirs.children.is_empty() {
+        if ours.children().is_empty() && theirs.children().is_empty() {
             core.extend(fingerprints(Some(ours), Some(theirs), resolved));
         } else {
             align_siblings(&children(ours), &children(theirs), resolved, core);
@@ -220,7 +219,7 @@ fn unwrap_container(
 ) {
     let held = core.len();
     if let [container] = left {
-        if !container.children.is_empty() {
+        if !container.children().is_empty() {
             align_siblings(&children(container), right, resolved, core);
         }
     }
@@ -228,7 +227,7 @@ fn unwrap_container(
         return;
     }
     if let [container] = right {
-        if !container.children.is_empty() {
+        if !container.children().is_empty() {
             align_siblings(left, &children(container), resolved, core);
         }
     }
@@ -308,7 +307,7 @@ impl Weighted for Kind {
 
 /// A node's children as a sibling sequence.
 fn children(node: &NormalizedNode) -> Vec<&NormalizedNode> {
-    node.children.iter().collect()
+    node.children().iter().collect()
 }
 
 /// Identity inside the immutably borrowed tree, never a persisted key.
@@ -502,9 +501,7 @@ pub(super) fn compute_facts(
     tree_index: &dyn crate::ast::TreeSource,
     endpoint: &Fingerprint,
 ) -> EndpointFacts {
-    let nodes = tree_index
-        .tree(endpoint.file_id)
-        .and_then(|root| resolve_fingerprint_nodes(root, endpoint));
+    let nodes = resolve_fingerprint(tree_index, endpoint);
     let resolvable = nodes.is_some();
     let single_emitted = nodes.as_deref().is_some_and(|nodes| {
         matches!(nodes, [node] if !is_viewless_root(None, node)

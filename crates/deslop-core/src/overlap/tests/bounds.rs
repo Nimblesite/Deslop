@@ -323,46 +323,46 @@ const MEMO_GROUP_LEAVES: usize = 511;
 const MEMO_GROUP_NODES: usize = MEMO_GROUP_LEAVES + 1;
 
 fn memo_leaf(start: usize, file_id: FileId) -> NormalizedNode {
-    NormalizedNode {
-        kind: "item",
-        children: Vec::new(),
-        byte_range: ByteRange {
+    NormalizedNode::new(
+        "item",
+        Vec::new(),
+        ByteRange {
             start,
             end: start.saturating_add(MEMO_LEAF_NODES),
         },
         file_id,
-    }
+    )
 }
 
 fn memo_group(group_index: usize, file_id: FileId) -> NormalizedNode {
     let base = group_index.saturating_mul(MEMO_GROUP_LEAVES);
-    NormalizedNode {
-        kind: "group",
-        children: (0..MEMO_GROUP_LEAVES)
+    NormalizedNode::new(
+        "group",
+        (0..MEMO_GROUP_LEAVES)
             .map(|offset| memo_leaf(base.saturating_add(offset), file_id))
             .collect(),
-        byte_range: ByteRange {
+        ByteRange {
             start: base,
             end: base.saturating_add(MEMO_GROUP_LEAVES),
         },
         file_id,
-    }
+    )
 }
 
 fn memo_tree(file_id: FileId) -> NormalizedNode {
     let group_count = ENDPOINT_MEMO_MAX_NODES / MEMO_GROUP_NODES + 2;
     let total_bytes = group_count.saturating_mul(MEMO_GROUP_LEAVES);
-    NormalizedNode {
-        kind: "source_file",
-        children: (0..group_count)
+    NormalizedNode::new(
+        "source_file",
+        (0..group_count)
             .map(|index| memo_group(index, file_id))
             .collect(),
-        byte_range: ByteRange {
+        ByteRange {
             start: 0,
             end: total_bytes,
         },
         file_id,
-    }
+    )
 }
 
 fn fill_memo(

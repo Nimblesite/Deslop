@@ -14,6 +14,11 @@ use crate::{
     state::FileId,
 };
 
+/// Merkle hashes kept beside a tree ([PIPELINE-FINGERPRINT-MERKLE-TABLE]).
+mod merkle;
+pub use merkle::MerkleIndex;
+pub(crate) use merkle::{MerkleTable, NodeHasher};
+
 /// A hashed subtree ready for clustering.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Fingerprint {
@@ -119,6 +124,7 @@ fn hash_and_collect<'tree>(
     scratch: &mut HashScratch<'tree>,
 ) -> ([u8; 32], usize) {
     let mut root_result = ([0_u8; 32], 0_usize);
+    scratch.visited = 0;
     scratch.descend(node, language, inside_boilerplate);
     while let Some(step) = next_step(&mut scratch.frames) {
         match step {
@@ -141,7 +147,12 @@ fn finish_top(
     let Some(frame) = scratch.frames.pop() else {
         return;
     };
+    let preorder = frame.preorder;
     let (hash, count) = frame.finish(min_nodes, visit, &mut scratch.hashes);
+    scratch.digests = scratch.digests.saturating_add(1);
+    if let Some(slot) = scratch.table.get_mut(preorder) {
+        *slot = hash;
+    }
     match scratch.frames.last_mut() {
         Some(parent) => parent.absorb(count),
         None => *root_result = (hash, count),
@@ -162,13 +173,35 @@ pub(crate) struct HashScratch<'tree> {
     /// Finished child hashes; each open frame's children occupy the
     /// contiguous run starting at its [`Frame::hash_base`].
     hashes: Vec<[u8; 32]>,
+    /// Every finished node's hash by pre-order position, when a caller
+    /// sized it to keep them ([`MerkleTable`]); empty otherwise, and then
+    /// nothing is recorded.
+    table: Vec<[u8; 32]>,
+    /// Nodes opened so far in the current walk: the next pre-order position.
+    visited: usize,
+    /// Node digests computed through these buffers, over every walk: the
+    /// work figure the hashing gates assert on
+    /// ([PIPELINE-FINGERPRINT-MERKLE-TABLE]).
+    digests: usize,
 }
 
 impl<'tree> HashScratch<'tree> {
+    /// Node digests computed through these buffers so far.
+    pub(crate) fn digests(&self) -> usize {
+        self.digests
+    }
+
     /// Opens a node at the current end of the shared child-hash arena.
     fn descend(&mut self, node: &'tree NormalizedNode, language: Option<&str>, inherited: bool) {
-        self.frames
-            .push(Frame::new(node, language, inherited, self.hashes.len()));
+        let preorder = self.visited;
+        self.visited = self.visited.saturating_add(1);
+        self.frames.push(Frame::new(
+            node,
+            language,
+            inherited,
+            self.hashes.len(),
+            preorder,
+        ));
     }
 }
 
@@ -194,6 +227,8 @@ struct Frame<'tree> {
     /// Start of this node's finished child hashes in
     /// [`HashScratch::hashes`].
     hash_base: usize,
+    /// This node's pre-order position in the walk.
+    preorder: usize,
     /// Index of the next child to descend into.
     next_child: usize,
     /// Nodes counted in this subtree so far, including the node itself.
@@ -220,10 +255,12 @@ impl<'tree> Frame<'tree> {
         language: Option<&str>,
         inherited: bool,
         hash_base: usize,
+        preorder: usize,
     ) -> Self {
         Self {
             node,
             hash_base,
+            preorder,
             next_child: 0,
             node_count: 1,
             boilerplate: inherited
@@ -284,7 +321,7 @@ fn digest_node(node: &NormalizedNode, child_hashes: &[[u8; 32]]) -> [u8; 32] {
 /// Advances the top frame: descend into its next child, or report it done.
 fn next_step<'tree>(stack: &mut [Frame<'tree>]) -> Option<Step<'tree>> {
     let frame = stack.last_mut()?;
-    match frame.node.children.get(frame.next_child) {
+    match frame.node.children().get(frame.next_child) {
         Some(child) => {
             frame.next_child = frame.next_child.saturating_add(1);
             Some(Step::Descend(child, frame.boilerplate))
@@ -378,7 +415,7 @@ fn is_type_reference(language: Option<&str>, node: &NormalizedNode) -> bool {
 /// True when a single child covers the root's whole extent, so the root
 /// adds nothing to it.
 fn re_describes_only_child(node: &NormalizedNode) -> bool {
-    matches!(node.children.as_slice(), [only] if only.byte_range == node.byte_range)
+    matches!(node.children(), [only] if only.byte_range == node.byte_range)
 }
 
 /// True when a top-level child of the root is scaffolding a whole-file view
@@ -386,7 +423,7 @@ fn re_describes_only_child(node: &NormalizedNode) -> bool {
 /// `package` clause, or a C `#include` / `#define`.
 fn holds_whole_file_scaffolding(language: Option<&str>, node: &NormalizedNode) -> bool {
     language.is_some_and(|lang| {
-        node.children
+        node.children()
             .iter()
             .any(|child| is_whole_file_scaffolding(lang, child.kind))
     })
@@ -408,8 +445,8 @@ pub(crate) fn is_literal_data_item(node: &NormalizedNode) -> bool {
 /// Returns true for Python-style literal-only data containers.
 pub(crate) fn is_literal_data_subtree(node: &NormalizedNode) -> bool {
     is_literal_data_carrier(node.kind)
-        && !node.children.is_empty()
-        && node.children.iter().all(is_literal_data_item)
+        && !node.children().is_empty()
+        && node.children().iter().all(is_literal_data_item)
 }
 
 /// Returns true for normalized node kinds that only arrange literal data.

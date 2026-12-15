@@ -217,7 +217,7 @@ fn find_kind<'tree>(root: &'tree NormalizedNode, kind: &str) -> Option<&'tree No
     if root.kind == kind {
         return Some(root);
     }
-    root.children
+    root.children()
         .iter()
         .find_map(|child| find_kind(child, kind))
 }

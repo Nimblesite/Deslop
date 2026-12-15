@@ -64,14 +64,16 @@ export function cluster(
 }
 
 /**
- * A store already carrying `snapshot`. The `new ReportStore()` +
+ * A settled store already carrying `snapshot`. The `new ReportStore()` +
  * `setSnapshot(..)` pair was the single largest scaffolding cluster in
  * the TypeScript corpus — Deslop scored the copies against this repo's
- * own report.
+ * own report. Sets lifecycle to `ready` because [VSIX-SCAN-STATE] no longer
+ * settles lifecycle from report content.
  */
 export function storeWith(snapshot: Report, generation = 0): ReportStore {
   const store = new ReportStore();
   store.setSnapshot(snapshot, generation);
+  store.setLifecycle({ kind: "ready" });
   return store;
 }
 

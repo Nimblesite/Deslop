@@ -1,8 +1,10 @@
 // Unit: internal helpers in extension.ts — safe to call under vscode-test.
 
 import * as assert from "node:assert/strict";
+import * as ts from "typescript";
 import * as vscode from "vscode";
 import { notifyingClient, recordingClient, rejectingClient, respondingClient, setEmbeddingConfig } from "./client.helpers";
+import { descendants, extensionPath, parseTypeScriptSource } from "./webview-source.helpers";
 import {
   surfaceStartupFailure,
   currentExtensionVersion,
@@ -244,10 +246,54 @@ suite("extension internals", () => {
     assert.equal(store.current.report?.files_analysed, 7);
   });
 
-  test("wireNotifications analysisState handler logs without throwing", () => {
+  test("wireNotifications analysisState handler updates lifecycle and ignores malformed payloads without throwing", () => {
     const { client, notify } = notifyingClient();
-    wireNotifications(client, new ReportStore());
+    const store = new ReportStore();
+    wireNotifications(client, store);
     notify("deslop/analysisState", "running");
+    assert.deepEqual(store.current.lifecycle, { kind: "starting" });
+    notify("deslop/analysisState", {
+      state: "running",
+      started_at_ms: 1,
+      pass: "full_scan",
+      changed_files: undefined,
+    });
+    assert.deepEqual(store.current.lifecycle, { kind: "fullScan" });
+    notify("deslop/analysisState", {
+      state: "running",
+      started_at_ms: 2,
+      pass: "update",
+      changed_files: 1,
+    });
+    assert.deepEqual(store.current.lifecycle, { kind: "updating", changedFiles: 1 });
+  });
+
+  test("extension registers notification handlers before client.start() ([VSIX-SCAN-STATE-UPDATING])", () => {
+    const source = parseTypeScriptSource(extensionPath("src/extension.ts"), ts.ScriptKind.TS);
+    const wireCalls = descendants(
+      source,
+      (node): node is ts.CallExpression =>
+        ts.isCallExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === "wireNotifications",
+    );
+    const startCalls = descendants(
+      source,
+      (node): node is ts.CallExpression =>
+        ts.isCallExpression(node) &&
+        ts.isPropertyAccessExpression(node.expression) &&
+        node.expression.name.text === "start" &&
+        ts.isIdentifier(node.expression.expression) &&
+        node.expression.expression.text === "client",
+    );
+    const [wireCall] = wireCalls;
+    const [startCall] = startCalls;
+    assert.ok(wireCall, "activate must wire LSP notifications");
+    assert.ok(startCall, "activate must start the LSP client");
+    assert.ok(
+      wireCall.getStart(source) < startCall.getStart(source),
+      "deslop/analysisState must be registered before client.start() so the first state is never missed",
+    );
   });
 
   test("seedInitialReport stores the returned snapshot", async () => {

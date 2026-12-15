@@ -37,7 +37,7 @@ fn write_node(out: &mut String, node: &NormalizedNode, depth: usize) {
         end = node.byte_range.end,
     )
     .unwrap_or_default();
-    for child in &node.children {
+    for child in node.children() {
         write_node(out, child, depth.saturating_add(1));
     }
 }

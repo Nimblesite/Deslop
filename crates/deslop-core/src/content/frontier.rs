@@ -315,10 +315,9 @@ pub(super) fn member_frontier_keys<S: BuildHasher, L: BuildHasher>(
     sources: &HashMap<FileId, Vec<u8>, S>,
     languages: &HashMap<FileId, &'static str, L>,
 ) -> Option<(Vec<LeafKey>, Vec<ByteRange>)> {
-    let root = tree_index.tree(member.file_id)?;
     let source = sources.get(&member.file_id)?;
     let language = languages.get(&member.file_id).map(|id| &**id);
-    let leaves = collapsed_leaves(root, member, language)?;
+    let leaves = collapsed_leaves(tree_index, member, language)?;
     let keys = leaves
         .iter()
         .map(|leaf| leaf_key(leaf, source))

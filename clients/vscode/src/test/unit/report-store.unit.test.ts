@@ -92,37 +92,56 @@ suite("ReportStore", () => {
     assert.equal(store.current.generation, 4);
   });
 
-  // [PRINCIPLES-LIVE-IS-REACTIVE] [VSIX reactivity] An empty report may be a
-  // cache seed or a mid-scan snapshot, so it must NOT settle the lifecycle to
-  // "ready" — otherwise
-  // the panel declares "No duplication detected" while a scan is still
-  // running. Only the server's analysisState idle signal settles it.
-  test("setSnapshot leaves an in-flight lifecycle alone when the report is empty", () => {
+  // [VSIX-SCAN-STATE] Report content never settles scan state: neither an
+  // empty report nor one carrying findings (nor an applied delta) changes the
+  // lifecycle. Only deslop/analysisState (setLifecycle) writes it, and
+  // resetForNewSession returns the store to `starting`.
+  test("setSnapshot and applyDelta never change an in-flight lifecycle ([VSIX-SCAN-STATE])", () => {
     const store = new ReportStore();
-    store.setLifecycle({ kind: "analysing" });
-    store.setSnapshot(emptyReport(), 7);
-    assert.equal(
-      store.current.lifecycle.kind,
-      "analysing",
-      "an empty report must not prematurely declare the scan complete",
+    store.setLifecycle({ kind: "fullScan" });
+    store.setSnapshot(emptyReport(), 1);
+    assert.deepEqual(
+      store.current.lifecycle,
+      { kind: "fullScan" },
+      "an empty snapshot must leave fullScan untouched",
     );
-  });
 
-  test("setSnapshot settles the lifecycle to ready when the report carries findings", () => {
-    const store = new ReportStore();
-    store.setLifecycle({ kind: "analysing" });
-    store.setSnapshot(
-      emptyReport({
-        clusters: [
-          cluster("c", 10, [occurrence("/repo/A.cs", 0, 10), occurrence("/repo/B.cs", 0, 10)]),
+    const populated = emptyReport({
+      clusters: [
+        cluster("c", 10, [occurrence("/repo/A.cs", 0, 10), occurrence("/repo/B.cs", 0, 10)]),
+      ],
+    });
+    store.setLifecycle({ kind: "updating", changedFiles: 3 });
+    store.setSnapshot(populated, 2);
+    assert.deepEqual(
+      store.current.lifecycle,
+      { kind: "updating", changedFiles: 3 },
+      "a snapshot with clusters must not settle an in-flight update to ready",
+    );
+
+    store.applyDelta(
+      delta({
+        from_generation: 2,
+        to_generation: 3,
+        clusters_added: [
+          cluster("d", 12, [occurrence("/repo/C.cs", 0, 10), occurrence("/repo/D.cs", 0, 10)]),
         ],
       }),
-      7,
     );
-    assert.equal(
-      store.current.lifecycle.kind,
-      "ready",
-      "a report with findings is self-evidently a completed analysis",
+    assert.deepEqual(
+      store.current.lifecycle,
+      { kind: "updating", changedFiles: 3 },
+      "applyDelta must not settle an in-flight update to ready",
+    );
+
+    store.setLifecycle({ kind: "ready" });
+    assert.deepEqual(store.current.lifecycle, { kind: "ready" });
+
+    store.resetForNewSession();
+    assert.deepEqual(
+      store.current.lifecycle,
+      { kind: "starting" },
+      "resetForNewSession must return the store to starting",
     );
   });
 

@@ -177,7 +177,7 @@ fn payload_capacity(cached: &CachedFile) -> usize {
 
 /// Exact encoded byte length of one node and its subtree.
 fn encoded_tree_len(node: &NormalizedNode) -> usize {
-    node.children.iter().map(encoded_tree_len).fold(
+    node.children().iter().map(encoded_tree_len).fold(
         MIN_NODE_LEN.saturating_add(node.kind.len()),
         usize::saturating_add,
     )
@@ -201,9 +201,9 @@ pub(super) fn encode_tree(node: &NormalizedNode, out: &mut Vec<u8>) {
     let end = u64::try_from(node.byte_range.end).unwrap_or(u64::MAX);
     out.extend_from_slice(&start.to_le_bytes());
     out.extend_from_slice(&end.to_le_bytes());
-    let child_count = u32::try_from(node.children.len()).unwrap_or(u32::MAX);
+    let child_count = u32::try_from(node.children().len()).unwrap_or(u32::MAX);
     out.extend_from_slice(&child_count.to_le_bytes());
-    for child in &node.children {
+    for child in node.children() {
         encode_tree(child, out);
     }
 }
@@ -376,15 +376,15 @@ fn decode_tree(
             budget,
         )?);
     }
-    Ok(NormalizedNode {
-        kind: header.kind,
+    Ok(NormalizedNode::new(
+        header.kind,
         children,
-        byte_range: ByteRange {
+        ByteRange {
             start: header.start,
             end: header.end,
         },
         file_id,
-    })
+    ))
 }
 
 /// One node's decoded header: interned kind, byte range, and child count,

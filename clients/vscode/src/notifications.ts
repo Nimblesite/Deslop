@@ -10,6 +10,7 @@ import { LanguageClient, State } from "vscode-languageclient/node";
 
 import { log, logError } from "./logging";
 import { ReportStore } from "./reportStore";
+import { lifecycleFromAnalysisState } from "./scanState";
 import {
   AnalysisState,
   EmbeddingProgress,
@@ -85,13 +86,12 @@ export function wireSessionReset(
   });
 }
 
+// [LIVE-PASS-KIND] [VSIX-SCAN-STATE] Server analysisState is the sole writer
+// of client scan state.
 function applyAnalysisState(store: ReportStore, state: AnalysisState): void {
   log("analysis state", { state });
-  if (state.state === "running") store.setLifecycle({ kind: "analysing" });
-  else if (state.state === "idle") store.setLifecycle({ kind: "ready" });
-  else if (state.state === "errored") {
-    store.setLifecycle({ kind: "failed", message: state.message });
-  }
+  const next = lifecycleFromAnalysisState(state);
+  if (next) store.setLifecycle(next);
 }
 
 /** Converges the store to the live engine after a `deslop/reportChanged`: delta first, full snapshot as the fallback. Exported for the test harness. */

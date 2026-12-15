@@ -8,9 +8,9 @@
 //! near-misses produce streams with high k-gram Jaccard.
 
 use crate::{
-    ast::NormalizedNode,
+    ast::{NormalizedNode, TreeSource},
     boilerplate::is_boilerplate,
-    fingerprint::{subtree_hash, Fingerprint, HashScratch},
+    fingerprint::{Fingerprint, MerkleIndex, NodeHasher},
     sibling::window_matches_hash,
 };
 
@@ -37,7 +37,7 @@ pub fn token_stream_for_fingerprint(
     root: &NormalizedNode,
     fingerprint: &Fingerprint,
 ) -> Option<Vec<&'static str>> {
-    let nodes = resolve_fingerprint_nodes(root, fingerprint)?;
+    let nodes = resolve_fingerprint_nodes(root, fingerprint, None)?;
     Some(nodes.into_iter().flat_map(token_stream).collect())
 }
 
@@ -55,7 +55,7 @@ pub fn token_stream_for_fingerprint_with_language(
     language: &str,
 ) -> Option<Vec<&'static str>> {
     let mut out = Vec::new();
-    for node in resolve_fingerprint_nodes(root, fingerprint)? {
+    for node in resolve_fingerprint_nodes(root, fingerprint, None)? {
         emit_node_tokens(node, &mut out, Some(language));
     }
     Some(out)
@@ -103,7 +103,7 @@ fn window<'a>(tokens: &'a [&'static str], start: usize, k: usize) -> &'a [&'stat
 /// Recursively emits node kinds in pre-order.
 fn walk(node: &NormalizedNode, out: &mut Vec<&'static str>) {
     out.push(node.kind);
-    for child in &node.children {
+    for child in node.children() {
         walk(child, out);
     }
 }
@@ -141,37 +141,67 @@ fn walk_skipping_boilerplate(node: &NormalizedNode, out: &mut Vec<&'static str>,
         return;
     }
     out.push(node.kind);
-    for child in &node.children {
+    for child in node.children() {
         walk_skipping_boilerplate(child, out, language);
     }
+}
+
+/// Resolves `fingerprint` in its own file's tree from `trees`, confirming
+/// its identity against the Merkle hashes the source keeps for that file
+/// ([PIPELINE-FINGERPRINT-MERKLE-TABLE]). `None` when the source holds no
+/// tree for the file or the tree holds no such subtree or window.
+pub(crate) fn resolve_fingerprint<'tree>(
+    trees: &'tree dyn TreeSource,
+    fingerprint: &Fingerprint,
+) -> Option<Vec<&'tree NormalizedNode>> {
+    let root = trees.tree(fingerprint.file_id)?;
+    resolve_fingerprint_nodes(root, fingerprint, trees.merkle(fingerprint.file_id))
 }
 
 /// Resolves the exact hashed subtree or synthetic sibling window behind a
 /// fingerprint. Grammar wrappers may share a byte span with their child;
 /// range alone would make token, content and overlap signals inspect the
-/// wrong node ([FUSED-SHARED-SUBTREE-BOUND]).
+/// wrong node ([FUSED-SHARED-SUBTREE-BOUND]). `index` is the Merkle index
+/// of the tree `node` belongs to, when its source keeps one: it answers the
+/// identity check a re-hash of the candidate would otherwise pay for.
 pub(crate) fn resolve_fingerprint_nodes<'tree>(
     node: &'tree NormalizedNode,
     fingerprint: &Fingerprint,
+    index: Option<&MerkleIndex>,
+) -> Option<Vec<&'tree NormalizedNode>> {
+    resolve_with(node, fingerprint, &mut NodeHasher::new(index))
+}
+
+/// [`resolve_fingerprint_nodes`] through the caller's `hasher`, which then
+/// reports what confirming the fingerprint cost.
+pub(crate) fn resolve_with<'tree>(
+    node: &'tree NormalizedNode,
+    fingerprint: &Fingerprint,
+    hasher: &mut NodeHasher<'_, 'tree>,
 ) -> Option<Vec<&'tree NormalizedNode>> {
     let range = fingerprint.byte_range;
     if node.byte_range.start > range.start || node.byte_range.end < range.end {
         return None;
     }
-    if exact_fingerprint_node(node, fingerprint) {
+    if exact_fingerprint_node(node, fingerprint, hasher) {
         return Some(vec![node]);
     }
-    matching_fingerprint_window(node, fingerprint).or_else(|| {
-        node.child_covering(range)
-            .and_then(|child| resolve_fingerprint_nodes(child, fingerprint))
-    })
+    if let Some(window) = matching_fingerprint_window(node, fingerprint, hasher) {
+        return Some(window);
+    }
+    node.child_covering(range)
+        .and_then(|child| resolve_with(child, fingerprint, hasher))
 }
 
 /// Checks both mass and Merkle identity before choosing an exact node.
-fn exact_fingerprint_node(node: &NormalizedNode, fingerprint: &Fingerprint) -> bool {
+fn exact_fingerprint_node<'tree>(
+    node: &'tree NormalizedNode,
+    fingerprint: &Fingerprint,
+    hasher: &mut NodeHasher<'_, 'tree>,
+) -> bool {
     node.byte_range == fingerprint.byte_range
         && node.subtree_node_count() == fingerprint.node_count
-        && subtree_hash(node, &mut HashScratch::default()) == fingerprint.hash
+        && hasher.hash(node) == fingerprint.hash
 }
 
 /// Normalisation-collapsed content frontier covered by `fingerprint`,
@@ -190,11 +220,11 @@ fn exact_fingerprint_node(node: &NormalizedNode, fingerprint: &Fingerprint) -> b
 /// population, on every pass ([PIPELINE-INCREMENTAL-ANALYSIS-EQUIVALENCE]).
 #[must_use]
 pub(crate) fn collapsed_leaves(
-    root: &NormalizedNode,
+    trees: &dyn TreeSource,
     fingerprint: &Fingerprint,
     language: Option<&str>,
 ) -> Option<Vec<CollapsedLeaf>> {
-    let resolved = resolve_fingerprint_nodes(root, fingerprint)?;
+    let resolved = resolve_fingerprint(trees, fingerprint)?;
     let mut out = Vec::new();
     let mut groups = 0_u32;
     for member in resolved {
@@ -235,7 +265,7 @@ fn collect_collapsed_leaves(
         return;
     }
     let frontier = out.len();
-    for child in &node.children {
+    for child in node.children() {
         collect_collapsed_leaves(child, out, language, groups);
     }
     // [PIPELINE-NORMALIZE-AST-OPERATOR] An operator leaf is a frontier
@@ -286,18 +316,19 @@ fn tag_composite_literal(
 fn matching_fingerprint_window<'tree>(
     node: &'tree NormalizedNode,
     fingerprint: &Fingerprint,
+    hasher: &mut NodeHasher<'_, 'tree>,
 ) -> Option<Vec<&'tree NormalizedNode>> {
     let start = fingerprint.byte_range.start;
     let first = node
-        .children
+        .children()
         .partition_point(|child| child.byte_range.start < start);
-    (first..node.children.len())
+    (first..node.children().len())
         .take_while(|index| {
-            node.children
+            node.children()
                 .get(*index)
                 .is_some_and(|child| child.byte_range.start == start)
         })
-        .find_map(|first_index| window_from(&node.children, first_index, fingerprint))
+        .find_map(|first_index| window_from(node.children(), first_index, fingerprint, hasher))
 }
 
 /// Builds the exact matching child window, including zero-width siblings.
@@ -305,6 +336,7 @@ fn window_from<'tree>(
     children: &'tree [NormalizedNode],
     first_index: usize,
     fingerprint: &Fingerprint,
+    hasher: &mut NodeHasher<'_, 'tree>,
 ) -> Option<Vec<&'tree NormalizedNode>> {
     let mut window = Vec::new();
     for child in children.iter().skip(first_index) {
@@ -315,7 +347,7 @@ fn window_from<'tree>(
         if child.byte_range.end == fingerprint.byte_range.end
             && window.len() > 1
             && window_mass(&window) == fingerprint.node_count
-            && window_matches_hash(&window, fingerprint.hash)
+            && window_matches_hash(&window, fingerprint.hash, hasher)
         {
             return Some(window);
         }

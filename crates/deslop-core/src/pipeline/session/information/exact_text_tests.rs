@@ -39,18 +39,20 @@ fn tree(file_id: FileId, divide: usize) -> NormalizedNode {
         start: START,
         end: SOURCE.len(),
     };
-    let leaf = |start, end| NormalizedNode {
-        kind: IDENTIFIER_KIND,
-        children: Vec::new(),
-        byte_range: ByteRange { start, end },
-        file_id,
+    let leaf = |start, end| {
+        NormalizedNode::new(
+            IDENTIFIER_KIND,
+            Vec::new(),
+            ByteRange { start, end },
+            file_id,
+        )
     };
-    NormalizedNode {
-        kind: ROOT_KIND,
-        children: vec![leaf(START, divide), leaf(divide, SOURCE.len())],
-        byte_range: range,
+    NormalizedNode::new(
+        ROOT_KIND,
+        vec![leaf(START, divide), leaf(divide, SOURCE.len())],
+        range,
         file_id,
-    }
+    )
 }
 
 fn fixture(right_source: &[u8], right_language: &'static str, divide: usize) -> TextFixture {

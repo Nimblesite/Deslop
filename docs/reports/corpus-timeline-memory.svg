@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 500" font-family="sans-serif" style="background:#fff">
+<text x="70" y="24" font-size="16" font-weight="600">Peak memory per language (MB, largest repo)</text>
+<line x1="70" x2="850" y1="410.0" y2="410.0" stroke="#ddd"/><text x="62" y="414.0" font-size="11" text-anchor="end">0</text>
+<line x1="70" x2="850" y1="336.0" y2="336.0" stroke="#ddd"/><text x="62" y="340.0" font-size="11" text-anchor="end">1201</text>
+<line x1="70" x2="850" y1="262.0" y2="262.0" stroke="#ddd"/><text x="62" y="266.0" font-size="11" text-anchor="end">2403</text>
+<line x1="70" x2="850" y1="188.0" y2="188.0" stroke="#ddd"/><text x="62" y="192.0" font-size="11" text-anchor="end">3604</text>
+<line x1="70" x2="850" y1="114.0" y2="114.0" stroke="#ddd"/><text x="62" y="118.0" font-size="11" text-anchor="end">4806</text>
+<line x1="70" x2="850" y1="40.0" y2="40.0" stroke="#ddd"/><text x="62" y="44.0" font-size="11" text-anchor="end">6007</text>
+<text transform="translate(70.0,424) rotate(50)" font-size="10">4e7c7df5 2026-10-22</text>
+<text transform="translate(473.0,424) rotate(50)" font-size="10">v0.43.0 2026-11-16</text>
+<text transform="translate(792.3,424) rotate(50)" font-size="10">v0.52.1 2026-12-06</text>
+<text transform="translate(831.5,424) rotate(50)" font-size="10">v0.52.2 2026-12-08</text>
+<text transform="translate(850.0,424) rotate(50)" font-size="10">v0.52.3 2026-12-09</text>
+<polyline points="70.0,354.1 473.0,345.6 792.3,367.6 807.0,353.4 807.9,352.3 818.6,372.7 822.8,370.8 831.5,379.4 836.2,381.0 850.0,389.8" fill="none" stroke="#2a6fdb" stroke-width="2"/>
+<circle cx="70.0" cy="354.1" r="3" fill="#2a6fdb"><title>csharp 4e7c7df5 2026-10-22: 908</title></circle>
+<circle cx="473.0" cy="345.6" r="3" fill="#2a6fdb"><title>csharp v0.43.0 2026-11-16: 1045</title></circle>
+<circle cx="792.3" cy="367.6" r="3" fill="#2a6fdb"><title>csharp v0.52.1 2026-12-06: 689</title></circle>
+<circle cx="807.0" cy="353.4" r="3" fill="#2a6fdb"><title>csharp baaefbd1 2026-12-07: 919</title></circle>
+<circle cx="807.9" cy="352.3" r="3" fill="#2a6fdb"><title>csharp a4d1ced7 2026-12-07: 936</title></circle>
+<circle cx="818.6" cy="372.7" r="3" fill="#2a6fdb"><title>csharp bdab560b 2026-12-08: 605</title></circle>
+<circle cx="822.8" cy="370.8" r="3" fill="#2a6fdb"><title>csharp 1fb55fbc 2026-12-08: 637</title></circle>
+<circle cx="831.5" cy="379.4" r="3" fill="#2a6fdb"><title>csharp v0.52.2 2026-12-08: 497</title></circle>
+<circle cx="836.2" cy="381.0" r="3" fill="#2a6fdb"><title>csharp bb59731c 2026-12-09: 471</title></circle>
+<circle cx="850.0" cy="389.8" r="3" fill="#2a6fdb"><title>csharp v0.52.3 2026-12-09: 328</title></circle>
+<text x="860" y="40" font-size="12" fill="#2a6fdb">csharp</text>
+<polyline points="70.0,381.1 473.0,376.2 792.3,381.7 807.0,379.8 807.9,379.8 818.6,388.6 822.8,397.6 831.5,393.7 836.2,391.4 850.0,395.6" fill="none" stroke="#e8590c" stroke-width="2"/>
+<circle cx="70.0" cy="381.1" r="3" fill="#e8590c"><title>dart 4e7c7df5 2026-10-22: 470</title></circle>
+<circle cx="473.0" cy="376.2" r="3" fill="#e8590c"><title>dart v0.43.0 2026-11-16: 549</title></circle>
+<circle cx="792.3" cy="381.7" r="3" fill="#e8590c"><title>dart v0.52.1 2026-12-06: 459</title></circle>
+<circle cx="807.0" cy="379.8" r="3" fill="#e8590c"><title>dart baaefbd1 2026-12-07: 491</title></circle>
+<circle cx="807.9" cy="379.8" r="3" fill="#e8590c"><title>dart a4d1ced7 2026-12-07: 491</title></circle>
+<circle cx="818.6" cy="388.6" r="3" fill="#e8590c"><title>dart bdab560b 2026-12-08: 347</title></circle>
+<circle cx="822.8" cy="397.6" r="3" fill="#e8590c"><title>dart 1fb55fbc 2026-12-08: 202</title></circle>
+<circle cx="831.5" cy="393.7" r="3" fill="#e8590c"><title>dart v0.52.2 2026-12-08: 264</title></circle>
+<circle cx="836.2" cy="391.4" r="3" fill="#e8590c"><title>dart bb59731c 2026-12-09: 302</title></circle>
+<circle cx="850.0" cy="395.6" r="3" fill="#e8590c"><title>dart v0.52.3 2026-12-09: 234</title></circle>
+<text x="860" y="56" font-size="12" fill="#e8590c">dart</text>
+<polyline points="70.0,385.7 473.0,379.9 792.3,383.8 807.0,383.6 807.9,383.2 818.6,390.4 822.8,389.2 831.5,391.1 836.2,389.7 850.0,392.8" fill="none" stroke="#2b8a3e" stroke-width="2"/>
+<circle cx="70.0" cy="385.7" r="3" fill="#2b8a3e"><title>fsharp 4e7c7df5 2026-10-22: 395</title></circle>
+<circle cx="473.0" cy="379.9" r="3" fill="#2b8a3e"><title>fsharp v0.43.0 2026-11-16: 489</title></circle>
+<circle cx="792.3" cy="383.8" r="3" fill="#2b8a3e"><title>fsharp v0.52.1 2026-12-06: 425</title></circle>
+<circle cx="807.0" cy="383.6" r="3" fill="#2b8a3e"><title>fsharp baaefbd1 2026-12-07: 429</title></circle>
+<circle cx="807.9" cy="383.2" r="3" fill="#2b8a3e"><title>fsharp a4d1ced7 2026-12-07: 435</title></circle>
+<circle cx="818.6" cy="390.4" r="3" fill="#2b8a3e"><title>fsharp bdab560b 2026-12-08: 319</title></circle>
+<circle cx="822.8" cy="389.2" r="3" fill="#2b8a3e"><title>fsharp 1fb55fbc 2026-12-08: 338</title></circle>
+<circle cx="831.5" cy="391.1" r="3" fill="#2b8a3e"><title>fsharp v0.52.2 2026-12-08: 307</title></circle>
+<circle cx="836.2" cy="389.7" r="3" fill="#2b8a3e"><title>fsharp bb59731c 2026-12-09: 329</title></circle>
+<circle cx="850.0" cy="392.8" r="3" fill="#2b8a3e"><title>fsharp v0.52.3 2026-12-09: 279</title></circle>
+<text x="860" y="72" font-size="12" fill="#2b8a3e">fsharp</text>
+<polyline points="70.0,346.1 473.0,316.9 792.3,366.8 807.0,349.0 807.9,347.4 818.6,365.2 822.8,359.9 831.5,366.2 836.2,363.8 850.0,371.9" fill="none" stroke="#c2255c" stroke-width="2"/>
+<circle cx="70.0" cy="346.1" r="3" fill="#c2255c"><title>go 4e7c7df5 2026-10-22: 1038</title></circle>
+<circle cx="473.0" cy="316.9" r="3" fill="#c2255c"><title>go v0.43.0 2026-11-16: 1512</title></circle>
+<circle cx="792.3" cy="366.8" r="3" fill="#c2255c"><title>go v0.52.1 2026-12-06: 702</title></circle>
+<circle cx="807.0" cy="349.0" r="3" fill="#c2255c"><title>go baaefbd1 2026-12-07: 991</title></circle>
+<circle cx="807.9" cy="347.4" r="3" fill="#c2255c"><title>go a4d1ced7 2026-12-07: 1017</title></circle>
+<circle cx="818.6" cy="365.2" r="3" fill="#c2255c"><title>go bdab560b 2026-12-08: 727</title></circle>
+<circle cx="822.8" cy="359.9" r="3" fill="#c2255c"><title>go 1fb55fbc 2026-12-08: 813</title></circle>
+<circle cx="831.5" cy="366.2" r="3" fill="#c2255c"><title>go v0.52.2 2026-12-08: 711</title></circle>
+<circle cx="836.2" cy="363.8" r="3" fill="#c2255c"><title>go bb59731c 2026-12-09: 750</title></circle>
+<circle cx="850.0" cy="371.9" r="3" fill="#c2255c"><title>go v0.52.3 2026-12-09: 618</title></circle>
+<text x="860" y="88" font-size="12" fill="#c2255c">go</text>
+<polyline points="70.0,125.4 473.0,57.6 792.3,327.3 807.0,283.9 807.9,252.3 818.6,310.2 822.8,276.9 831.5,281.8 836.2,296.0 850.0,302.9" fill="none" stroke="#7048e8" stroke-width="2"/>
+<circle cx="70.0" cy="125.4" r="3" fill="#7048e8"><title>javascript 4e7c7df5 2026-10-22: 4620</title></circle>
+<circle cx="473.0" cy="57.6" r="3" fill="#7048e8"><title>javascript v0.43.0 2026-11-16: 5721</title></circle>
+<circle cx="792.3" cy="327.3" r="3" fill="#7048e8"><title>javascript v0.52.1 2026-12-06: 1343</title></circle>
+<circle cx="807.0" cy="283.9" r="3" fill="#7048e8"><title>javascript baaefbd1 2026-12-07: 2047</title></circle>
+<circle cx="807.9" cy="252.3" r="3" fill="#7048e8"><title>javascript a4d1ced7 2026-12-07: 2560</title></circle>
+<circle cx="818.6" cy="310.2" r="3" fill="#7048e8"><title>javascript bdab560b 2026-12-08: 1621</title></circle>
+<circle cx="822.8" cy="276.9" r="3" fill="#7048e8"><title>javascript 1fb55fbc 2026-12-08: 2161</title></circle>
+<circle cx="831.5" cy="281.8" r="3" fill="#7048e8"><title>javascript v0.52.2 2026-12-08: 2081</title></circle>
+<circle cx="836.2" cy="296.0" r="3" fill="#7048e8"><title>javascript bb59731c 2026-12-09: 1851</title></circle>
+<circle cx="850.0" cy="302.9" r="3" fill="#7048e8"><title>javascript v0.52.3 2026-12-09: 1739</title></circle>
+<text x="860" y="104" font-size="12" fill="#7048e8">javascript</text>
+<polyline points="70.0,363.5 473.0,350.7 792.3,367.0 807.0,366.6 807.9,366.6 818.6,374.2 822.8,381.7 831.5,376.6 836.2,377.0 850.0,380.8" fill="none" stroke="#0b7285" stroke-width="2"/>
+<circle cx="70.0" cy="363.5" r="3" fill="#0b7285"><title>php 4e7c7df5 2026-10-22: 755</title></circle>
+<circle cx="473.0" cy="350.7" r="3" fill="#0b7285"><title>php v0.43.0 2026-11-16: 962</title></circle>
+<circle cx="792.3" cy="367.0" r="3" fill="#0b7285"><title>php v0.52.1 2026-12-06: 698</title></circle>
+<circle cx="807.0" cy="366.6" r="3" fill="#0b7285"><title>php baaefbd1 2026-12-07: 705</title></circle>
+<circle cx="807.9" cy="366.6" r="3" fill="#0b7285"><title>php a4d1ced7 2026-12-07: 705</title></circle>
+<circle cx="818.6" cy="374.2" r="3" fill="#0b7285"><title>php bdab560b 2026-12-08: 582</title></circle>
+<circle cx="822.8" cy="381.7" r="3" fill="#0b7285"><title>php 1fb55fbc 2026-12-08: 459</title></circle>
+<circle cx="831.5" cy="376.6" r="3" fill="#0b7285"><title>php v0.52.2 2026-12-08: 543</title></circle>
+<circle cx="836.2" cy="377.0" r="3" fill="#0b7285"><title>php bb59731c 2026-12-09: 535</title></circle>
+<circle cx="850.0" cy="380.8" r="3" fill="#0b7285"><title>php v0.52.3 2026-12-09: 474</title></circle>
+<text x="860" y="120" font-size="12" fill="#0b7285">php</text>
+<polyline points="70.0,287.9 473.0,244.8 792.3,314.4 807.0,287.0 807.9,290.0 818.6,297.7 822.8,296.8 831.5,306.7 836.2,304.8 850.0,314.7" fill="none" stroke="#e67700" stroke-width="2"/>
+<circle cx="70.0" cy="287.9" r="3" fill="#e67700"><title>python 4e7c7df5 2026-10-22: 1982</title></circle>
+<circle cx="473.0" cy="244.8" r="3" fill="#e67700"><title>python v0.43.0 2026-11-16: 2682</title></circle>
+<circle cx="792.3" cy="314.4" r="3" fill="#e67700"><title>python v0.52.1 2026-12-06: 1552</title></circle>
+<circle cx="807.0" cy="287.0" r="3" fill="#e67700"><title>python baaefbd1 2026-12-07: 1997</title></circle>
+<circle cx="807.9" cy="290.0" r="3" fill="#e67700"><title>python a4d1ced7 2026-12-07: 1949</title></circle>
+<circle cx="818.6" cy="297.7" r="3" fill="#e67700"><title>python bdab560b 2026-12-08: 1824</title></circle>
+<circle cx="822.8" cy="296.8" r="3" fill="#e67700"><title>python 1fb55fbc 2026-12-08: 1838</title></circle>
+<circle cx="831.5" cy="306.7" r="3" fill="#e67700"><title>python v0.52.2 2026-12-08: 1677</title></circle>
+<circle cx="836.2" cy="304.8" r="3" fill="#e67700"><title>python bb59731c 2026-12-09: 1708</title></circle>
+<circle cx="850.0" cy="314.7" r="3" fill="#e67700"><title>python v0.52.3 2026-12-09: 1548</title></circle>
+<text x="860" y="136" font-size="12" fill="#e67700">python</text>
+<polyline points="70.0,359.9 473.0,351.8 792.3,371.9 807.0,365.1 807.9,366.6 818.6,374.3 822.8,374.0 831.5,378.7 836.2,378.3 850.0,382.3" fill="none" stroke="#5c940d" stroke-width="2"/>
+<circle cx="70.0" cy="359.9" r="3" fill="#5c940d"><title>rust 4e7c7df5 2026-10-22: 814</title></circle>
+<circle cx="473.0" cy="351.8" r="3" fill="#5c940d"><title>rust v0.43.0 2026-11-16: 945</title></circle>
+<circle cx="792.3" cy="371.9" r="3" fill="#5c940d"><title>rust v0.52.1 2026-12-06: 618</title></circle>
+<circle cx="807.0" cy="365.1" r="3" fill="#5c940d"><title>rust baaefbd1 2026-12-07: 729</title></circle>
+<circle cx="807.9" cy="366.6" r="3" fill="#5c940d"><title>rust a4d1ced7 2026-12-07: 704</title></circle>
+<circle cx="818.6" cy="374.3" r="3" fill="#5c940d"><title>rust bdab560b 2026-12-08: 580</title></circle>
+<circle cx="822.8" cy="374.0" r="3" fill="#5c940d"><title>rust 1fb55fbc 2026-12-08: 584</title></circle>
+<circle cx="831.5" cy="378.7" r="3" fill="#5c940d"><title>rust v0.52.2 2026-12-08: 508</title></circle>
+<circle cx="836.2" cy="378.3" r="3" fill="#5c940d"><title>rust bb59731c 2026-12-09: 515</title></circle>
+<circle cx="850.0" cy="382.3" r="3" fill="#5c940d"><title>rust v0.52.3 2026-12-09: 450</title></circle>
+<text x="860" y="152" font-size="12" fill="#5c940d">rust</text>
+<polyline points="70.0,332.6 473.0,314.3 792.3,348.6 807.0,337.9 807.9,335.3 818.6,373.2 822.8,370.9 831.5,373.8 836.2,376.2 850.0,379.7" fill="none" stroke="#862e9c" stroke-width="2"/>
+<circle cx="70.0" cy="332.6" r="3" fill="#862e9c"><title>typescript 4e7c7df5 2026-10-22: 1257</title></circle>
+<circle cx="473.0" cy="314.3" r="3" fill="#862e9c"><title>typescript v0.43.0 2026-11-16: 1553</title></circle>
+<circle cx="792.3" cy="348.6" r="3" fill="#862e9c"><title>typescript v0.52.1 2026-12-06: 997</title></circle>
+<circle cx="807.0" cy="337.9" r="3" fill="#862e9c"><title>typescript baaefbd1 2026-12-07: 1170</title></circle>
+<circle cx="807.9" cy="335.3" r="3" fill="#862e9c"><title>typescript a4d1ced7 2026-12-07: 1213</title></circle>
+<circle cx="818.6" cy="373.2" r="3" fill="#862e9c"><title>typescript bdab560b 2026-12-08: 598</title></circle>
+<circle cx="822.8" cy="370.9" r="3" fill="#862e9c"><title>typescript 1fb55fbc 2026-12-08: 634</title></circle>
+<circle cx="831.5" cy="373.8" r="3" fill="#862e9c"><title>typescript v0.52.2 2026-12-08: 588</title></circle>
+<circle cx="836.2" cy="376.2" r="3" fill="#862e9c"><title>typescript bb59731c 2026-12-09: 548</title></circle>
+<circle cx="850.0" cy="379.7" r="3" fill="#862e9c"><title>typescript v0.52.3 2026-12-09: 492</title></circle>
+<text x="860" y="168" font-size="12" fill="#862e9c">typescript</text>
+</svg>

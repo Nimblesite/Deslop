@@ -5,10 +5,28 @@ import * as vscode from "vscode";
 import type { LanguageClient } from "vscode-languageclient/node";
 import { ReportStore } from "../../reportStore";
 import { cluster, labelText, report, sessionPanel, storeWith, treeStore } from "./tree.helpers";
+import {
+  assertBusyRow,
+  assertLeadingScanRow,
+  EXPECTED_ERROR_ICON,
+  EXPECTED_FULL_SCAN_LABEL,
+  EXPECTED_STARTING_LABEL,
+  EXPECTED_SYNC_SPIN_ICON,
+  EXPECTED_UPDATING_ICON,
+  EXPECTED_UPDATING_LABEL,
+  EXPECTED_UPDATING_ONE_FILE_LABEL,
+  EXPECTED_UPDATING_THREE_FILES_LABEL,
+  FULL_SCAN_PHASE,
+  treeIconId,
+  UPDATING_BARE_PHASE,
+  UPDATING_COUNTED_PHASE,
+  UPDATING_SINGLE_FILE_PHASE,
+} from "./scan-state.helpers";
 
 const STRING_TYPE_NAME = "string";
 const EMBEDDING_MODEL_LABEL = "Embedding model";
 const SESSION_ROW_COUNT = 5;
+const LEADING_SCAN_ROW_COUNT = 1;
 
 /** No LSP client resolved — the panel reports a stopped session. */
 const NO_CLIENT = (): LanguageClient | undefined => undefined;
@@ -45,9 +63,48 @@ suite("SessionProvider", () => {
     assert.ok(!labels.some((label) => /schema/i.test(label)));
   });
 
-  test("renders a 'no session' placeholder before a report arrives", () => {
+  test("renders the shared Starting… scan row before a report arrives", () => {
     const nodes = sessionPanel(new ReportStore(), NO_CLIENT).getChildren();
-    assert.equal(nodes.length, 1);
+    assert.equal(nodes.length, LEADING_SCAN_ROW_COUNT);
+    assertBusyRow(nodes[0], EXPECTED_STARTING_LABEL, EXPECTED_SYNC_SPIN_ICON);
+  });
+
+  // [VSIX-SCAN-STATE-ACCEPTANCE] The Session panel leads with the shared scan
+  // row in both busy states and keeps its rows during an update.
+  test("leads with the full-scan row before any report exists", () => {
+    const store = new ReportStore();
+    store.setLifecycle(FULL_SCAN_PHASE);
+    const nodes = sessionPanel(store, NO_CLIENT).getChildren();
+    assert.equal(nodes.length, LEADING_SCAN_ROW_COUNT, "only the scan row renders before a report");
+    assertBusyRow(nodes[0], EXPECTED_FULL_SCAN_LABEL, EXPECTED_SYNC_SPIN_ICON);
+  });
+
+  test("leads with the update row (with and without a changed-file count) and keeps every session row", () => {
+    const store = treeStore([cluster("a", 1, "/f")]);
+    const provider = sessionPanel(store, NO_CLIENT);
+    const totalWithScan = SESSION_ROW_COUNT + LEADING_SCAN_ROW_COUNT;
+
+    const { row: fullScanRow } = assertLeadingScanRow(
+      store, provider, FULL_SCAN_PHASE, EXPECTED_FULL_SCAN_LABEL, EXPECTED_SYNC_SPIN_ICON,
+    );
+    const { row: countedRow } = assertLeadingScanRow(
+      store, provider, UPDATING_COUNTED_PHASE, EXPECTED_UPDATING_THREE_FILES_LABEL, EXPECTED_UPDATING_ICON, totalWithScan,
+    );
+    assert.notEqual(treeIconId(fullScanRow), treeIconId(countedRow), "fullScan and updating icons must differ");
+    assert.equal(provider.getChildren(countedRow).length, 0, "the scan row has no children");
+
+    assertLeadingScanRow(
+      store, provider, UPDATING_SINGLE_FILE_PHASE, EXPECTED_UPDATING_ONE_FILE_LABEL, EXPECTED_UPDATING_ICON,
+    );
+    const { nodes: bare } = assertLeadingScanRow(
+      store, provider, UPDATING_BARE_PHASE, EXPECTED_UPDATING_LABEL, EXPECTED_UPDATING_ICON, totalWithScan,
+    );
+    const labels = bare.map((n) => (typeof n.label === STRING_TYPE_NAME ? n.label : ""));
+    assert.deepEqual(
+      labels.slice(LEADING_SCAN_ROW_COUNT),
+      [EMBEDDING_MODEL_LABEL, "Cache", "Files analysed", "Files skipped", "State"],
+      "every session row stays beneath the update row in order",
+    );
   });
 
   test("marks state as running when the clientFactory returns a value", () => {
@@ -97,8 +154,8 @@ suite("SessionProvider", () => {
     );
   });
 
-  test("failed lifecycle renders a Stopped error status node with a revealLog command", () => {
-    // Exercises scanStatus's failed branch (StatusNode kind=error).
+  test("failed lifecycle renders a Stopped error status node with a revealLog command and the error icon", () => {
+    // Exercises the shared presentation's failed branch (StatusNode kind=error).
     const store = new ReportStore();
     store.setLifecycle({ kind: "failed", message: "binary missing" });
     const nodes = sessionPanel(store, NO_CLIENT).getChildren();
@@ -106,15 +163,16 @@ suite("SessionProvider", () => {
       (n) => typeof n.contextValue === STRING_TYPE_NAME && n.contextValue === "deslop.status.error",
     );
     assert.ok(errorNode, `expected an error StatusNode, got ${JSON.stringify(nodes.map(labelText))}`);
-    assert.match(labelText(errorNode), /Stopped: binary missing/);
+    assert.equal(labelText(errorNode), "Stopped: binary missing");
+    assert.equal(treeIconId(errorNode), EXPECTED_ERROR_ICON);
     assert.equal(errorNode.command?.command, "deslop.revealLog");
   });
 
-  test("retains session data during re-analysis — stale > blank ([VSIX-REACTIVITY-TREE])", () => {
+  test("retains session data during an update — stale > blank ([VSIX-REACTIVITY-TREE])", () => {
     const store = treeStore([cluster("a", 1, "/f")]);
-    store.setLifecycle({ kind: "analysing" });
+    store.setLifecycle(UPDATING_BARE_PHASE);
     const nodes = sessionPanel(store, NO_CLIENT).getChildren();
-    assert.equal(nodes.length, SESSION_ROW_COUNT, "session rows must remain visible during re-analysis");
+    assert.equal(nodes.length, SESSION_ROW_COUNT + LEADING_SCAN_ROW_COUNT, "the update row plus every session row must remain visible");
     const labels = nodes.map((n) => (typeof n.label === STRING_TYPE_NAME ? n.label : ""));
     assert.ok(labels.includes(EMBEDDING_MODEL_LABEL), "Embedding model row must stay visible");
     assert.ok(labels.includes("State"), "State row must stay visible");

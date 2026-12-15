@@ -39,8 +39,6 @@ export const SORT_BY_SETTING = "topOffenders.sortBy";
 
 export const PATH_SORT_MODE = "path";
 
-export const ANALYSING_PHASE = "analysing";
-
 export const FIRST_CLUSTER_ID = "c1";
 
 export const SECOND_CLUSTER_ID = "c2";

@@ -6,6 +6,12 @@ import { signal, computed, batch } from "@preact/signals";
 import { render, type ComponentChild } from "preact";
 import { GLOBAL_CSS } from "./theme";
 import {
+  lifecycleFromAnalysisState,
+  scanStatePresentation,
+  type LifecyclePhase,
+  type ScanStatePresentation,
+} from "../../src/scanState";
+import {
   applyFacetFilter,
   type AnalysisState,
   type ClusterKind,
@@ -39,7 +45,14 @@ export const selectionReceived = signal(false);
 export const focusedOccurrenceIndex = signal(0);
 export const shortcutHelpExpanded = signal(false);
 
+const STARTING_SCAN_STATE: LifecyclePhase = { kind: "starting" };
+
 export const analysisState = signal<AnalysisState>({ state: "idle" });
+// [VSIX-SCAN-STATE] Mirror the host's scan state and shared presentation.
+export const scanState = signal<LifecyclePhase>(STARTING_SCAN_STATE);
+export const scanPresentation = signal<ScanStatePresentation | null>(
+  scanStatePresentation(STARTING_SCAN_STATE),
+);
 export const filters = signal<Filters>(EMPTY_FILTERS);
 // [FACET-TOP-OFFENDERS-FILTER] Workspace facet filter pushed by the
 // extension host so this list agrees with the filtered tree.
@@ -123,6 +136,11 @@ export type HostMessage =
   | { kind: "report/snapshot"; report: Report }
   | { kind: "report/delta"; report: Report }
   | { kind: "analysis/state"; state: AnalysisState }
+  | {
+      kind: "scan/state";
+      state: LifecyclePhase;
+      presentation?: ScanStatePresentation | null | undefined;
+    }
   | { kind: "select/cluster"; id: string | null }
   | { kind: "filter/set"; filters: Filters }
   | { kind: "facetFilter/set"; filter: FacetFilter };
@@ -138,8 +156,21 @@ export function applyHostMessage(message: HostMessage): void {
         releaseMissingSelection();
         lastUpdatedAt.value = Date.now();
         break;
-      case "analysis/state":
+      case "analysis/state": {
         analysisState.value = message.state;
+        const nextPhase = lifecycleFromAnalysisState(message.state);
+        if (nextPhase) {
+          scanState.value = nextPhase;
+          scanPresentation.value = scanStatePresentation(nextPhase);
+        }
+        break;
+      }
+      case "scan/state":
+        scanState.value = message.state;
+        scanPresentation.value =
+          message.presentation !== undefined
+            ? message.presentation
+            : scanStatePresentation(message.state);
         break;
       case "select/cluster":
         selectedClusterId.value = message.id;

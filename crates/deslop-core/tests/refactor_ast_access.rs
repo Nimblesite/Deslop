@@ -50,7 +50,7 @@ fn cluster_occurrence_subtrees_are_retrievable() -> Result<()> {
             "subtree covers the occurrence range"
         );
         ensure!(
-            !subtree.children.is_empty(),
+            !subtree.children().is_empty(),
             "occurrence subtree is a real tree, not a leaf"
         );
         kinds.push(subtree.kind);

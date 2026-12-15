@@ -397,7 +397,7 @@ fn covered_nodes(root: &NormalizedNode, range: ByteRange) -> Vec<&NormalizedNode
         if range.covers(node.byte_range) {
             nodes.push(node);
         }
-        stack.extend(node.children.iter().rev());
+        stack.extend(node.children().iter().rev());
     }
     nodes
 }
@@ -406,12 +406,12 @@ fn covered_nodes(root: &NormalizedNode, range: ByteRange) -> Vec<&NormalizedNode
 fn call_selector(call: &NormalizedNode) -> Option<&NormalizedNode> {
     match call.kind {
         "call" | "call_expression" | "invocation_expression" | "application_expression" => {
-            member_selector(call.children.first()?)
+            member_selector(call.children().first()?)
         }
         "member_call_expression" | "nullsafe_member_call_expression" | "scoped_call_expression" => {
-            call.children.iter().rev().find_map(selector_identifier)
+            call.children().iter().rev().find_map(selector_identifier)
         }
-        "cascade_call_expression" => call.children.iter().find_map(member_selector),
+        "cascade_call_expression" => call.children().iter().find_map(member_selector),
         _ => None,
     }
 }
@@ -421,9 +421,9 @@ fn call_selector(call: &NormalizedNode) -> Option<&NormalizedNode> {
 /// name at all — `expect(page.locator(..)).toHaveText(..)` — has no
 /// receiver here, so nothing can excuse a changed operation on it.
 fn call_receiver(call: &NormalizedNode) -> Option<&NormalizedNode> {
-    let callee = call.children.first()?;
+    let callee = call.children().first()?;
     let _selector = member_selector(callee)?;
-    let head = callee.children.first()?;
+    let head = callee.children().first()?;
     member_selector(head).or_else(|| selector_identifier(head))
 }
 
@@ -438,7 +438,7 @@ fn member_selector(member: &NormalizedNode) -> Option<&NormalizedNode> {
         | "field_expression"
         | "attribute"
         | "selector_expression"
-        | "dot_expression" => member.children.last().and_then(selector_identifier),
+        | "dot_expression" => member.children().last().and_then(selector_identifier),
         _ => None,
     }
 }
@@ -447,9 +447,9 @@ fn member_selector(member: &NormalizedNode) -> Option<&NormalizedNode> {
 fn selector_identifier(node: &NormalizedNode) -> Option<&NormalizedNode> {
     match node.kind {
         IDENTIFIER_KIND => Some(node),
-        "generic_name" => node.children.first().and_then(selector_identifier),
+        "generic_name" => node.children().first().and_then(selector_identifier),
         "long_identifier" | "long_identifier_or_op" | "property_or_ident" => {
-            node.children.last().and_then(selector_identifier)
+            node.children().last().and_then(selector_identifier)
         }
         _ => None,
     }
@@ -469,7 +469,7 @@ fn declaration_name(node: &NormalizedNode) -> Option<&NormalizedNode> {
     if !CALLABLE_DECLARATIONS.contains(&node.kind) {
         return None;
     }
-    node.children
+    node.children()
         .windows(DECLARATION_NEIGHBORS)
         .find_map(|pair| {
             if parameter_list(pair.last()?.kind) {

@@ -108,7 +108,7 @@ A dedicated activity bar icon (a stylised "dd" mark, the same one used in the Ma
   - Full 16-hex `cluster.id` is preserved in the tooltip (`cluster id: \`...\``) and in every command argument; only the visible label is shortened.
   - Children: one node per occurrence, shown as `path:line:column` for humans. Clicking opens the file at that occurrence's file, line, and column. Raw byte ranges remain available to AI/report consumers but are not rendered in the normal tree label.
 - **Duplication** panel ([VSIX-METRICS-PANEL]) — the codebase duplication summary that replaces the former Focused File tree: a headline duplication percentage over the whole corpus, then a per-folder → per-file breakdown of how much of each is duplicated. The headline opens the full [webview-runtime.md §VSIX-METRICS-REPORT](webview-runtime.md#vsix-metrics-report) webview.
-- **Session** panel — compact footer with: active embedding model (linkable, opens the picker), `cache_stats`, `files_analysed`, daemon state (`idle` / `running`).
+- **Session** panel — compact footer with: active embedding model (linkable, opens the picker), `cache_stats`, `files_analysed`, daemon state (`idle` / `running`). While a pass is in flight the panel leads with the shared scan-state row ([VSIX-SCAN-STATE]).
 
 Tree refresh is driven by `deslop/reportChanged`; the webview uses the same notification to bump its own state.
 
@@ -215,6 +215,7 @@ The **Duplication** tree (`deslop.metrics`) replaces the former Focused File pan
 - **Headline row** — the overall duplication percentage (`duplication_percent`) as the bold label, with the grey description carrying `analysed_loc`, `duplicated_loc`, `clusters_total`, and `duplicated_files` in plain language. When `metrics.threshold.breached`, the row shows a warning glyph and names the gate it crossed. Activating the row opens the [webview-runtime.md §VSIX-METRICS-REPORT](webview-runtime.md#vsix-metrics-report) webview.
 - **Per-folder → per-file breakdown** — below the headline, a tree of folders expanding to the files within, each row showing its own duplication percentage in the grey description. The tree *structure* is derived from `metrics.per_file` paths; every *figure* — folder and file alike — is read verbatim from the engine's `metrics.folders` / `metrics.per_file` rows ([METRICS-REPO]). The extension performs **no arithmetic**: recomputing a percentage or re-summing LOC in the VSIX is prohibited. Worst-first by percentage, path `localeCompare` tiebreaker; rows with zero duplication are omitted from display. Single-child folder chains are path-compressed, matching folder mode. Activating a file row opens that file in an editor; because `metrics.per_file[].path` is scan-root-relative ([METRICS-REPO]), the row resolves it against the workspace before opening, and its `resourceUri` — which drives the file icon and theme decorations — carries the same resolved URI.
 - **Clean / empty** — when there is no duplication, the panel shows a single "No duplication detected" row, honouring [VSIX-PRINCIPLES] principle 2.
+- **Busy** — while a pass is in flight the panel leads with the shared scan-state row ([VSIX-SCAN-STATE]): a full-scan row before any result exists, an update row above the headline it already shows.
 - **Reactive to config** — the headline is a `computed` signal over the store's visible report, so a new generation re-renders it with no other trigger. Editing `.deslop.toml` — exclusions, hide patterns or the `[threshold]` gate — while VS Code is open moves the percentage, the totals and the gate verdict on screen to exactly what the CLI prints for the same tree, including an edit made while the server was still scanning ([LIVE-CONFIG-LIVE], [LIVE-CONFIG-STARTUP]). The VSIX suite `config-reactivity.e2e.test.ts` drives that loop against the bundled CLI as the oracle.
 
 #### [VSIX-WEBVIEW-DUPLICATION-REPORT] Duplication report webview
@@ -285,7 +286,7 @@ Three hard guarantees, applied to every surface (tree included):
 
 `TopOffendersProvider`, `FocusedFileProvider`, `SessionProvider` — and any future tree — derive their `getChildren` output from the store's signals via a `computed()` view. Their `onDidChangeTreeData` event fires from one place: a `signals.effect()` watching the relevant computed value. **The tree must not call `reportGet` directly, must not maintain a parallel `clusters` array, and must not be refreshed from outside the signal graph.** Removing 500 lines from a watched file fires `deslop/reportChanged` → store applies delta → computed `topOffenders.value` recomputes → `onDidChangeTreeData` fires → VS Code calls `getChildren` → tree shows the new state. Any surface still showing a cluster that no longer exists in `report.clusters` is a correctness bug.
 
-**Re-analysis data retention.** When lifecycle transitions to `"analysing"` and a report already exists, every tree panel **keeps rendering it** — the status bar shows `(analysing…)`, the panels are not cleared and not replaced with a spinner (a spinner shows only when no report exists yet or the LSP has `"failed"`). Once `deslop/reportChanged` fires the tree updates atomically; blanking the tree during re-analysis is a UX bug that breaks the "LIVE" brand promise.
+**Re-analysis data retention.** Whenever a report already exists and a pass is in flight, every tree panel **keeps rendering it**: the pass is an **update** and the panels are not cleared and not replaced with a spinner — the shared update row is added above the rows already on screen ([VSIX-SCAN-STATE], [VSIX-SCAN-STATE-UPDATING]). The spinner row shows only for a **full scan**, where there is nothing to keep, or when the LSP has `"failed"`. Which of the two it is comes from the server's state, never from whether the store happens to hold a report. Once `deslop/reportChanged` fires the tree updates atomically; blanking the tree during an update is a UX bug that breaks the "LIVE" brand promise.
 
 #### [VSIX-REACTIVITY-DECORATIONS] Decorations and bubble are signal-driven
 
@@ -298,6 +299,53 @@ Webviews are reactive too: they mirror the extension-host signal graph through `
 #### [VSIX-REACTIVITY-INVARIANT] Staleness is a correctness bug
 
 **Stale UI is a correctness bug, not a polish bug** — showing a cluster that was refuted 300 ms ago breaks the brand promise. Concrete E2E (real LSP binary): open a fixture with N clusters; assert tree, decorations, and bubble all show N; delete one duplicate; after the [LIVE-WATCHER] debounce plus one scheduler pass, assert all three show N − 1 **without any user-initiated refresh** and that no surface still references the removed cluster id. Enforced by that E2E plus lint rules in `clients/vscode/eslint.config.js` that ban `setTimeout`-driven UI refresh, ad-hoc `reportGet` outside bootstrap, and `TreeDataProvider`s that don't subscribe to a store signal.
+
+### [VSIX-SCAN-STATE] Scan state is one closed set, decided by the server
+
+While Deslop works, every surface that says what it is doing shows one of five states and nothing else:
+
+| State | Meaning | What the user sees |
+|---|---|---|
+| **Starting** | The extension is starting and the server has not said anything yet. | `Starting…` with the animated `sync~spin` icon. |
+| **Full scan** | There are no earlier results for this workspace: a first run, caching switched off, or a saved result that was refused. Nothing is on screen yet. | `Scanning workspace…` with the animated `sync~spin` icon. This is the only state that may use this wording or an animated spinner. |
+| **Updating** | Earlier results are on screen — restored from the saved result at startup, or left by the last completed pass — and the server is bringing them up to date. | The results stay on screen. One calm row reads `Updating results…`, or `Updating results · 3 files changed…` when the server knows how many files changed, with the static `arrow-circle-up` icon. No spinner, and never the words "scanning", "workspace", "analysing" or "warming up". See [VSIX-SCAN-STATE-UPDATING]. |
+| **Ready** | The server has finished and the results are current. | No status row. The panels show results, or the single `No duplication detected` row when there are none. |
+| **Failed** | The last pass failed. | `Stopped: <reason>` with the error icon and a **Reveal Deslop log** action, as today. |
+
+The **server decides** which busy state applies and says so with every progress notification ([live.md §LIVE-PASS-KIND](live.md#live-pass-kind-the-server-says-which-kind-of-pass-is-in-flight)). A client never works it out from whether it happens to hold a report, from how many clusters that report has, or from which notification arrived first. The extension store holds the server's answer as the scan state, and nothing else writes it: a report landing from `deslop/reportChanged` changes the results, never the scan state.
+
+**One function renders it everywhere.** The Top Offenders tree, the Duplication panel, the Session panel, the status bar, the report and duplication webviews, and every other client read the same scan state and render it through one shared function that returns the wording and the icon for a state. A second copy of the wording, an inline `? "Scanning" : "Analysing"` inside a provider, or a surface that picks its own label is a defect. The wording and icons in the table are the whole presentation: a surface may place them differently, but may not reword them. A restart of the editor on an unchanged workspace shows **Updating**, never **Full scan** ([VSIX-SETTINGS-CACHE-DEFAULT]).
+
+A surface that already holds results keeps showing them in every busy state; the status row is added above or beside them, never in their place. A full scan is the one state where there is nothing to keep.
+
+**For AI.** `deslop/analysisState` carries `AnalysisState.Running { started_at_ms, pass, changed_files }`, where `pass` is the generated `AnalysisPass` union (`full_scan` | `update`) and `changed_files` is `Option<Int>` ([LIVE-PASS-KIND](live.md#live-pass-kind-the-server-says-which-kind-of-pass-is-in-flight)). `ReportStore` replaces the `"analysing"` lifecycle phase with `{ kind: "fullScan" }` and `{ kind: "updating"; changedFiles: number | null }`, written only by the `analysisState` handler; `setSnapshot` / `applyDelta` no longer settle the lifecycle (the `clusters.length > 0 → ready` rule in `reportStore.ts` is deleted — the server's `idle` settles it). The shared renderer is a pure module with no `vscode` import so the webview bundle imports the same function: `scanStatePresentation(state, frame) → { label, iconId, kind: "busy" | "error" | "info" }`, with the labels and icon ids exactly as in the table. The JetBrains client renders the same field through its own single function with the same table ([LIVE-PASS-KIND]).
+
+### [VSIX-SCAN-STATE-UPDATING] An update is never shown as a full scan
+
+An update differs from a full scan in what the user can see, not only in the text:
+
+- **Words.** `Updating results…`, or `Updating results · N files changed…` when the server reports the count. The words *scanning*, *workspace*, *analysing* and *warming up* never describe an update.
+- **Icon.** The static `arrow-circle-up` icon. The animated `sync~spin` spinner belongs to Starting and Full scan alone, so an update never looks like work that has to finish before anything can be shown.
+- **Progress.** An update shows no progress bar and no percentage; the changed-file count is its only figure. A full scan may show elapsed time in its tooltip.
+- **Results.** Every result already on screen stays on screen — tree rows, the duplication headline, decorations, the status-bar count, webview tables — and is replaced in place when the pass completes. The tree keeps its expansion and selection.
+- **Status bar.** The findings count and worst offender stay; the item gains ` · $(arrow-circle-up) updating N files` (or ` · $(arrow-circle-up) updating` when the server has not said how many). In a full scan the item is `$(sync~spin) dedup scanning workspace…`, because there is no count to show.
+
+These rules apply identically in every client. The first results a user ever sees in a workspace arrive under a full scan; every later pass in that workspace — a restart, a reload of the window, an edit, an agent's save, a manual Refresh with results on screen — is an update.
+
+**For AI.** Startup order matters: the client registers its `deslop/analysisState` handler before `client.start()`, and the store's initial phase is `starting` until the server speaks — never a guess. A server restart (`wireSessionReset`) returns the store to `starting`, not to a busy state. A manual **Refresh** with results on screen is `pass: update`, because the results stay; the command title keeps "force full re-analysis" because that is what the engine does.
+
+#### [VSIX-SCAN-STATE-ACCEPTANCE] Acceptance — every surface, both busy states
+
+The implementation adds these tests. Each asserts the exact label and icon, not merely the absence of the other wording:
+
+- `clients/vscode/src/test/unit/scan-state.unit.test.ts` — `scanStatePresentation` answers `Scanning workspace…` with `sync~spin` for a full scan and `Updating results · 3 files changed…` with `arrow-circle-up` for an update of three files; `Starting…`, `Stopped: …` and the no-row `Ready` answer are pinned; no update label contains "scanning", "workspace", "analysing" or "warming up".
+- `tree.topOffenders.lifecycle.unit.test.ts` — a full scan (no report) leads with the `Scanning workspace…` spinner row; an update (report held) leads with the `Updating results…` row and keeps every cluster row; the two rows carry different `iconPath.id` values, `sync~spin` and `arrow-circle-up`.
+- `tree.metrics.unit.test.ts` — the Duplication panel shows the full-scan row before any result exists, and keeps the headline under the update row during an update.
+- `tree.session.unit.test.ts` — the Session panel leads with the shared scan row in both busy states and keeps its rows during an update.
+- `status-bar.unit.test.ts` — the item reads `$(sync~spin) dedup scanning workspace…` during a full scan, and keeps the findings count while appending `$(arrow-circle-up) updating 3 files` during an update; `setAnalysing` no longer exists.
+- `notification-refresh.unit.test.ts` — the `analysisState` handler maps `running/full_scan` to `fullScan`, `running/update` with `changed_files: 3` to `updating` with `changedFiles: 3`, `idle` to `ready` and `errored` to `failed`; a snapshot with clusters that lands during an update leaves the state `updating`.
+- `webview-report.unit.test.ts` and `playwright-webview-smoke.spec.ts` — the report and duplication webviews show `Scanning workspace…` for a full scan, and `Updating results…` above the rows they already hold for an update.
+- `crates/deslop-lsp/tests/state_file_and_ipc/pass_kind.rs` — against the real binary: each external one-file edit after the first pass pushes `running` with `pass: update` and `changed_files: 1`, then `idle`, before anything else. The startup kinds — `full_scan` for a cold start, `update` for a start with an accepted seed — are pinned in `crates/deslop-lsp/src/cache_seed/tests.rs`, which holds the startup pass open so the assertion cannot race its completion.
 
 ### [VSIX-CLUSTER-SYNC] Selected-cluster synchronisation
 
@@ -380,7 +428,7 @@ Right-aligned status bar item reading `dedup · 2040 · #1=TradeService.cs:230 �
 - `embed=<model>` — click opens the embedding picker.
 - diagnostics state — a `$(bell-slash)` / `$(bell)` glyph mirroring `deslop.diagnostics.enabled` ([VSIX-SEVERITY-CONTROL]); click runs `deslop.diagnostics.toggle`. Lets users flip the gate without the panel open.
 
-When the daemon is re-analysing, the first section animates to `dedup (analysing…)`. Analysis never blocks the user; this is purely informational.
+While a pass is in flight the item shows the server's scan state through the shared function ([VSIX-SCAN-STATE]). A **full scan** replaces the item with `$(sync~spin) dedup scanning workspace…` — there is no count to show yet. An **update** keeps the findings count and the worst offender exactly as they are and appends ` · $(arrow-circle-up) updating N files` (` · $(arrow-circle-up) updating` when the server has not said how many): no spinner, never the scanning wording. Analysis never blocks the user; this is purely informational.
 
 ### [VSIX-COMMANDS] Command palette
 
@@ -410,7 +458,7 @@ Exposed under `deslop.*` in VS Code settings:
 | `deslop.embedding.model` | `nomic-embed-text` | Selected via picker; this is the persisted value. |
 | `deslop.embedding.endpoint` | `http://127.0.0.1:11434` | Ollama endpoint. Loopback-only by default. |
 | `deslop.embedding.mode` | `off` | Fresh live sessions do not run embeddings until the picker persists `auto` after model selection. |
-| `deslop.incremental` | `true` | Mirrors the CLI's `--no-incremental` opt-out. On everywhere by default ([PIPELINE-INCREMENTAL]). |
+| `deslop.incremental` | `true` | Caching for the editor: the on-disk fingerprint cache and the warm-start result are both used without configuration ([VSIX-SETTINGS-CACHE-DEFAULT]). `false` is the explicit opt-out and makes every start a full scan. Mirrors the CLI's `--no-incremental` ([PIPELINE-INCREMENTAL]). |
 | `deslop.diagnostics.enabled` | `false` | Master gate — clone diagnostics are **off by default**. Flip via the prominent Top Offenders toggle ([VSIX-SEVERITY-CONTROL]). See [severity.md §SEVERITY-DIAGNOSTICS-GATE](severity.md#severity-diagnostics-gate-master-switch). |
 | `deslop.diagnostics.severityByKind` | [SEVERITY-DESLOP-MAP](severity.md#severity-deslop-map-defaults-when-diagnostics-are-enabled) | Per-kind diagnostic settings; defaults, valid values and behaviour are defined in [SEVERITY-CONFIG]. |
 | `deslop.diagnostics.scope` | `"open-files"` | `"open-files"` keeps LSP 3.17 pull behaviour (Problems only populated for tabs the editor has open); `"workspace"` makes the LSP push `publishDiagnostics` for every offender file so Problems mirrors the Top Offenders tree even with no tabs open. See [lsp.md §LSP-DIAGNOSTICS-SCOPE](lsp.md#lsp-diagnostics-scope). |
@@ -419,6 +467,12 @@ Exposed under `deslop.*` in VS Code settings:
 | `deslop.literals.enabled` | `default` | Literal-family detection setting; it cannot alter mass. See [literals.md §LITERAL-CONFIG](literals.md#literal-config). |
 
 Settings changes hot-reload the LSP via `workspace/didChangeConfiguration`; `deslop.literals.enabled` takes effect when the language server restarts.
+
+#### [VSIX-SETTINGS-CACHE-DEFAULT] Caching is on by default
+
+A fresh install caches. Without any setting, the extension starts the server with the on-disk fingerprint cache and the warm-start result ([live.md §LIVE-SEED-CACHE](live.md#live-seed-cache-warm-start-seed-cache)) switched on, and a restart on an unchanged workspace shows the previous results at once and then updates them — it never shows a scan from scratch ([VSIX-SCAN-STATE-UPDATING]). Turning caching off is an explicit choice: `deslop.incremental = false`. The server must honour that setting as sent at `initialize`, exactly as it must honour `deslop.minNodes`, `deslop.configPath` and the `deslop.embedding.*` settings in the same payload; a setting the server accepts and ignores is a defect. `[analysis] incremental = false` in `.deslop.toml` is the same opt-out for every surface ([CONFIG-INCREMENTAL-OPTOUT](exclusion.md#config-incremental-optout-opting-out-of-persisted-processing)).
+
+The setting's description in `package.json` says what it controls — both caches — and that `false` makes every start a full scan.
 
 ### [VSIX-NOTIFICATIONS] User-facing toasts
 
@@ -457,6 +511,7 @@ Users who run an agent *outside* VS Code (e.g. Claude Code CLI in a terminal) ca
 - Clicking a cluster node opens the occurrence.
 - Editing a buffer updates the tree within 1 s.
 - Verify [SEVERITY-TESTING](severity.md#severity-testing-required-checks) through the diagnostic toggle and per-kind settings in the installed extension, including reactive clearing and unchanged clone totals.
+- Scan state on every surface follows [VSIX-SCAN-STATE-ACCEPTANCE]: a full scan and an update are distinguishable by exact label and icon, and an LSP test pins the kind of pass reported for a cold start, a cache-seeded start and an edit.
 - Selected-cluster sync: `deslop.openCluster` selects the cluster's Top Offenders row (in cluster, file, and folder modes); moving the caret into a clone selects the same row without stealing the caret; the tree, webview, and bubble agree on the selected id ([VSIX-CLUSTER-SYNC-TESTS]).
 - Embedding picker shows the `Ollama not detected` empty state — and never a stub row — when Ollama is unreachable.
 - Embedding picker lists Ollama models when a mock Ollama HTTP server is running on `127.0.0.1:11434`.

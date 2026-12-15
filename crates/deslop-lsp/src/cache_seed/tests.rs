@@ -3,7 +3,10 @@
 mod readiness;
 use std::{path::Path, sync::Arc};
 
-use deslop_core::{embedding::test_support::StubProvider, live::LiveService};
+use deslop_core::{
+    embedding::test_support::StubProvider,
+    live::{AnalysisPass, LiveService},
+};
 use serde_json::{json, Value};
 
 use super::*;
@@ -15,6 +18,22 @@ const STATE_POINTER: &str = "/params/state";
 const IDLE_STATE: &str = "idle";
 const RUNNING_STATE: &str = "running";
 const ERRORED_STATE: &str = "errored";
+const PASS_POINTER: &str = "/params/pass";
+const CHANGED_FILES_POINTER: &str = "/params/changed_files";
+const FULL_SCAN_PASS: &str = "full_scan";
+const UPDATE_PASS: &str = "update";
+/// When the fixture's startup pass began, on the wire's millisecond clock.
+const STARTED_AT_MS: u64 = 1_700_000_000_000;
+
+/// The state a startup pass of kind `pass` is retained as: it has not been
+/// told how many files changed ([LIVE-PASS-KIND]).
+fn startup_pass(pass: AnalysisPass) -> AnalysisState {
+    AnalysisState::Running {
+        started_at_ms: STARTED_AT_MS,
+        pass,
+        changed_files: None,
+    }
+}
 
 #[tokio::test]
 async fn open_session_reports_cache_seed_status() -> Result<(), Box<dyn std::error::Error>> {
@@ -30,7 +49,10 @@ async fn open_session_reports_cache_seed_status() -> Result<(), Box<dyn std::err
 
 /// Drives the same first cold pass and installation that produce a reusable seed.
 async fn persist_first_pass(root: &Path) -> Result<(), Box<dyn std::error::Error>> {
-    let fixture = refresh_fixture(root, new_startup_state(true))?;
+    let fixture = refresh_fixture(
+        root,
+        new_startup_state(startup_pass(AnalysisPass::FullScan)),
+    )?;
     assert!(!fixture.seeded, "a fresh workspace has no saved report");
     assert_eq!(fixture.task.session.lock().await.generation(), 0);
     let (pipeline, report) = initialise_in_background(&fixture.task).await?;
@@ -55,7 +77,10 @@ fn live_batch_yield_tracks_embedding_mode() {
 async fn background_initialise_and_commit_pushes_report_and_idle_state(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let temp = tempfile::tempdir()?;
-    let mut fixture = refresh_fixture(temp.path(), new_startup_state(true))?;
+    let mut fixture = refresh_fixture(
+        temp.path(),
+        new_startup_state(startup_pass(AnalysisPass::FullScan)),
+    )?;
     assert!(
         !fixture.seeded,
         "test setup should start with a fresh session"
@@ -101,7 +126,10 @@ async fn background_initialise_and_commit_pushes_report_and_idle_state(
 async fn background_initialise_builds_an_edit_capable_pipeline(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let temp = tempfile::tempdir()?;
-    let fixture = refresh_fixture(temp.path(), new_startup_state(true))?;
+    let fixture = refresh_fixture(
+        temp.path(),
+        new_startup_state(startup_pass(AnalysisPass::FullScan)),
+    )?;
     let (pipeline, _report) = initialise_in_background(&fixture.task).await?;
     assert!(
         pipeline.takes_edits(),
@@ -119,7 +147,7 @@ async fn spawn_refresh_pushes_running_then_report_then_idle(
     // running → reportChanged → idle sequence the editor relies on
     // and that the retained cold-pass state becomes Idle once committed.
     let temp = tempfile::tempdir()?;
-    let startup_state = new_startup_state(true);
+    let startup_state = new_startup_state(startup_pass(AnalysisPass::FullScan));
     let mut fixture = refresh_fixture(temp.path(), Arc::clone(&startup_state))?;
 
     spawn_refresh(fixture.task);
@@ -152,7 +180,7 @@ async fn spawn_refresh_pushes_running_then_report_then_idle(
 #[tokio::test]
 async fn refresh_error_pushes_errored_state() -> Result<(), Box<dyn std::error::Error>> {
     let (client, mut socket) = initialized_loopback_client();
-    let startup_state = new_startup_state(true);
+    let startup_state = new_startup_state(startup_pass(AnalysisPass::FullScan));
     report_refresh_error(
         &client,
         &startup_state,
@@ -185,15 +213,38 @@ async fn refresh_error_pushes_errored_state() -> Result<(), Box<dyn std::error::
 #[tokio::test]
 async fn initial_state_is_running_while_cold_pass_active() -> Result<(), Box<dyn std::error::Error>>
 {
-    let (client, mut socket) = initialized_loopback_client();
-    push_initial_state(&client, &new_startup_state(true)).await;
+    let kinds = [
+        (AnalysisPass::FullScan, FULL_SCAN_PASS),
+        (AnalysisPass::Update, UPDATE_PASS),
+    ];
+    for (pass, on_the_wire) in kinds {
+        let (client, mut socket) = initialized_loopback_client();
+        push_initial_state(&client, &new_startup_state(startup_pass(pass))).await;
 
-    let _running = state_frame(
-        &mut socket,
-        RUNNING_STATE,
-        "a late-connecting editor must see Running while the cold pass is still in flight",
-    )
-    .await?;
+        let running = state_frame(
+            &mut socket,
+            RUNNING_STATE,
+            "a late-connecting editor must see Running while the cold pass is still in flight",
+        )
+        .await?;
+        // [LIVE-PASS-KIND] The kind travels with the state, so a late editor
+        // never has to guess whether results are on their way or on screen.
+        assert_eq!(
+            running.pointer(PASS_POINTER).and_then(Value::as_str),
+            Some(on_the_wire)
+        );
+        assert_eq!(
+            running.pointer(CHANGED_FILES_POINTER),
+            Some(&Value::Null),
+            "a startup pass does not know how many files changed: {running}"
+        );
+        assert_eq!(
+            running
+                .pointer("/params/started_at_ms")
+                .and_then(Value::as_u64),
+            Some(STARTED_AT_MS)
+        );
+    }
     Ok(())
 }
 
@@ -201,7 +252,7 @@ async fn initial_state_is_running_while_cold_pass_active() -> Result<(), Box<dyn
 async fn initial_state_is_idle_once_the_scan_has_settled() -> Result<(), Box<dyn std::error::Error>>
 {
     let (client, mut socket) = initialized_loopback_client();
-    push_initial_state(&client, &new_startup_state(false)).await;
+    push_initial_state(&client, &new_startup_state(AnalysisState::Idle)).await;
 
     let _idle = state_frame(
         &mut socket,

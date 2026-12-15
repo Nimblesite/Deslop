@@ -28,18 +28,18 @@ const SOURCE: &[u8] = b"pub fn twice(value: i32) -> i32 { value + value }\n";
 /// A two-node tree, two fingerprints, and two distinct signatures —
 /// the smallest bundle exercising every record type in the blob.
 fn sample(file_id: FileId) -> CachedFile {
-    let leaf = NormalizedNode {
-        kind: "identifier",
-        children: Vec::new(),
-        byte_range: ByteRange { start: 3, end: 9 },
+    let leaf = NormalizedNode::new(
+        "identifier",
+        Vec::new(),
+        ByteRange { start: 3, end: 9 },
         file_id,
-    };
-    let tree = NormalizedNode {
-        kind: "function_item",
-        children: vec![leaf],
-        byte_range: ByteRange { start: 0, end: 12 },
+    );
+    let tree = NormalizedNode::new(
+        "function_item",
+        vec![leaf],
+        ByteRange { start: 0, end: 12 },
         file_id,
-    };
+    );
     let fingerprints = vec![
         Fingerprint {
             hash: [7_u8; 32],
@@ -134,14 +134,14 @@ fn round_trip_preserves_tree_fingerprints_and_signatures() -> io::Result<()> {
         "decoded tree nodes must bind to the requested file"
     );
     assert_eq!(
-        decoded.tree.children.len(),
+        decoded.tree.children().len(),
         1,
         "decoded tree must keep its child structure"
     );
     assert_eq!(
         decoded
             .tree
-            .children
+            .children()
             .first()
             .map(|child| (child.kind, child.file_id)),
         Some(("identifier", requested_file_id)),

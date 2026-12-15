@@ -94,6 +94,7 @@ impl LiveWatcher {
             .collect();
         let handler = WatcherHandler {
             root: root.to_path_buf(),
+            own_outputs: own_outputs(root),
             sender: tx.clone(),
             allowed,
             exclusion,
@@ -114,6 +115,9 @@ impl LiveWatcher {
 struct WatcherHandler {
     /// Scope restored when the backend reports lost events ([LIVE-WATCHER-RESCAN]).
     root: PathBuf,
+    /// [LIVE-WATCHER-OWN-OUTPUT] The server's own `.deslop` directory, as
+    /// given and canonicalised: its cache writes are never source changes.
+    own_outputs: Vec<PathBuf>,
     /// FIFO delivery retains bursts while analysis is busy ([LIVE-WATCHER-DELIVERY]).
     sender: UnboundedSender<PathBuf>,
     /// Allowed lowercase extensions (no leading `.`).
@@ -173,6 +177,13 @@ impl WatcherHandler {
     /// Source removals bypass exclusions so former members remain evictable.
     /// Configurations and ignore rules always reach the session to rescope it.
     fn forward_one(&self, path: PathBuf, kind: EventKind) {
+        if self
+            .own_outputs
+            .iter()
+            .any(|output| path.starts_with(output))
+        {
+            return;
+        }
         if is_config_path(&path, &self.watched_config_paths)
             || is_ignore_rule_path(&path)
             || path
@@ -201,6 +212,17 @@ impl WatcherHandler {
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         Arc::clone(&guard)
+    }
+}
+
+/// [LIVE-WATCHER-OWN-OUTPUT] `root`'s output directory as given and, when
+/// it differs, as the OS reports it (`/var` vs `/private/var` on macOS).
+fn own_outputs(root: &Path) -> Vec<PathBuf> {
+    let given = crate::paths::output_dir(root);
+    let canonical = std::fs::canonicalize(root).map(|root| crate::paths::output_dir(&root));
+    match canonical {
+        Ok(canonical) if canonical != given => vec![given, canonical],
+        _ => vec![given],
     }
 }
 

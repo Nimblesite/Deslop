@@ -7,11 +7,12 @@
 
 import { signal } from "@preact/signals";
 
-import { mountApp, post, report } from "../store";
+import { mountApp, post, report, scanPresentation } from "../store";
 import { COLOR, FONT } from "../theme";
 import { MetricHeading } from "../components/MetricHeading";
 import { MetricContext } from "../components/MetricContext";
 import { LanguageBadge } from "../components/LanguageBadge";
+import { ScanStateBanner, ScanStateEmpty } from "../components/ScanStateBanner";
 import { buildFolderRollup, type RollupChild } from "../../../src/tree/rollup";
 import { formatPercent } from "../../../src/types/format";
 
@@ -141,19 +142,15 @@ function Row({ child, depth }: { child: RollupChild; depth: number }) {
 
 function DuplicationApp() {
   const snapshot = report.value;
-  if (!snapshot) {
-    return (
-      <main style={{ padding: "24px" }}>
-        <p>Deslop is warming up…</p>
-      </main>
-    );
-  }
+  const presentation = scanPresentation.value;
+  if (!snapshot) return <ScanStateEmpty presentation={presentation} />;
   const metrics = snapshot.metrics;
   const rows = buildFolderRollup(metrics);
   // [METRICS-TOTAL-INCLUDE] The headline names the kinds it counts so it
   // is never mistaken for every relation found (the CLI/HTML wording).
   return (
     <main style={{ padding: "24px 32px" }}>
+      <ScanStateBanner presentation={presentation} />
       <header style={{ display: "grid", gap: "12px", paddingBottom: "20px" }}>
         <div class="label" style={{ fontFamily: FONT.mono, color: COLOR.onSurfaceMuted }}>
           DESLOP · DUPLICATION · {snapshot.tool_version}
@@ -166,7 +163,9 @@ function DuplicationApp() {
         </div>
       </header>
       {rows.length === 0 ? (
-        <p style={{ color: COLOR.onSurfaceMuted }}>No duplication detected.</p>
+        presentation ? null : (
+          <p style={{ color: COLOR.onSurfaceMuted }}>No duplication detected.</p>
+        )
       ) : (
         <ol role="tree" style={{ margin: 0, padding: 0, listStyle: "none" }}>
           {rows.map((child, index) => (

@@ -42,12 +42,7 @@ fn node(
     end: usize,
     children: Vec<NormalizedNode>,
 ) -> NormalizedNode {
-    NormalizedNode {
-        kind,
-        children,
-        byte_range: ByteRange { start, end },
-        file_id,
-    }
+    NormalizedNode::new(kind, children, ByteRange { start, end }, file_id)
 }
 
 /// A python file-shaped root over `children`.
@@ -85,7 +80,7 @@ fn node_starting_at(node: &NormalizedNode, offset: usize) -> Option<&NormalizedN
     if node.byte_range.start == offset {
         return Some(node);
     }
-    node.children
+    node.children()
         .iter()
         .find_map(|child| node_starting_at(child, offset))
 }
@@ -94,7 +89,7 @@ fn node_starting_at(node: &NormalizedNode, offset: usize) -> Option<&NormalizedN
 fn exact_node_exists(root: &NormalizedNode, start: usize, end: usize) -> bool {
     (root.byte_range.start == start && root.byte_range.end == end)
         || root
-            .children
+            .children()
             .iter()
             .any(|child| exact_node_exists(child, start, end))
 }

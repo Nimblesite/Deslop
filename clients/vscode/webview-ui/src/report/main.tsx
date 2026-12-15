@@ -1,9 +1,9 @@
 import {
-  analysisState,
   filteredClusters,
   filters,
   post,
   report,
+  scanPresentation,
   selectedClusterId,
   severityByClusterId,
   mountApp,
@@ -14,6 +14,7 @@ import { MetricHeading } from "../components/MetricHeading";
 import { MetricContext } from "../components/MetricContext";
 import { ClusterBadge } from "../components/ClusterBadge";
 import { LanguageBadge } from "../components/LanguageBadge";
+import { ScanStateBanner, ScanStateEmpty } from "../components/ScanStateBanner";
 import {
   clusterSlug,
   kindFilterOptions,
@@ -54,18 +55,13 @@ const SEVERITY_OPTIONS = [
 function ReportApp() {
   const snapshot = report.value;
   const rows = filteredClusters.value;
-  const state = analysisState.value;
-  if (!snapshot) {
-    return (
-      <main style={{ padding: LARGE_SPACING }}>
-        <p>Deslop is warming up…</p>
-      </main>
-    );
-  }
+  const presentation = scanPresentation.value;
+  if (!snapshot) return <ScanStateEmpty presentation={presentation} />;
   const kindOptions = kindFilterOptions(snapshot.metrics.total_includes);
 
   return (
     <main style={{ padding: "24px clamp(16px, 6vw, 32px)" }}>
+      <ScanStateBanner presentation={presentation} />
       <header style={{ display: GRID_DISPLAY, gap: MEDIUM_SPACING, paddingBottom: LARGE_SPACING }}>
         <div
           class="label"
@@ -100,7 +96,6 @@ function ReportApp() {
             <div>
               cache {snapshot.cache_stats.hits} hit · {snapshot.cache_stats.misses} miss
             </div>
-            <div>analysis: {state.state}</div>
           </div>
         </div>
       </header>

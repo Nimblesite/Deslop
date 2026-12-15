@@ -482,7 +482,7 @@
         "deslop.incremental": {
           "type": "boolean",
           "default": true,
-          "description": "Enable on-disk fingerprint cache (.deslop/cache)."
+          "description": "Use the on-disk fingerprint cache and the saved warm-start report. Off means every start is a full scan."
         },
         "deslop.showAllLenses": {
           "type": "boolean",

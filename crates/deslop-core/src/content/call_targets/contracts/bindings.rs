@@ -54,7 +54,7 @@ pub(super) fn declaration_reaches_call(
         {
             return false;
         }
-        pending.extend(scope.children.iter());
+        pending.extend(scope.children().iter());
     }
     true
 }
@@ -68,7 +68,7 @@ fn strict_ancestor(scope: &NormalizedNode, declaration: &NormalizedNode) -> bool
 pub(super) fn names_binding(node: &NormalizedNode, name: &NormalizedNode, source: &[u8]) -> bool {
     if LOCAL_BINDING_CONTAINERS.contains(&node.kind) {
         return node
-            .children
+            .children()
             .iter()
             .any(|child| names_binding(child, name, source));
     }
@@ -76,7 +76,7 @@ pub(super) fn names_binding(node: &NormalizedNode, name: &NormalizedNode, source
         || LOCAL_CALLABLE_BINDINGS.contains(&node.kind)
         || RECEIVER_WRITES.contains(&node.kind))
         && node
-            .children
+            .children()
             .first()
             .is_some_and(|pattern| binds_receiver(pattern, name, source))
 }
@@ -97,7 +97,7 @@ pub(super) fn preserves_receiver(
             return false;
         }
         let visible = visible && scope_contains_call(node, call);
-        pending.extend(node.children.iter().map(|child| (child, visible)));
+        pending.extend(node.children().iter().map(|child| (child, visible)));
     }
     true
 }
@@ -120,13 +120,13 @@ fn scope_binds_receiver(scope: &NormalizedNode, receiver: &NormalizedNode, sourc
     if LOCAL_CALLABLE_BINDINGS.contains(&scope.kind) && names_binding(scope, receiver, source) {
         return true;
     }
-    let mut pending: Vec<_> = scope.children.iter().collect();
+    let mut pending: Vec<_> = scope.children().iter().collect();
     while let Some(node) = pending.pop() {
         if LOCAL_BINDING_CONTAINERS.contains(&node.kind) && names_binding(node, receiver, source) {
             return true;
         }
         if !BINDING_SCOPES.contains(&node.kind) {
-            pending.extend(node.children.iter());
+            pending.extend(node.children().iter());
         }
     }
     false
@@ -153,7 +153,7 @@ fn invalidates_receiver(
                 && node.byte_range.covers(call.byte_range)));
     (writes || declares)
         && node
-            .children
+            .children()
             .first()
             .is_some_and(|pattern| binds_receiver(pattern, receiver, source))
 }
@@ -176,12 +176,12 @@ fn extend_bindings<'node>(
     pending: &mut Vec<&'node NormalizedNode>,
 ) {
     if COMPOSITE_PATTERNS.contains(&pattern.kind) {
-        pending.extend(pattern.children.iter());
+        pending.extend(pattern.children().iter());
     } else {
         let binding = match pattern.kind {
-            "pair_pattern" => pattern.children.last(),
+            "pair_pattern" => pattern.children().last(),
             "assignment_pattern" | "object_assignment_pattern" | "parenthesized_expression" => {
-                pattern.children.first()
+                pattern.children().first()
             }
             _ => None,
         };

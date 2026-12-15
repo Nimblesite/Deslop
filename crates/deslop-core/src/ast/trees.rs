@@ -8,7 +8,7 @@
 use std::{collections::HashMap, hash::BuildHasher};
 
 use super::{ByteRange, NormalizedNode};
-use crate::state::FileId;
+use crate::{fingerprint::MerkleIndex, state::FileId};
 
 /// Normalised trees by file id.
 pub trait TreeSource: Sync {
@@ -22,12 +22,24 @@ pub trait TreeSource: Sync {
     fn function_run(&self, _file: FileId, _range: ByteRange, measure: &dyn Fn() -> bool) -> bool {
         measure()
     }
+
+    /// The Merkle hashes of `file`'s larger subtrees, when the source keeps
+    /// them beside the tree ([PIPELINE-FINGERPRINT-MERKLE-TABLE]). A source
+    /// that keeps none answers `None`, and a stage wanting a subtree's hash
+    /// re-derives it from the tree: the same value, at the subtree's cost.
+    fn merkle(&self, _file: FileId) -> Option<&MerkleIndex> {
+        None
+    }
 }
 
 /// A borrowed source is a source.
 impl<T: TreeSource + ?Sized> TreeSource for &T {
     fn tree(&self, file: FileId) -> Option<&NormalizedNode> {
         (**self).tree(file)
+    }
+
+    fn merkle(&self, file: FileId) -> Option<&MerkleIndex> {
+        (**self).merkle(file)
     }
 
     fn function_run(&self, file: FileId, range: ByteRange, measure: &dyn Fn() -> bool) -> bool {

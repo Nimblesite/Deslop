@@ -98,7 +98,7 @@ fn parsed_parts(
 ) -> Result<(NormalizedNode, Fingerprint, Fingerprint), String> {
     let (tree, whole) = parse(source, file_id)?;
     let function = tree
-        .children
+        .children()
         .iter()
         .find(|child| child.kind == "function_item")
         .ok_or("the fixture needs its shared function")?;

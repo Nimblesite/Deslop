@@ -91,7 +91,11 @@ suite("session reset on LSP restart", () => {
     assert.equal(store.current.report, null, "old report must be cleared on restart");
     assert.equal(store.current.generation, 0, "generation must restart with the session");
     assert.equal(store.current.retractedClusters.size, 0, "retraction ledger must clear");
-    assert.equal(store.current.lifecycle.kind, "analysing", "restart re-enters analysing");
+    assert.equal(
+      store.current.lifecycle.kind,
+      "starting",
+      "restart returns to starting until the new server announces its pass kind ([VSIX-SCAN-STATE-UPDATING])",
+    );
     assert.equal(store.current.pendingEmbeddingModel, null);
     assert.equal(store.current.embeddingProgress, null);
     assert.equal(
@@ -101,6 +105,12 @@ suite("session reset on LSP restart", () => {
     );
 
     assertNewSessionAccepted(store, "the new session's generation-1 snapshot must be accepted");
+    assert.equal(
+      store.current.lifecycle.kind,
+      "starting",
+      "landing a snapshot alone must not settle lifecycle ([VSIX-SCAN-STATE])",
+    );
+    store.setLifecycle({ kind: "ready" });
     const restored = store.current;
     assert.equal(restored.lifecycle.kind, "ready");
   });
