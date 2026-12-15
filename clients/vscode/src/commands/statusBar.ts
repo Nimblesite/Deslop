@@ -6,13 +6,13 @@
 import * as vscode from "vscode";
 import { effect } from "@preact/signals-core";
 
-import { sameFile, shortPath } from "../pathUtils";
+import { isFile, shortPath } from "../pathUtils";
 import { ReportStore } from "../reportStore";
 import { scanStatePresentation, statusBarScanText } from "../scanState";
 import { formatPercent } from "../types/format";
 import { applyFacetFilter, isClone, type Report, type ReportCluster } from "../types/report";
 
-export { sameFile, shortPath } from "../pathUtils";
+export { shortPath } from "../pathUtils";
 
 const STATUS_BAR_PRIORITY = 50;
 const STATUS_BAR_NAME = "Deslop";
@@ -25,8 +25,9 @@ const EMBED_OFF = "off";
 function clustersInActiveEditor(visibleClusters: readonly ReportCluster[]): readonly ReportCluster[] {
   const editorPath = vscode.window.activeTextEditor?.document.uri.fsPath;
   if (!editorPath) return visibleClusters;
+  const inActiveFile = isFile(editorPath);
   return visibleClusters.filter((cluster) =>
-    cluster.occurrences.some((occurrence) => sameFile(occurrence.path, editorPath)),
+    cluster.occurrences.some((occurrence) => inActiveFile(occurrence.path)),
   );
 }
 

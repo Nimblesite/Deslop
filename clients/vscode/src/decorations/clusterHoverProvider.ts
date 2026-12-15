@@ -8,17 +8,18 @@ import * as vscode from "vscode";
 import { bubblePresentation } from "../bubble/presentation";
 import { clusterHoverMarkdown } from "../clusterHover";
 import { ReportStore } from "../reportStore";
-import { byteRangeToRange, sameFile } from "./manager";
+import { isFile } from "../pathUtils";
+import { byteRangeToRange } from "./manager";
 
 export class ClusterHoverProvider implements vscode.HoverProvider {
   constructor(private readonly store: ReportStore) {}
 
   provideHover(document: vscode.TextDocument, position: vscode.Position): vscode.Hover | null {
-    const activePath = document.uri.fsPath;
+    const inThisFile = isFile(document.uri.fsPath);
     // [VSIX-STATE-DIRTY]: hovers are a surface — read the visible projection.
     for (const cluster of this.store.current.visibleReport?.clusters ?? []) {
       const occurrence = cluster.occurrences.find((item) =>
-        sameFile(item.path, activePath) &&
+        inThisFile(item.path) &&
         byteRangeToRange(document, item)?.contains(position),
       );
       if (occurrence) {
