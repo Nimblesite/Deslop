@@ -26,7 +26,7 @@ function collect() {
   rmSync(rawDir, { recursive: true, force: true });
   let status = runTool("npm", ["--prefix", "webview-ui", "run", "build", "--", "--coverage"]);
   if (status !== 0) throw new Error(`webview coverage build failed (${status})`);
-  status = runTool("npx", ["playwright", "test", "scripts/playwright-webview-smoke.spec.ts", "scripts/playwright-report-parity.spec.ts"], {
+  status = runTool("npx", ["playwright", "test", "scripts/playwright-webview-smoke.spec.ts", "scripts/playwright-report-parity.spec.ts", "scripts/playwright-scan-state.spec.ts"], {
     WEBVIEW_COVERAGE: "1",
   });
   if (status !== 0) throw new Error(`webview coverage suite failed (${status})`);

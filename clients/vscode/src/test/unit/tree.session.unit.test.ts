@@ -8,6 +8,7 @@ import { cluster, labelText, report, sessionPanel, storeWith, treeStore } from "
 import {
   assertBusyRow,
   assertLeadingScanRow,
+  assertWaitsForResults,
   EXPECTED_ERROR_ICON,
   EXPECTED_FULL_SCAN_LABEL,
   EXPECTED_STARTING_LABEL,
@@ -74,9 +75,11 @@ suite("SessionProvider", () => {
   test("leads with the full-scan row before any report exists", () => {
     const store = new ReportStore();
     store.setLifecycle(FULL_SCAN_PHASE);
-    const nodes = sessionPanel(store, NO_CLIENT).getChildren();
+    const provider = sessionPanel(store, NO_CLIENT);
+    const nodes = provider.getChildren();
     assert.equal(nodes.length, LEADING_SCAN_ROW_COUNT, "only the scan row renders before a report");
     assertBusyRow(nodes[0], EXPECTED_FULL_SCAN_LABEL, EXPECTED_SYNC_SPIN_ICON);
+    assertWaitsForResults(store, provider);
   });
 
   test("leads with the update row (with and without a changed-file count) and keeps every session row", () => {

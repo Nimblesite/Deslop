@@ -13,6 +13,8 @@ export const EXPECTED_UPDATING_LABEL = "Updating results…";
 export const EXPECTED_UPDATING_ONE_FILE_LABEL = "Updating results · 1 file changed…";
 export const EXPECTED_UPDATING_THREE_FILES_LABEL = "Updating results · 3 files changed…";
 
+export const EXPECTED_WAITING_LABEL = "Waiting for results…";
+
 export const EXPECTED_SYNC_SPIN_ICON = "sync~spin";
 export const EXPECTED_UPDATING_ICON = "arrow-circle-up";
 export const EXPECTED_ERROR_ICON = "error";
@@ -126,4 +128,18 @@ export function assertLeadingScanRow<T extends vscode.TreeItem>(
     assertUpdateTextClean(label);
   }
   return { row, nodes };
+}
+
+/**
+ * [VSIX-SCAN-STATE] Asserts that a panel whose server is idle but whose
+ * report has not landed shows one waiting row, never a verdict.
+ */
+export function assertWaitsForResults(
+  store: ReportStore,
+  provider: { getChildren(): vscode.TreeItem[] },
+): void {
+  store.setLifecycle(READY_PHASE);
+  const rows = provider.getChildren();
+  assert.deepEqual(rows.map((row) => row.label), [EXPECTED_WAITING_LABEL]);
+  assert.deepEqual(rows.map((row) => row.contextValue), [INFO_CONTEXT]);
 }
