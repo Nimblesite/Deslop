@@ -1,7 +1,7 @@
 //! Mass-only CLI summary rendering.
 
 use deslop_core::{
-    render::INFORMATIONAL_FINDING_NOTE,
+    render::{HIDDEN_OCCURRENCE_NOTE, INFORMATIONAL_FINDING_NOTE},
     report::{ReportCluster, ReportOccurrence},
     report_facts::DiffDelta,
     Report,
@@ -297,8 +297,21 @@ fn write_next_steps(theme: &Theme) {
     );
 }
 
-/// Collapses the occurrence list into file names.
+/// [EXCLUSION-CONFIG] Names the files behind the occurrence count beside it.
+/// That count leaves out occurrences `report_hide` matched, so they are
+/// reported separately instead of being listed as if they were counted.
 fn summarise_files(occurrences: &[ReportOccurrence]) -> String {
+    let (hidden, counted): (Vec<_>, Vec<_>) =
+        occurrences.iter().partition(|occurrence| occurrence.hidden);
+    let files = name_files(&counted);
+    if hidden.is_empty() {
+        return files;
+    }
+    format!("{files} (+{} {HIDDEN_OCCURRENCE_NOTE})", hidden.len())
+}
+
+/// Collapses occurrences into their distinct file names, up to the inline cap.
+fn name_files(occurrences: &[&ReportOccurrence]) -> String {
     let mut names: Vec<String> = Vec::new();
     for occurrence in occurrences {
         let name = occurrence
@@ -316,7 +329,7 @@ fn summarise_files(occurrences: &[ReportOccurrence]) -> String {
 }
 
 /// Appends the number of additional files beyond the inline cap.
-fn append_unshown_file_count(names: &[String], occurrences: &[ReportOccurrence]) -> String {
+fn append_unshown_file_count(names: &[String], occurrences: &[&ReportOccurrence]) -> String {
     let shown = names.join(", ");
     let unique_count = occurrences
         .iter()
