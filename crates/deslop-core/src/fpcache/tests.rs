@@ -66,6 +66,10 @@ fn sample(file_id: FileId) -> CachedFile {
         tree,
         fingerprints,
         signatures,
+        facts: SourceFacts {
+            code_lines: CodeLines::outside(&[], SOURCE),
+            generated: true,
+        },
     }
 }
 

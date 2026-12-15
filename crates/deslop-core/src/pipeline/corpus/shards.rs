@@ -24,7 +24,7 @@ use crate::{
     lang::LanguageParser,
     pipeline::config::PipelineConfig,
     report::CacheStats,
-    report_metrics::count_analysed_lines,
+    source_facts::SourceFacts,
     state::FileId,
 };
 
@@ -77,7 +77,7 @@ impl AbsorbTarget<'_> {
         self.fingerprints_running = self
             .fingerprints_running
             .saturating_add(work.fingerprints.len());
-        let _previous_lines = self.corpus.analysed_lines.insert(work.file_id, work.lines);
+        let _previous = self.corpus.analysed.insert(work.file_id, work.facts);
         self.corpus
             .per_file
             .push((work.file_id, work.fingerprints.len()));
@@ -223,8 +223,8 @@ pub(super) struct FileWork {
     signatures: Vec<crate::lsh::Signature>,
     /// Import/prologue boilerplate ranges.
     boilerplate: Vec<crate::boilerplate::BoilerplateRange>,
-    /// Physical line count.
-    lines: u64,
+    /// Code lines and the generator banner.
+    facts: SourceFacts,
 }
 
 /// The mutable state a file-processing pass accumulates: build
@@ -336,11 +336,11 @@ fn process_one_file(
         &mut state.build,
     )?;
     let boilerplate = collect_import_boilerplate_ranges(&processed.tree, discovered.language);
-    let lines = count_analysed_lines(&source);
     let crate::fpcache::CachedFile {
         tree: _tree,
         fingerprints,
         signatures,
+        facts,
     } = processed;
     Ok(Some(FileWork {
         file_id: discovered.file_id,
@@ -349,7 +349,7 @@ fn process_one_file(
         fingerprints,
         signatures,
         boilerplate,
-        lines,
+        facts,
     }))
 }
 
@@ -363,7 +363,7 @@ pub(super) fn absorb_file_work(
     started: Instant,
 ) {
     *fingerprints_running = fingerprints_running.saturating_add(work.fingerprints.len());
-    let _previous_lines = corpus.analysed_lines.insert(work.file_id, work.lines);
+    let _previous = corpus.analysed.insert(work.file_id, work.facts);
     corpus
         .per_file
         .push((work.file_id, work.fingerprints.len()));

@@ -21,7 +21,7 @@ mod asserts;
 
 /// The covered-statement precondition and the statement shapes it reads.
 mod statements;
-use statements::covered_statements_admissible;
+use statements::{admissible_statements, CoveredStatements};
 pub(super) use statements::is_statement_shape;
 
 /// Bound-result flow for invariant adapter calls in scenario scaffolding.
@@ -203,11 +203,11 @@ fn held_call<'tree>(
 /// functions of `(file, range)` and memoised together
 /// ([PERF-FLUTTER-TODO-CORPUS]).
 fn call_sequence(snippet: &Snippet<'_>) -> super::snippets::CallSequence {
-    let admissible = covered_statements_admissible(snippet);
-    let shapes = admissible.then(|| call_shapes_in_range(snippet)).flatten();
+    let covered = admissible_statements(snippet);
     super::snippets::CallSequence {
-        statements_admissible: admissible,
-        shapes,
+        statements_admissible: covered.is_some(),
+        asserts_result: covered == Some(CoveredStatements::CallsAndAssertion),
+        shapes: covered.and_then(|_| call_shapes_in_range(snippet)),
     }
 }
 
@@ -444,18 +444,23 @@ fn wrapper_agreement(
 /// Plain-literal pairs stay suppressed: their variation is data handed
 /// to a shared callee, which is the scaffolding shape the filter names.
 fn pair_is_copy_paste(calls: &[&CallShape]) -> bool {
-    calls.len() == 2
-        && calls.first().is_some_and(|first| {
-            (0..first.arguments.len()).any(|index| {
-                literal_agreement(calls, index) == LiteralAgreement::Differs
-                    && calls.iter().any(|call| {
-                        matches!(
-                            call.arguments.get(index),
-                            Some(ArgShape::StringLiteral(_, true))
-                        )
-                    })
-            })
+    calls.len() == 2 && varies_interpolation(calls)
+}
+
+/// Whether some argument differs across `calls` and is an interpolated
+/// string in at least one of them.
+fn varies_interpolation(calls: &[&CallShape]) -> bool {
+    calls.first().is_some_and(|first| {
+        (0..first.arguments.len()).any(|index| {
+            literal_agreement(calls, index) == LiteralAgreement::Differs
+                && calls.iter().any(|call| {
+                    matches!(
+                        call.arguments.get(index),
+                        Some(ArgShape::StringLiteral(_, true))
+                    )
+                })
         })
+    })
 }
 
 #[cfg(test)]

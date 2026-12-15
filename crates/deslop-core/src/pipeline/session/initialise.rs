@@ -202,7 +202,7 @@ impl PipelineSession {
             live_paths,
             file_languages,
             cumulative_stats: corpus.cache_stats,
-            analysed_lines: corpus.analysed_lines,
+            analysed: corpus.analysed,
             boilerplate_ranges: corpus.boilerplate_ranges,
             files_analysed,
             skipped_files: std::mem::take(&mut corpus.skipped),

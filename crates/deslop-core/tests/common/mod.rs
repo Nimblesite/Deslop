@@ -23,7 +23,7 @@ use deslop_core::{
     fingerprint::Fingerprint,
     render_report,
     report::{CacheStats, ParseCache},
-    report_metrics::AnalysedLines,
+    report_metrics::AnalysedSources,
     state::{FileId, FileRegistry},
     EmbeddingProvenance, ExclusionConfig, Report, ReportInputs,
 };
@@ -354,7 +354,7 @@ pub(crate) struct ReportFixture {
     paths: HashMap<String, FileId>,
     file_languages: HashMap<FileId, &'static str>,
     sources: HashMap<FileId, Vec<u8>>,
-    analysed_lines: AnalysedLines,
+    analysed: AnalysedSources,
 }
 
 impl ReportFixture {
@@ -367,7 +367,7 @@ impl ReportFixture {
             paths: HashMap::new(),
             file_languages: HashMap::new(),
             sources: HashMap::new(),
-            analysed_lines: HashMap::new(),
+            analysed: HashMap::new(),
         }
     }
 
@@ -391,7 +391,7 @@ impl ReportFixture {
         let _old = self.paths.insert(path.to_owned(), file_id);
         let _old = self.sources.insert(file_id, source.as_bytes().to_vec());
         let _old = self.file_languages.insert(file_id, self.language);
-        let _old = self.analysed_lines.insert(
+        let _old = self.analysed.insert(
             file_id,
             u64::try_from(source.lines().count()).unwrap_or(u64::MAX),
         );
@@ -474,7 +474,7 @@ impl ReportFixture {
             }),
             cache_stats: CacheStats::default(),
             sources: &self.sources,
-            analysed_lines: &self.analysed_lines,
+            analysed: &self.analysed,
             boilerplate_ranges: &[],
             diff: None,
             parse_cache: &parse_cache,

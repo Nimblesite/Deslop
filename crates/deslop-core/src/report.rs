@@ -11,8 +11,8 @@ use crate::{
     lang::LanguageParser,
     observe::elapsed_ms,
     report_boilerplate::build_boilerplate_hints,
-    report_hide::ReportHide,
-    report_metrics::{compute_repo_metrics, AnalysedLines, MetricsInputs},
+    report_hide::{MemberFile, ReportHide},
+    report_metrics::{compute_repo_metrics, AnalysedSources, MetricsInputs},
     report_render::{relative_to_scan_root, ReportSources},
     report_weight::rank_by_mass,
     state::{FileId, FileRegistry},
@@ -119,9 +119,6 @@ pub struct ReportInputs<'a, S: BuildHasher> {
     pub scan_root: &'a Path,
     /// Exclusion and report-hide policy.
     pub exclusion: &'a ExclusionConfig,
-    /// The session's language plugins, which say what a comment is when a
-    /// file's opening comments are read ([EXCLUSION-GENERATED-BANNER]).
-    pub parsers: &'a [Box<dyn LanguageParser>],
     /// Embedding provider provenance.
     pub embedding_provenance: Option<EmbeddingProvenance>,
     /// Incremental-cache telemetry.
@@ -129,7 +126,7 @@ pub struct ReportInputs<'a, S: BuildHasher> {
     /// Source bytes by file.
     pub sources: &'a HashMap<FileId, Vec<u8>>,
     /// Analysed lines by file.
-    pub analysed_lines: &'a AnalysedLines,
+    pub analysed: &'a AnalysedSources,
     /// Suppressed import/prologue ranges.
     pub boilerplate_ranges: &'a [BoilerplateRange],
     /// Verified diff scope.
@@ -229,7 +226,7 @@ pub fn render_report_with_hidden<S: BuildHasher + Sync>(
     let started = Instant::now();
     let report_sources =
         ReportSources::with_paths(inputs.sources, inputs.registry, inputs.scan_root);
-    let hide = ReportHide::new(inputs.exclusion, inputs.parsers, inputs.parse_cache);
+    let hide = ReportHide::new(inputs.exclusion, inputs.analysed);
     let mut materialised = materialise_all(&inputs, &report_sources, &hide)?;
     for (cluster, hidden, _) in &materialised {
         if *hidden {
@@ -265,8 +262,8 @@ pub fn render_report_with_hidden<S: BuildHasher + Sync>(
         clusters: &visible_internal,
         line_indices: report_sources.line_indices(),
         registry: inputs.registry,
-        hidden_files: &hide.hidden_files(),
-        analysed_lines: inputs.analysed_lines,
+        hidden_files: &hide.hidden_files(analysed_files(&inputs)),
+        analysed: inputs.analysed,
         scan_root: inputs.scan_root,
         diff: inputs.diff,
         total_include: inputs.exclusion.total_include(),
@@ -323,6 +320,17 @@ pub fn render_report_with_hidden<S: BuildHasher + Sync>(
         },
         hidden_clusters,
     ))
+}
+
+/// Every analysed file, as the hide decision sees it.
+fn analysed_files<'a, S: BuildHasher>(
+    inputs: &'a ReportInputs<'_, S>,
+) -> impl Iterator<Item = MemberFile<'a>> {
+    inputs.analysed.keys().map(|file_id| MemberFile {
+        id: *file_id,
+        path: inputs.registry.path(*file_id),
+        language: inputs.file_languages.get(file_id).copied().unwrap_or(""),
+    })
 }
 
 /// [LANG-CAND-OSPREY] File labels follow the parser used by this generation.

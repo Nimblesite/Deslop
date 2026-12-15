@@ -215,7 +215,7 @@ fn decorator_argument_is_static(argument: Node<'_>) -> bool {
 
 /// Returns true for an expression statement that is only a plain string
 /// — a docstring. An f-string is executable and does not count.
-fn is_docstring_statement(statement: Node<'_>) -> bool {
+pub(super) fn is_docstring_statement(statement: Node<'_>) -> bool {
     matches!(
         named_children(statement).as_slice(),
         [only] if only.kind() == "string" && !contains_interpolation(*only)
@@ -318,7 +318,7 @@ fn literal_payload_binding<'a>(statement: Node<'_>, source: &'a [u8]) -> Option<
 /// scalar literals, and dictionaries, lists, tuples or sets whose every
 /// element is static. A call, identifier, splat, comprehension or
 /// f-string anywhere makes the value computed and fails the proof.
-fn is_static_data(node: Node<'_>) -> bool {
+pub(super) fn is_static_data(node: Node<'_>) -> bool {
     if is_literal_constant(node) {
         return true;
     }

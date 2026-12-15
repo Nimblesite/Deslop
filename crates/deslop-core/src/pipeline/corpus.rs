@@ -26,7 +26,8 @@ use crate::{
     fpcache::{sweep_store, CachedFile, FingerprintCache},
     lang::LanguageParser,
     report::CacheStats,
-    report_metrics::{count_analysed_lines, AnalysedLines},
+    report_metrics::AnalysedSources,
+    source_facts::parse_with_facts,
     sibling::{collect_tree_fingerprints, TreeFingerprints},
     state::FileId,
 };
@@ -88,9 +89,9 @@ pub struct FingerprintCorpus {
     /// Per-run incremental-cache hit/miss counters
     /// ([PIPELINE-INCREMENTAL]).
     pub cache_stats: CacheStats,
-    /// Per-file physical line counts, accumulated at file-read time
-    /// so [METRICS-REPO] adds no extra I/O pass.
-    pub analysed_lines: AnalysedLines,
+    /// What each file's parse learned beside its tree, so [METRICS-REPO]
+    /// adds no extra pass.
+    pub analysed: AnalysedSources,
     /// Import/prologue byte ranges suppressed from clone fingerprints.
     pub boilerplate_ranges: Vec<BoilerplateRange>,
     /// [LANG-CAND-OSPREY-UNPARSED] Files left out because they cannot be
@@ -298,7 +299,7 @@ pub fn parse_one_file(
     stats: &mut CacheStats,
     build: &mut CorpusBuildState,
     buffers: &OpenBuffers,
-) -> Result<(CachedFile, Vec<u8>, u64), CoreError> {
+) -> Result<(CachedFile, Vec<u8>), CoreError> {
     let SourceBytes {
         bytes: source,
         unsaved,
@@ -312,8 +313,7 @@ pub fn parse_one_file(
     };
     let min_nodes = usize::try_from(config.min_nodes).unwrap_or(usize::MAX);
     let processed = load_or_parse_file(cache, parser, &source, file_id, min_nodes, stats, build)?;
-    let lines = count_analysed_lines(&source);
-    Ok((processed, source, lines))
+    Ok((processed, source))
 }
 
 /// Returns (lazily-opened) [`FingerprintCache`] for `language`,
@@ -412,7 +412,7 @@ fn build_cached_file(
     build: &mut CorpusBuildState,
 ) -> Result<CachedFile, CoreError> {
     let parse_started = Instant::now();
-    let tree = parser.parse_and_normalize(source, file_id)?;
+    let (tree, facts) = parse_with_facts(parser, source, file_id)?;
     build.stats.add_parse(parse_started.elapsed());
     let fingerprint_started = Instant::now();
     let fingerprints = fingerprints_for(&tree, min_nodes, parser.id(), Some(&mut build.stats));
@@ -427,6 +427,7 @@ fn build_cached_file(
         tree,
         fingerprints,
         signatures,
+        facts,
     })
 }
 

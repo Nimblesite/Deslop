@@ -61,21 +61,34 @@ pub(super) fn is_signature_only_cluster(snippets: &[Snippet<'_>], cache: &ParseC
 /// identifiers, or comments) compare equal — i.e. a legitimate
 /// near-miss cluster keeps clustering. Returns `None` when the snippet
 /// is not contained in a function, when the function has no `body`
-/// field, or when the range intersects the body in any way.
+/// field and is no [`required_signature_kinds`] declaration, or when the range intersects the body in any way.
 fn snippet_body_shape_when_signature_only<'src>(
     snippet: &Snippet<'src>,
 ) -> Option<Vec<body_shape::ShapeToken<'src>>> {
     let tree = parse_for(snippet)?;
-    let function = enclosing_kind(
-        tree.root_node(),
-        snippet.range,
-        function_kinds(snippet.language),
-    )?;
+    let root = tree.root_node();
+    let required = enclosing_kind(root, snippet.range, required_signature_kinds(snippet.language));
+    if required.is_some() {
+        return Some(Vec::new());
+    }
+    let function = enclosing_kind(root, snippet.range, function_kinds(snippet.language))?;
     let body = function.child_by_field_name("body")?;
     if snippet.range.end > body.start_byte() {
         return None;
     }
     Some(body_shape::body_kind_stream(body, snippet.source))
+}
+
+/// The kinds a grammar gives a method an interface or trait *requires*: a
+/// signature with no body. Each reads as an empty body, so it differs from
+/// every implementation that repeats it ([CLONE-NOISE-SIGNATURE-ONLY]).
+const fn required_signature_kinds(language: &str) -> &'static [&'static str] {
+    match language.as_bytes() {
+        b"rust" => &["function_signature_item"],
+        b"typescript" | b"tsx" => &["method_signature", "abstract_method_signature"],
+        b"go" => &["method_elem"],
+        _ => &[],
+    }
 }
 
 /// Returns the set of tree-sitter node kinds that count as function

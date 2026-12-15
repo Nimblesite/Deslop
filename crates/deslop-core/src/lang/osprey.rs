@@ -134,20 +134,12 @@ impl LanguageParser for OspreyParser {
         }
     }
 
-    fn parse_and_normalize(
-        &self,
-        source: &[u8],
-        file_id: FileId,
-    ) -> Result<NormalizedNode, CoreError> {
-        if self.syntax == Syntax::Python {
-            return super::python::PARSER.parse_and_normalize(source, file_id);
+    fn normalize(&self, tree: &Tree, file_id: FileId) -> Result<NormalizedNode, CoreError> {
+        match self.syntax {
+            Syntax::Braces => build_normalised_root(tree, file_id, self.spec()),
+            Syntax::Ml => intact_root(tree, file_id, self.spec()),
+            Syntax::Python => super::python::PARSER.normalize(tree, file_id),
         }
-        let spec = self.spec();
-        let tree = parse_source(spec.id, &(spec.grammar)(), source)?;
-        if self.syntax == Syntax::Ml {
-            return intact_root(&tree, file_id, spec);
-        }
-        build_normalised_root(&tree, file_id, spec)
     }
 }
 

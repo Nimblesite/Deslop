@@ -119,7 +119,7 @@ fn eager_call_sequence_reference(snippets: &[super::super::super::Snippet<'_>]) 
         .iter()
         .map(|snippet| {
             let shapes = super::super::call_shapes_in_range(snippet);
-            let admissible = super::super::statements::covered_statements_admissible(snippet);
+            let admissible = super::super::statements::admissible_statements(snippet).is_some();
             (admissible, shapes)
         })
         .collect();

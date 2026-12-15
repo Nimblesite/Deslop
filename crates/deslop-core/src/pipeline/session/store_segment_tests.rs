@@ -77,6 +77,7 @@ fn cached(marker: u8, count: usize, file_id: FileId) -> crate::fpcache::CachedFi
         tree: NormalizedNode::new("file", Vec::new(), ByteRange { start: 0, end: 5 }, file_id),
         fingerprints,
         signatures,
+        facts: crate::source_facts::SourceFacts::default(),
     }
 }
 

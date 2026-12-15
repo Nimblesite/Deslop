@@ -194,7 +194,6 @@ fn occurrence<S: BuildHasher>(
         id: file_id,
         path: absolute,
         language,
-        source: source.map(|item| item.bytes),
     });
     if let Some(rel) = sources.relative_path(file_id) {
         let (start_line, end_line) = source.map_or((0, 0), |item| {

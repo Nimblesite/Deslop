@@ -49,8 +49,7 @@ impl PipelineSession {
     /// is listed.
     #[must_use]
     pub fn existing_occurrences(&self, hashes: &[[u8; 32]]) -> Vec<ReportOccurrence> {
-        let parse_cache = ParseCache::new();
-        let hide = ReportHide::new(&self.exclusion, &self.parsers, &parse_cache);
+        let hide = ReportHide::new(&self.exclusion, &self.analysed);
         let carrying: Vec<&Fingerprint> = self.carrying(hashes).collect();
         let mut found: Vec<ReportOccurrence> = outermost(&carrying)
             .into_iter()
@@ -84,7 +83,6 @@ impl PipelineSession {
             id: member.file_id,
             path: Some(absolute),
             language,
-            source: Some(source),
         });
         let line_index = LineIndex::new(source);
         let located = Located {

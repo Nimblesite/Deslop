@@ -59,17 +59,17 @@ impl Corpus {
     /// Computes all metric projections from a chosen set of findings.
     fn metrics(&self, clusters: &[&Cluster]) -> RepoMetrics {
         let indexed = ReportSources::new(&self.sources);
-        let analysed_lines = self
+        let analysed = self
             .sources
             .iter()
-            .map(|(id, source)| (*id, count_analysed_lines(source)))
+            .map(|(id, source)| (*id, facts(source)))
             .collect();
         compute_repo_metrics(&MetricsInputs {
             clusters,
             line_indices: indexed.line_indices(),
             registry: &self.registry,
             hidden_files: &HashSet::new(),
-            analysed_lines: &analysed_lines,
+            analysed: &analysed,
             scan_root: Path::new("."),
             diff: None,
             total_include: &TotalInclude::default(),
@@ -151,8 +151,8 @@ fn information_visibility_cannot_hide_or_inflate_overlapping_clones() -> anyhow:
 fn shape_only_has_zero_weight_and_no_clone_rank() -> Result<()> {
     let corpus = Corpus::new();
     let sources = ReportSources::new(&corpus.sources);
-    let (exclusion, parse_cache) = (ExclusionConfig::empty(), ParseCache::new());
-    let hide = ReportHide::new(&exclusion, &[], &parse_cache);
+    let (exclusion, analysed) = (ExclusionConfig::empty(), AnalysedSources::new());
+    let hide = ReportHide::new(&exclusion, &analysed);
     let mut clusters: Vec<_> = corpus
         .clusters
         .iter()

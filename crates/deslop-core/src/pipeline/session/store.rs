@@ -166,6 +166,7 @@ impl CorpusStore {
             tree: _tree,
             fingerprints,
             signatures,
+            facts: _facts,
         } = cached;
         let entry = StoreEntry {
             file_id,

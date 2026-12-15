@@ -26,10 +26,11 @@ pub use retention::{sweep_store, LiveBlobs};
 
 use crate::{
     ast::NormalizedNode, embedding::bytes_hash, fingerprint::Fingerprint, lsh::Signature,
-    state::FileId,
+    source_facts::SourceFacts, state::FileId,
 };
 
 mod blob;
+mod facts_codec;
 mod retention;
 #[cfg(test)]
 mod tests;
@@ -63,6 +64,9 @@ pub struct CachedFile {
     /// every signature from token streams — the dominant cost of the
     /// LSH stage. The decode enforces the count invariant.
     pub signatures: Vec<Signature>,
+    /// What the parse learned beside the tree: code lines and whether a
+    /// generator wrote the file.
+    pub facts: SourceFacts,
 }
 
 /// On-disk fingerprint cache scoped to a `(language, min_nodes)`

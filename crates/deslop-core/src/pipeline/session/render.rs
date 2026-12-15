@@ -253,7 +253,7 @@ impl PipelineSession {
             embedding_provenance,
             cache_stats,
             sources: &self.sources,
-            analysed_lines: &self.analysed_lines,
+            analysed: &self.analysed,
             boilerplate_ranges: &self.boilerplate_ranges,
             diff: self.diff_scope.as_ref(),
             parse_cache,

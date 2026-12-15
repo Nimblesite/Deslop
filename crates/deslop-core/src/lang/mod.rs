@@ -10,7 +10,7 @@
 //! [`NormalizedNode`] — is identical across languages so downstream stages
 //! never branch on language.
 
-use tree_sitter::Language;
+use tree_sitter::{Language, Tree};
 
 use crate::{
     ast::NormalizedNode,
@@ -226,7 +226,17 @@ pub trait LanguageParser: std::fmt::Debug + Send + Sync {
     ) -> Result<NormalizedNode, CoreError> {
         let spec = self.spec();
         let tree = shared::parse_source(spec.id, &(spec.grammar)(), source)?;
-        shared::build_normalised_root(&tree, file_id, spec)
+        self.normalize(&tree, file_id)
+    }
+
+    /// The normalised AST of an already-parsed `tree`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CoreError::AstTooDeep`] for a tree nested past the depth
+    /// limit, and [`CoreError::ParseFailed`] when nothing in it is intact.
+    fn normalize(&self, tree: &Tree, file_id: FileId) -> Result<NormalizedNode, CoreError> {
+        shared::build_normalised_root(tree, file_id, self.spec())
     }
 
     /// The language's refactor tables, when it has any. The single source

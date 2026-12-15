@@ -30,7 +30,7 @@ pub(super) use bounds::{read_bounded, MAX_BLOB_BYTES};
 /// 64-bit signature-slot one ([LSH-SIGNATURE-SLOT-WIDTH]), so a blob
 /// written by any of them decodes as a magic mismatch (a plain miss) and
 /// is rewritten in the current format by the store that follows.
-pub(super) const MAGIC: u32 = 0xC0DE_D181;
+pub(super) const MAGIC: u32 = 0xC0DE_D182;
 
 /// Semantic revision of the values inside a blob, folded into the
 /// binding digest. Bumped whenever parsing, normalisation,
@@ -160,6 +160,7 @@ fn encode_payload(cached: &CachedFile) -> Vec<u8> {
     for signature in &cached.signatures {
         encode_signature(signature, &mut out);
     }
+    encode_facts(&cached.facts, &mut out);
     out
 }
 
@@ -175,6 +176,7 @@ fn payload_capacity(cached: &CachedFile) -> usize {
         .saturating_add(fingerprint_bytes)
         .saturating_add(8)
         .saturating_add(signature_bytes)
+        .saturating_add(encoded_facts_len(&cached.facts))
 }
 
 /// Exact encoded byte length of one node and its subtree.
@@ -251,11 +253,13 @@ pub(super) fn decode(
 fn decode_payload(cursor: &mut Cursor<&[u8]>, file_id: FileId) -> io::Result<CachedFile> {
     let tree = decode_tree(&mut *cursor, file_id, 1, &mut NodeBudget::new())?;
     let (fingerprints, signatures) = decode_records(cursor, file_id)?;
+    let facts = decode_facts(cursor)?;
     ensure_fully_consumed(cursor)?;
     Ok(CachedFile {
         tree,
         fingerprints,
         signatures,
+        facts,
     })
 }
 
@@ -302,7 +306,7 @@ fn ensure_fully_consumed(cursor: &Cursor<&[u8]>) -> io::Result<()> {
 /// `min_record_len` bytes fit in the bytes remaining, so a corrupt
 /// count becomes `InvalidData` (a miss) before it can size any
 /// allocation ([PIPELINE-INCREMENTAL-INTEGRITY]).
-fn read_record_count(cursor: &mut Cursor<&[u8]>, min_record_len: usize) -> io::Result<usize> {
+pub(super) fn read_record_count(cursor: &mut Cursor<&[u8]>, min_record_len: usize) -> io::Result<usize> {
     let count = u64_to_usize(read_u64(&mut *cursor)?)?;
     ensure_remaining(cursor, count, min_record_len)?;
     Ok(count)
@@ -485,6 +489,6 @@ fn read_u32(cursor: &mut Cursor<&[u8]>) -> io::Result<u32> {
 }
 
 /// Reads a little-endian `u64` out of the cursor.
-fn read_u64(cursor: &mut Cursor<&[u8]>) -> io::Result<u64> {
+pub(super) fn read_u64(cursor: &mut Cursor<&[u8]>) -> io::Result<u64> {
     Ok(u64::from_le_bytes(read_array(cursor)?))
 }

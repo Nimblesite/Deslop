@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use super::{
-    call_sequence, pair_is_copy_paste, same_call_headers, sequence_position_differs, CallShape,
+    call_sequence, same_call_headers, sequence_position_differs, varies_interpolation, CallShape,
 };
 use crate::cluster_filters::{snippets::CallSequence, ParseCache, Snippet};
 
@@ -24,7 +24,11 @@ pub(super) fn is_literal_variation_call_sequence(
     };
     let sequences: Option<Vec<&[CallShape]>> =
         cells.iter().map(|cell| cell.shapes.as_deref()).collect();
-    sequences.is_some_and(|sequences| sequence_is_scenario_scaffolding(&sequences))
+    let asserts_result = cells.iter().all(|cell| cell.asserts_result);
+    sequences.is_some_and(|sequences| {
+        sequence_is_scenario_scaffolding(&sequences)
+            && !(asserts_result && sequence_varies_interpolation(&sequences))
+    })
 }
 
 /// Resolves member call sequences lazily, stopping at the first inadmissible,
@@ -136,12 +140,19 @@ fn invariant_position_flows_to_variation(
 /// The sequence form of [`pair_is_copy_paste`]: same position, same
 /// callee, two members, differing interpolated literal.
 fn sequence_pair_is_copy_paste(sequences: &[&[CallShape]]) -> bool {
-    sequences.len() == 2
-        && sequences.first().is_some_and(|first| {
-            (0..first.len()).any(|index| {
-                let position: Vec<&CallShape> =
-                    sequences.iter().filter_map(|seq| seq.get(index)).collect();
-                pair_is_copy_paste(&position)
-            })
+    sequences.len() == 2 && sequence_varies_interpolation(sequences)
+}
+
+/// Whether some position differs by an authored interpolation, at any
+/// family size. Beside a shared assertion on the result this is one unit
+/// pasted once per resource, so a third copy is reported like a second
+/// ([CLONE-NOISE-LITERAL-VARIATION-CALLS-COPIED-UNIT]).
+fn sequence_varies_interpolation(sequences: &[&[CallShape]]) -> bool {
+    sequences.first().is_some_and(|first| {
+        (0..first.len()).any(|index| {
+            let position: Vec<&CallShape> =
+                sequences.iter().filter_map(|seq| seq.get(index)).collect();
+            varies_interpolation(&position)
         })
+    })
 }
