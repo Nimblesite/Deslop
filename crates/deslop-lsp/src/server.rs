@@ -91,7 +91,7 @@ pub struct Session {
 #[derive(Debug)]
 pub struct ClientSocket {
     /// Frames the server queued for the editor.
-    frames: mpsc::Receiver<Outbound>,
+    frames: mpsc::Receiver<Box<Outbound>>,
     /// Routes the editor's answers back to the waiting requests.
     client: Client,
 }

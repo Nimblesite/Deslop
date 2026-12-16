@@ -6,7 +6,7 @@
 //! shipping a full log stream.
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, VecDeque},
     sync::{Arc, Mutex},
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
@@ -92,10 +92,10 @@ impl Default for Observability {
 }
 
 impl Observability {
-    /// Increments the named handler counter.
+    /// Increments the named handler counter without allocating per call.
     pub fn record_handler(&self, name: &'static str) {
         if let Ok(mut inner) = self.inner.lock() {
-            let entry = inner.handler_counts.entry(name.to_owned()).or_insert(0);
+            let entry = inner.handler_counts.entry(name).or_insert(0);
             *entry = entry.saturating_add(1);
         }
     }
@@ -129,21 +129,26 @@ impl Observability {
             },
             |inner| CpuReport {
                 current_phase: inner.current_phase,
-                last_100_phases: inner.history.clone(),
-                handler_counts: inner.handler_counts.clone(),
+                last_100_phases: inner.history.iter().cloned().collect(),
+                handler_counts: inner
+                    .handler_counts
+                    .iter()
+                    .map(|(&name, &count)| (name.to_owned(), count))
+                    .collect(),
                 in_flight: inner.in_flight.clone(),
             },
         )
     }
 
-    /// Records one completed phase.
+    /// Records one completed phase without growing the pre-sized history ring
+    /// ([LIVE-SCHEDULER-HEAP-STEADY]).
     fn finish_phase(&self, record: CpuPhaseRecord) {
         if let Ok(mut inner) = self.inner.lock() {
             inner.current_phase = CpuPhase::Idle;
             if inner.history.len() >= PHASE_HISTORY_LIMIT {
-                let _removed = inner.history.remove(0);
+                let _removed = inner.history.pop_front();
             }
-            inner.history.push(record);
+            inner.history.push_back(record);
         }
     }
 }
@@ -153,10 +158,10 @@ impl Observability {
 struct CpuSnapshot {
     /// Current coarse work phase.
     current_phase: CpuPhase,
-    /// Rolling phase history.
-    history: Vec<CpuPhaseRecord>,
-    /// Cumulative handler counts.
-    handler_counts: BTreeMap<String, u64>,
+    /// Pre-sized rolling phase history ([LIVE-SCHEDULER-HEAP-STEADY]).
+    history: VecDeque<CpuPhaseRecord>,
+    /// Cumulative handler counts keyed by static method name.
+    handler_counts: BTreeMap<&'static str, u64>,
     /// Current in-flight work.
     in_flight: CpuInFlight,
 }
@@ -165,7 +170,7 @@ impl Default for CpuSnapshot {
     fn default() -> Self {
         Self {
             current_phase: CpuPhase::Idle,
-            history: Vec::new(),
+            history: VecDeque::with_capacity(PHASE_HISTORY_LIMIT),
             handler_counts: BTreeMap::new(),
             in_flight: CpuInFlight::default(),
         }
@@ -257,8 +262,14 @@ mod tests {
     fn phase_history_keeps_only_the_last_hundred_records() -> Result<(), Box<dyn std::error::Error>>
     {
         let observability = Observability::default();
+        let initial_capacity = observability
+            .inner
+            .lock()
+            .map_err(|_| std::io::Error::other("lock"))?
+            .history
+            .capacity();
 
-        for index in 0..=PHASE_HISTORY_LIMIT {
+        for index in 0..=(PHASE_HISTORY_LIMIT * 2) {
             observability.finish_phase(CpuPhaseRecord {
                 phase: CpuPhase::ReportRendering,
                 started_at_ms: index as u64,
@@ -267,6 +278,17 @@ mod tests {
                 files_touched: vec![format!("file-{index}.rs")],
             });
         }
+
+        let after_capacity = observability
+            .inner
+            .lock()
+            .map_err(|_| std::io::Error::other("lock"))?
+            .history
+            .capacity();
+        assert_eq!(
+            after_capacity, initial_capacity,
+            "pre-sized phase history must never grow past its initial capacity"
+        );
 
         let snapshot = observability.snapshot();
         assert_eq!(snapshot.current_phase, CpuPhase::Idle);
@@ -281,12 +303,12 @@ mod tests {
             .ok_or_else(|| std::io::Error::other("last phase missing"))?;
         assert_eq!(
             first.files_touched,
-            vec!["file-1.rs"],
+            vec![format!("file-{}.rs", PHASE_HISTORY_LIMIT + 1)],
             "oldest phase must be evicted when the rolling window is full"
         );
         assert_eq!(
             last.files_touched,
-            vec![format!("file-{PHASE_HISTORY_LIMIT}.rs")]
+            vec![format!("file-{}.rs", PHASE_HISTORY_LIMIT * 2)]
         );
         Ok(())
     }
