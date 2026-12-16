@@ -5,14 +5,26 @@
 
 use std::path::PathBuf;
 
-use super::PipelineSession;
+use super::{pair_compare::raw_text_identity, PipelineSession};
 use crate::{
     ast::ByteRange,
     fingerprint::Fingerprint,
-    report::ReportOccurrence,
+    report::{ExistingCopy, PairTextIdentity, ReportCluster, ReportOccurrence},
     report_hide::{MemberFile, ReportHide},
     report_render::{located_occurrence, LineIndex, Located},
 };
+
+/// One fingerprinted part of a snippet: what it normalises to, its own
+/// text, and whether it is all the code the snippet holds.
+#[derive(Debug)]
+pub struct SnippetPart {
+    /// Digest of the part's normalised subtree.
+    pub hash: [u8; 32],
+    /// The part as the caller wrote it.
+    pub text: String,
+    /// True when no code of the snippet lies outside this part.
+    pub whole: bool,
+}
 
 impl PipelineSession {
     /// Resolves subtree digests to the live occurrences that carry
@@ -40,24 +52,53 @@ impl PipelineSession {
             .collect()
     }
 
-    /// [MCP-TOOL-FINDSIMILAR-EXISTING] Every outermost place whose
-    /// normalised code equals one of `hashes`, as published occurrences:
-    /// workspace-relative path, bytes, lines and the report's `hidden`
-    /// decision. A match strictly inside another match of the same file
-    /// is the same place read at a smaller scale, so only the outermost
-    /// is listed.
+    /// [MCP-TOOL-FINDSIMILAR-EXISTING] Every outermost place that holds the
+    /// whole snippet, and every one that holds a part of it and that no
+    /// cluster of `clusters` lists, closest text first. A match strictly
+    /// inside another match of the same file is the same place read at a
+    /// smaller scale, so only the outermost is listed.
     #[must_use]
-    pub fn existing_occurrences(&self, hashes: &[[u8; 32]]) -> Vec<ReportOccurrence> {
+    pub fn existing_copies(
+        &self,
+        parts: &[SnippetPart],
+        clusters: &[ReportCluster],
+    ) -> Vec<ExistingCopy> {
         let hide = ReportHide::new(&self.exclusion, &self.analysed);
-        let carrying: Vec<&Fingerprint> = self.carrying(hashes).collect();
-        let mut found: Vec<ReportOccurrence> = outermost(&carrying)
+        let hashes: Vec<[u8; 32]> = parts.iter().map(|part| part.hash).collect();
+        let carrying: Vec<&Fingerprint> = self.carrying(&hashes).collect();
+        let mut found: Vec<ExistingCopy> = outermost(&carrying)
             .into_iter()
-            .filter_map(|member| self.published(member, &hide))
+            .filter_map(|member| {
+                let occurrence = self.published(member, &hide)?;
+                let held = || parts.iter().filter(|part| part.hash == member.hash);
+                let answers = held().any(|part| part.whole) || !is_listed(&occurrence, clusters);
+                answers.then(|| ExistingCopy {
+                    text_identity: self.closest_text(member, held()),
+                    occurrence,
+                })
+            })
             .collect();
-        found.sort_by(|left, right| {
-            (&left.path, left.start_byte).cmp(&(&right.path, right.start_byte))
-        });
+        found.sort_by(|left, right| closeness(left).cmp(&closeness(right)));
         found
+    }
+
+    /// How far `member`'s text is the text of the closest of `parts`.
+    fn closest_text<'p>(
+        &self,
+        member: &Fingerprint,
+        parts: impl Iterator<Item = &'p SnippetPart>,
+    ) -> PairTextIdentity {
+        let text = self
+            .sources
+            .get(&member.file_id)
+            .and_then(|source| source.get(member.byte_range.start..member.byte_range.end))
+            .and_then(|bytes| std::str::from_utf8(bytes).ok());
+        text.and_then(|text| {
+            parts
+                .map(|part| raw_text_identity(&part.text, text))
+                .min_by_key(|identity| identity_rank(*identity))
+        })
+        .unwrap_or(PairTextIdentity::Different)
     }
 
     /// The live fingerprints whose normalised-subtree hash is in `hashes`.
@@ -92,6 +133,37 @@ impl PipelineSession {
             hidden,
         };
         Some(located_occurrence(&located, &self.root))
+    }
+}
+
+/// Whether an occurrence of one of `clusters` contains `found`: that
+/// cluster already answers for the place.
+fn is_listed(found: &ReportOccurrence, clusters: &[ReportCluster]) -> bool {
+    clusters
+        .iter()
+        .flat_map(|cluster| &cluster.occurrences)
+        .any(|listed| {
+            listed.path == found.path
+                && listed.start_byte <= found.start_byte
+                && found.end_byte <= listed.end_byte
+        })
+}
+
+/// Sort key: the closest text first, then workspace order.
+fn closeness(copy: &ExistingCopy) -> (u8, &PathBuf, usize) {
+    (
+        identity_rank(copy.text_identity),
+        &copy.occurrence.path,
+        copy.occurrence.start_byte,
+    )
+}
+
+/// The same text ranks before re-indented text, and that before the rest.
+const fn identity_rank(identity: PairTextIdentity) -> u8 {
+    match identity {
+        PairTextIdentity::ByteIdentical => 0,
+        PairTextIdentity::IndentationOnly => 1,
+        PairTextIdentity::Different => 2,
     }
 }
 

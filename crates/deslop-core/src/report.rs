@@ -35,9 +35,9 @@ pub use crate::report_render::report_path;
 /// carries it ([CLONE-NOISE-REPARSE-CACHE]).
 pub use crate::cluster_filters::ParseCache;
 pub use crate::wire_generated::{
-    CacheStats, ContentMeasurement, EmbeddingProvenance, PairClassification, PairComparison,
-    PairComparisonParams, PairEndpoint, PairEvidence, PairTextIdentity, Report, ReportCluster,
-    ReportOccurrence, SkippedFile,
+    CacheStats, ContentMeasurement, EmbeddingProvenance, ExistingCopy, PairClassification,
+    PairComparison, PairComparisonParams, PairEndpoint, PairEvidence, PairTextIdentity, Report,
+    ReportCluster, ReportOccurrence, SkippedFile,
 };
 
 /// Default occurrence cap applied by [`Report::truncate_for_wire`].

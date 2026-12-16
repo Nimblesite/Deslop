@@ -18,10 +18,11 @@ use super::{
     wire::{EmbeddingModelInfo, EmbeddingPhase, EmbeddingProgress},
 };
 use crate::{
+    ast::{ByteRange, NormalizedNode},
     embedding::{EmbeddingMode, EmbeddingProvider, OllamaModelInfo},
     lang::LanguageParser,
-    pipeline::{EmbeddingSettings, PipelineSession},
-    report::{ranges_overlap, Report, ReportCluster, ReportOccurrence},
+    pipeline::{EmbeddingSettings, PipelineSession, SnippetPart},
+    report::{ranges_overlap, Report, ReportCluster},
     sibling::collect_tree_fingerprints,
     state::FileRegistry,
 };
@@ -186,13 +187,12 @@ pub(super) fn earliest_byte_for_path(cluster: &ReportCluster, path: &Path) -> us
         .unwrap_or(usize::MAX)
 }
 
-/// Parses `snippet` and returns the structural hashes for every
-/// subtree that meets `min_nodes`.
-pub(super) fn parse_and_hash_snippet(
+/// Parses `snippet` and returns every part of it that meets `min_nodes`.
+pub(super) fn snippet_parts(
     parser: &dyn LanguageParser,
     snippet: &str,
     min_nodes: u32,
-) -> Result<Vec<[u8; 32]>, LiveError> {
+) -> Result<Vec<SnippetPart>, LiveError> {
     let mut registry = FileRegistry::new();
     let file_id = registry.register(PathBuf::from("__snippet__"));
     let normalised = parser
@@ -203,34 +203,32 @@ pub(super) fn parse_and_hash_snippet(
             end_byte: snippet.len(),
             message: source.to_string(),
         })?;
+    let code = code_extent(&normalised);
     let min_usize = usize::try_from(min_nodes).unwrap_or(usize::MAX);
     Ok(collect_tree_fingerprints(&normalised, min_usize, None)
         .fingerprints
         .into_iter()
-        .map(|fingerprint| fingerprint.hash)
+        .map(|found| SnippetPart {
+            hash: found.hash,
+            text: snippet
+                .get(found.byte_range.start..found.byte_range.end)
+                .unwrap_or_default()
+                .to_owned(),
+            whole: found.byte_range.covers(code),
+        })
         .collect())
 }
 
-/// [MCP-TOOL-FINDSIMILAR-EXISTING] The matches no returned cluster
-/// already lists: a place inside one of a cluster's occurrences is that
-/// cluster's answer, not a second one.
-pub(super) fn not_listed_by(
-    existing: Vec<ReportOccurrence>,
-    clusters: &[ReportCluster],
-) -> Vec<ReportOccurrence> {
-    existing
-        .into_iter()
-        .filter(|found| {
-            !clusters
-                .iter()
-                .flat_map(|cluster| &cluster.occurrences)
-                .any(|listed| {
-                    listed.path == found.path
-                        && listed.start_byte <= found.start_byte
-                        && found.end_byte <= listed.end_byte
-                })
-        })
-        .collect()
+/// The bytes from a tree's first code to its last: the comments and blank
+/// lines around a snippet are not code it asks about.
+fn code_extent(tree: &NormalizedNode) -> ByteRange {
+    match (tree.children().first(), tree.children().last()) {
+        (Some(first), Some(last)) => ByteRange {
+            start: first.byte_range.start,
+            end: last.byte_range.end,
+        },
+        _ => tree.byte_range,
+    }
 }
 
 /// [LIVE-CACHE-SEED] Default name of the cache file the LSP writes

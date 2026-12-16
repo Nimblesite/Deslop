@@ -178,11 +178,13 @@ The tool description keeps its prevention framing: **"Call BEFORE writing new co
 
 Output: a page of up to `limit` clusters in report order by duplicated mass ([RANK-MASS-SUM](pipeline.md#rank-mass-sum-rank-by-duplicated-mass-only)), using the full or summary shape selected by `detail`, plus the filter echo and continuation metadata. Pair signals, classifications, and explanations are absent; `compare-pair` owns them.
 
-#### [MCP-TOOL-FINDSIMILAR-EXISTING] A snippet that copies code found only once still gets an answer
+#### [MCP-TOOL-FINDSIMILAR-EXISTING] Every place that already holds the snippet is named
 
 A cluster needs two copies. Code that exists exactly once in the workspace is in no cluster, so a snippet that is a verbatim copy of it used to come back empty — and an empty answer is the one an agent reads as "nothing like this exists, go ahead". The most common way a new duplicate gets written is by copying code that exists once.
 
-So a snippet answer also carries `existing`: every place in the workspace whose normalised code equals part of the snippet (a subtree of at least `min_nodes` nodes, the same unit a scan fingerprints), reported as ordinary occurrences with path, bytes, lines and the report's `hidden` flag. Only the outermost match in each region is listed, and a place that a returned cluster already lists is not repeated. `existing` is empty for a range query, whose range is already part of the workspace. `total_occurrences` still counts cluster occurrences only.
+Code that exists twice is in a cluster, but a cluster also holds renamed and near copies, so it does not say which place to reuse (gh #644).
+
+So a snippet answer also carries `existing`. It lists every place whose normalised code equals the whole snippet, whether or not a returned cluster lists it; comments and blank lines around the snippet are not part of it. It also lists each place that equals only part of the snippet (a subtree of at least `min_nodes` nodes, the same unit a scan fingerprints) when no returned cluster lists that place. Only the outermost match in each region is listed. Each entry is `{ occurrence, text_identity }`: the ordinary occurrence with path, bytes, lines and the report's `hidden` flag, and how far its text is the snippet's text — `byte_identical`, `indentation_only` or `different` (names, literals or layout differ), the same verdict `compare-pair` gives. Entries are ordered by that verdict, closest first, then by path. `existing` is empty for a range query, whose range is already part of the workspace. `total_occurrences` still counts cluster occurrences only.
 
 Pinned by `crates/deslop-core/tests/live_find_similar.rs` and, over MCP → IPC → LSP, by `lsp_integration::find_similar_reports_the_only_existing_copy_of_code_found_once`.
 

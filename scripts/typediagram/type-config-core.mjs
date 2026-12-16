@@ -63,6 +63,14 @@ export const CORE_TYPE_CONFIG = {
       max_results: "Optional cap on returned clusters; `None` means no cap.",
     },
   },
+  ExistingCopy: {
+    docs: "One place that already holds a snippet's code ([MCP-TOOL-FINDSIMILAR-EXISTING]). See `docs/models/live-ipc.td`.",
+    derives: ["Debug", "Clone", "Serialize", "Deserialize"],
+    fieldDocs: {
+      occurrence: "Where the code lives.",
+      text_identity: "How far that place's text is the snippet's text.",
+    },
+  },
   FindSimilarResult: {
     docs: "Result of `duplicates/findSimilar`. See `docs/models/live-ipc.td`.",
     derives: ["Debug", "Clone", "Serialize", "Deserialize"],
@@ -70,7 +78,7 @@ export const CORE_TYPE_CONFIG = {
     fieldDocs: {
       clusters: "Top-N clusters covering the input, worst-first, post-budget.",
       existing:
-        "Places whose normalised code equals part of a snippet and that no returned cluster lists; empty for a range query ([MCP-TOOL-FINDSIMILAR-EXISTING]).",
+        "Every place that holds the whole snippet, and the places holding part of it that no returned cluster lists, closest text first; empty for a range query ([MCP-TOOL-FINDSIMILAR-EXISTING]).",
       below_min_nodes:
         "True when every subtree fell below the session's `min_nodes` floor.",
       total_occurrences:

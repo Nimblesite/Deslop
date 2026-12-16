@@ -29,4 +29,4 @@ pub use corpus::{
 pub(crate) use open_buffers::canonical_key as canonical_source_path;
 pub use open_buffers::{BufferEdit, OpenBuffers, SourceBytes};
 pub use run::{debug_ast_dump, run};
-pub use session::PipelineSession;
+pub use session::{PipelineSession, SnippetPart};

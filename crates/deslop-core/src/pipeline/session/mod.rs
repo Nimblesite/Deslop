@@ -18,6 +18,7 @@ mod pair_ledger;
 mod render;
 /// Where a snippet's code already lives ([MCP-TOOL-FINDSIMILAR-EXISTING]).
 mod snippet_matches;
+pub use snippet_matches::SnippetPart;
 mod store;
 mod verdicts;
 
