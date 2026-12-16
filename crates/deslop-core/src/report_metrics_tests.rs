@@ -22,7 +22,7 @@ const SOURCE: &[u8] = b"first\nsecond\n";
 const COPIED_END: usize = 6;
 /// The copied pair's canonical AST size.
 const NODES: usize = 12;
-/// Physical lines across the complete fixture.
+/// Code lines across the complete fixture.
 const ANALYSED: u64 = 6;
 /// Two occurrences establish the fixture's clone.
 const COPIES: usize = 2;

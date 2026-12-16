@@ -23,9 +23,12 @@ use crate::{
 };
 
 mod bounds;
+mod cursor;
 
 use bounds::NodeBudget;
 pub(super) use bounds::{read_bounded, MAX_BLOB_BYTES};
+pub(super) use cursor::read_u64;
+use cursor::{read_slice, read_u32};
 
 /// Magic number at the top of every cache blob, bumped whenever the
 /// blob layout changes — `0xC0DE_D17E` was the pre-signature layout and
@@ -466,37 +469,4 @@ fn u64_to_usize(value: u64) -> io::Result<usize> {
 /// platform Rust supports — so this is a pure-widening helper.
 fn u32_to_usize(value: u32) -> usize {
     value as usize
-}
-
-/// Reads exactly `N` bytes out of the cursor.
-fn read_array<const N: usize>(cursor: &mut Cursor<&[u8]>) -> io::Result<[u8; N]> {
-    read_slice(cursor, N)?
-        .try_into()
-        .map_err(|_| invalid_data("cache record has the wrong fixed width"))
-}
-
-/// Borrows exactly `len` bytes from the cursor and advances it once.
-fn read_slice<'a>(cursor: &mut Cursor<&'a [u8]>, len: usize) -> io::Result<&'a [u8]> {
-    let start = usize::try_from(cursor.position())
-        .map_err(|_| invalid_data("cache cursor position exceeds this platform"))?;
-    let end = start
-        .checked_add(len)
-        .ok_or_else(|| invalid_data("cache record length overflows"))?;
-    let bytes = (*cursor.get_ref())
-        .get(start..end)
-        .ok_or_else(|| invalid_data("cache record exceeds the bytes remaining"))?;
-    let position = u64::try_from(end)
-        .map_err(|_| invalid_data("cache cursor position exceeds the blob format"))?;
-    cursor.set_position(position);
-    Ok(bytes)
-}
-
-/// Reads a little-endian `u32` out of the cursor.
-fn read_u32(cursor: &mut Cursor<&[u8]>) -> io::Result<u32> {
-    Ok(u32::from_le_bytes(read_array(cursor)?))
-}
-
-/// Reads a little-endian `u64` out of the cursor.
-pub(super) fn read_u64(cursor: &mut Cursor<&[u8]>) -> io::Result<u64> {
-    Ok(u64::from_le_bytes(read_array(cursor)?))
 }

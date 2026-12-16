@@ -19,7 +19,7 @@
 use std::{fmt::Write as _, time::Instant};
 
 use anyhow::{anyhow, Result};
-use common::ReportFixture;
+use common::report_fixture::ReportFixture;
 use deslop_core::{ast::ByteRange, cluster::Cluster};
 
 use crate::common;

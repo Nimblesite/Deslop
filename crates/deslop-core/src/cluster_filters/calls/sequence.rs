@@ -62,13 +62,18 @@ fn leading_call(cell: &CallSequence) -> Option<&[CallShape]> {
         .and_then(|shapes| shapes.get(..1))
 }
 
+/// Calls every member carries: the length of the shortest sequence.
+fn shared_len(sequences: &[&[CallShape]]) -> usize {
+    sequences.iter().map(|seq| seq.len()).min().unwrap_or(0)
+}
+
 /// True when the members share one ordered call header and every invariant
 /// position is only a bound adapter into a later varying position.
 pub(super) fn sequence_is_scenario_scaffolding(sequences: &[&[CallShape]]) -> bool {
     let Some(first) = sequences.first() else {
         return false;
     };
-    let shared_len = sequences.iter().map(|seq| seq.len()).min().unwrap_or(0);
+    let shared_len = shared_len(sequences);
     if shared_len == 0 {
         return false;
     }
@@ -146,13 +151,11 @@ fn sequence_pair_is_copy_paste(sequences: &[&[CallShape]]) -> bool {
 /// Whether some position differs by an authored interpolation, at any
 /// family size. Beside a shared assertion on the result this is one unit
 /// pasted once per resource, so a third copy is reported like a second
-/// ([CLONE-NOISE-LITERAL-VARIATION-CALLS-COPIED-UNIT]).
-fn sequence_varies_interpolation(sequences: &[&[CallShape]]) -> bool {
-    sequences.first().is_some_and(|first| {
-        (0..first.len()).any(|index| {
-            let position: Vec<&CallShape> =
-                sequences.iter().filter_map(|seq| seq.get(index)).collect();
-            varies_interpolation(&position)
-        })
+/// ([CLONE-NOISE-LITERAL-VARIATION-CALLS-COPIED-UNIT]). Only positions
+/// every member carries count, so member order never decides the verdict.
+pub(super) fn sequence_varies_interpolation(sequences: &[&[CallShape]]) -> bool {
+    (0..shared_len(sequences)).any(|index| {
+        let position: Vec<&CallShape> = sequences.iter().filter_map(|seq| seq.get(index)).collect();
+        varies_interpolation(&position)
     })
 }

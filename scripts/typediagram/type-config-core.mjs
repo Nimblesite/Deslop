@@ -241,7 +241,7 @@ export const CORE_TYPE_CONFIG = {
     fieldDocs: {
       path: "Source path, relative to the scan root when possible.",
       language: "Engine-selected parser identity ([LANG-CAND-OSPREY]); absent for folders.",
-      analysed_loc: "Physical lines in this file.",
+      analysed_loc: "Code lines in this file; blank and comment-only lines are not counted.",
       duplicated_loc: "Lines in this file covered by `>= 2` non-hidden clone occurrences.",
       duplication_percent: "Clamped `100.0 * duplicated_loc / analysed_loc` for this file.",
     },
@@ -288,7 +288,7 @@ export const CORE_TYPE_CONFIG = {
     },
     tsOptional: ["diff"],
     fieldDocs: {
-      analysed_loc: "Physical lines across every analysed file.",
+      analysed_loc: "Code lines across every analysed file the report does not hide.",
       duplicated_loc: "Lines covered by `>= 2` non-hidden clone occurrences of the kinds `total_includes` names ([METRICS-TOTAL-INCLUDE]).",
       duplication_percent: "Clamped `100.0 * duplicated_loc / analysed_loc`.",
       clusters_total:

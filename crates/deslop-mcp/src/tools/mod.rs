@@ -53,7 +53,7 @@ pub struct ToolDefinition {
 const TOOLS: [ToolDefinition; 8] = [
     ToolDefinition {
         name: "find-similar",
-        description: "Call before writing code to prevent duplication. Read `existing` first: every place that already holds the snippet, closest first, with text_identity (byte_identical = reuse it). Also returns mass-ranked clusters that share its code. Use compare-pair for pair evidence.",
+        description: "Call before writing code to prevent duplication. `existing` lists every place already holding the snippet, closest first; then mass-ranked clusters sharing its code. Pair evidence: compare-pair.",
         input_schema: schema_find_similar,
     },
     ToolDefinition {
