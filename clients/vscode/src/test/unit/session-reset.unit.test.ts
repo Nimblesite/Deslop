@@ -72,14 +72,22 @@ const running: StateChange = { oldState: State.Starting, newState: State.Running
 const stopped: StateChange = { oldState: State.Running, newState: State.Stopped };
 const starting: StateChange = { oldState: State.Stopped, newState: State.Starting };
 
+function seedSnapshot(store: ReportStore, clusterId: string, file: string, generation: number): void {
+  assert.equal(store.setSnapshot(report(clusterId, file), generation), true);
+}
+
+function assertStoredHead(store: ReportStore, clusterId: string, generation: number, message?: string): void {
+  assert.equal(store.current.report?.clusters[0]?.id, clusterId, message);
+  assert.equal(store.current.generation, generation);
+}
+
 suite("session reset on LSP restart", () => {
   test("a restarted session's generation-1 snapshot replaces the old generation-100 report", () => {
     const { store, fire } = wiredSession();
 
     fire(running); // initial session
-    assert.equal(store.setSnapshot(report("old-server", "old.cs"), 100), true);
-    assert.equal(store.current.generation, 100);
-    assert.equal(store.current.report?.clusters[0]?.id, "old-server");
+    seedSnapshot(store, "old-server", "old.cs", 100);
+    assertStoredHead(store, "old-server", 100);
     const revisionBefore = store.current.revision;
 
     // Pre-fix behaviour pinned by contradiction: without the reset the
@@ -118,27 +126,26 @@ suite("session reset on LSP restart", () => {
   test("the initial Running transition does not clobber the activation-seeded store", () => {
     const { store, fire } = wiredSession();
 
-    assert.equal(store.setSnapshot(report("seeded", "seed.cs"), 3), true);
+    seedSnapshot(store, "seeded", "seed.cs", 3);
     fire(running); // first session — no reset
 
-    assert.equal(store.current.report?.clusters[0]?.id, "seeded");
-    assert.equal(store.current.generation, 3);
+    assertStoredHead(store, "seeded", 3);
   });
 
   test("Stopped and Starting transitions alone never reset the store", () => {
     const { store, fire } = wiredSession();
 
     fire(running);
-    assert.equal(store.setSnapshot(report("held", "held.cs"), 7), true);
+    seedSnapshot(store, "held", "held.cs", 7);
     fire(stopped);
     fire(starting);
 
-    assert.equal(
-      store.current.report?.clusters[0]?.id,
+    assertStoredHead(
+      store,
       "held",
+      7,
       "a stopped server still shows the last report until the new session is Running",
     );
-    assert.equal(store.current.generation, 7);
   });
 
   test("an in-flight old-session refresh resolving after the reset is inert", async () => {
@@ -188,12 +195,11 @@ suite("session reset on LSP restart", () => {
     const wiring = wireSessionReset(client, store);
 
     fire(running);
-    assert.equal(store.setSnapshot(report("kept", "kept.cs"), 5), true);
+    seedSnapshot(store, "kept", "kept.cs", 5);
     wiring.dispose();
     fire(stopped);
     fire(running);
 
-    assert.equal(store.current.report?.clusters[0]?.id, "kept");
-    assert.equal(store.current.generation, 5);
+    assertStoredHead(store, "kept", 5);
   });
 });

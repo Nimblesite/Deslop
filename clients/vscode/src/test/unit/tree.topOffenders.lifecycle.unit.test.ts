@@ -76,6 +76,12 @@ suite("TopOffendersProvider lifecycle", () => {
     assert.match(labelText(only), /No duplication detected/);
   });
 
+  function assertLabelsContain(labels: readonly string[], checks: ReadonlyArray<readonly [RegExp, string]>): void {
+    for (const [pattern, reason] of checks) {
+      assert.ok(labels.some((label) => pattern.test(label)), reason);
+    }
+  }
+
   // [VSIX-SCAN-STATE-ACCEPTANCE] [VSIX-SCAN-STATE-UPDATING] An update leads
   // with the exact `Updating results…` row, keeps every cluster row, and the
   // two busy rows carry different iconPath.id values.
@@ -89,9 +95,10 @@ suite("TopOffendersProvider lifecycle", () => {
       store, provider, UPDATING_BARE_PHASE, EXPECTED_UPDATING_LABEL, EXPECTED_UPDATING_ICON,
       TWO_CLUSTER_ROW_COUNT + STARTING_ROW_COUNT,
     );
-    const labels = nodes.map(labelText);
-    assert.ok(labels.some((l) => /A\.cs/.test(l)), "existing clusters stay visible during the update");
-    assert.ok(labels.some((l) => /B\.cs/.test(l)), "the second cluster stays visible during the update");
+    assertLabelsContain(nodes.map(labelText), [
+      [/A\.cs/, "existing clusters stay visible during the update"],
+      [/B\.cs/, "the second cluster stays visible during the update"],
+    ]);
     assert.notEqual(
       treeIconId(fullScanRow),
       treeIconId(updateRow),
@@ -231,8 +238,10 @@ suite("TopOffendersProvider lifecycle", () => {
 
     assert.equal(nodes.length, PAIR_COUNT, "top offenders must only show current report clusters");
     assert.match(labels[0] ?? "", /Next\.cs/, "highest remaining offender must be first");
-    assert.ok(labels.some((label) => /Next\.cs/.test(label)), "next offender must remain visible");
-    assert.ok(labels.some((label) => /Still\.cs/.test(label)), "remaining offender must remain visible");
+    assertLabelsContain(labels, [
+      [/Next\.cs/, "next offender must remain visible"],
+      [/Still\.cs/, "remaining offender must remain visible"],
+    ]);
     assert.doesNotMatch(joined, /no longer reported/i, "removed-cluster history is not product state");
     assert.doesNotMatch(joined, /\bremaining\b/i, "top offenders must not show historical counters");
     assert.doesNotMatch(joined, /generation\s+\d+/i, "top offenders must not expose generation summaries");
@@ -331,9 +340,10 @@ suite("TopOffendersProvider lifecycle", () => {
       const nodes = provider.getChildren();
       assert.ok(nodes.length >= MIN_VISIBLE_NODE_COUNT + STARTING_ROW_COUNT, "update row plus both cluster rows must remain visible");
       assertBusyRow(nodes[0], EXPECTED_UPDATING_THREE_FILES_LABEL, EXPECTED_UPDATING_ICON);
-      const labels = nodes.map(labelText);
-      assert.ok(labels.some((l) => /A\.cs/i.test(l) || /c1/i.test(l)), "A.cs cluster must stay visible");
-      assert.ok(labels.some((l) => /B\.cs/i.test(l) || /c2/i.test(l)), "B.cs cluster must stay visible");
+      assertLabelsContain(nodes.map(labelText), [
+        [/A\.cs|c1/i, "A.cs cluster must stay visible"],
+        [/B\.cs|c2/i, "B.cs cluster must stay visible"],
+      ]);
     });
   });
 

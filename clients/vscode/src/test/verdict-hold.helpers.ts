@@ -3,8 +3,12 @@
 // The real deslop-lsp answers every request; only delivery is held.
 
 import * as assert from "node:assert/strict";
+import * as fs from "node:fs";
 import * as vscode from "vscode";
 import type { LanguageClient } from "vscode-languageclient/node";
+import type { ReportOccurrence } from "../types/report";
+import { occurrence } from "./cluster.helpers";
+import { tempFile } from "./unit/temp-file.helpers";
 import { PAIR_COMPARE_METHOD } from "../compare/title";
 import { CLOSE_ALL_EDITORS, waitForDiff } from "./compare.helpers";
 
@@ -58,11 +62,38 @@ export function holdPairVerdicts(client: LanguageClient, options: HoldOptions = 
   };
 }
 
-/** How many diff tabs are open across every editor group. */
-export function openDiffTabs(): number {
+/** Every open diff tab across all editor groups. */
+export function openDiffTabList(): vscode.Tab[] {
   return vscode.window.tabGroups.all
     .flatMap((group) => group.tabs)
-    .filter((tab) => tab.input instanceof vscode.TabInputTextDiff).length;
+    .filter((tab) => tab.input instanceof vscode.TabInputTextDiff);
+}
+
+/** How many diff tabs are open across every editor group. */
+export function openDiffTabs(): number {
+  return openDiffTabList().length;
+}
+
+/** Builds sequential UTF-8 byte-range occurrences for contiguous `parts` in `file`. */
+export function sequentialOccurrences(file: string, parts: readonly string[]): ReportOccurrence[] {
+  let start = 0;
+  return parts.map((text) => {
+    const end = start + Buffer.byteLength(text, "utf8");
+    const range = occurrence(file, start, end);
+    start = end;
+    return range;
+  });
+}
+
+/** Stages a temporary file holding `parts.join("")` and returns its directory, path, and byte ranges. */
+export function stageSequentialFixture(
+  prefix: string,
+  filename: string,
+  parts: readonly string[],
+): { dir: string; file: string; occurrences: ReportOccurrence[] } {
+  const { dir, file } = tempFile(prefix, filename);
+  fs.writeFileSync(file, parts.join(""), "utf8");
+  return { dir, file, occurrences: sequentialOccurrences(file, parts) };
 }
 
 /**

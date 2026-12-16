@@ -30,17 +30,23 @@ function assertPanelReused(name: string, openPanel: PanelOpener): void {
   assert.equal(tabsAfterSecond, tabsAfterFirst, `second ${name} call must reveal the existing panel, not open a new tab`);
 }
 
-suite("panels lifecycle", () => {
-  test("openReportPanel opens a new panel and reveals it on a second call", () => {
-    assertPanelReused("openReportPanel", openReportPanel);
-  });
+const REUSABLE_PANELS: ReadonlyArray<readonly [string, string, PanelOpener]> = [
+  ["openReportPanel", "openReportPanel opens a new panel and reveals it on a second call", openReportPanel],
+  [
+    "openDuplicationReportPanel",
+    // [VSIX-METRICS-REPORT]: the Duplication panel headline opens this webview;
+    // a second call must reveal the existing tab, not spawn a duplicate.
+    "openDuplicationReportPanel opens the metrics report and reveals it on a second call",
+    openDuplicationReportPanel,
+  ],
+];
 
-  test("openDuplicationReportPanel opens the metrics report and reveals it on a second call", () => {
-    // [VSIX-METRICS-REPORT]: the Duplication panel headline opens this
-    // webview; a second call must reveal the existing tab, not spawn a
-    // duplicate.
-    assertPanelReused("openDuplicationReportPanel", openDuplicationReportPanel);
-  });
+suite("panels lifecycle", () => {
+  for (const [name, title, opener] of REUSABLE_PANELS) {
+    test(title, () => {
+      assertPanelReused(name, opener);
+    });
+  }
 
   test("handleMessage with kind undefined is a no-op", async () => {
     const store = new ReportStore();

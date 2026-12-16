@@ -10,10 +10,10 @@ import { parseCompareUri } from "../../compare/provider";
 import { ReportStore } from "../../reportStore";
 import { ClusterNode, OccurrenceNode, StatusTicker, TopOffendersProvider } from "../../tree/providers";
 import type { ReportCluster, ReportOccurrence } from "../../types/report";
-import { occurrence, wireCluster } from "../cluster.helpers";
+import { wireCluster } from "../cluster.helpers";
+import { sequentialOccurrences, stageSequentialFixture } from "../verdict-hold.helpers";
 import { activateExtension } from "../suite/helpers";
 import { reportWithClusters } from "./report.helpers";
-import { tempFile } from "./temp-file.helpers";
 import { storeWith } from "./report-store.helpers";
 
 const FIXTURE_PREFIX = "deslop-canonical-";
@@ -21,7 +21,6 @@ const FIXTURE_FILENAME = "ranges.ts";
 const CLUSTER_ID = "canonical-comparison";
 const UNKNOWN_CLUSTER_ID = "unknown-cluster";
 const CLOSE_EDITORS_COMMAND = "workbench.action.closeAllEditors";
-const UTF8_ENCODING = "utf8";
 const CANONICAL_INDEX = 0;
 const FIRST_PEER_INDEX = 1;
 const THIRD_OCCURRENCE_INDEX = 2;
@@ -40,20 +39,12 @@ interface CompareFixture {
 }
 
 function fixtureCluster(file: string): ReportCluster {
-  let start = CANONICAL_INDEX;
-  const occurrences = SOURCE_PARTS.map((text) => {
-    const end = start + Buffer.byteLength(text, UTF8_ENCODING);
-    const result = occurrence(file, start, end);
-    start = end;
-    return result;
-  });
-  return wireCluster({ id: CLUSTER_ID, occurrences });
+  return wireCluster({ id: CLUSTER_ID, occurrences: sequentialOccurrences(file, SOURCE_PARTS) });
 }
 
 async function withCompareFixture(run: (fixture: CompareFixture) => Promise<void>): Promise<void> {
-  const { dir, file } = tempFile(FIXTURE_PREFIX, FIXTURE_FILENAME);
-  fs.writeFileSync(file, SOURCE_PARTS.join(""), UTF8_ENCODING);
-  const cluster = fixtureCluster(file);
+  const { dir, file, occurrences } = stageSequentialFixture(FIXTURE_PREFIX, FIXTURE_FILENAME, SOURCE_PARTS);
+  const cluster = wireCluster({ id: CLUSTER_ID, occurrences });
   const store = storeWith(reportWithClusters([cluster]), CANONICAL_INDEX);
   try {
     await closeEditors();

@@ -239,20 +239,14 @@ suite("extension internals", () => {
     wireNotifications(client, store);
     notify("deslop/analysisState", "running");
     assert.deepEqual(store.current.lifecycle, { kind: "starting" });
-    notify("deslop/analysisState", {
-      state: "running",
-      started_at_ms: 1,
-      pass: "full_scan",
-      changed_files: undefined,
-    });
-    assert.deepEqual(store.current.lifecycle, { kind: "fullScan" });
-    notify("deslop/analysisState", {
-      state: "running",
-      started_at_ms: 2,
-      pass: "update",
-      changed_files: 1,
-    });
-    assert.deepEqual(store.current.lifecycle, { kind: "updating", changedFiles: 1 });
+    const transitions = [
+      [{ state: "running", started_at_ms: 1, pass: "full_scan", changed_files: undefined }, { kind: "fullScan" }],
+      [{ state: "running", started_at_ms: 2, pass: "update", changed_files: 1 }, { kind: "updating", changedFiles: 1 }],
+    ] as const;
+    for (const [payload, expected] of transitions) {
+      notify("deslop/analysisState", payload);
+      assert.deepEqual(store.current.lifecycle, expected);
+    }
   });
 
   test("extension registers notification handlers before client.start() ([VSIX-SCAN-STATE-UPDATING])", () => {

@@ -114,10 +114,15 @@ suite("diagnostic severity presentation", () => {
 // manifest to [SEVERITY-CONFIG] so a kind added to the engine cannot
 // become unconfigurable, and an invented level cannot become settable.
 suite("diagnostic settings manifest", () => {
+  function contributedSetting(key: string) {
+    const property = extensionPackage().contributes.configuration.properties[key];
+    assert.ok(property, `${key} must be contributed`);
+    return property;
+  }
+
   test("the master switch ships off, so Deslop publishes nothing until the user opts in", () => {
     // [SEVERITY-DIAGNOSTICS-GATE] `deslop.diagnostics.enabled` defaults to false.
-    const property = extensionPackage().contributes.configuration.properties[DIAGNOSTICS_ENABLED_SETTING];
-    assert.ok(property, `${DIAGNOSTICS_ENABLED_SETTING} must be contributed`);
+    const property = contributedSetting(DIAGNOSTICS_ENABLED_SETTING);
     assert.equal(property.type, "boolean", "the master switch is a boolean");
     assert.equal(property.default, false, "diagnostics are opt-in");
   });
@@ -125,8 +130,7 @@ suite("diagnostic settings manifest", () => {
   test("severity is configurable for exactly the five categories, at exactly the five levels", () => {
     // [SEVERITY-CONFIG] "Accept only these five kind keys and the levels
     // none, hint, information, warning, error. Reject unknown keys or levels."
-    const property = extensionPackage().contributes.configuration.properties[SEVERITY_BY_KIND_SETTING];
-    assert.ok(property, `${SEVERITY_BY_KIND_SETTING} must be contributed`);
+    const property = contributedSetting(SEVERITY_BY_KIND_SETTING);
     assert.equal(property.type, "object", "the override map is an object");
     assert.deepEqual(property.default, {}, "no category is overridden out of the box");
     assert.equal(

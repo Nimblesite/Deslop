@@ -128,16 +128,20 @@ async function readStyles(page: Page): Promise<ReportStyles> {
   });
 }
 
+function assertAbove(value: number, floor: number, message: string): void {
+  assert.ok(value > floor, message);
+}
+
 // The dark theme + inlined stylesheet must be live: an unstyled document keeps
 // the transparent default body background, so an opaque near-black background
 // with light text is hard proof the design system loaded.
 function assertThemeAndStylesheet(styles: ReportStyles): void {
   assert.equal(styles.theme, "dark", "report html must request the dark theme");
-  assert.ok(styles.styleTagLength > 1000, `inlined <style> must carry the design system, got ${styles.styleTagLength} chars`);
+  assertAbove(styles.styleTagLength, 1000, `inlined <style> must carry the design system, got ${styles.styleTagLength} chars`);
   const bg = channels(styles.bodyBg);
   assert.ok(opaque(bg), `body background must be opaque (CSS applied), got ${styles.bodyBg}`);
   assert.ok(sum(bg) < 150, `dark theme body background must be near-black, got ${styles.bodyBg}`);
-  assert.ok(sum(channels(styles.bodyColor)) > 450, `dark theme body text must be light, got ${styles.bodyColor}`);
+  assertAbove(sum(channels(styles.bodyColor)), 450, `dark theme body text must be light, got ${styles.bodyColor}`);
 }
 
 // The report-only CSS layer must apply: the centred shell sets a px max-width,
@@ -147,7 +151,7 @@ function assertLayoutAndAccents(styles: ReportStyles): void {
   assert.ok(styles.hasShell, "report must contain the .report-shell container");
   assert.ok(styles.shellMaxWidth.endsWith("px") && Number.parseFloat(styles.shellMaxWidth) > 0, `report-shell must have a px max-width, got ${styles.shellMaxWidth}`);
   assert.equal(styles.h1FontWeight, "800", "report heading must render at its 800 weight");
-  assert.ok(styles.h1FontSize > 24, `report heading must be large, got ${styles.h1FontSize}px`);
+  assertAbove(styles.h1FontSize, 24, `report heading must be large, got ${styles.h1FontSize}px`);
   assert.ok(styles.hasCard, "report must contain at least one .cluster-card");
   assert.equal(styles.cardBorderLeftStyle, "solid", "cluster card must have a solid accent border");
   assert.equal(styles.cardBorderLeftWidth, "4px", "cluster card accent border must be 4px");

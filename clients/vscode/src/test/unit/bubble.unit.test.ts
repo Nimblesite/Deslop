@@ -16,14 +16,22 @@ import { assertCanonicalComparison } from "./comparison.helpers";
 
 const IDENTICAL_KIND = "identical";
 const SLUG_FIXTURE_ID = "ab3f9c2def012345";
-const HOVER_CLUSTER_ID = "abcdef0123456789";
-const HOVER_CLUSTER_MASS = 3;
-const HOVER_CLUSTER_NODE_COUNT = 4;
-const HOVER_CLUSTER_COPIES = 4;
-const HOVER_PATHS = ["/tmp/a/b/Alpha.cs", "/tmp/a/b/Beta.cs"] as const;
+const HOVER_FIXTURE = {
+  id: "abcdef0123456789",
+  mass: 3,
+  nodeCount: 4,
+  copies: 4,
+  paths: ["/tmp/a/b/Alpha.cs", "/tmp/a/b/Beta.cs"] as const,
+} as const;
 
 function cluster(): ReportCluster {
-  return pairCluster(HOVER_CLUSTER_ID, HOVER_CLUSTER_MASS, HOVER_PATHS, HOVER_CLUSTER_NODE_COUNT, HOVER_CLUSTER_COPIES);
+  return pairCluster(
+    HOVER_FIXTURE.id,
+    HOVER_FIXTURE.mass,
+    HOVER_FIXTURE.paths,
+    HOVER_FIXTURE.nodeCount,
+    HOVER_FIXTURE.copies,
+  );
 }
 
 /** The fixture cluster re-slugged to `ab3f9c2`, for hover-headline checks. */
@@ -131,21 +139,15 @@ suite("bubble rendering helpers", () => {
   // ("Identical code", "Nearly identical code", …) must be bold in
   // the first line — never the taxonomy jargon ([CLONE-KIND-LABELS]).
   test("bubbleHover title is the plain human clone kind (#30)", () => {
+    const assertTitled = (target: ReportCluster, kind: ReportCluster["kind"], label: string): string => {
+      const firstLine = headline(bubbleHover(target));
+      assert.match(firstLine, new RegExp(`\\*\\*[0-9a-f]+ ${kindTitle(kind)}\\*\\*`), `${label}: ${firstLine}`);
+      return firstLine;
+    };
     const c = cluster();
-    const firstLine = headline(bubbleHover(c));
-    assert.match(
-      firstLine,
-      new RegExp(`\\*\\*[0-9a-f]+ ${kindTitle(FIXTURE_KIND)}\\*\\*`),
-      `human title must carry the cluster's kind title; got first line: ${firstLine}`,
-    );
+    const firstLine = assertTitled(c, FIXTURE_KIND, "human title must carry the cluster's kind title; got first line");
     assert.doesNotMatch(firstLine, /Type-/, `no taxonomy jargon in the title: ${firstLine}`);
-    const identical = { ...c, kind: IDENTICAL_KIND } as const;
-    const identicalFirstLine = headline(bubbleHover(identical));
-    assert.match(
-      identicalFirstLine,
-      new RegExp(`\\*\\*[0-9a-f]+ ${kindTitle(IDENTICAL_KIND)}\\*\\*`),
-      `a byte-identical cluster is titled as such: ${identicalFirstLine}`,
-    );
+    assertTitled({ ...c, kind: IDENTICAL_KIND }, IDENTICAL_KIND, "a byte-identical cluster is titled as such");
   });
 
   // Audience: HUMAN. Issues #31/#32. Card layout matches the design:

@@ -15,18 +15,17 @@ import { parseCompareUri } from "../../compare/provider";
 import { compareTitle, PAIR_COMPARE_METHOD } from "../../compare/title";
 import { ReportStore } from "../../reportStore";
 import type { PairEvidence, ReportCluster, ReportOccurrence } from "../../types/report";
-import { occurrence, wireCluster } from "../cluster.helpers";
+import { wireCluster } from "../cluster.helpers";
+import { openDiffTabList as diffTabs, stageSequentialFixture } from "../verdict-hold.helpers";
 import { activateExtension } from "../suite/helpers";
 import { reportWithClusters } from "./report.helpers";
 import { storeWith } from "./report-store.helpers";
-import { tempFile } from "./temp-file.helpers";
 
 const FIXTURE_PREFIX = "deslop-verdict-";
 const FIXTURE_FILENAME = "verdict.ts";
 const CLUSTER_ID = "verdict-cluster";
 const LONE_CLUSTER_ID = "lone-cluster";
 const CLOSE_EDITORS = "workbench.action.closeAllEditors";
-const UTF8 = "utf8";
 const SOURCE_PARTS = ["const alpha = 1;\n", "const beta = 2;\n", "const gamma = 3;\n"];
 const CANONICAL_INDEX = 0;
 const FIRST_PEER_INDEX = 1;
@@ -78,20 +77,8 @@ interface Fixture {
   readonly lone: ReportCluster;
 }
 
-function rangesIn(file: string): ReportOccurrence[] {
-  let start = 0;
-  return SOURCE_PARTS.map((text) => {
-    const end = start + Buffer.byteLength(text, UTF8);
-    const range = occurrence(file, start, end);
-    start = end;
-    return range;
-  });
-}
-
 async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<void> {
-  const { dir, file } = tempFile(FIXTURE_PREFIX, FIXTURE_FILENAME);
-  fs.writeFileSync(file, SOURCE_PARTS.join(""), UTF8);
-  const ranges = rangesIn(file);
+  const { dir, occurrences: ranges } = stageSequentialFixture(FIXTURE_PREFIX, FIXTURE_FILENAME, SOURCE_PARTS);
   const cluster = wireCluster({ id: CLUSTER_ID, occurrences: ranges });
   const lone = wireCluster({ id: LONE_CLUSTER_ID, occurrences: ranges.slice(CANONICAL_INDEX, FIRST_PEER_INDEX) });
   const store = storeWith(reportWithClusters([cluster, lone]), CANONICAL_INDEX);
@@ -103,11 +90,6 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
     store.dispose();
     fs.rmSync(dir, { recursive: true, force: true });
   }
-}
-
-function diffTabs(): vscode.Tab[] {
-  return vscode.window.tabGroups.all.flatMap((group) => group.tabs)
-    .filter((tab) => tab.input instanceof vscode.TabInputTextDiff);
 }
 
 /** The one open diff compares `left` with `right` under `title`. */
@@ -200,13 +182,18 @@ suite("compare verdict (#607 #608)", () => {
     });
   });
 
+  async function startFirstPeerCompare(store: ReportStore, cluster: ReportCluster) {
+    const peer = rangeAt(cluster, FIRST_PEER_INDEX);
+    const engine = scriptedClient();
+    const pending = compareWithCanonicalTarget(store, () => engine.client, cluster.id, peer);
+    await waitForDiffCount(ONE_DIFF);
+    return { peer, engine, pending };
+  }
+
   test("a failing or absent engine leaves the diff open under both file names", async () => {
     await withFixture(async ({ store, cluster }) => {
       const canonical = rangeAt(cluster, CANONICAL_INDEX);
-      const peer = rangeAt(cluster, FIRST_PEER_INDEX);
-      const engine = scriptedClient();
-      const failing = compareWithCanonicalTarget(store, () => engine.client, cluster.id, peer);
-      await waitForDiffCount(ONE_DIFF);
+      const { peer, engine, pending: failing } = await startFirstPeerCompare(store, cluster);
       engine.fail();
       await failing;
       assertOneDiff(canonical, peer, compareTitle(canonical, peer, undefined));
@@ -219,10 +206,7 @@ suite("compare verdict (#607 #608)", () => {
 
   test("a diff the user closed before the verdict stays closed", async () => {
     await withFixture(async ({ store, cluster }) => {
-      const peer = rangeAt(cluster, FIRST_PEER_INDEX);
-      const engine = scriptedClient();
-      const running = compareWithCanonicalTarget(store, () => engine.client, cluster.id, peer);
-      await waitForDiffCount(ONE_DIFF);
+      const { engine, pending: running } = await startFirstPeerCompare(store, cluster);
       await vscode.commands.executeCommand(CLOSE_EDITORS);
       const [evidence] = VERDICTS;
       assert.ok(evidence);

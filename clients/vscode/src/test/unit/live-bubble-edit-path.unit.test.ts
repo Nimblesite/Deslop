@@ -32,13 +32,18 @@ async function editAndSettle(editor: vscode.TextEditor, text: string, settleMs: 
   });
 }
 
+async function openConfiguredLiveDocument(content: string, enabled: boolean) {
+  const opened = await openLiveDocument(content);
+  const cfg = vscode.workspace.getConfiguration("deslop");
+  await cfg.update("liveBubble.enabled", enabled, vscode.ConfigurationTarget.Workspace);
+  return { ...opened, cfg };
+}
+
 suite("LiveBubble onEdit path", () => {
   test("buffer edit path reaches probe and the LSP request is dispatched with byte offsets", async () => {
     // Exercises onEdit → debounced probe → client.sendRequest → render.
     // Covers utf8ByteOffset and the AbortController timeout branch.
-    const { editor, store } = await openLiveDocument("abc\n");
-    const cfg = vscode.workspace.getConfiguration("deslop");
-    await cfg.update("liveBubble.enabled", true, vscode.ConfigurationTarget.Workspace);
+    const { editor, store } = await openConfiguredLiveDocument("abc\n", true);
     const requests: { method: string; params: unknown }[] = [];
     const fakeClient = {
       sendRequest: (method: string, params: unknown) => {
@@ -100,9 +105,7 @@ suite("LiveBubble onEdit path", () => {
   });
 
   test("live bubble disabled via config short-circuits onEdit before probe", async () => {
-    const { editor, store } = await openLiveDocument("pqr\n");
-    const cfg = vscode.workspace.getConfiguration("deslop");
-    await cfg.update("liveBubble.enabled", false, vscode.ConfigurationTarget.Workspace);
+    const { editor, store, cfg } = await openConfiguredLiveDocument("pqr\n", false);
     const calls: number[] = [];
     const fakeClient = {
       sendRequest: () => {

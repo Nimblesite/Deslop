@@ -201,23 +201,23 @@ suite("binary resolver", () => {
     assert.throws(() => resolveKind(extDir, LSP_KIND, manifest(), {}, env), /env-dir/);
   });
 
+  function assertBundledResolution(kind: typeof LSP_KIND | typeof MCP_KIND, binaryName: string) {
+    const env: NodeJS.ProcessEnv = { [PATH_ENV_VAR]: pathDir };
+    const resolved = resolveKind(extDir, kind, manifest(), {}, env);
+    assert.equal(resolved.source, BUNDLED_SOURCE);
+    assert.equal(resolved.path, resolve(bundledDir, binaryName));
+    assert.equal(env[PATH_ENV_VAR], pathDir);
+    return resolved;
+  }
+
   // [DEPLOY-RESOLVER]
   test("PATH candidates are ignored when the bundle is present", () => {
-    const env: NodeJS.ProcessEnv = { [PATH_ENV_VAR]: pathDir };
-    const resolved = resolveKind(extDir, LSP_KIND, manifest(), {}, env);
-    assert.equal(resolved.source, BUNDLED_SOURCE);
+    const resolved = assertBundledResolution(LSP_KIND, LSP_BINARY_NAME);
     assert.equal(resolved.version, EXPECTED_VERSION);
-    assert.equal(resolved.path, resolve(bundledDir, LSP_BINARY_NAME));
-    assert.equal(env[PATH_ENV_VAR], pathDir);
   });
 
   test("bundled binary resolution keeps PATH unchanged", () => {
-    const env: NodeJS.ProcessEnv = { [PATH_ENV_VAR]: pathDir };
-    const before = env[PATH_ENV_VAR];
-    const resolved = resolveKind(extDir, MCP_KIND, manifest(), {}, env);
-    assert.equal(resolved.source, BUNDLED_SOURCE);
-    assert.equal(resolved.path, resolve(bundledDir, MCP_BINARY_NAME));
-    assert.equal(env[PATH_ENV_VAR], before);
+    assertBundledResolution(MCP_KIND, MCP_BINARY_NAME);
   });
 
   // [VSIX-BUNDLED-BINARY-TESTS]
@@ -292,14 +292,18 @@ suite("binary resolver", () => {
   });
 });
 
+function useTempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  suiteTeardown(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+  return dir;
+}
+
 // [DEPLOY-MANIFEST] Host-contract and platform-table edges that the
 // happy-path resolver suite never reaches.
 suite("deployment manifest edges", () => {
-  const tmp = mkdtempSync(join(tmpdir(), "deslop-binary-edges-"));
-
-  suiteTeardown(() => {
-    rmSync(tmp, { recursive: true, force: true });
-  });
+  const tmp = useTempDir("deslop-binary-edges-");
 
   test("resolveHostBinaries refuses a host the manifest does not declare", () => {
     assert.throws(
@@ -359,11 +363,7 @@ suite("deployment manifest edges", () => {
 // ship, a component whose kind is not executable, and a probe target
 // that exists but cannot run.
 suite("deployment manifest probe edges", () => {
-  const tmp = mkdtempSync(join(tmpdir(), "deslop-binary-probe-"));
-
-  suiteTeardown(() => {
-    rmSync(tmp, { recursive: true, force: true });
-  });
+  const tmp = useTempDir("deslop-binary-probe-");
 
   function manifestWithHostVerification(ids: string[]): DeploymentManifest {
     const base = manifest();

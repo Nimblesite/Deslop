@@ -108,16 +108,21 @@ function ReportApp() {
           paddingBottom: MEDIUM_SPACING,
         }}
       >
-        <FilterSelect
-          options={SEVERITY_OPTIONS}
-          value={filters.value.severity}
-          onChange={(severity) => (filters.value = { ...filters.value, severity })}
-        />
-        <FilterSelect
-          options={kindOptions}
-          value={filters.value.kind}
-          onChange={(kind) => (filters.value = { ...filters.value, kind })}
-        />
+        {(
+          [
+            ["severity", SEVERITY_OPTIONS],
+            ["kind", kindOptions],
+          ] as const
+        ).map(([field, options]) => (
+          <FilterSelect
+            key={field}
+            options={options}
+            value={filters.value[field]}
+            onChange={(value) => {
+              filters.value = { ...filters.value, [field]: value };
+            }}
+          />
+        ))}
         <input
           type="text"
           placeholder="path glob (e.g. src/)"

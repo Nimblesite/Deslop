@@ -92,6 +92,16 @@ suite("cluster navigation", () => {
     await sleep(300);
   });
 
+  async function assertDiffTitlesBothFiles(
+    diff: { label: string; input: vscode.TabInputTextDiff },
+    leftName: string,
+    rightName: string,
+    reason: string,
+  ): Promise<{ original: string; modified: string }> {
+    assert.ok(diff.label.includes(leftName) && diff.label.includes(rightName), `${reason}: ${diff.label}`);
+    return await diffDocuments(diff.input);
+  }
+
   test("one click compares a renamed copy with its canonical and titles the diff with its clone kind", async () => {
     assert.ok(api.client, "extension must expose the real LanguageClient");
     const cluster = await waitForClusterHolding(api.client, ALPHA_FILE);
@@ -102,8 +112,7 @@ suite("cluster navigation", () => {
     assert.equal(cluster.kind, NEARLY_IDENTICAL_KIND, "a consistent rename is a near-copy");
     assert.ok(!diff.label.includes(INDENTATION_ONLY_VERDICT), `no indentation claim for a rename: ${diff.label}`);
     assert.ok(diff.label.endsWith(kindTitle(cluster.kind)), `title ends with the pair's kind: ${diff.label}`);
-    assert.ok(diff.label.includes(ALPHA_FILE) && diff.label.includes(BETA_FILE), `title names Alpha and Beta: ${diff.label}`);
-    const { original, modified } = await diffDocuments(diff.input);
+    const { original, modified } = await assertDiffTitlesBothFiles(diff, ALPHA_FILE, BETA_FILE, "title names Alpha and Beta");
     assert.notDeepEqual(
       linesWithoutIndentation(original),
       linesWithoutIndentation(modified),
@@ -123,11 +132,7 @@ suite("cluster navigation", () => {
     const { diff, evidence } = await compareWithCanonicalOneClick(api.client, cluster);
     assert.equal(evidence.text_identity, INDENTATION_ONLY_TEXT, "the engine sees indentation as the whole difference");
     assert.ok(diff.label.endsWith(INDENTATION_ONLY_VERDICT), `title says indentation only: ${diff.label}`);
-    assert.ok(
-      diff.label.includes(GAMMA_FILE) && diff.label.includes(DELTA_FILE),
-      `title names both copies: ${diff.label}`,
-    );
-    const { original, modified } = await diffDocuments(diff.input);
+    const { original, modified } = await assertDiffTitlesBothFiles(diff, GAMMA_FILE, DELTA_FILE, "title names both copies");
     assert.notEqual(original, modified, "the two copies are not the same bytes");
     assert.deepEqual(
       linesWithoutIndentation(original),
