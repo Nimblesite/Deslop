@@ -225,12 +225,12 @@ Stage records log memory as `footprint_mib`: the figure the operating system hol
 
 A large workspace has about a million fingerprints. At that size, each spare copy or idle buffer costs hundreds of megabytes, so every stage that holds corpus-wide data follows four rules.
 
-- **One copy at a time.** Records build straight into their final layout. Parallel shards merge in order into vectors sized to the exact total, so no stage holds a per-file buffer beside the flat one. Signatures stay in one contiguous segment per file, read through a borrowed view, rather than being merged into a second vector.
+- **One copy at a time.** Records build straight into their final layout. Parallel shards merge in order into vectors sized to the exact total, so no stage holds a per-file buffer beside the flat one. Signatures stay in one contiguous segment per shard (per file when the parse store is in use), read through a borrowed view, rather than being merged into a second vector. Repeated signatures are dropped as each file is parsed ([LSH-SIGNATURE-INTERN]), never held raw until the shards merge.
 - **Exact size.** Collections that live for the whole scan, such as tree child lists and the store's entry lists, are shrunk to their length. Collections a live edit reshapes give back spare capacity after a burst ([LIVE-SCHEDULER-HEAP-STEADY]).
 - **Never past last use.** Normalised trees are not kept between passes; a pass parses them from held sources when it needs them ([PIPELINE-INCREMENTAL-ANALYSIS-TREES]). Candidate pairs stream from band collisions into the gated set, with no unfiltered pair vector in between.
 - **Caches have a budget.** A tree-sitter tree costs about forty times its source. So the re-parse cache keeps trees up to a fixed number of source bytes and evicts the least recently used file. Per-range memos and the overlap measurer's endpoint views are capped too. An evicted entry is re-derived when it is next needed, so a budget costs time, never a result.
 
-Stages record memory at their boundaries as `footprint_mib` ([OBSERVE-FOOTPRINT]). A live session's ceiling is in [LIVE-SCHEDULER-MEMORY-CEILING]. Pinned by `cluster_filters/snippets/tree_store/tests.rs` (eviction, re-insertion and over-budget files), `pipeline/session/store_segment_tests.rs` (segmented signatures) and the `memory`, `memory_live` and `memory_lsp` heap targets ([TEST-MEMORY-BINARY]).
+Stages record memory at their boundaries as `footprint_mib` ([OBSERVE-FOOTPRINT]). A live session's ceiling is in [LIVE-SCHEDULER-MEMORY-CEILING]. Pinned by `cluster_filters/snippets/tree_store/tests.rs` (eviction, re-insertion and over-budget files), `pipeline/session/store_segment_tests.rs` (segmented signatures), `pipeline/corpus/shards/tests.rs` (no raw signature per record) and the `memory`, `memory_live` and `memory_lsp` heap targets ([TEST-MEMORY-BINARY]).
 
 #### [PIPELINE-SHARD-PERSISTENT-POOL] Parallel stages share one persistent worker pool
 

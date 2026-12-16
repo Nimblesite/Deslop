@@ -49,7 +49,7 @@ pub use registry::{
     watched_source_extensions,
 };
 pub use shards::skip_reason;
-use shards::{absorb_file_work, parallel_file_work, serial_file_work, AbsorbTarget, PassState};
+use shards::{parallel_file_work, serial_file_work, AbsorbTarget, PassState};
 use stats::add_cache_stats;
 pub use stats::{CorpusBuildState, CorpusBuildStats};
 
@@ -76,8 +76,8 @@ pub struct FingerprintCorpus {
     /// corpus-scale run peaked multi-GB above the resident set.
     pub fingerprints: Vec<Fingerprint>,
     /// One signature per fingerprint, positionally 1:1, stored as one
-    /// contiguous segment **per file** in absorb order — no merge, no
-    /// second copy, whatever the parallelism
+    /// contiguous segment per shard (per file on the serial path) in absorb
+    /// order — no merge, no second copy, whatever the parallelism
     /// ([PERF-FLUTTER-TODO-MEMORY]). The normalised trees are
     /// deliberately **not** retained: their only later consumers
     /// parse them from `sources` on demand ([PIPELINE-INCREMENTAL-ANALYSIS-TREES]).
@@ -129,10 +129,8 @@ fn fingerprint_corpus_with_workers(
 ) -> Result<FingerprintCorpus, CoreError> {
     let min_nodes_usize = usize::try_from(config.min_nodes).unwrap_or(usize::MAX);
     let mut corpus = FingerprintCorpus::default();
-    let build = CorpusBuildState::default();
     let cache_base = crate::paths::cache_dir(&config.root);
     let started = Instant::now();
-    let mut fingerprints_running: usize = 0;
     // [PERF-FLUTTER-TODO-MEMORY] Ascending `(path, file id)` — the
     // store's canonical order ([PIPELINE-DETERMINISM]) — computed
     // *before* parsing so each file's records append directly onto the
@@ -146,9 +144,12 @@ fn fingerprint_corpus_with_workers(
     // is the sorted order either way, and every per-file product is a
     // pure function of the file's bytes. Incremental builds stay
     // serial because their cache reads and writes share mutable state.
-    let mut pass_state = PassState {
-        build,
-        ..PassState::default()
+    let mut pass_state = PassState::default();
+    let mut target = AbsorbTarget {
+        corpus: &mut corpus,
+        fingerprints_running: 0,
+        files_total: files.len(),
+        started,
     };
     if config.incremental {
         tracing::debug!(
@@ -156,49 +157,27 @@ fn fingerprint_corpus_with_workers(
             files = ordered.len(),
             "fingerprint_workers"
         );
-        let ordered_work = serial_file_work(
+        serial_file_work(
             &ordered,
             parsers,
             &cache_base,
             config,
             min_nodes_usize,
             &mut pass_state,
+            &mut target,
         )?;
-        for (position, work) in ordered_work.into_iter().enumerate() {
-            if let Some(file_work) = work {
-                absorb_file_work(
-                    &mut corpus,
-                    &mut fingerprints_running,
-                    position,
-                    files.len(),
-                    file_work,
-                    started,
-                );
-            }
-        }
     } else {
-        let mut shard_state = PassState::default();
-        let mut target = AbsorbTarget {
-            corpus: &mut corpus,
-            fingerprints_running,
-            files_total: files.len(),
-            started,
-            segment_open: false,
-        };
         parallel_file_work(
             &ordered,
             parsers,
             &cache_base,
             config,
-            &mut shard_state,
+            &mut pass_state,
             &mut target,
             workers,
         )?;
-        pass_state.build.absorb(&shard_state.build);
-        pass_state.skipped = std::mem::take(&mut shard_state.skipped);
-        add_cache_stats(&mut pass_state.cache_stats, &shard_state.cache_stats);
-        fingerprints_running = target.fingerprints_running;
     }
+    let fingerprints_running = target.fingerprints_running;
     corpus.skipped = std::mem::take(&mut pass_state.skipped);
     add_cache_stats(&mut corpus.cache_stats, &pass_state.cache_stats);
     log_corpus_built(
