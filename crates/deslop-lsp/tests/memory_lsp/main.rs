@@ -167,6 +167,24 @@ async fn burst_round(session: &Session, root: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Runs `rounds` edit and burst rounds, then enough plain edits to push the
+/// bursts' reports out of the delta history ([LIVE-DELTA-HISTORY]).
+async fn burst_rounds(
+    session: &Session,
+    root: &Path,
+    rounds: u32,
+    next_id: &mut i64,
+) -> Result<()> {
+    for _ in 0..rounds {
+        edit_round(session, root, next_id).await?;
+        burst_round(session, root).await?;
+    }
+    for _ in 0..WARM_ROUNDS {
+        edit_round(session, root, next_id).await?;
+    }
+    Ok(())
+}
+
 #[test]
 fn lsp_session_returns_heap_to_baseline_after_edits_and_bursts() -> Result<()> {
     let _turn = MEASURING.lock().unwrap_or_else(PoisonError::into_inner);
@@ -208,20 +226,12 @@ fn lsp_session_returns_heap_to_baseline_after_edits_and_bursts() -> Result<()> {
         .await?;
         notify(&session, "initialized", json!({})).await;
 
-        for _ in 0..WARM_ROUNDS {
-            edit_round(&session, root, &mut next_id).await?;
-        }
+        // The first burst sizes the session's tables once. Warming with the
+        // measured work keeps that one-off cost out of the growth.
+        burst_rounds(&session, root, WARM_ROUNDS, &mut next_id).await?;
         let warm_heap = ALLOCATOR.current_usage();
 
-        for _ in 0..MEASURED_ROUNDS {
-            edit_round(&session, root, &mut next_id).await?;
-            burst_round(&session, root).await?;
-        }
-        // Flush the 8-generation delta-history window ([LIVE-DELTA-HISTORY])
-        // with baseline edits so burst snapshots leave `previous_reports`.
-        for _ in 0..WARM_ROUNDS {
-            edit_round(&session, root, &mut next_id).await?;
-        }
+        burst_rounds(&session, root, MEASURED_ROUNDS, &mut next_id).await?;
         let grown = ALLOCATOR.current_usage().saturating_sub(warm_heap);
         drain.abort();
         assert!(
