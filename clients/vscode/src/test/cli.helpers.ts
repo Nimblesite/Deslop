@@ -12,7 +12,14 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
-import { loadDeploymentManifest, resolveBinary } from "../binary";
+import {
+  loadDeploymentManifest,
+  resolveHostBinaries,
+  type BinaryKind,
+  type BinarySettings,
+  type DeploymentManifest,
+  type ResolvedBinary,
+} from "../binary";
 import type { ClusterKind, Severity } from "../types/report";
 
 /** The bundle is resolved through the manifest by its LSP; the CLI is
@@ -64,10 +71,27 @@ function extensionRoot(): string {
   return path.resolve(__dirname, "../..");
 }
 
+/** Resolves `kind` the way the extension does: through a host contract,
+ * here one that names only that component. */
+export function resolveKind(
+  root: string,
+  kind: BinaryKind,
+  manifest: DeploymentManifest,
+  settings: BinarySettings = {},
+  env: NodeJS.ProcessEnv = process.env,
+): ResolvedBinary {
+  const component = manifest.components.find((candidate) => candidate.kind === kind);
+  assert.ok(component, `the manifest must ship a ${kind} component`);
+  const hosts = { [kind]: { activationVerifies: [component.id] } };
+  const resolved = resolveHostBinaries(root, kind, { ...manifest, hosts }, settings, env)[component.id];
+  assert.ok(resolved, `${component.id} must resolve`);
+  return resolved;
+}
+
 /** The CLI staged beside the bundled LSP, on any platform's suffix. */
 export function stagedCliPath(): string {
   const root = extensionRoot();
-  const lsp = resolveBinary(root, LSP_KIND, loadDeploymentManifest(root));
+  const lsp = resolveKind(root, LSP_KIND, loadDeploymentManifest(root));
   const cli = path.join(path.dirname(lsp.path), `${CLI_BINARY_NAME}${path.extname(lsp.path)}`);
   assert.ok(fs.existsSync(cli), `the CLI must be staged beside the bundled LSP: ${cli}`);
   return cli;

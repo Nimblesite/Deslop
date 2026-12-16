@@ -3,7 +3,6 @@
 import * as assert from "node:assert/strict";
 import {
   currentPlatformFor,
-  resolveBinary,
   resolveHostBinaries,
   loadDeploymentManifest,
   BundledBinaryMissingError,
@@ -13,6 +12,7 @@ import {
   type BinaryKind,
   type DeploymentManifest,
 } from "../../binary";
+import { resolveKind } from "../cli.helpers";
 import { mkdirSync, mkdtempSync, writeFileSync, chmodSync, rmSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
@@ -54,7 +54,7 @@ function assertVersionScriptRejected(tmpDir: string, fixtureName: string, script
   mkdirSync(binaryDirectory, { recursive: true });
   writeVersionScript(resolve(binaryDirectory, LSP_BINARY_NAME), scriptName, version);
   assert.throws(
-    () => resolveBinary(extension, LSP_KIND, manifest(), {}, { [PATH_ENV_VAR]: EMPTY_PATH_ENV_VALUE }),
+    () => resolveKind(extension, LSP_KIND, manifest(), {}, { [PATH_ENV_VAR]: EMPTY_PATH_ENV_VALUE }),
     expected,
   );
 }
@@ -68,10 +68,10 @@ function stageBinary(dir: string, binaryName: string, script: string, mode: numb
   return binary;
 }
 
-/** `resolveBinary` of `kind` over `dir` fails verification, and the error says `fragment`. */
+/** `resolveKind` of `kind` over `dir` fails verification, and the error says `fragment`. */
 function assertProbeRejected(dir: string, kind: BinaryKind, fragment: string): void {
   assert.throws(
-    () => resolveBinary(dir, kind, manifest()),
+    () => resolveKind(dir, kind, manifest()),
     (err: unknown) => err instanceof BinaryVerificationError && err.message.includes(fragment),
   );
 }
@@ -152,7 +152,7 @@ suite("binary resolver", () => {
   test("user setting mismatch blocks activation", () => {
     assert.throws(
       () =>
-        resolveBinary(extDir, LSP_KIND, manifest(), {
+        resolveKind(extDir, LSP_KIND, manifest(), {
           lspPath: resolve(userDir, LSP_BINARY_NAME),
         }),
       BinaryVerificationError,
@@ -169,7 +169,7 @@ suite("binary resolver", () => {
     const stalling = resolve(userDir, "stalling-lsp");
     writeFirstExecStallScript(stalling, LSP_BINARY_NAME, EXPECTED_VERSION);
 
-    const resolved = resolveBinary(
+    const resolved = resolveKind(
       extDir,
       LSP_KIND,
       manifest(),
@@ -193,18 +193,18 @@ suite("binary resolver", () => {
 
   test("env path mismatch blocks activation", () => {
     const env: NodeJS.ProcessEnv = { DESLOP_LSP_PATH: resolve(envDir, LSP_BINARY_NAME) };
-    assert.throws(() => resolveBinary(extDir, LSP_KIND, manifest(), {}, env), /9\.9\.9/);
+    assert.throws(() => resolveKind(extDir, LSP_KIND, manifest(), {}, env), /9\.9\.9/);
   });
 
   test("env directory mismatch blocks activation", () => {
     const env: NodeJS.ProcessEnv = { [BINARY_DIR_ENV_VAR]: envDir };
-    assert.throws(() => resolveBinary(extDir, LSP_KIND, manifest(), {}, env), /env-dir/);
+    assert.throws(() => resolveKind(extDir, LSP_KIND, manifest(), {}, env), /env-dir/);
   });
 
   // [DEPLOY-RESOLVER]
   test("PATH candidates are ignored when the bundle is present", () => {
     const env: NodeJS.ProcessEnv = { [PATH_ENV_VAR]: pathDir };
-    const resolved = resolveBinary(extDir, LSP_KIND, manifest(), {}, env);
+    const resolved = resolveKind(extDir, LSP_KIND, manifest(), {}, env);
     assert.equal(resolved.source, BUNDLED_SOURCE);
     assert.equal(resolved.version, EXPECTED_VERSION);
     assert.equal(resolved.path, resolve(bundledDir, LSP_BINARY_NAME));
@@ -214,7 +214,7 @@ suite("binary resolver", () => {
   test("bundled binary resolution keeps PATH unchanged", () => {
     const env: NodeJS.ProcessEnv = { [PATH_ENV_VAR]: pathDir };
     const before = env[PATH_ENV_VAR];
-    const resolved = resolveBinary(extDir, MCP_KIND, manifest(), {}, env);
+    const resolved = resolveKind(extDir, MCP_KIND, manifest(), {}, env);
     assert.equal(resolved.source, BUNDLED_SOURCE);
     assert.equal(resolved.path, resolve(bundledDir, MCP_BINARY_NAME));
     assert.equal(env[PATH_ENV_VAR], before);
@@ -238,7 +238,7 @@ suite("binary resolver", () => {
     mkdirSync(resolve(emptyExt, BINARY_DIRECTORY, platformId()), { recursive: true });
     assert.throws(
       () =>
-        resolveBinary(emptyExt, LSP_KIND, manifest(), {}, {
+        resolveKind(emptyExt, LSP_KIND, manifest(), {}, {
           [PATH_ENV_VAR]: EMPTY_PATH_ENV_VALUE,
         }),
       BundledBinaryMissingError,
@@ -279,7 +279,7 @@ suite("binary resolver", () => {
     // fall through to the bundle.
     assert.throws(
       () =>
-        resolveBinary(
+        resolveKind(
           extDir,
           LSP_KIND,
           manifest(),
@@ -307,15 +307,6 @@ suite("deployment manifest edges", () => {
       (err: unknown) =>
         err instanceof Error &&
         err.message.includes(`no jetbrains host contract`),
-    );
-  });
-
-  test("resolveBinary refuses a component kind the manifest does not ship", () => {
-    assert.throws(
-      () => resolveBinary(tmp, "formatter" as BinaryKind, manifest()),
-      (err: unknown) =>
-        err instanceof Error &&
-        err.message.includes(`no formatter component`),
     );
   });
 
@@ -409,7 +400,7 @@ suite("deployment manifest probe edges", () => {
     const dir = resolve(tmp, "noexec");
     stageBinary(dir, LSP_BINARY_NAME, "#!/bin/sh\necho 'deslop-lsp 0.1.0'\n", NON_EXECUTABLE_MODE);
     assert.throws(
-      () => resolveBinary(dir, LSP_KIND, manifest()),
+      () => resolveKind(dir, LSP_KIND, manifest()),
       (err: unknown) =>
         err instanceof BinaryVerificationError && /EACCES|Permission denied/.test(err.message),
     );
