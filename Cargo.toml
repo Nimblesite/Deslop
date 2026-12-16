@@ -19,14 +19,14 @@ repository = "https://github.com/Nimblesite/Deslop"
 
 [workspace.dependencies]
 deslop-index = { path = "crates/deslop-index" }
-anyhow = "=1.0.104"
-thiserror = "=2.0.20"
-clap = { version = "=4.6.7", features = ["derive"] }
-tracing = "=0.1.44"
-tracing-subscriber = { version = "=0.3.23", features = ["env-filter"] }
-serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = "=1.0.151"
-toml = "=1.1.6"
+anyhow = "=1.0.105"
+thiserror = "=2.0.21"
+clap = { version = "=4.6.10", features = ["derive"] }
+tracing = "=0.1.45"
+tracing-subscriber = { version = "=0.3.24", features = ["env-filter"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+toml = "=1.2.3"
 assert_cmd = "=2.2.2"
 predicates = "=3.1.4"
 tempfile = "=3.27.0"
@@ -40,22 +40,22 @@ tree-sitter-dart = "=0.2.0"
 tree-sitter-typescript = "=0.23.2"
 tree-sitter-javascript = "=0.25.0"
 tree-sitter-php = "=0.24.2"
-tree-sitter-fsharp = "=0.3.12"
+tree-sitter-fsharp = "=0.3.13"
 tree-sitter-go = "=0.25.0"
 tree-sitter-c = "=0.24.2"
 # [LANG-CAND-OSPREY] Both native grammars share one immutable upstream delivery.
 tree-sitter-osprey = { git = "https://github.com/Nimblesite/osprey", rev = "131deb21ada95321d610df79478af8ba919e62dc" }
 tree-sitter-osprey-ml = { git = "https://github.com/Nimblesite/osprey", rev = "131deb21ada95321d610df79478af8ba919e62dc" }
-ignore = "=0.4.33"
-blake3 = "=1.8.7"
+ignore = "=0.4.35"
+blake3 = "=1.8.9"
 rayon = "=1.12.0"
-sha2 = "=0.11.0"
+sha2 = "=0.11.3"
 sysinfo = { version = "=0.39.6", default-features = false, features = ["system"] }
-getrandom = "=0.4.3"
-ureq = { version = "=3.4.2", default-features = false, features = ["json"] }
+getrandom = "=0.4.4"
+ureq = { version = "=3.6.0", default-features = false, features = ["json"] }
 instant-distance = "=0.6.1"
 notify = "=8.2.0"
-tokio = { version = "=1.54.1", features = ["rt-multi-thread", "macros", "sync", "io-util", "io-std", "time"] }
+tokio = { version = "=1.54.2", features = ["rt-multi-thread", "macros", "sync", "io-util", "io-std", "time"] }
 lspkit-server = "=0.11.0"
 lsp-types = "=0.97.0"
 futures = "=0.3.34"
