@@ -3,7 +3,8 @@
 
 import * as assert from "node:assert/strict";
 import * as vscode from "vscode";
-import { hoverFor, byteRangeToRange } from "../../decorations/manager";
+import { clusterHoverMarkdown } from "../../clusterHover";
+import { byteRangeToRange } from "../../decorations/manager";
 import { kindTitle, ReportCluster, ReportOccurrence } from "../../types/report";
 import { FIXTURE_KIND, occurrence, pairCluster } from "../cluster.helpers";
 import { assertCanonicalComparison } from "./comparison.helpers";
@@ -19,8 +20,8 @@ function cluster(): ReportCluster {
 }
 
 suite("decorations helpers", () => {
-  test("hoverFor renders the shared card design without raw AI data", () => {
-    const md = hoverFor(cluster());
+  test("the cluster hover renders the shared card design without raw AI data", () => {
+    const md = clusterHoverMarkdown(cluster());
     const text = md.value;
     // Clone kind title and count visible. The count is the engine's
     // `occurrence_count` — the fixture carries four copies and ships two

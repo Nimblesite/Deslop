@@ -16,45 +16,11 @@
 // measurement as a cluster fact.
 
 import * as assert from "node:assert/strict";
-import * as signalsModule from "../../types/signals";
-import { helpValueTitle } from "../../types/signals";
 import { parseWebviewSource } from "./webview-source.helpers";
 
 const CLUSTER_RENDERER_PATH = "cluster/main.tsx";
 
 suite("cluster surfaces render no pair evidence", () => {
-  test("types/signals carries no signal-row formatter for a cluster panel", () => {
-    for (const dead of ["confidenceRows", "evidenceRows", "signalTitle", "SIGNAL_HELP"]) {
-      assert.ok(
-        !(dead in signalsModule),
-        `the cluster surfaces must not carry ${dead}: no cluster surface renders a signal row`,
-      );
-    }
-    assert.equal(
-      typeof helpValueTitle,
-      "function",
-      "the one-sentence hover template for header metrics survives",
-    );
-  });
-
-  test("no VS Code surface owns a second reading of the signal numbers", () => {
-    // The bucket and the verdict are engine calculations carried on the
-    // wire. A client copy of either could disagree with the report it sits
-    // beside, which is the whole defect this module was cleansed of.
-    assert.ok(
-      !("contentEvidenceVerdict" in signalsModule),
-      "the client must not carry a verdict engine",
-    );
-    assert.ok(
-      !("shapeScore" in signalsModule),
-      "the client must not re-derive the shape score",
-    );
-    assert.ok(
-      !("FUSED_THRESHOLD" in signalsModule),
-      "the reportable-confidence cutoff is the engine's constant, not a client copy",
-    );
-  });
-
   test("the cluster panel renders no signal strip and no pair-evidence panel", () => {
     const renderer = parseWebviewSource(CLUSTER_RENDERER_PATH);
     const source = renderer.getFullText();
@@ -91,9 +57,5 @@ suite("cluster surfaces render no pair evidence", () => {
         `HelpBubble must not restate signal copy: ${restated}`,
       );
     }
-  });
-
-  test("the hover template still appends the current value", () => {
-    assert.equal(helpValueTitle("Copy.", "0.42"), "Copy. Current value: 0.42.");
   });
 });

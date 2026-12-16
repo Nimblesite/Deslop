@@ -11,7 +11,6 @@ import * as ts from "typescript";
 
 import { scanFixtureWithBundledCli } from "../cli.helpers";
 import { formatMass, formatScore } from "../../types/format";
-import { formatSignal } from "../../types/signals";
 import {
   descendants,
   extensionPath,
@@ -55,7 +54,7 @@ suite("mass rendering", () => {
   });
 
   test("measured pair signals keep their two-decimal precision", () => {
-    assert.equal(formatSignal(FRACTIONAL_SIGNAL), FRACTIONAL_SIGNAL_TEXT);
+    assert.equal(formatScore(FRACTIONAL_SIGNAL), FRACTIONAL_SIGNAL_TEXT);
   });
 
   test("every rendered mass passes through the whole-number formatter", () => {

@@ -16,7 +16,6 @@
 import * as vscode from "vscode";
 import { effect } from "@preact/signals-core";
 
-import { clusterHoverMarkdown } from "../clusterHover";
 import { ReportStore } from "../reportStore";
 import { KIND_COLOR } from "../design";
 import { isFile } from "../pathUtils";
@@ -28,7 +27,6 @@ import {
   ReportCluster,
   ReportOccurrence,
   isCloneKindLeftOut,
-  occurrenceCount,
 } from "../types/report";
 
 const REDRAW_DEBOUNCE_MS = 60;
@@ -117,13 +115,6 @@ function createDecoration(kind: ClusterKind): vscode.TextEditorDecorationType {
     isWholeLine: false,
     rangeBehavior: vscode.DecorationRangeBehavior.ClosedClosed,
   });
-}
-
-// Kept for test harness — ClusterHoverProvider uses clusterHoverMarkdown directly.
-// The count is the engine's `occurrence_count`, the same number every
-// other surface shows.
-export function hoverFor(cluster: ReportCluster): vscode.MarkdownString {
-  return clusterHoverMarkdown(cluster, { count: occurrenceCount(cluster) });
 }
 
 // Maps a UTF-8 byte range to an editor range, allocating the document buffer per

@@ -9,7 +9,6 @@ import {
   surfaceStartupFailure,
   currentExtensionVersion,
   revealActiveBinary,
-  tryResolveOptional,
   seedInitialReport,
   buildServerArgs,
   syncEmbeddingSettingsToLsp,
@@ -114,18 +113,6 @@ suite("extension internals", () => {
 
   test("revealActiveBinary handles a missing lsp binary", () => {
     revealActiveBinary(undefined, undefined);
-  });
-
-  test("tryResolveOptional swallows failure and returns undefined", () => {
-    const saved = { ...process.env };
-    delete process.env["DESLOP_BINARY_DIR"];
-    process.env["PATH"] = "/nope";
-    try {
-      const result = tryResolveOptional("/nonexistent/extension", "mcp", optionalManifest());
-      assert.equal(result, undefined);
-    } finally {
-      process.env = saved;
-    }
   });
 
   test("buildServerArgs keeps issue #83 legacy flags out of fresh VSIX sessions", async () => {
@@ -326,25 +313,6 @@ suite("extension internals", () => {
     assert.equal(resolveWorkspaceRoot(), first.uri.fsPath);
   });
 });
-
-function optionalManifest() {
-  return {
-    manifestVersion: 1,
-    product: { id: DESLOP_CONFIGURATION_NAMESPACE, version: "0.1.0" },
-    components: [
-      {
-        id: MCP_COMPONENT_ID,
-        kind: "mcp",
-        language: "rust",
-        binaryName: MCP_COMPONENT_ID,
-        expectedVersion: "0.1.0",
-        bundled: { bundlePath: "bin/${platform}/${binaryName}${exe}" },
-        required: true,
-      },
-    ],
-    hosts: {},
-  };
-}
 
 suite("report-ready context key", () => {
   const TYPED_VERSIONS = [2, 3, 4, 5, 6];

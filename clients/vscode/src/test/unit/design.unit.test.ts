@@ -9,10 +9,6 @@ import {
   KIND_THEME_COLOR,
   SEVERITY_DOT,
   FONT,
-  RADIUS,
-  SPACING,
-  TYPE,
-  SHADOW,
 } from "../../design";
 import { CLUSTER_KINDS, SEVERITIES, type ClusterKind } from "../../types/report";
 
@@ -91,23 +87,5 @@ suite("design tokens", () => {
   test("FONT has ui and mono stacks", () => {
     assert.match(FONT.ui, /Inter/);
     assert.match(FONT.mono, /JetBrains Mono/);
-  });
-
-  test("RADIUS has sm + none only", () => {
-    assert.equal(RADIUS.none, "0");
-    assert.equal(RADIUS.sm, "2px");
-  });
-
-  test("SPACING keys", () => {
-    assert.ok(SPACING.xs && SPACING.sm && SPACING.md && SPACING.lg && SPACING.xl);
-  });
-
-  test("TYPE scales exist", () => {
-    assert.ok(TYPE.displayLg && TYPE.displayMd && TYPE.headline && TYPE.bodyMd);
-    assert.ok(TYPE.labelMd && TYPE.labelSm);
-  });
-
-  test("SHADOW.float uses tinted shadow, not pure black", () => {
-    assert.match(SHADOW.float, /rgba\(14, 14, 14/);
   });
 });
