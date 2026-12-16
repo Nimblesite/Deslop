@@ -14,7 +14,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { repoRoot } from "../lib/repo-root.mjs";
-import { recipeBlocks } from "../lib/makefile.mjs";
+import { singleRecipe as recipe } from "../lib/makefile.mjs";
 
 const ciWorkflow = readFileSync(resolve(repoRoot, ".github/workflows/ci.yml"), "utf8").split("\n");
 
@@ -29,16 +29,6 @@ const PUBLISHED_CLI_EXEMPT = "action-selftest.yml";
 function stepValue(line) {
   const trimmed = line.trim();
   return trimmed.startsWith("- ") ? trimmed.slice(2).trim() : trimmed;
-}
-
-// The single block declaring a make target. `recipeBlocks` is shared with the
-// other Makefile gates ([TEST-SELECTION], [CI-COVERAGE-ISOLATION]); these two
-// targets are each declared once, and a second declaration would be a change
-// worth failing on rather than quietly merging.
-function recipe(target) {
-  const blocks = recipeBlocks(target);
-  assert.equal(blocks.length, 1, `Makefile must declare exactly one \`${target}\` recipe; found ${blocks.length}`);
-  return blocks[0];
 }
 
 test("[CI-DESLOP] the gate runs the binary this workspace builds", () => {

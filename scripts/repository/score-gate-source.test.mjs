@@ -20,8 +20,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 
+import { COMMIT_ID_LENGTH, isCommitId } from "../lib/commit-id.mjs";
 import { repoRoot } from "../lib/repo-root.mjs";
-import { recipeBlocks } from "../lib/makefile.mjs";
+import { assertRecipeIncludes, recipeBlocks } from "../lib/makefile.mjs";
 
 const read = (path) => readFileSync(resolve(repoRoot, path), "utf8");
 const ciWorkflow = read(".github/workflows/ci.yml");
@@ -52,13 +53,6 @@ const judgedCount = (register) => register.clearly_in.length + (register.clearly
 /// comparison so they can be judged, never by the gate, which can only score
 /// what a judge has already ruled on.
 const JUDGING_QUEUE = "corpus/judging-queue.json";
-/// [CORPUS-PIN] A pin is a full git object name, and nothing weaker.
-const COMMIT_ID_LENGTH = 40;
-const COMMIT_ID_ALPHABET = "0123456789abcdef";
-const isCommitId = (value) =>
-  typeof value === "string" &&
-  value.length === COMMIT_ID_LENGTH &&
-  [...value].every((character) => COMMIT_ID_ALPHABET.includes(character));
 /// The aggregate job the branch ruleset requires; a gate missing from its
 /// `needs` reports red and merges anyway.
 const AGGREGATE_NEEDS = /^\s*needs: \[(.+)\]\s*$/m;
@@ -251,12 +245,7 @@ test("[CORPUS-SCORE] one command runs the CI corpus, and one runs the comparison
     ["score-gate", SCRIPT],
     ["compare", COMPARE],
   ]) {
-    const blocks = recipeBlocks(target);
-    assert.equal(blocks.length, 1, `Makefile must declare exactly one \`${target}\` recipe`);
-    assert.ok(
-      blocks[0].body.includes(script),
-      `make ${target} must invoke ${script}, so local and CI can never drift apart`,
-    );
+    assertRecipeIncludes(target, script, `make ${target} must invoke ${script}, so local and CI can never drift apart`);
   }
 });
 

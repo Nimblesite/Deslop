@@ -20,7 +20,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { recipeBlocks } from "../lib/makefile.mjs";
+import { singleRecipe } from "../lib/makefile.mjs";
 
 /// The target that collects coverage, and the two commands whose order is the
 /// whole contract.
@@ -33,15 +33,7 @@ const COLLECT_COMMAND = "cargo llvm-cov --release --workspace --all-targets";
 const PROFILES_ONLY_FLAG = "--profraw-only";
 
 /// The recipe body of the collection target, as one string.
-function collectRecipe() {
-  const blocks = recipeBlocks(COLLECT_TARGET);
-  assert.equal(
-    blocks.length,
-    1,
-    `Makefile must declare exactly one \`${COLLECT_TARGET}\` recipe; found ${blocks.length}`,
-  );
-  return blocks[0].body;
-}
+const collectRecipe = () => singleRecipe(COLLECT_TARGET).body;
 
 test("[CI-COVERAGE-ISOLATION] collection drops this workspace's previous artifacts first", () => {
   const body = collectRecipe();
@@ -68,14 +60,13 @@ test("[CI-COVERAGE-ISOLATION] the clean is never narrowed to the profiles", () =
 });
 
 test("[CI-COVERAGE-ISOLATION] reporting stays a separate command over the cleaned collection", () => {
-  const blocks = recipeBlocks("_coverage-report");
-  assert.equal(blocks.length, 1, "Makefile must declare exactly one `coverage-report` recipe");
+  const { body } = singleRecipe("_coverage-report");
   assert.ok(
-    blocks[0].body.includes("cargo llvm-cov") && blocks[0].body.includes("report"),
+    body.includes("cargo llvm-cov") && body.includes("report"),
     "coverage-report must run `cargo llvm-cov ... report`; the split is what makes the clean necessary",
   );
   assert.ok(
-    !blocks[0].body.includes("clean"),
+    !body.includes("clean"),
     "coverage-report must never clean — it runs after collection, and a clean there discards the run",
   );
 });

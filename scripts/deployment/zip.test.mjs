@@ -167,9 +167,10 @@ function workDirectory() {
 function stageTree(work, archiveName = "first.zip") {
   const nested = join(work, ARCHIVE_ROOT, NESTED_DIRECTORY);
   mkdirSync(nested, { recursive: true });
-  writeFileSync(join(work, ...TEXT_ENTRY.split(ENTRY_SEPARATOR)), COMPRESSIBLE_TEXT);
-  chmodSync(join(work, ...TEXT_ENTRY.split(ENTRY_SEPARATOR)), PLAIN_MODE);
-  writeFileSync(join(work, ...NESTED_ENTRY.split(ENTRY_SEPARATOR)), COMPRESSIBLE_TEXT);
-  chmodSync(join(work, ...NESTED_ENTRY.split(ENTRY_SEPARATOR)), EXECUTABLE_MODE);
+  for (const [entry, mode] of [[TEXT_ENTRY, PLAIN_MODE], [NESTED_ENTRY, EXECUTABLE_MODE]]) {
+    const target = join(work, ...entry.split(ENTRY_SEPARATOR));
+    writeFileSync(target, COMPRESSIBLE_TEXT);
+    chmodSync(target, mode);
+  }
   return writeArchive(join(work, archiveName), work, ARCHIVE_ROOT);
 }

@@ -119,23 +119,35 @@ export const EMPTY_VERDICTS = { clearly_in: [], clearly_out: [], not_clear: [] }
 /** The register `name` the merge wrote under `result`'s root. */
 export const registerOf = (result, name) => result.json(join(REGISTER_DIR, name));
 
+/** The occurrence ranges recorded across `entries`, in order. */
+export const occurrencesOf = (entries) => entries.map((entry) => entry.occurrences);
+
+/** Stages a fixture root and one judging folder per judge entry. */
+export const stageJudges = (prefix, perJudge, prepare = () => {}) => {
+  const root = mkdtempSync(join(tmpdir(), prefix));
+  fixtureRoot(root);
+  prepare(root);
+  const folders = Object.entries(perJudge).map(([judge, passes]) => judgingFolder(root, judge, passes));
+  return { root, folders };
+};
+
 /**
  * A fixture root that `prepare` may add to, with both judges writing the same
  * `pass` on `repo` — the shape of every "the judges agree" scenario.
  */
 export const runAgreedPass = (repo, pass, { prepare = () => {}, extra = [] } = {}) => {
-  const root = mkdtempSync(join(tmpdir(), "verdict-merge-agreed-"));
-  fixtureRoot(root);
-  prepare(root);
-  const folders = [FIRST_JUDGE, SECOND_JUDGE].map((judge) => judgingFolder(root, judge, { [repo]: pass }));
+  const { root, folders } = stageJudges(
+    "verdict-merge-agreed-",
+    { [FIRST_JUDGE]: { [repo]: pass }, [SECOND_JUDGE]: { [repo]: pass } },
+    prepare,
+  );
   return run(root, folders, extra);
 };
 
 export const runPasses = (verdicts) => {
-  const root = mkdtempSync(join(tmpdir(), "verdict-merge-independent-"));
-  fixtureRoot(root);
-  const folders = Object.entries(verdicts).map(([judge, pass]) =>
-    judgingFolder(root, judge, { [REPO]: pass }),
+  const perJudge = Object.fromEntries(
+    Object.entries(verdicts).map(([judge, pass]) => [judge, { [REPO]: pass }]),
   );
+  const { root, folders } = stageJudges("verdict-merge-independent-", perJudge);
   return run(root, folders);
 };

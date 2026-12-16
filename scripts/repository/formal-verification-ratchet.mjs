@@ -158,11 +158,10 @@ function checkMonotonicMeta(base, head, failures) {
   for (const ax of head.allowed_lean_axioms ?? []) {
     if (!baseAxioms.has(ax)) failures.push(`allowed_lean_axioms widened vs merge-base: ${ax}`);
   }
-  if (base.pins?.lean && compareSemver(head.pins.lean, base.pins.lean) < 0) {
-    failures.push(`Lean pin regressed vs merge-base: ${head.pins.lean} < ${base.pins.lean}`);
-  }
-  if (base.pins?.kani && compareSemver(head.pins.kani, base.pins.kani) < 0) {
-    failures.push(`Kani pin regressed vs merge-base: ${head.pins.kani} < ${base.pins.kani}`);
+  for (const [key, label] of [["lean", "Lean"], ["kani", "Kani"]]) {
+    if (base.pins?.[key] && compareSemver(head.pins[key], base.pins[key]) < 0) {
+      failures.push(`${label} pin regressed vs merge-base: ${head.pins[key]} < ${base.pins[key]}`);
+    }
   }
 }
 
@@ -270,15 +269,23 @@ export function checkHarnessRss(entry, rssMb) {
   return null;
 }
 
+function checkRatchetSetAndFloor(actual, ratcheted, floor, label, failures) {
+  for (const name of actual) {
+    if (!ratcheted.has(name)) failures.push(`Unratcheted ${label} missing from JSON: ${name}`);
+  }
+  if (actual.size < floor) failures.push(`${label} count ${actual.size} < ratchet floor ${floor}`);
+}
+
+function isPositiveNumber(value) {
+  return typeof value === "number" && value > 0;
+}
+
 /** Checks Lean theorem set, sorry absence, and `CheckAxioms.lean` coverage. */
 function checkLeanSection(root, ratchet, theorems, sorryFiles, failures) {
   for (const file of sorryFiles) failures.push(`Lean proof contains forbidden sorry/admit: ${file}`);
   const ratcheted = new Set(ratchet.lean_theorems);
   for (const n of ratcheted) if (!theorems.has(n)) failures.push(`Missing ratcheted Lean theorem: ${n}`);
-  for (const n of theorems) if (!ratcheted.has(n)) failures.push(`Unratcheted Lean theorem missing from JSON: ${n}`);
-  if (theorems.size < ratchet.min_lean_theorems) {
-    failures.push(`Lean theorem count ${theorems.size} < ratchet floor ${ratchet.min_lean_theorems}`);
-  }
+  checkRatchetSetAndFloor(theorems, ratcheted, ratchet.min_lean_theorems, "Lean theorem", failures);
   const src = readFileSync(join(root, "proofs/CheckAxioms.lean"), "utf8");
   const printed = findCheckDirectiveTheorems(src, /#print\s+axioms\s+DeslopProofs\.([A-Za-z_][A-Za-z0-9_']*)\b/g);
   const checked = findCheckDirectiveTheorems(src, /#check\s+@DeslopProofs\.([A-Za-z_][A-Za-z0-9_']*)\b/g);
@@ -302,7 +309,7 @@ function checkKaniSection(ratchet, harnesses, fileHashes, failures) {
     ratcheted.add(entry.name);
     if (!harnesses.has(entry.name)) failures.push(`Missing ratcheted Kani harness: ${entry.name}`);
     if (!entry.domain?.trim()) failures.push(`Kani harness ${entry.name} missing documented domain`);
-    if (typeof entry.domain_bound !== "number" || entry.domain_bound <= 0) {
+    if (!isPositiveNumber(entry.domain_bound)) {
       failures.push(`Kani harness ${entry.name} missing positive numeric domain_bound`);
     }
     if (entry.status !== undefined && !isPending(entry)) {
@@ -311,14 +318,11 @@ function checkKaniSection(ratchet, harnesses, fileHashes, failures) {
     if (isPending(entry) && !/^https:\/\/github\.com\/.+\/issues\/\d+$/.test(entry.issue ?? "")) {
       failures.push(`Pending Kani harness ${entry.name} must link its tracking issue`);
     }
-    if (typeof entry.max_rss_mb !== "number" || entry.max_rss_mb <= 0) {
+    if (!isPositiveNumber(entry.max_rss_mb)) {
       failures.push(`Kani harness ${entry.name} missing positive max_rss_mb ceiling`);
     } else caps.push(entry.max_rss_mb);
   }
-  for (const n of harnesses) if (!ratcheted.has(n)) failures.push(`Unratcheted Kani harness missing from JSON: ${n}`);
-  if (harnesses.size < ratchet.min_kani_harnesses) {
-    failures.push(`Kani harness count ${harnesses.size} < ratchet floor ${ratchet.min_kani_harnesses}`);
-  }
+  checkRatchetSetAndFloor(harnesses, ratcheted, ratchet.min_kani_harnesses, "Kani harness", failures);
   const topPair = caps.sort((a, b) => b - a).slice(0, MAX_PARALLEL_KANI).reduce((a, b) => a + b, 0);
   if (topPair > RUNNER_PAIR_RSS_BUDGET_MB) {
     failures.push(`Top ${MAX_PARALLEL_KANI} Kani max_rss_mb caps sum to ${topPair}MB > runner budget ${RUNNER_PAIR_RSS_BUDGET_MB}MB`);

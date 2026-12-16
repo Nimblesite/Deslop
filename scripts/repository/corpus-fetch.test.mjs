@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import test from "node:test";
 
-import { recipeBlocks } from "../lib/makefile.mjs";
+import { assertRecipeIncludes } from "../lib/makefile.mjs";
 import { repoRoot } from "../lib/repo-root.mjs";
 import { writeFileAt } from "../lib/write-file.mjs";
 
@@ -232,10 +232,5 @@ test("[CORPUS-PIN] one list names every corpus file that is not a repository", (
         `such file is reading it; naming several is deciding which files are settings`,
     );
   }
-  const blocks = recipeBlocks(GATE_TARGET);
-  assert.equal(blocks.length, 1, `the Makefile must declare exactly one \`${GATE_TARGET}\` recipe`);
-  assert.ok(
-    blocks[0].body.includes(GATE),
-    `${GATE_TARGET} must run ${GATE}; an unrun gate defends nothing`,
-  );
+  assertRecipeIncludes(GATE_TARGET, GATE, `${GATE_TARGET} must run ${GATE}; an unrun gate defends nothing`);
 });

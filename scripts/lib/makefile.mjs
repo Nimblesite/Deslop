@@ -6,6 +6,7 @@
 // one implementation. Everything here is line-exact string work — never a
 // pattern match over recipe text.
 
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -49,6 +50,32 @@ export function recipeBlocks(target) {
     const end = rest.findIndex((next) => !continuesRecipe(next));
     return [{ header: line, body: (end < 0 ? rest : rest.slice(0, end)).join("\n") }];
   });
+}
+
+/**
+ * Asserts the Makefile declares `target` exactly once and returns that block.
+ *
+ * @param {string} target
+ * @returns {{header: string, body: string}}
+ */
+export function singleRecipe(target) {
+  const blocks = recipeBlocks(target);
+  assert.equal(blocks.length, 1, `Makefile must declare exactly one \`${target}\` recipe; found ${blocks.length}`);
+  return blocks[0];
+}
+
+/**
+ * Asserts `target` is declared once and its recipe body contains `needle`.
+ *
+ * @param {string} target
+ * @param {string} needle
+ * @param {string} message
+ * @returns {{header: string, body: string}}
+ */
+export function assertRecipeIncludes(target, needle, message) {
+  const block = singleRecipe(target);
+  assert.ok(block.body.includes(needle), message);
+  return block;
 }
 
 /// Make's line continuation. A declaration ending in one carries on to the

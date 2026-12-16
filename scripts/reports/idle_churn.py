@@ -8,6 +8,7 @@ kept the Osprey window re-analysing.
 """
 
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -93,10 +94,37 @@ def append_report(path, lines):
         report.write("\n".join(lines) + "\n")
 
 
-def is_idle(message):
-    """True for the notification that ends an analysis pass."""
-    return (message.get("method") == "deslop/analysisState"
-            and message.get("params", {}).get("state") == "idle")
+def is_analysis_state(state):
+    """True for the analysisState notification matching `state`."""
+    return lambda message: (
+        message.get("method") == "deslop/analysisState"
+        and message.get("params", {}).get("state") == state
+    )
+
+
+is_idle = is_analysis_state("idle")
+
+
+@contextmanager
+def lsp_transport(command, stderr, timeout):
+    """Spawn an LSP process, start its stdout reader, and close it cleanly."""
+    child = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr)
+    messages, observed, reader = start_reader(child.stdout)
+    try:
+        yield child, messages, observed
+    finally:
+        close_transport(child, reader, timeout)
+
+
+def add_edit_target_args(parser, *, binary_default=None, report_default=None, append_default=None):
+    """Register the shared workspace/file/binary/label/append/report flags."""
+    binary_opts = {"type": Path, "required": True} if binary_default is None else {"type": Path, "default": binary_default}
+    parser.add_argument("--binary", **binary_opts)
+    parser.add_argument("--workspace", type=Path, required=True)
+    parser.add_argument("--file", required=True)
+    parser.add_argument("--label", required=True)
+    parser.add_argument("--append", default=append_default)
+    parser.add_argument("--report", type=Path, default=report_default)
 
 
 def boot(child, messages, observed, root=ROOT, timeout=RESPONSE_TIMEOUT_SECONDS):
@@ -211,13 +239,9 @@ def main():
     args = arguments()
     ARTIFACTS.mkdir(parents=True, exist_ok=True)
     with (ARTIFACTS / "lsp-stderr.log").open("wb") as log:
-        child = subprocess.Popen([str(args.binary), str(ROOT), "--ipc-transport", "tcp"],
-                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log)
-        messages, observed, reader = start_reader(child.stdout)
-        try:
+        command = [str(args.binary), str(ROOT), "--ipc-transport", "tcp"]
+        with lsp_transport(command, log, RESPONSE_TIMEOUT_SECONDS) as (child, messages, observed):
             run_measurements(child, messages, observed, args)
-        finally:
-            close_transport(child, reader, RESPONSE_TIMEOUT_SECONDS)
     print(args.report)
 
 

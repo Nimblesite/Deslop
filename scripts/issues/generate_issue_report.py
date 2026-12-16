@@ -193,13 +193,17 @@ def relation_numbers(items: list[RawIssue]) -> list[int]:
     return [item["number"] for item in items if item.get("state") == "open"]
 
 
+def fetch_relation_numbers(repo: str, number: int, endpoint: str, enabled: object) -> list[int]:
+    return relation_numbers(gh_json(f"repos/{repo}/issues/{number}/{endpoint}")) if enabled else []
+
+
 def populate_relationships(item: RawIssue, repo: str) -> None:
     number = item["number"]
     sub_count = item.get("sub_issues_summary", {}).get("total", 0)
     dependency = item.get("issue_dependencies_summary", {})
-    item["sub_issue_numbers"] = relation_numbers(gh_json(f"repos/{repo}/issues/{number}/sub_issues")) if sub_count else []
-    item["blocked_by_numbers"] = relation_numbers(gh_json(f"repos/{repo}/issues/{number}/dependencies/blocked_by")) if dependency.get("blocked_by") else []
-    item["blocking_numbers"] = relation_numbers(gh_json(f"repos/{repo}/issues/{number}/dependencies/blocking")) if dependency.get("blocking") else []
+    item["sub_issue_numbers"] = fetch_relation_numbers(repo, number, "sub_issues", sub_count)
+    item["blocked_by_numbers"] = fetch_relation_numbers(repo, number, "dependencies/blocked_by", dependency.get("blocked_by"))
+    item["blocking_numbers"] = fetch_relation_numbers(repo, number, "dependencies/blocking", dependency.get("blocking"))
 
 
 def fetch_issues(repo: str) -> list[RawIssue]:
@@ -342,20 +346,28 @@ def plain_excerpt(body: str | None) -> str:
     return excerpt[:EXCERPT_HARD_LIMIT - 3].rstrip() + "…" if len(excerpt) > EXCERPT_HARD_LIMIT else excerpt
 
 
+def add_open_edges(
+    edges: set[tuple[int, int, str]],
+    open_numbers: set[int],
+    source: int,
+    targets: list[int],
+    kind: str,
+    *,
+    reverse: bool = False,
+) -> None:
+    for target in targets:
+        if target in open_numbers:
+            edges.add((target, source, kind) if reverse else (source, target, kind))
+
+
 def relationship_edges(issues: list[RawIssue]) -> list[RelationshipData]:
     open_numbers = {item["number"] for item in issues}
     edges: set[tuple[int, int, str]] = set()
     for item in issues:
         source = item["number"]
-        for target in item.get("sub_issue_numbers", []):
-            if target in open_numbers:
-                edges.add((source, target, "sub_issue"))
-        for target in item.get("blocked_by_numbers", []):
-            if target in open_numbers:
-                edges.add((target, source, "blocks"))
-        for target in item.get("blocking_numbers", []):
-            if target in open_numbers:
-                edges.add((source, target, "blocks"))
+        add_open_edges(edges, open_numbers, source, item.get("sub_issue_numbers", []), "sub_issue")
+        add_open_edges(edges, open_numbers, source, item.get("blocked_by_numbers", []), "blocks", reverse=True)
+        add_open_edges(edges, open_numbers, source, item.get("blocking_numbers", []), "blocks")
         for target in extract_references(item.get("body", ""), open_numbers, source):
             edges.add((source, target, "reference"))
     return [{"source": source, "target": target, "kind": kind} for source, target, kind in sorted(edges)]

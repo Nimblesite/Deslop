@@ -1,4 +1,9 @@
-import { BYTE_RANGE_FIELD_OVERRIDES } from "./field-overrides.mjs";
+import {
+  BYTE_RANGE_FIELD_OVERRIDES,
+  DERIVES_SERDE,
+  byteRangeType,
+  optionalWireField,
+} from "./field-overrides.mjs";
 
 export const CORE_TYPE_CONFIG = {
   IpcEndpointFile: {
@@ -230,9 +235,8 @@ export const CORE_TYPE_CONFIG = {
   },
   FileMetric: {
     docs: "One duplication-breakdown row, carried on `RepoMetrics.per_file` (one per analysed file; clean files appear with `duplicated_loc == 0` so percentage denominators stay exact) and on `RepoMetrics.folders` (one per folder prefix with duplicated lines). Every figure — file, folder, repo — is computed by the engine's single `percent` function ([METRICS-REPO]); consumers only read these rows, never recompute.",
-    derives: ["Debug", "Clone", "Serialize", "Deserialize"],
-    fieldSerdeAttrs: { language: ["default", 'skip_serializing_if = "Option::is_none"'] },
-    tsOptional: ["language"],
+    derives: DERIVES_SERDE,
+    ...optionalWireField("language"),
     fieldOverrides: {
       path: "PathBuf",
       analysed_loc: "u64",
@@ -276,17 +280,14 @@ export const CORE_TYPE_CONFIG = {
   },
   RepoMetrics: {
     docs: "Repo-wide duplication metrics, embedded at `Report.metrics`.",
-    derives: ["Debug", "Clone", "Serialize", "Deserialize"],
+    derives: DERIVES_SERDE,
     fieldOverrides: {
       analysed_loc: "u64",
       duplicated_loc: "u64",
       clusters_total: "usize",
       duplicated_files: "usize",
     },
-    fieldSerdeAttrs: {
-      diff: ["default", 'skip_serializing_if = "Option::is_none"'],
-    },
-    tsOptional: ["diff"],
+    ...optionalWireField("diff"),
     fieldDocs: {
       analysed_loc: "Code lines across every analysed file the report does not hide.",
       duplicated_loc: "Lines covered by `>= 2` non-hidden clone occurrences of the kinds `total_includes` names ([METRICS-TOTAL-INCLUDE]).",
@@ -305,16 +306,14 @@ export const CORE_TYPE_CONFIG = {
       diff: "Added-line metrics for the ingested diff ([METRICS-DIFF-SCOPE]). Absent unless the run carried `--diff`.",
     },
   },
-  ReportBoilerplateOccurrence: {
-    docs: "One suppressed import/prologue range surfaced in the report.",
-    derives: ["Debug", "Clone", "Serialize", "Deserialize"],
-    fieldOverrides: BYTE_RANGE_FIELD_OVERRIDES,
-    fieldDocs: {
+  ReportBoilerplateOccurrence: byteRangeType(
+    "One suppressed import/prologue range surfaced in the report.",
+    {
       path: "Source path, relative to the scan root when possible.",
       start_byte: "Inclusive start byte of the suppressed range.",
       end_byte: "Exclusive end byte of the suppressed range.",
     },
-  },
+  ),
   ReportBoilerplateHint: {
     docs: "Low-severity hygiene hint for import/prologue boilerplate.",
     derives: ["Debug", "Clone", "Serialize", "Deserialize"],
@@ -328,9 +327,8 @@ export const CORE_TYPE_CONFIG = {
   },
   ReportDelta: {
     docs: "Diff between two report generations.",
-    derives: ["Debug", "Clone", "Serialize", "Deserialize"],
-    fieldSerdeAttrs: { analysed_buffers: ["default", 'skip_serializing_if = "Option::is_none"'] },
-    tsOptional: ["analysed_buffers"],
+    derives: DERIVES_SERDE,
+    ...optionalWireField("analysed_buffers"),
     fieldOverrides: {
       from_generation: "u64",
       to_generation: "u64",

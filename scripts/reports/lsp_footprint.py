@@ -24,7 +24,7 @@ import subprocess
 import tempfile
 import time
 
-from idle_churn import ROOT, append_report, boot, close_transport, is_idle, start_reader, wait_for
+from idle_churn import ROOT, add_edit_target_args, append_report, boot, is_idle, lsp_transport, wait_for
 
 DEFAULT_EDITS = 30
 DEFAULT_EVERY = 3
@@ -104,14 +104,9 @@ def write_report(args, rows):
 def arguments():
     """Parse the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--workspace", type=Path, required=True)
-    parser.add_argument("--file", required=True)
-    parser.add_argument("--binary", type=Path, required=True)
-    parser.add_argument("--label", required=True)
+    add_edit_target_args(parser, report_default=DEFAULT_REPORT)
     parser.add_argument("--edits", type=int, default=DEFAULT_EDITS)
     parser.add_argument("--every", type=int, default=DEFAULT_EVERY)
-    parser.add_argument("--append", default=None)
-    parser.add_argument("--report", type=Path, default=DEFAULT_REPORT)
     return parser.parse_args()
 
 
@@ -121,14 +116,12 @@ def main():
     args.workspace = args.workspace.resolve()
     log_file = tempfile.NamedTemporaryFile(prefix="lsp-footprint-", suffix=".log", delete=False)
     log = Path(log_file.name)
-    child = subprocess.Popen([str(args.binary), str(args.workspace), "--stdio"],
-                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log_file)
-    messages, observed, reader = start_reader(child.stdout)
+    command = [str(args.binary), str(args.workspace), "--stdio"]
     try:
-        boot(child, messages, observed, root=args.workspace, timeout=BOOT_TIMEOUT_SECONDS)
-        rows = run_edits(child, messages, observed, args, args.workspace / args.file, log)
+        with lsp_transport(command, log_file, EXIT_TIMEOUT_SECONDS) as (child, messages, observed):
+            boot(child, messages, observed, root=args.workspace, timeout=BOOT_TIMEOUT_SECONDS)
+            rows = run_edits(child, messages, observed, args, args.workspace / args.file, log)
     finally:
-        close_transport(child, reader, EXIT_TIMEOUT_SECONDS)
         log_file.close()
         log.unlink()
     write_report(args, rows)

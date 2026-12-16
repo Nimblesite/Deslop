@@ -1,4 +1,9 @@
-import { BYTE_RANGE_FIELD_OVERRIDES } from "./field-overrides.mjs";
+import {
+  BYTE_RANGE_FIELD_OVERRIDES,
+  DERIVES_SERDE,
+  byteRangeType,
+  snakeEnum,
+} from "./field-overrides.mjs";
 
 export const REPORT_TYPE_CONFIG = {
   ReportOccurrence: {
@@ -88,18 +93,16 @@ export const REPORT_TYPE_CONFIG = {
       SameBehavior: "Embedding-supported semantic relation.",
     },
   },
-  ClusterKind: {
-    docs: "The clone kind of one whole cluster: the weakest pair classification between its canonical occurrence and any other member, as pair/compare reports each pair ([CLONE-KIND-FOLD]).",
-    derives: ["Debug", "Clone", "Copy", "PartialEq", "Eq", "Hash", "Serialize", "Deserialize"],
-    serdeAttrs: ['rename_all = "snake_case"'],
-    variantDocs: {
+  ClusterKind: snakeEnum(
+    "The clone kind of one whole cluster: the weakest pair classification between its canonical occurrence and any other member, as pair/compare reports each pair ([CLONE-KIND-FOLD]).",
+    {
       Identical: "Every member has identical source content after whitespace folding (Type-1).",
       NearlyIdentical: "Every member is an admitted near-copy of the canonical occurrence; at least one differs (Type-2/3).",
       StructuralOnly: "Matching shape with no or negligible shared content; informational, not a clone.",
       LooselySimilar: "Established Type-3 copies with larger edits; rejected comparisons never qualify.",
       SameBehavior: "At least one member matches the canonical occurrence on embedding evidence alone (Type-4).",
     },
-  },
+  ),
   PairEvidence: {
     docs: "Admission evidence for the two endpoints in one explicit comparison.",
     derives: ["Debug", "Clone", "PartialEq", "Serialize", "Deserialize"],
@@ -134,18 +137,16 @@ export const REPORT_TYPE_CONFIG = {
     derives: ["Debug", "Clone", "PartialEq", "Serialize", "Deserialize"],
     fieldDocs: { left: "Echoed first endpoint.", right: "Echoed second endpoint.", evidence: "Evidence owned only by this relation." },
   },
-  LiteralFindingKind: {
-    docs: "Kind of a dedicated literal-family finding; never a clone-cluster classification.",
-    derives: ["Debug", "Clone", "Copy", "PartialEq", "Eq", "Hash", "Serialize", "Deserialize"],
-    serdeAttrs: ['rename_all = "snake_case"'],
-    variantDocs: {
+  LiteralFindingKind: snakeEnum(
+    "Kind of a dedicated literal-family finding; never a clone-cluster classification.",
+    {
       MagicLiteral: "Repeated inline literal value.",
       ShadowedConstant: "Inline literal bypasses an existing constant.",
       ConstantDuplicate: "Repeated constant name and value.",
       ConstantDrift: "Repeated constant name with conflicting values.",
       ConstantAlias: "Different constant names share one value.",
     },
-  },
+  ),
   CanonicalTarget: {
     docs: "Deterministic suggested keep-site for a literal finding.",
     derives: ["Debug", "Clone", "PartialEq", "Eq", "Serialize", "Deserialize"],
@@ -195,12 +196,11 @@ export const REPORT_TYPE_CONFIG = {
     fieldOverrides: { since_generation: "Option<u64>" },
     fieldDocs: { since_generation: "Generation already held by the caller." },
   },
-  RangeParams: {
-    docs: "Exact source range used to scope a live query.",
-    derives: ["Debug", "Clone", "Serialize", "Deserialize"],
-    fieldOverrides: BYTE_RANGE_FIELD_OVERRIDES,
-    fieldDocs: { path: "Source path.", start_byte: "Inclusive range start.", end_byte: "Exclusive range end." },
-  },
+  RangeParams: byteRangeType("Exact source range used to scope a live query.", {
+    path: "Source path.",
+    start_byte: "Inclusive range start.",
+    end_byte: "Exclusive range end.",
+  }),
   ClusterIdParams: {
     docs: "Request for one stable cluster id.",
     derives: ["Debug", "Clone", "Serialize", "Deserialize"],
@@ -229,7 +229,7 @@ export const REPORT_TYPE_CONFIG = {
   },
   ClusterSummary: {
     docs: "Slim projection of one clone cluster: identity, rank, kind, and mass.",
-    derives: ["Debug", "Clone", "Serialize", "Deserialize"],
+    derives: DERIVES_SERDE,
     fieldOverrides: { rank: "usize", mass: "u64", size_nodes: "usize", occurrence_count: "usize" },
     fieldDocs: {
       id: "Stable cluster id.",

@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { repoRoot } from "../lib/repo-root.mjs";
-import { makefileLines, recipeBlocks, variableWords } from "../lib/makefile.mjs";
+import { assertRecipeIncludes, makefileLines, variableWords } from "../lib/makefile.mjs";
 
 /** The scrub under test, and the target that must delegate to it. */
 const SCRIPT = resolve(repoRoot, "scripts/repository/kill-deslop-processes.sh");
@@ -114,15 +114,14 @@ test("an unknown argument is rejected rather than silently killing processes", (
 });
 
 test(`${KILL_TARGET} delegates to the script these tests drive`, () => {
-  const blocks = recipeBlocks(KILL_TARGET);
-  assert.equal(blocks.length, 1, `the Makefile must declare exactly one ${KILL_TARGET} recipe; found ${blocks.length}`);
-  assert.ok(
-    blocks[0].body.includes(SCRIPT_INVOCATION),
+  const block = assertRecipeIncludes(
+    KILL_TARGET,
+    SCRIPT_INVOCATION,
     `${KILL_TARGET} must run ${SCRIPT_INVOCATION}; an inline copy would be untested and unportable`,
   );
   for (const absent of ["pgrep", "pkill", "kill -0"]) {
     assert.ok(
-      !blocks[0].body.includes(absent),
+      !block.body.includes(absent),
       `the target must not re-inline ${absent}: Git Bash on Windows has no such thing`,
     );
   }

@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Measure live heap retained for near-identical historical LSP reports on macOS."""
-import argparse
 import json
 from pathlib import Path
 import sys
@@ -8,7 +7,7 @@ import tempfile
 import time
 
 from idle_churn import request, send, wait_for
-from lsp_heap_return import CORPUS, DEADLINE, archive, running, snapshot
+from lsp_heap_return import CORPUS, DEADLINE, archive, parse_darwin_revision_args, running, snapshot
 
 HISTORY_GENERATIONS = 8
 # Allow two full serialized reports of slack while retaining eight delta baselines.
@@ -77,12 +76,7 @@ def editor_samples(session, file):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", required=True, type=Path)
-    parser.add_argument("--revision", default="HEAD")
-    args = parser.parse_args()
-    if sys.platform != "darwin":
-        parser.error("This live heap test needs macOS heap and footprint.")
+    args = parse_darwin_revision_args(__doc__, "This live heap test needs macOS heap and footprint.")
     with tempfile.TemporaryDirectory() as tmp:
         samples = profile(args.binary.resolve(), Path(tmp).resolve(), args.revision)
     sizes, live = zip(*samples)
