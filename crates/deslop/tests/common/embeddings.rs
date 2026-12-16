@@ -101,3 +101,14 @@ pub(crate) fn scan_fixture_copy_with_mock(
     seed(fixture_root, &scan_root)?;
     run_mock_embedding_report(&scan_root, &output, min_nodes, endpoint)
 }
+
+/// Scans a copy of just the LSH-plus-embedding ledger pair from
+/// `ts-mixed-band` with the mock embedder at `endpoint` wired in, so the
+/// pair carries no structural anchor and no byte proof.
+pub(crate) fn run_ledger_pair_report(endpoint: &str, scan_root: &Path) -> Result<Value> {
+    let fixtures = fixture("ts-mixed-band");
+    for name in ["ledger_a.ts", "ledger_c.ts"] {
+        let _bytes = std::fs::copy(fixtures.join(name), scan_root.join(name))?;
+    }
+    run_mock_embedding_report(scan_root, &scan_root.join("report"), "12", endpoint)
+}

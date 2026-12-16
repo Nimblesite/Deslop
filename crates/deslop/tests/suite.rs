@@ -31,7 +31,7 @@ mod cache_blob_integrity;
 mod cache_key_lossy_utf8_collision;
 #[path = "cache_retention.rs"]
 mod cache_retention;
-#[path = "cli.rs"]
+#[path = "cli/mod.rs"]
 mod cli;
 #[path = "clone_extent_recovery.rs"]
 mod clone_extent_recovery;

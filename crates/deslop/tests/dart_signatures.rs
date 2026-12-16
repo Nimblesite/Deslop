@@ -127,35 +127,7 @@ fn dissimilar_dart_functions_never_form_a_cross_file_cluster() -> Result<()> {
 // actually hold across sessions ([PIPELINE-DETERMINISM]).
 #[test]
 fn dart_report_is_deterministic_across_runs() -> Result<()> {
-    let run1 = run_fixture_report("dart-small", 10)?;
-    let run2 = run_fixture_report("dart-small", 10)?;
-    let jaccards1 = cluster_identities(&run1);
-    let jaccards2 = cluster_identities(&run2);
-    assert!(
-        !jaccards1.is_empty(),
-        "dart-small must produce at least one cluster",
-    );
-    assert_eq!(
-        jaccards1, jaccards2,
-        "cluster identity (id, occurrence count, mass) must be identical across runs \
-         on the same Dart corpus",
-    );
-    Ok(())
-}
-
-/// Every visible cluster's `(id, occurrence count, mass)`, in report
-/// order: the identity a consumer holds across sessions.
-fn cluster_identities(report: &serde_json::Value) -> Vec<(String, u64, u64)> {
-    clusters(report)
-        .iter()
-        .map(|cluster| {
-            (
-                cluster_id(cluster).to_owned(),
-                cluster_size(cluster),
-                field(cluster, "mass").as_u64().unwrap_or(0),
-            )
-        })
-        .collect()
+    assert_same_clusters_across_runs("dart-small", 10)
 }
 
 /// `min-nodes` the signature-only and generated-header fixtures are

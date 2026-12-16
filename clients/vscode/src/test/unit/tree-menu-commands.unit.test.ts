@@ -127,25 +127,17 @@ suite("tree menu renderers", () => {
       { path: TEST_SOURCE_PATH, start_byte: 0, end_byte: DEFAULT_OCCURRENCE_END_BYTE },
       { path: SECOND_TEST_SOURCE_PATH, start_byte: 5, end_byte: 80 },
     ]);
-    const clusterText = aiPayloadForCluster(c, 1);
-    for (const prefix of [ELECTED_PAIR_LINE_PREFIX, PAIR_SIGNALS_LINE_PREFIX]) {
-      assert.equal(
-        clusterText.split("\n").some((line) => line.startsWith(prefix)),
-        false,
-        "cluster copy-for-AI must never publish pair evidence",
-      );
-    }
-
     const store = storeForCluster(c);
     const first = c.occurrences[0];
     assert.ok(first);
-    const occurrenceText = aiPayloadForOccurrence(first, store);
-    for (const prefix of [ELECTED_PAIR_LINE_PREFIX, PAIR_SIGNALS_LINE_PREFIX]) {
-      assert.equal(
-        occurrenceText.split("\n").some((line) => line.startsWith(prefix)),
-        false,
-        "occurrence copy-for-AI must never publish parent pair evidence",
-      );
+    for (const text of [aiPayloadForCluster(c, 1), aiPayloadForOccurrence(first, store)]) {
+      for (const prefix of [ELECTED_PAIR_LINE_PREFIX, PAIR_SIGNALS_LINE_PREFIX]) {
+        assert.equal(
+          text.split("\n").some((line) => line.startsWith(prefix)),
+          false,
+          `copy-for-AI must never publish pair evidence: ${text}`,
+        );
+      }
     }
   });
 

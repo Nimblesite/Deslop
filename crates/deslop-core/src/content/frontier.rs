@@ -363,7 +363,7 @@ fn leaf_key(leaf: &CollapsedLeaf, source: &[u8]) -> Option<LeafKey> {
 }
 
 /// First eight little-endian bytes of the blake3 hash of `bytes`.
-fn truncated_hash(bytes: &[u8]) -> u64 {
+pub(super) fn truncated_hash(bytes: &[u8]) -> u64 {
     let digest = blake3::hash(bytes);
     let mut prefix = [0_u8; 8];
     for (slot, byte) in prefix.iter_mut().zip(digest.as_bytes().iter()) {

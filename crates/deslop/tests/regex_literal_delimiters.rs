@@ -14,8 +14,6 @@
 //! evidence, so collapsing `regex_pattern` into its parent would erase the
 //! only thing that tells `/[a-z]+@[a-z]+/i` from `/[0-9]{3}-[0-9]{4}/g`.
 
-use std::fs;
-
 use anyhow::Result;
 use assert_cmd::Command;
 use serde_json::Value;
@@ -51,18 +49,6 @@ const OPERATOR_KIND_PREFIX: &str = "__op__";
 
 /// The operator leaf a regex delimiter is wrongly emitted as.
 const REGEX_DELIMITER_LEAF: &str = "__op__/";
-
-/// Runs the detector over the fixture and returns the JSON report.
-fn run_fixture_report() -> Result<Value> {
-    let tmp = tempfile::tempdir()?;
-    let output = tmp.path().join("report");
-    let _assertion = deslop_cmd(&fixture(FIXTURE), &output)?
-        .args(["--min-nodes", MIN_NODES, "--embeddings", "off"])
-        .assert()
-        .success();
-    let body = fs::read_to_string(output.with_extension("json"))?;
-    Ok(serde_json::from_str(&body)?)
-}
 
 /// The `--debug-ast` dump for one fixture file.
 fn debug_ast(file_name: &str) -> Result<String> {
@@ -107,7 +93,7 @@ fn a_regex_literal_collapses_to_a_single_leaf_with_no_delimiter_operators() -> R
 // the two files.
 #[test]
 fn two_unrelated_regex_constants_do_not_publish_as_duplication() -> Result<()> {
-    let report = run_fixture_report()?;
+    let report = scan_dir::run_report_min_nodes(&fixture(FIXTURE), MIN_NODES)?;
     let spanning: Vec<&Value> = clusters(&report)
         .iter()
         .filter(|cluster| {

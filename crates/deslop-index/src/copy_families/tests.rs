@@ -226,19 +226,7 @@ fn single_string_table_performs_zero_comparisons() {
 #[test]
 fn five_string_table_with_three_universal_strings_has_zero_comparisons() {
     let count = 2_000_usize;
-    let rows: Vec<BTreeSet<String>> = (0..count)
-        .map(|index| {
-            [
-                "c1".to_owned(),
-                "c2".to_owned(),
-                "c3".to_owned(),
-                format!("u_{index}"),
-                format!("v_{index}"),
-            ]
-            .into_iter()
-            .collect()
-        })
-        .collect();
+    let rows: Vec<BTreeSet<String>> = table(count, &["c1", "c2", "c3"], &["u", "v"]);
     let outcome = edited_copy_families_indexed(&rows);
     assert_eq!(outcome.families, Vec::<Vec<usize>>::new());
     assert!(
@@ -257,18 +245,7 @@ fn five_string_table_with_three_universal_strings_has_zero_comparisons() {
 #[test]
 fn four_string_table_with_universal_strings_stays_subquadratic() {
     let count = 2_000_usize;
-    let mut rows: Vec<BTreeSet<String>> = (0..count)
-        .map(|index| {
-            [
-                "shared_a".to_owned(),
-                "shared_b".to_owned(),
-                format!("key_{index}"),
-                format!("val_{index}"),
-            ]
-            .into_iter()
-            .collect()
-        })
-        .collect();
+    let mut rows: Vec<BTreeSet<String>> = table(count, &["shared_a", "shared_b"], &["key", "val"]);
     rows.push(
         [
             "shared_a".to_owned(),
@@ -293,18 +270,7 @@ fn four_string_table_with_universal_strings_stays_subquadratic() {
 #[test]
 fn all_copies_clique_stays_linear_via_uniform_root_and_common_core() {
     let count = 1_000_usize;
-    let rows: Vec<BTreeSet<String>> = (0..count)
-        .map(|index| {
-            [
-                "c1".to_owned(),
-                "c2".to_owned(),
-                "c3".to_owned(),
-                format!("u_{index}"),
-            ]
-            .into_iter()
-            .collect()
-        })
-        .collect();
+    let rows: Vec<BTreeSet<String>> = table(count, &["c1", "c2", "c3"], &["u"]);
     let outcome = edited_copy_families_indexed(&rows);
     assert_eq!(outcome.families.len(), 1);
     assert_eq!(outcome.families.first().map(Vec::len), Some(count));
@@ -381,4 +347,15 @@ fn cross_group_copy_check_ignores_same_group_and_detects_cross_group() {
         &["a", "b", "c", "d"],
         &["a", "b", "c", "e"]
     ));
+}
+
+/// `count` rows that each hold every `shared` string and one string of
+/// their own per `own` prefix (`prefix_row`).
+fn table(count: usize, shared: &[&str], own: &[&str]) -> Vec<BTreeSet<String>> {
+    (0..count)
+        .map(|index| {
+            let own = own.iter().map(|prefix| format!("{prefix}_{index}"));
+            shared.iter().map(ToString::to_string).chain(own).collect()
+        })
+        .collect()
 }

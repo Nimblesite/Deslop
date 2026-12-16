@@ -29,14 +29,12 @@
 //! coherent with its siblings, and the two-ledger scan reports exactly the
 //! one real duplicate family.
 
-use std::path::Path;
-
 use anyhow::Result;
 use serde_json::Value;
 
 use crate::{
     common::{
-        embeddings::{mock_embedding_run, run_mock_embedding_report},
+        embeddings::{mock_embedding_run, run_ledger_pair_report},
         signals::*,
         verdict::duplicated_loc_for_path,
         *,
@@ -108,17 +106,6 @@ fn lossy_ratio(largest: usize, smallest: usize) -> f64 {
     f64::from(u32::try_from(largest).unwrap_or(u32::MAX)) / f64::from(denominator)
 }
 
-/// Seeds just the embedding-driven ledger pair and scans it with the
-/// deterministic mock embedder wired in.
-fn run_two_ledger_report(server: &MockOllama, scan_root: &Path) -> Result<Value> {
-    let fixtures = fixture("ts-mixed-band");
-    for name in ["ledger_a.ts", "ledger_c.ts"] {
-        let _bytes = std::fs::copy(fixtures.join(name), scan_root.join(name))?;
-    }
-    let output = scan_root.join("report");
-    run_mock_embedding_report(scan_root, &output, "12", server.endpoint())
-}
-
 // [PAIR-SIZE-COHERENCE] The two-ledger scan must report the one real
 // near-duplicate family and nothing else. Today it also reports a
 // 19-node parameter list and an 865-byte arithmetic chain as copies of
@@ -127,7 +114,7 @@ fn run_two_ledger_report(server: &MockOllama, scan_root: &Path) -> Result<Value>
 fn an_embedding_only_pair_does_not_join_occurrences_of_different_size() -> Result<()> {
     let server = MockOllama::spawn()?;
     let tmp = tempfile::tempdir()?;
-    let report = run_two_ledger_report(&server, tmp.path())?;
+    let report = run_ledger_pair_report(server.endpoint(), tmp.path())?;
 
     assert_eq!(
         field(&report, "files_analysed").as_u64(),

@@ -8,7 +8,6 @@
 //! Spec: [CLONE-NOISE-RUST-MATCH-DISPATCH].
 
 use anyhow::Result;
-use serde_json::Value;
 
 use crate::common::*;
 
@@ -16,31 +15,13 @@ use crate::common::*;
 /// the arms would cluster if they were not filtered.
 const MATCH_DISPATCH_MIN_NODES: u32 = 3;
 
-fn cluster_occurrence_paths(cluster: &Value) -> std::collections::BTreeSet<String> {
-    occurrences(cluster)
-        .iter()
-        .filter_map(|occurrence| {
-            occurrence
-                .get("path")
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-        })
-        .collect()
-}
-
 #[test]
 fn rust_match_dispatch_arms_do_not_cluster_as_duplicates() -> Result<()> {
-    let report = run_report(
-        &fixture("rust-issue-176-match-dispatch"),
+    assert_publishes_nothing(
+        "rust-issue-176-match-dispatch",
         MATCH_DISPATCH_MIN_NODES,
-    )?;
-    let count = cluster_count(&report);
-    assert_eq!(
-        count, 0,
-        "a `match` dispatch table routes distinct commands to distinct \
-         handlers and must not surface as duplicate clusters: {report:#}"
-    );
-    Ok(())
+        "a `match` dispatch table routes distinct commands to distinct handlers",
+    )
 }
 
 #[test]
@@ -51,7 +32,7 @@ fn rust_verbatim_copied_match_arms_still_cluster() -> Result<()> {
     )?;
     let cross_file = clusters(&report)
         .iter()
-        .any(|cluster| cluster_occurrence_paths(cluster).len() >= 2);
+        .any(|cluster| occurrence_path_set(cluster).len() >= 2);
     assert!(
         cross_file,
         "a run of `match` arms copy-pasted verbatim across two files is \

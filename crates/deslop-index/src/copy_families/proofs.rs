@@ -10,16 +10,20 @@ use super::{
     COPY_SHARE_NUMERATOR, MIN_COPY_STRINGS, MIN_SHARED_STRINGS,
 };
 
+/// One symbolic set over the 6-element universe.
+fn any_set() -> ([u8; 6], usize) {
+    let mask: u8 = kani::any();
+    kani::assume(mask < 64);
+    sorted_from_mask(mask)
+}
+
 /// [CLONE-NOISE-DATA-ROWS-COPY-SPLIT] `mostly_shared_sorted` is symmetric,
 /// refuses sets smaller than `MIN_COPY_STRINGS`, and implies `min_shared_for_size`.
 #[kani::proof]
 #[kani::unwind(7)]
 fn mostly_shared_min_bound_and_symmetry() {
-    let m1: u8 = kani::any();
-    let m2: u8 = kani::any();
-    kani::assume(m1 < 64 && m2 < 64);
-    let (b1, l1) = sorted_from_mask(m1);
-    let (b2, l2) = sorted_from_mask(m2);
+    let (b1, l1) = any_set();
+    let (b2, l2) = any_set();
     let left = b1.get(..l1).unwrap_or(&[]);
     let right = b2.get(..l2).unwrap_or(&[]);
     let forward = mostly_shared_sorted(left, right);
@@ -61,14 +65,9 @@ fn prefix_len_for_copy_share_sound() {
 #[kani::proof]
 #[kani::unwind(7)]
 fn copy_families_index_is_exact() {
-    let m0: u8 = kani::any();
-    let m1: u8 = kani::any();
-    let m2: u8 = kani::any();
-    kani::assume(m0 < 64 && m1 < 64 && m2 < 64);
-
-    let (b0, l0) = sorted_from_mask(m0);
-    let (b1, l1) = sorted_from_mask(m1);
-    let (b2, l2) = sorted_from_mask(m2);
+    let (b0, l0) = any_set();
+    let (b1, l1) = any_set();
+    let (b2, l2) = any_set();
     let input = [
         b0.get(..l0).unwrap_or(&[]),
         b1.get(..l1).unwrap_or(&[]),
@@ -86,14 +85,9 @@ fn copy_families_index_is_exact() {
 #[kani::proof]
 #[kani::unwind(7)]
 fn sets_are_copies_index_is_exact() {
-    let m0: u8 = kani::any();
-    let m1: u8 = kani::any();
-    let m2: u8 = kani::any();
-    kani::assume(m0 < 64 && m1 < 64 && m2 < 64);
-
-    let (b0, l0) = sorted_from_mask(m0);
-    let (b1, l1) = sorted_from_mask(m1);
-    let (b2, l2) = sorted_from_mask(m2);
+    let (b0, l0) = any_set();
+    let (b1, l1) = any_set();
+    let (b2, l2) = any_set();
     let s0 = b0.get(..l0).unwrap_or(&[]);
     let s1 = b1.get(..l1).unwrap_or(&[]);
     let s2 = b2.get(..l2).unwrap_or(&[]);
@@ -112,18 +106,14 @@ fn sets_are_copies_index_is_exact() {
 #[kani::proof]
 #[kani::unwind(7)]
 fn some_pair_copied_across_groups_is_exact() {
-    let m0: u8 = kani::any();
-    let m1: u8 = kani::any();
-    let m2: u8 = kani::any();
     let g0: u8 = kani::any();
     let g1: u8 = kani::any();
     let g2: u8 = kani::any();
-    kani::assume(m0 < 64 && m1 < 64 && m2 < 64);
     kani::assume(g0 < 3 && g1 < 3 && g2 < 3);
 
-    let (b0, l0) = sorted_from_mask(m0);
-    let (b1, l1) = sorted_from_mask(m1);
-    let (b2, l2) = sorted_from_mask(m2);
+    let (b0, l0) = any_set();
+    let (b1, l1) = any_set();
+    let (b2, l2) = any_set();
     let s0 = b0.get(..l0).unwrap_or(&[]);
     let s1 = b1.get(..l1).unwrap_or(&[]);
     let s2 = b2.get(..l2).unwrap_or(&[]);

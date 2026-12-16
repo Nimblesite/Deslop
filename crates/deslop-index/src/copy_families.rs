@@ -100,7 +100,7 @@ pub fn mostly_shared_sorted<T: Ord>(left: &[T], right: &[T]) -> bool {
 }
 
 /// Two-pointer intersection cardinality over strictly-sorted slices.
-fn sorted_intersection_count<T: Ord>(left: &[T], right: &[T]) -> usize {
+pub(crate) fn sorted_intersection_count<T: Ord>(left: &[T], right: &[T]) -> usize {
     let (mut left_idx, mut right_idx, mut shared) = (0_usize, 0_usize, 0_usize);
     while let (Some(left_item), Some(right_item)) = (left.get(left_idx), right.get(right_idx)) {
         match left_item.cmp(right_item) {
@@ -119,9 +119,7 @@ fn sorted_intersection_count<T: Ord>(left: &[T], right: &[T]) -> usize {
 /// True when every pair of sets satisfies [`mostly_shared_sorted`].
 #[must_use]
 pub fn sets_are_copies_indexed<T: Ord + Hash>(sets: &[BTreeSet<T>]) -> PairCopyOutcome {
-    let slices = btrees_to_sorted(sets);
-    let refs: Vec<&[&T]> = slices.iter().map(Vec::as_slice).collect();
-    sets_are_copies_sorted(&refs)
+    over_sorted(sets, sets_are_copies_sorted)
 }
 
 /// Sorted-slice production core for [`sets_are_copies_indexed`].
@@ -158,9 +156,9 @@ pub fn sets_are_copies_sorted<T: Ord + Hash + Copy>(sets: &[&[T]]) -> PairCopyOu
 /// True when some pair of sets satisfies [`mostly_shared_sorted`].
 #[must_use]
 pub fn some_pair_copied_indexed<T: Ord + Hash>(sets: &[BTreeSet<T>]) -> PairCopyOutcome {
-    let slices = btrees_to_sorted(sets);
-    let refs: Vec<&[&T]> = slices.iter().map(Vec::as_slice).collect();
-    some_pair_copied_sorted(&refs, None::<&dyn Fn(usize) -> usize>)
+    over_sorted(sets, |refs| {
+        some_pair_copied_sorted(refs, None::<&dyn Fn(usize) -> usize>)
+    })
 }
 
 /// True when some pair of sets in different groups (`group_of(i) != group_of(j)`)
@@ -170,21 +168,16 @@ pub fn some_pair_copied_across_groups<T: Ord + Hash, G: Eq>(
     sets: &[&BTreeSet<T>],
     group_of: impl Fn(usize) -> G,
 ) -> PairCopyOutcome {
-    let slices: Vec<Vec<&T>> = sets
-        .iter()
-        .map(|set| set.iter().collect::<Vec<&T>>())
-        .collect();
-    let refs: Vec<&[&T]> = slices.iter().map(Vec::as_slice).collect();
-    some_pair_copied_sorted(&refs, Some(&group_of))
+    over_sorted(sets.iter().copied(), |refs| {
+        some_pair_copied_sorted(refs, Some(&group_of))
+    })
 }
 
 /// Groups member indices into edited-copy families in exact pairwise order
 /// ([CLONE-NOISE-DATA-ROWS-COPY-SPLIT]).
 #[must_use]
 pub fn edited_copy_families_indexed<T: Ord + Hash>(sets: &[BTreeSet<T>]) -> CopyFamiliesOutcome {
-    let slices = btrees_to_sorted(sets);
-    let refs: Vec<&[&T]> = slices.iter().map(Vec::as_slice).collect();
-    edited_copy_families_sorted(&refs)
+    over_sorted(sets, edited_copy_families_sorted)
 }
 
 /// Sorted-slice production core for [`edited_copy_families_indexed`].
@@ -217,9 +210,14 @@ pub fn some_pair_copied_sorted<T: Ord + Hash + Copy, G: Eq>(
     builder::find_any_copied_pair(sets, &frequencies, group_of)
 }
 
-/// Converts `BTreeSet`s into contiguous sorted element vectors.
-fn btrees_to_sorted<T: Ord>(sets: &[BTreeSet<T>]) -> Vec<Vec<&T>> {
-    sets.iter().map(|set| set.iter().collect()).collect()
+/// Runs `check` on `sets` as contiguous sorted slices.
+fn over_sorted<'a, T: Ord + 'a, R>(
+    sets: impl IntoIterator<Item = &'a BTreeSet<T>>,
+    check: impl FnOnce(&[&[&'a T]]) -> R,
+) -> R {
+    let slices: Vec<Vec<&T>> = sets.into_iter().map(|set| set.iter().collect()).collect();
+    let refs: Vec<&[&T]> = slices.iter().map(Vec::as_slice).collect();
+    check(&refs)
 }
 
 /// Deduplicates slices while preserving first-seen order.

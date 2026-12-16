@@ -53,17 +53,10 @@ fn alpha(seed: u32) -> u32 {
 #[test]
 fn the_fallback_never_credits_mass_no_ordered_alignment_can_reach() -> Result<(), String> {
     let (left_view, right_view) = views_of(ALPHA_THEN_BETA, BETA_THEN_ALPHA)?;
-    let aligned = aligned_shared_nodes(&left_view, &right_view);
-    let credited = credit_shared_nodes(&left_view, &right_view);
-    assert!(
-        aligned > 0,
-        "the two files share both functions, so the alignment must credit real mass"
-    );
-    assert!(
-        credited <= aligned,
-        "swapped-order endpoints: the greedy fallback credited {credited} shared \
-         nodes but no ordered alignment reaches more than {aligned} — the fallback \
-         reports overlap the measure it stands in for cannot achieve"
+    assert_fallback_bounded(
+        &left_view,
+        &right_view,
+        "swapped-order endpoints: no ordered alignment credits both functions",
     );
     Ok(())
 }
@@ -188,18 +181,7 @@ fn the_fallback_never_credits_a_nested_right_subtree_twice() -> Result<(), Strin
     );
     let trees = [left.tree, right.tree];
     let (left_view, right_view) = endpoint_views(&trees, &left.whole, &right.whole)?;
-    let aligned = aligned_shared_nodes(&left_view, &right_view);
-    let credited = credit_shared_nodes(&left_view, &right_view);
-    assert!(
-        aligned > 0,
-        "the alignment must credit the shared `alpha` mass, got {aligned}"
-    );
-    assert!(
-        credited <= aligned,
-        "the greedy bound ({credited}) must never exceed the aligned shared \
-         mass ({aligned}): the right-hand boost block sits inside the credited \
-         `alpha` subtree, so a second credit for it counts those nodes twice"
-    );
+    assert_fallback_bounded(&left_view, &right_view, "the right-hand boost block sits inside the credited `alpha` subtree, so a second credit counts those nodes twice");
     Ok(())
 }
 
@@ -247,4 +229,16 @@ fn the_cap_still_reaches_the_expression_the_rescue_is_pinned_on() -> Result<(), 
         parsed.whole.node_count
     );
     Ok(())
+}
+
+/// Asserts the greedy fallback credits no more than the alignment reaches,
+/// on endpoints that do share code; `why` says what a breach would mean.
+fn assert_fallback_bounded(left: &EndpointView, right: &EndpointView, why: &str) {
+    let aligned = aligned_shared_nodes(left, right);
+    let credited = credit_shared_nodes(left, right);
+    assert!(aligned > 0, "the alignment must credit the shared code");
+    assert!(
+        credited <= aligned,
+        "the fallback credited {credited} shared nodes, the alignment {aligned}: {why}"
+    );
 }

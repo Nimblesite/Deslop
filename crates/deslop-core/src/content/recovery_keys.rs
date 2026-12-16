@@ -16,7 +16,7 @@ use deslop_index::{
 };
 
 use super::{
-    frontier::{member_frontier_keys, LeafKey, Population},
+    frontier::{member_frontier_keys, truncated_hash, LeafKey, Population},
     literal_bound::{carried_endpoint_text, heaviest_literal},
 };
 use crate::{
@@ -158,7 +158,7 @@ fn resolve_owned_member<S: BuildHasher, L: BuildHasher>(
     let heaviest = heaviest_literal(trees, fingerprint);
     let carried_text = heaviest.and_then(|literal| carried_endpoint_text(literal, sources));
     let carries_endpoint = carried_text.is_some();
-    let carried_text_hash = carried_text.map(hash_bytes_u64);
+    let carried_text_hash = carried_text.map(truncated_hash);
     let carried_shingles = carried_text.map_or_default(shingles);
     OwnedMember {
         file: Some(fingerprint.file_id),
@@ -230,14 +230,4 @@ const fn to_leaf_kind(population: Population) -> LeafKind {
         Population::Literal => LeafKind::Literal,
         Population::Operator => LeafKind::Operator,
     }
-}
-
-/// First eight little-endian bytes of blake3 for carried-endpoint exact matching.
-fn hash_bytes_u64(bytes: &[u8]) -> u64 {
-    let digest = blake3::hash(bytes);
-    let mut prefix = [0_u8; 8];
-    for (slot, byte) in prefix.iter_mut().zip(digest.as_bytes().iter()) {
-        *slot = *byte;
-    }
-    u64::from_le_bytes(prefix)
 }

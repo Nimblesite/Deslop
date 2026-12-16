@@ -104,16 +104,21 @@ fn assert_production_model_listing() -> Result<()> {
 }
 
 #[test]
-fn set_embedding_model_rejects_stub_provider() -> Result<()> {
+fn set_embedding_model_rejects_every_provider_but_ollama() -> Result<()> {
     // [REMOVE-STUB] The session set-embedding-model path only accepts
     // the ollama provider — submitting `provider_id: "stub"` is rejected
     // before the call reaches any backend.
-    let (child, response) = swap_response(STUB_PROVIDER, STUB_MODEL_ID, None)?;
-    assert!(
-        response.get("error").is_some(),
-        "stub provider must be rejected by the MCP schema: {response}",
-    );
-    let _ = child.finish();
+    for (provider, model) in [
+        (STUB_PROVIDER, STUB_MODEL_ID),
+        (UNKNOWN_PROVIDER, UNKNOWN_MODEL_ID),
+    ] {
+        let (child, response) = swap_response(provider, model, None)?;
+        assert!(
+            response.get("error").is_some(),
+            "{provider} must be rejected by the MCP schema: {response}",
+        );
+        let _ = child.finish();
+    }
     Ok(())
 }
 
@@ -166,14 +171,6 @@ fn set_embedding_model_fails_when_shared_settings_cannot_be_written() -> Result<
         at_pointer(&snap, EMBEDDING_PROVENANCE_POINTER).is_null(),
         "failed settings write must not switch MCP state: {snap}"
     );
-    let _ = child.finish();
-    Ok(())
-}
-
-#[test]
-fn set_embedding_model_unknown_provider_errors() -> Result<()> {
-    let (child, response) = swap_response(UNKNOWN_PROVIDER, UNKNOWN_MODEL_ID, None)?;
-    assert!(response.get("error").is_some(), "expected error response");
     let _ = child.finish();
     Ok(())
 }

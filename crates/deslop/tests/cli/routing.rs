@@ -18,30 +18,20 @@ const MIN_SHAPE: &str = "nearly_identical_min_shape";
 const MIN_NEAR_CONTENT: &str = "nearly_identical_min_content";
 const MIN_SIMILAR_CONTENT: &str = "similar_min_content";
 const MAX_SHAPE_CONTENT: &str = "shape_only_max_content";
-const DEFAULTS: [(&str, f64); 4] = [
-    (MIN_SHAPE, 0.90),
-    (MIN_NEAR_CONTENT, 0.70),
-    (MIN_SIMILAR_CONTENT, 0.50),
-    (MAX_SHAPE_CONTENT, 0.05),
-];
-const STRICT_SETTINGS: [(&str, f64); 4] = [
-    (MIN_SHAPE, 1.0),
-    (MIN_NEAR_CONTENT, 1.0),
-    (MIN_SIMILAR_CONTENT, 1.0),
-    (MAX_SHAPE_CONTENT, 0.0),
-];
-const OPEN_SHAPE_SETTINGS: [(&str, f64); 4] = [
-    (MIN_SHAPE, 0.0),
-    (MIN_NEAR_CONTENT, 0.000_001),
-    (MIN_SIMILAR_CONTENT, 0.000_001),
-    (MAX_SHAPE_CONTENT, 0.0),
-];
-const HIGH_CEILING_SETTINGS: [(&str, f64); 4] = [
-    (MIN_SHAPE, 1.0),
-    (MIN_NEAR_CONTENT, 1.0),
-    (MIN_SIMILAR_CONTENT, 1.0),
-    (MAX_SHAPE_CONTENT, 0.999_999),
-];
+/// The four routing keys at `[min shape, min near content, min similar
+/// content, max shape-only content]`.
+const fn floors([shape, near, similar, ceiling]: [f64; 4]) -> [(&'static str, f64); 4] {
+    [
+        (MIN_SHAPE, shape),
+        (MIN_NEAR_CONTENT, near),
+        (MIN_SIMILAR_CONTENT, similar),
+        (MAX_SHAPE_CONTENT, ceiling),
+    ]
+}
+const DEFAULTS: [(&str, f64); 4] = floors([0.90, 0.70, 0.50, 0.05]);
+const STRICT_SETTINGS: [(&str, f64); 4] = floors([1.0, 1.0, 1.0, 0.0]);
+const OPEN_SHAPE_SETTINGS: [(&str, f64); 4] = floors([0.0, 0.000_001, 0.000_001, 0.0]);
+const HIGH_CEILING_SETTINGS: [(&str, f64); 4] = floors([1.0, 1.0, 1.0, 0.999_999]);
 const PARTIAL_SHAPE: f64 = 0.95;
 const INVALID_NUMBERS: [&str; 6] = ["nan", "+nan", "inf", "-inf", "-0.01", "1.01"];
 const VALIDATION_MESSAGE: &str = "must be finite and within [0, 1]";

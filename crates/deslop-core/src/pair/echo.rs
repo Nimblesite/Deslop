@@ -81,7 +81,8 @@ impl ExactClones {
     ) -> Self {
         let families = if with_families {
             CopyFamilies::new(
-                admitted_pair_indices(pairs, fingerprints, &admits),
+                admitted_pairs(pairs, fingerprints, &admits)
+                    .map(|(pair, ..)| (pair.left, pair.right)),
                 fingerprints,
             )
         } else {
@@ -201,7 +202,7 @@ fn exact_clones_by_files(
     admits: &impl Fn(&Fingerprint, &Fingerprint) -> bool,
 ) -> HashMap<(FileId, FileId), Vec<ExactClone>> {
     let mut by_files: HashMap<(FileId, FileId), Vec<ExactClone>> = HashMap::new();
-    for (left, right) in admitted_endpoints(pairs, fingerprints, admits) {
+    for (_, left, right) in admitted_pairs(pairs, fingerprints, admits) {
         let (key, first, second) = ordered(left, right);
         by_files.entry(key).or_default().push(ExactClone {
             first,
@@ -212,27 +213,15 @@ fn exact_clones_by_files(
     by_files
 }
 
-/// The fingerprint indices of every Merkle-equal pair that `admits` accepts.
-fn admitted_pair_indices<'a>(
+/// Every Merkle-equal pair that `admits` accepts, beside its endpoints.
+fn admitted_pairs<'a>(
     pairs: &'a [CandidatePair],
     fingerprints: &'a [Fingerprint],
     admits: &'a impl Fn(&Fingerprint, &Fingerprint) -> bool,
-) -> impl Iterator<Item = (usize, usize)> + 'a {
+) -> impl Iterator<Item = (&'a CandidatePair, &'a Fingerprint, &'a Fingerprint)> + 'a {
     pairs.iter().filter_map(move |pair| {
         let (left, right) = endpoint_pair(fingerprints, pair.left, pair.right)?;
-        (left.hash == right.hash && admits(left, right)).then_some((pair.left, pair.right))
-    })
-}
-
-/// The endpoints of every Merkle-equal pair that `admits` accepts.
-fn admitted_endpoints<'a>(
-    pairs: &'a [CandidatePair],
-    fingerprints: &'a [Fingerprint],
-    admits: &'a impl Fn(&Fingerprint, &Fingerprint) -> bool,
-) -> impl Iterator<Item = (&'a Fingerprint, &'a Fingerprint)> + 'a {
-    pairs.iter().filter_map(move |pair| {
-        let (left, right) = endpoint_pair(fingerprints, pair.left, pair.right)?;
-        (left.hash == right.hash && admits(left, right)).then_some((left, right))
+        (left.hash == right.hash && admits(left, right)).then_some((pair, left, right))
     })
 }
 

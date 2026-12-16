@@ -30,8 +30,8 @@ fn issue_66_route_mappings_with_value_differences_are_not_identical() -> Result<
 
     let cluster = clusters
         .iter()
-        .find(|cluster| cluster_has_path(cluster, "ChatEndpoints.cs"))
-        .filter(|cluster| cluster_has_path(cluster, "SiteEndpoints.cs"))
+        .find(|cluster| !occurrences_in(cluster, "ChatEndpoints.cs").is_empty())
+        .filter(|cluster| !occurrences_in(cluster, "SiteEndpoints.cs").is_empty())
         .ok_or_else(|| anyhow!("expected cross-endpoint route mapping cluster: {report}"))?;
     let occurrences = cluster
         .get("occurrences")
@@ -53,18 +53,4 @@ fn issue_66_route_mappings_with_value_differences_are_not_identical() -> Result<
     );
     assert_structural_only_contract(cluster, "issue #66 route mapping");
     Ok(())
-}
-
-fn cluster_has_path(cluster: &Value, file_name: &str) -> bool {
-    cluster
-        .get("occurrences")
-        .and_then(Value::as_array)
-        .is_some_and(|occurrences| {
-            occurrences.iter().any(|occurrence| {
-                occurrence
-                    .get("path")
-                    .and_then(Value::as_str)
-                    .is_some_and(|path| path.ends_with(file_name))
-            })
-        })
 }
