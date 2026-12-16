@@ -53,6 +53,21 @@ fn a_bsd_peak_is_read_as_bytes() -> Result<()> {
     Ok(())
 }
 
+/// A loaded Mac compresses pages out of the resident set, so the footprint,
+/// which still counts them, is the peak whichever line comes first.
+#[test]
+fn a_mac_peak_counts_compressed_pages() -> Result<()> {
+    let resident = format!("{}  maximum resident set size\n", PEAK_BYTES / 2);
+    let footprint = format!("{PEAK_BYTES}  peak memory footprint\n");
+    for stderr in [
+        format!("{resident}{footprint}"),
+        format!("{footprint}{resident}"),
+    ] {
+        assert_eq!(peak_rss_mb(&stderr)?, PEAK_MB, "{stderr}");
+    }
+    Ok(())
+}
+
 fn assert_missing_measurement<T: std::fmt::Debug>(outcome: &Result<T>, expected: &str, why: &str) {
     let message = outcome.as_ref().err().map_or_default(ToString::to_string);
     assert!(outcome.is_err(), "{why}, got: {outcome:?}");

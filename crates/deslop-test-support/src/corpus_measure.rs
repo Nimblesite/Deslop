@@ -49,6 +49,10 @@ const PEAK_RSS_FLAG: &str = if cfg!(target_os = "macos") {
 
 /// The label every platform's peak-memory line carries.
 const PEAK_RSS_LABEL: &str = "maximum resident set size";
+/// The macOS line that also counts compressed pages. A busy Mac compresses a
+/// scan's pages out of its resident set, so the resident peak of one engine
+/// read 1,141 MB under load and 1,265 MB without it.
+const PEAK_FOOTPRINT_LABEL: &str = "peak memory footprint";
 /// Bytes in a kibibyte, and kibibytes in a mebibyte.
 const KIBIBYTE: u64 = 1024;
 
@@ -247,14 +251,19 @@ fn spawn_process_monitor(script: &Path, process_id: u32) -> Result<std::process:
         .with_context(|| format!("failed to spawn {}", script.display()))
 }
 
-/// [CORPUS-CEILINGS] Extracts peak RSS in mebibytes from `/usr/bin/time -l`
+/// [CORPUS-CEILINGS] Extracts peak memory in mebibytes from `/usr/bin/time -l`
 /// (BSD/macOS, bytes) or GNU-style `(kbytes)` output. The unit is decided by
 /// the label itself rather than by the host, so a mislabelled build cannot be
-/// silently misread by three orders of magnitude.
+/// silently misread by three orders of magnitude. macOS's footprint wins
+/// where it is reported, because load never hides part of it.
 pub(crate) fn peak_rss_mb(stderr: &str) -> Result<u64> {
-    let line = stderr
-        .lines()
-        .find(|line| line.to_ascii_lowercase().contains(PEAK_RSS_LABEL))
+    let labelled = |label: &str| {
+        stderr
+            .lines()
+            .find(|line| line.to_ascii_lowercase().contains(label))
+    };
+    let line = labelled(PEAK_FOOTPRINT_LABEL)
+        .or_else(|| labelled(PEAK_RSS_LABEL))
         .ok_or_else(|| anyhow!("the measurement reported no {PEAK_RSS_LABEL}"))?;
 
     let value: u64 = line

@@ -151,7 +151,7 @@ impl PipelineSession {
         let file_id = held.unwrap_or_else(|| self.registry.register(absolute.clone()));
         let config = self.pipeline_config_with_mode(embedding);
         let mut build_stats = CorpusBuildState::default();
-        let (cached, source) = match parse_one_file(
+        let (mut cached, source) = match parse_one_file(
             file_id,
             &absolute,
             parser,
@@ -193,7 +193,9 @@ impl PipelineSession {
         );
         let ranges = collect_import_boilerplate_ranges(&cached.tree, language);
         self.replace_boilerplate_ranges(file_id, ranges);
-        let _previous = self.analysed.insert(file_id, cached.facts.clone());
+        let _previous = self
+            .analysed
+            .insert(file_id, std::mem::take(&mut cached.facts));
         let path_key = super::store::relative_path_key(&absolute, &self.root);
         self.store.upsert(file_id, path_key, cached);
         let prev_source = self.sources.insert(file_id, source);

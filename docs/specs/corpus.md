@@ -29,7 +29,7 @@ Every corpus scan records four figures, and each means the same thing on Windows
 - **Wall time** — how long the scan took, start to exit.
 - **CPU time** — user plus system time across every core. POSIX reads it from `/usr/bin/time`; Windows reads the process's own processor-time totals after it exits, through `scripts/corpus/process-monitor.ps1`, which prints them in the same `User time (seconds):` / `System time (seconds):` form GNU `time` uses. One parser reads every platform.
 - **Peak CPU** — the busiest half-second of the scan, in percent of one core: `400%` means four cores were busy for that whole half-second. It is the one sampled figure, because no operating system keeps a peak CPU rate the way it keeps a peak working set ([CORPUS-MEASURE-PEAK-CPU]).
-- **Peak memory** — the true peak resident set, per [CORPUS-CEILINGS].
+- **Peak memory** — the true peak, per [CORPUS-CEILINGS]. Linux and Windows read the peak resident set. macOS reads the peak memory footprint, because a busy Mac compresses pages out of the resident set and the same scan then reads hundreds of megabytes lower.
 
 **[CORPUS-MEASURE-PEAK-CPU] One implementation samples peak CPU on every platform.** Every half-second it reads the total CPU time of the scan's process tree, and the peak is the largest rise over one interval divided by that interval's wall time. On POSIX the spawned process is `time` and the scan is its child, which is why the tree is summed. A scan shorter than one interval has no peak and says so.
 

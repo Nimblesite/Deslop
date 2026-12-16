@@ -59,7 +59,9 @@ impl SourceFacts {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CodeLines {
     /// One bit per line, first line in the lowest bit of the first word.
-    words: Vec<u64>,
+    /// A live session holds one set per file, so it keeps no spare capacity
+    /// ([LIVE-SCHEDULER-HEAP-STEADY]).
+    words: Box<[u64]>,
 }
 
 impl CodeLines {
@@ -67,7 +69,7 @@ impl CodeLines {
     /// `comments`, which are in source order and do not overlap.
     #[must_use]
     pub fn outside(comments: &[ByteRange], source: &[u8]) -> Self {
-        let mut lines = Self::default();
+        let mut words = Vec::new();
         let mut pending = comments.iter().peekable();
         let mut line = 0_usize;
         let text_start = if source.starts_with(BYTE_ORDER_MARK) {
@@ -81,15 +83,17 @@ impl CodeLines {
             if *byte == b'\n' {
                 line = line.saturating_add(1);
             } else if !in_comment && !byte.is_ascii_whitespace() {
-                lines.mark(line);
+                mark(&mut words, line);
             }
         }
-        lines
+        Self::from_words(words)
     }
 
     /// Rebuilds the set from its stored words.
-    pub(crate) const fn from_words(words: Vec<u64>) -> Self {
-        Self { words }
+    pub(crate) fn from_words(words: Vec<u64>) -> Self {
+        Self {
+            words: words.into_boxed_slice(),
+        }
     }
 
     /// The stored form of the set.
@@ -119,16 +123,16 @@ impl CodeLines {
             .get(index / LINES_PER_WORD)
             .is_some_and(|word| word & line_bit(index) != 0)
     }
+}
 
-    /// Marks the 0-indexed `line`.
-    fn mark(&mut self, line: usize) {
-        let word = line / LINES_PER_WORD;
-        if word >= self.words.len() {
-            self.words.resize(word.saturating_add(1), 0);
-        }
-        if let Some(word) = self.words.get_mut(word) {
-            *word |= line_bit(line);
-        }
+/// Marks the 0-indexed `line` in `words`, growing them to reach it.
+fn mark(words: &mut Vec<u64>, line: usize) {
+    let index = line / LINES_PER_WORD;
+    if index >= words.len() {
+        words.resize(index.saturating_add(1), 0);
+    }
+    if let Some(word) = words.get_mut(index) {
+        *word |= line_bit(line);
     }
 }
 
