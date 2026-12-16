@@ -16,6 +16,7 @@ import { AnalysisState, Report } from "../../types/report";
 import { emptyReport, repoMetrics } from "./report.helpers";
 import { notifyingClient, rejectingClient, setEmbeddingConfig, throwingClient } from "./client.helpers";
 import { storeWith } from "./report-store.helpers";
+import { runningAnalysisState } from "./scan-state.helpers";
 
 const OLLAMA_PROVIDER_ID = "ollama";
 const DEFAULT_EMBEDDING_MODEL = "nomic-embed-text";
@@ -100,9 +101,9 @@ suite("extension coverage branches", () => {
     // [VSIX-SCAN-STATE] [LIVE-PASS-KIND] The LSP sends the tagged AnalysisState
     // object with `pass` and `changed_files` on every running state.
     const transitions: ReadonlyArray<readonly [AnalysisState, LifecyclePhase]> = [
-      [{ state: "running", started_at_ms: 1, pass: "full_scan", changed_files: undefined }, { kind: "fullScan" }],
-      [{ state: "running", started_at_ms: 2, pass: "update", changed_files: 3 }, { kind: "updating", changedFiles: 3 }],
-      [{ state: "running", started_at_ms: 3, pass: "update", changed_files: undefined }, { kind: "updating", changedFiles: null }],
+      [runningAnalysisState(1, "full_scan"), { kind: "fullScan" }],
+      [runningAnalysisState(2, "update", 3), { kind: "updating", changedFiles: 3 }],
+      [runningAnalysisState(3, "update"), { kind: "updating", changedFiles: null }],
       [{ state: "idle" }, { kind: "ready" }],
     ];
     for (const [state, expected] of transitions) {

@@ -69,10 +69,11 @@ async function expectPopulatedGroups(page, groups, containerSelector, labelSelec
 }
 
 /** Drags the mouse across `box` between two fractional `(fx, fy)` coordinates. */
-async function dragBox(page, box, [fromX, fromY], [toX, toY]) {
-  await page.mouse.move(box.x + box.width * fromX, box.y + box.height * fromY);
+async function dragBox(page, box, from, to) {
+  const moveTo = ([fx, fy]) => page.mouse.move(box.x + box.width * fx, box.y + box.height * fy);
+  await moveTo(from);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width * toX, box.y + box.height * toY);
+  await moveTo(to);
   await page.mouse.up();
 }
 

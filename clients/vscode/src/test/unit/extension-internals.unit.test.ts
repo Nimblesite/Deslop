@@ -4,6 +4,7 @@ import * as assert from "node:assert/strict";
 import * as ts from "typescript";
 import * as vscode from "vscode";
 import { notifyingClient, recordingClient, rejectingClient, respondingClient, setEmbeddingConfig } from "./client.helpers";
+import { runningAnalysisState } from "./scan-state.helpers";
 import { descendants, extensionPath, parseTypeScriptSource } from "./webview-source.helpers";
 import {
   surfaceStartupFailure,
@@ -240,8 +241,8 @@ suite("extension internals", () => {
     notify("deslop/analysisState", "running");
     assert.deepEqual(store.current.lifecycle, { kind: "starting" });
     const transitions = [
-      [{ state: "running", started_at_ms: 1, pass: "full_scan", changed_files: undefined }, { kind: "fullScan" }],
-      [{ state: "running", started_at_ms: 2, pass: "update", changed_files: 1 }, { kind: "updating", changedFiles: 1 }],
+      [runningAnalysisState(1, "full_scan"), { kind: "fullScan" }],
+      [runningAnalysisState(2, "update", 1), { kind: "updating", changedFiles: 1 }],
     ] as const;
     for (const [payload, expected] of transitions) {
       notify("deslop/analysisState", payload);

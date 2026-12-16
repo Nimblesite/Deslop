@@ -94,9 +94,8 @@ async function assertIdenticalFilesCompare(
   assert.equal(evidence.text_identity, BYTE_IDENTICAL_TEXT, "the engine sees the same bytes");
   assert.equal(evidence.classification, IDENTICAL_KIND);
   assert.equal(evidence.admitted, true, "a verbatim copy is an admitted pair");
-  assert.equal(evidence.structural, FULL_SCORE, "verbatim copies share their whole structure");
+  assert.deepEqual([evidence.structural, evidence.token_jaccard], [FULL_SCORE, FULL_SCORE], "verbatim copies share structure and every token");
   assert.ok(diff.label.endsWith(IDENTICAL_BYTES_VERDICT), `title says identical bytes: ${diff.label}`);
-  assert.equal(evidence.token_jaccard, FULL_SCORE, "verbatim copies share every token");
   const shown = await diffDocuments(diff.input);
   assert.equal(shown.original, shown.modified, "the diff shows no difference");
   assert.equal(shown.original, sourceOf(canonical), "the left side is the canonical's reported bytes");
