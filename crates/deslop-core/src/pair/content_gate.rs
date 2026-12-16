@@ -58,7 +58,7 @@ pub(crate) fn apply_pair_content_gate<L>(
 where
     L: BuildHasher + Sync,
 {
-    let kept = admitted_chunks(
+    let verdicts = chunk_verdicts(
         pairs,
         fingerprints,
         trees,
@@ -67,16 +67,16 @@ where
         cache,
         carried,
     )?;
-    // The survivors refill the list they came from: no second list is
-    // held beside it at the pass's peak ([LIVE-SCHEDULER-HEAP-PASS-PEAK]).
-    pairs.clear();
-    pairs.extend(kept.into_iter().flatten());
+    // The rejected pairs leave the list in place: no second list is held
+    // beside it at the pass's peak ([LIVE-SCHEDULER-HEAP-PASS-PEAK]).
+    let mut verdicts = verdicts.into_iter().flatten();
+    pairs.retain(|_| verdicts.next().unwrap_or(false));
     pairs.shrink_to_fit();
     Ok(())
 }
 
-/// The pairs of each chunk of `pairs` the gate admits, in chunk order.
-fn admitted_chunks<L>(
+/// Whether the gate admits each pair of each chunk of `pairs`, in order.
+fn chunk_verdicts<L>(
     pairs: &[CandidatePair],
     fingerprints: &[Fingerprint],
     trees: &dyn crate::ast::TreeSource,
@@ -84,25 +84,24 @@ fn admitted_chunks<L>(
     languages: &HashMap<FileId, &'static str, L>,
     cache: &ParseCache,
     carried: &(dyn Fn(&CandidatePair) -> Option<bool> + Sync),
-) -> Result<Vec<Vec<CandidatePair>>, crate::CoreError>
+) -> Result<Vec<Vec<bool>>, crate::CoreError>
 where
     L: BuildHasher + Sync,
 {
     let shared = GateShared::new(pairs, fingerprints, trees, sources, languages, cache);
     let workers = crate::shard::worker_count(pairs.len(), GATE_SHARD_MIN_PAIRS);
-    let (kept, _gates) = crate::shard::map_chunks(
+    let (verdicts, _gates) = crate::shard::map_chunks(
         pairs.chunks(GATE_CHUNK_PAIRS),
         workers,
         || PairGate::new(&shared),
         |gate, chunk: &[CandidatePair]| {
             chunk
                 .iter()
-                .filter(|pair| carried(pair).unwrap_or_else(|| gate.admits(pair, fingerprints)))
-                .copied()
-                .collect::<Vec<CandidatePair>>()
+                .map(|pair| carried(pair).unwrap_or_else(|| gate.admits(pair, fingerprints)))
+                .collect::<Vec<bool>>()
         },
     )?;
-    Ok(kept)
+    Ok(verdicts)
 }
 
 #[cfg(test)]
