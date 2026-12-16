@@ -4,7 +4,7 @@
 //! Tests [CLONE-NOISE-PY-PYTEST-FIXTURE]
 
 use anyhow::Result;
-use common::ReportFixture;
+use common::report_fixture::ReportFixture;
 
 use crate::common;
 

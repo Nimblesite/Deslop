@@ -203,6 +203,27 @@ fn call_is_static_decorator(call: Node<'_>) -> bool {
     callee_is_dotted && arguments_static
 }
 
+/// True when `call` only wraps one value — `approx(12.5)`, `str(user.id)`,
+/// `now()` — so it names what is expected instead of working it out: at
+/// most one positional argument, a constant or a dotted name, beside
+/// constant keywords.
+pub(super) fn call_wraps_one_value(call: Node<'_>) -> bool {
+    let callee_is_dotted = call
+        .child_by_field_name("function")
+        .is_some_and(is_dotted_name);
+    let (keywords, positional): (Vec<_>, Vec<_>) = call
+        .child_by_field_name("arguments")
+        .map_or_else(Vec::new, named_children)
+        .into_iter()
+        .partition(|argument| argument.kind() == "keyword_argument");
+    callee_is_dotted
+        && positional.len() <= 1
+        && positional
+            .into_iter()
+            .all(|value| is_static_data(value) || is_dotted_name(value))
+        && keywords.into_iter().all(decorator_argument_is_static)
+}
+
 /// One decorator argument: a keyword's value, or the expression itself.
 fn decorator_argument_is_static(argument: Node<'_>) -> bool {
     if argument.kind() == "keyword_argument" {
@@ -215,7 +236,7 @@ fn decorator_argument_is_static(argument: Node<'_>) -> bool {
 
 /// Returns true for an expression statement that is only a plain string
 /// — a docstring. An f-string is executable and does not count.
-fn is_docstring_statement(statement: Node<'_>) -> bool {
+pub(super) fn is_docstring_statement(statement: Node<'_>) -> bool {
     matches!(
         named_children(statement).as_slice(),
         [only] if only.kind() == "string" && !contains_interpolation(*only)

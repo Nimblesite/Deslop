@@ -27,8 +27,9 @@ const SCAN_DIR: &str = "repo";
 const MIN_NODES: &str = "8";
 /// Where the shape-only pair is seeded: the otherwise clean `lib` folder.
 const SHAPES_FILE: &str = "lib/shapes.rs";
-/// 8 + 12 + 8 + 7 + 23 analysed lines across the five files.
-const ANALYSED_LOC: u64 = 58;
+/// 7 + 11 + 7 + 5 + 22 code lines across the five files
+/// ([METRICS-CODE-LINES]): comments and blank lines are not counted.
+const ANALYSED_LOC: u64 = 52;
 /// The seven-line clone body, counted once in each of its two files.
 const DUPLICATED_LOC: u64 = 14;
 /// The clone pair is the only clone group; the shape-only pair is not one.
@@ -37,33 +38,35 @@ const CLONE_GROUPS: u64 = 1;
 const DUPLICATED_FILES: u64 = 2;
 /// `(path, analysed_loc, duplicated_loc)` per file, in reported order.
 const FILE_ROWS: [(&str, u64, u64); 5] = [
-    ("src/a/alpha.rs", 8, 7),
-    ("src/b/beta.rs", 8, 7),
-    ("lib/gamma.rs", 7, 0),
-    (SHAPES_FILE, 23, 0),
-    ("src/a/clean.rs", 12, 0),
+    ("src/a/alpha.rs", 7, 7),
+    ("src/b/beta.rs", 7, 7),
+    ("lib/gamma.rs", 5, 0),
+    (SHAPES_FILE, 22, 0),
+    ("src/a/clean.rs", 11, 0),
 ];
 /// `(path, analysed_loc, duplicated_loc)` per folder, worst first. `lib`
 /// holds the shape-only pair and no clone, so it has no row.
-const FOLDER_ROWS: [(&str, u64, u64); 3] = [("src/b", 8, 7), ("src", 28, 14), ("src/a", 20, 7)];
+const FOLDER_ROWS: [(&str, u64, u64); 3] = [("src/b", 7, 7), ("src", 25, 14), ("src/a", 18, 7)];
 /// The clone body's lines in each copy, below the one-line file comment.
 const CLONE_LINES: (u64, u64) = (2, 8);
 /// The two shape-only functions' lines in `lib/shapes.rs`.
 const SHAPE_LINES: [(u64, u64); 2] = [(1, 11), (13, 23)];
-/// The headline every text and HTML report states: 100 × 14 / 58.
-const HEADLINE: &str = "24.1% duplicated (14 / 58 LOC, 1 clusters across 2 files)";
+/// The headline every text and HTML report states: 100 × 14 / 52.
+const HEADLINE: &str = "26.9% duplicated (14 / 52 LOC, 1 clusters across 2 files)";
 /// The phrase that marks a repository percentage on a rendered surface.
 const PERCENT_PHRASE: &str = "% duplicated (";
-/// A gate just above and just below the 24.14% figure.
-const GATE_ABOVE: &str = "24.2";
-const GATE_BELOW: &str = "24.1";
+/// A gate just above and just below the 26.92% figure.
+const GATE_ABOVE: &str = "27.0";
+const GATE_BELOW: &str = "26.9";
 /// [EXIT-CODES] A breached gate exits three; a clean run exits zero.
 const EXIT_OK: i32 = 0;
 const EXIT_BREACHED: i32 = 3;
-/// `beta.rs` is eight added lines, seven of them the clone body.
-const DIFF_ADDED_LOC: u64 = 8;
+/// `beta.rs` is eight lines in the diff: one comment and the clone body.
+const DIFF_LINES: u64 = 8;
+/// The comment is not code, so the diff adds seven code lines, all copied.
+const DIFF_ADDED_LOC: u64 = 7;
 const DIFF_DUPLICATED_LOC: u64 = 7;
-const DIFF_HEADLINE: &str = "diff: 87.5% of added lines duplicated (7 / 8 added LOC)";
+const DIFF_HEADLINE: &str = "diff: 100.0% of added lines duplicated (7 / 7 added LOC)";
 /// The metric fields that state the mechanical figure. `per_kind` and
 /// `threshold` describe classification and the gate, not coverage.
 const FIGURE_FIELDS: [&str; 7] = [
@@ -334,14 +337,14 @@ fn write_beta_diff(tmp: &Path, scan_root: &Path) -> Result<&'static str> {
         .flat_map(|line| ["+", line, "\n"])
         .collect();
     let header = format!(
-        "diff --git a/{path} b/{path}\nnew file mode 100644\n--- /dev/null\n+++ b/{path}\n@@ -0,0 +1,{DIFF_ADDED_LOC} @@\n"
+        "diff --git a/{path} b/{path}\nnew file mode 100644\n--- /dev/null\n+++ b/{path}\n@@ -0,0 +1,{DIFF_LINES} @@\n"
     );
     fs::write(tmp.join("beta.diff"), format!("{header}{added}"))?;
     Ok("beta.diff")
 }
 
 /// [METRICS-DIFF-SCOPE] A diff adds its own figure — seven duplicated of
-/// eight added lines — and leaves the repository figure alone.
+/// seven added code lines — and leaves the repository figure alone.
 #[test]
 fn a_diff_states_its_own_figure_beside_the_unchanged_repository_figure() -> Result<()> {
     let (tmp, scan_root) = mixed_corpus()?;

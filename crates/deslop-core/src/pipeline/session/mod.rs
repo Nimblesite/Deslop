@@ -18,6 +18,7 @@ mod pair_ledger;
 mod render;
 /// Where a snippet's code already lives ([MCP-TOOL-FINDSIMILAR-EXISTING]).
 mod snippet_matches;
+pub use snippet_matches::SnippetPart;
 mod store;
 mod verdicts;
 
@@ -38,7 +39,7 @@ use crate::{
     error::CoreError,
     lang::LanguageParser,
     report::{CacheStats, HiddenClusterMeta, Report},
-    report_metrics::AnalysedLines,
+    report_metrics::AnalysedSources,
     state::{FileId, FileRegistry, LivePaths},
 };
 
@@ -121,7 +122,7 @@ pub struct PipelineSession {
     /// Per-file analysed-line counts. Updated in place on each
     /// [`Self::update_files`] call so [METRICS-REPO] never re-reads
     /// sources from disk.
-    pub(super) analysed_lines: AnalysedLines,
+    pub(super) analysed: AnalysedSources,
     /// Import/prologue ranges suppressed from clone ranking.
     pub(super) boilerplate_ranges: Vec<BoilerplateRange>,
     /// Files analysed in the most recent generation.

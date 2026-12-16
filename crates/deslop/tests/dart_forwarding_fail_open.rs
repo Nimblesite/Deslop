@@ -151,8 +151,8 @@ const fn pair_scenario(
 const COMPUTING_PAIR: Scenario = pair_scenario(
     ("dart-forwarding-fail-open", "Calc.dart"),
     &[(12, 14), (16, 18)],
-    (6, 21, 0),
-    28.571_428_571_428_57,
+    (6, 9, 0),
+    100.0 * 6.0 / 9.0,
     (
         &["scaledDomestic", "scaledExport"],
         &["* rate + 7", "* factor + 7"],
@@ -166,8 +166,8 @@ const COMPUTING_PAIR: Scenario = pair_scenario(
 const BUSINESS_PAIR: Scenario = pair_scenario(
     ("dart-forwarding-business-pair", "Pricing.dart"),
     &[(35, 38), (40, 43)],
-    (8, 48, 2),
-    16.666_666_666_666_664,
+    (8, 17, 2),
+    100.0 * 8.0 / 17.0,
     (
         &[
             "standardTotal",
@@ -187,8 +187,8 @@ const BUSINESS_PAIR: Scenario = pair_scenario(
 const AFTER_DELEGATION: Scenario = pair_scenario(
     ("dart-forwarding-transform-after-delegation", "Ledger.dart"),
     &[(36, 39), (41, 44)],
-    (8, 47, 1),
-    17.021_276_595_744_68,
+    (8, 18, 1),
+    100.0 * 8.0 / 18.0,
     (
         &[
             "standardTotal",
@@ -211,8 +211,8 @@ const BEFORE_DELEGATION: Scenario = pair_scenario(
         "Billing.dart",
     ),
     &[(37, 40), (42, 45)],
-    (8, 48, 0),
-    16.666_666_666_666_664,
+    (8, 18, 0),
+    100.0 * 8.0 / 18.0,
     (
         &["quarterlyFee", "annualCharge", "normalise", "client.submit"],
         &["\"standard\"", "\"premium\"", "100", "250"],
@@ -230,8 +230,8 @@ const DUPLICATE_ROUTE_WRAPPER_FAMILY: Scenario = Scenario {
     size: DUPLICATE_ROUTE_FAMILY,
     lines: &[(22, 24), (26, 28), (30, 32), (34, 36), (38, 40)],
     duplicated_loc: 15,
-    analysed_loc: 45,
-    duplication_percent: 33.333_333_333_333_33,
+    analysed_loc: 21,
+    duplication_percent: 100.0 * 15.0 / 21.0,
     hidden_at_lower_floor: 0,
     // [CLONE-KIND-FOLD] Below twenty nodes the wrappers' bodies are
     // fingerprinted in their own right, and `resetDelta`'s and

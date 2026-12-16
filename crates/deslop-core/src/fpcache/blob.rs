@@ -10,7 +10,10 @@
 
 use std::io::{self, Cursor, Read};
 
-use super::CachedFile;
+use super::{
+    facts_codec::{decode_facts, encode_facts, encoded_facts_len},
+    CachedFile,
+};
 use crate::{
     ast::{ByteRange, NormalizedNode},
     fingerprint::Fingerprint,
@@ -20,21 +23,26 @@ use crate::{
 };
 
 mod bounds;
+mod cursor;
 
 use bounds::NodeBudget;
 pub(super) use bounds::{read_bounded, MAX_BLOB_BYTES};
+pub(super) use cursor::read_u64;
+use cursor::{read_slice, read_u32};
 
 /// Magic number at the top of every cache blob, bumped whenever the
 /// blob layout changes — `0xC0DE_D17E` was the pre-signature layout and
 /// `0xC0DE_D17F` the pre-binding-digest one and `0xC0DE_D180` the
-/// 64-bit signature-slot one ([LSH-SIGNATURE-SLOT-WIDTH]), so a blob
+/// 64-bit signature-slot one ([LSH-SIGNATURE-SLOT-WIDTH]) and
+/// `0xC0DE_D181` the one without source facts, so a blob
 /// written by any of them decodes as a magic mismatch (a plain miss) and
 /// is rewritten in the current format by the store that follows.
-pub(super) const MAGIC: u32 = 0xC0DE_D181;
+pub(super) const MAGIC: u32 = 0xC0DE_D182;
 
 /// Semantic revision of the values inside a blob, folded into the
 /// binding digest. Bumped whenever parsing, normalisation,
-/// fingerprinting, or signature construction changes *meaning* without
+/// fingerprinting, signature construction, comment kinds, or the
+/// generator banners change in *meaning* without
 /// changing the blob layout. Deliberately independent of
 /// [`super::TOOL_VERSION`]: the workspace version is a permanently-
 /// reused development string (`0.0.0-dev`), so the directory partition
@@ -160,6 +168,7 @@ fn encode_payload(cached: &CachedFile) -> Vec<u8> {
     for signature in &cached.signatures {
         encode_signature(signature, &mut out);
     }
+    encode_facts(&cached.facts, &mut out);
     out
 }
 
@@ -175,6 +184,7 @@ fn payload_capacity(cached: &CachedFile) -> usize {
         .saturating_add(fingerprint_bytes)
         .saturating_add(8)
         .saturating_add(signature_bytes)
+        .saturating_add(encoded_facts_len(&cached.facts))
 }
 
 /// Exact encoded byte length of one node and its subtree.
@@ -251,11 +261,13 @@ pub(super) fn decode(
 fn decode_payload(cursor: &mut Cursor<&[u8]>, file_id: FileId) -> io::Result<CachedFile> {
     let tree = decode_tree(&mut *cursor, file_id, 1, &mut NodeBudget::new())?;
     let (fingerprints, signatures) = decode_records(cursor, file_id)?;
+    let facts = decode_facts(cursor)?;
     ensure_fully_consumed(cursor)?;
     Ok(CachedFile {
         tree,
         fingerprints,
         signatures,
+        facts,
     })
 }
 
@@ -302,7 +314,10 @@ fn ensure_fully_consumed(cursor: &Cursor<&[u8]>) -> io::Result<()> {
 /// `min_record_len` bytes fit in the bytes remaining, so a corrupt
 /// count becomes `InvalidData` (a miss) before it can size any
 /// allocation ([PIPELINE-INCREMENTAL-INTEGRITY]).
-fn read_record_count(cursor: &mut Cursor<&[u8]>, min_record_len: usize) -> io::Result<usize> {
+pub(super) fn read_record_count(
+    cursor: &mut Cursor<&[u8]>,
+    min_record_len: usize,
+) -> io::Result<usize> {
     let count = u64_to_usize(read_u64(&mut *cursor)?)?;
     ensure_remaining(cursor, count, min_record_len)?;
     Ok(count)
@@ -454,37 +469,4 @@ fn u64_to_usize(value: u64) -> io::Result<usize> {
 /// platform Rust supports — so this is a pure-widening helper.
 fn u32_to_usize(value: u32) -> usize {
     value as usize
-}
-
-/// Reads exactly `N` bytes out of the cursor.
-fn read_array<const N: usize>(cursor: &mut Cursor<&[u8]>) -> io::Result<[u8; N]> {
-    read_slice(cursor, N)?
-        .try_into()
-        .map_err(|_| invalid_data("cache record has the wrong fixed width"))
-}
-
-/// Borrows exactly `len` bytes from the cursor and advances it once.
-fn read_slice<'a>(cursor: &mut Cursor<&'a [u8]>, len: usize) -> io::Result<&'a [u8]> {
-    let start = usize::try_from(cursor.position())
-        .map_err(|_| invalid_data("cache cursor position exceeds this platform"))?;
-    let end = start
-        .checked_add(len)
-        .ok_or_else(|| invalid_data("cache record length overflows"))?;
-    let bytes = (*cursor.get_ref())
-        .get(start..end)
-        .ok_or_else(|| invalid_data("cache record exceeds the bytes remaining"))?;
-    let position = u64::try_from(end)
-        .map_err(|_| invalid_data("cache cursor position exceeds the blob format"))?;
-    cursor.set_position(position);
-    Ok(bytes)
-}
-
-/// Reads a little-endian `u32` out of the cursor.
-fn read_u32(cursor: &mut Cursor<&[u8]>) -> io::Result<u32> {
-    Ok(u32::from_le_bytes(read_array(cursor)?))
-}
-
-/// Reads a little-endian `u64` out of the cursor.
-fn read_u64(cursor: &mut Cursor<&[u8]>) -> io::Result<u64> {
-    Ok(u64::from_le_bytes(read_array(cursor)?))
 }

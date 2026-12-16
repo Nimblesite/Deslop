@@ -151,7 +151,7 @@ impl PipelineSession {
         let file_id = held.unwrap_or_else(|| self.registry.register(absolute.clone()));
         let config = self.pipeline_config_with_mode(embedding);
         let mut build_stats = CorpusBuildState::default();
-        let (cached, source, lines) = match parse_one_file(
+        let (cached, source) = match parse_one_file(
             file_id,
             &absolute,
             parser,
@@ -193,7 +193,7 @@ impl PipelineSession {
         );
         let ranges = collect_import_boilerplate_ranges(&cached.tree, language);
         self.replace_boilerplate_ranges(file_id, ranges);
-        let _prev_lines = self.analysed_lines.insert(file_id, lines);
+        let _previous = self.analysed.insert(file_id, cached.facts.clone());
         let path_key = super::store::relative_path_key(&absolute, &self.root);
         self.store.upsert(file_id, path_key, cached);
         let prev_source = self.sources.insert(file_id, source);
@@ -417,7 +417,7 @@ impl PipelineSession {
             removed_lang.zip(removed_source.as_deref()),
             None,
         );
-        let _removed_lines = self.analysed_lines.remove(&file_id);
+        let _removed_lines = self.analysed.remove(&file_id);
         self.boilerplate_ranges
             .retain(|range| range.file_id != file_id);
         self.reclaim_map_slack();
@@ -430,7 +430,7 @@ impl PipelineSession {
     fn reclaim_map_slack(&mut self) {
         crate::state::shrink_map_excess(&mut self.sources);
         crate::state::shrink_map_excess(&mut self.file_languages);
-        crate::state::shrink_map_excess(&mut self.analysed_lines);
+        crate::state::shrink_map_excess(&mut self.analysed);
         shrink_boilerplate_excess(&mut self.boilerplate_ranges);
     }
 

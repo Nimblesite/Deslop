@@ -208,8 +208,8 @@ fn assert_seeded_metrics(report: &Value, label: &str) {
             metric_field(report, "clusters_total").as_u64(),
             metric_field(report, "duplicated_files").as_u64(),
         ),
-        (Some(23), Some(14), Some(1), Some(2)),
-        "{label}: the three-file corpus measures 23 analysed / 14 duplicated \
+        (Some(21), Some(14), Some(1), Some(2)),
+        "{label}: the three-file corpus measures 21 analysed / 14 duplicated \
          LOC in 1 cluster across 2 files: {report}"
     );
     let rows = per_file_metrics(report);
@@ -224,7 +224,7 @@ fn assert_seeded_metrics(report: &Value, label: &str) {
         .as_f64()
         .unwrap_or(-1.0);
     assert!(
-        approx(reported, 100.0 * 14.0 / 23.0),
-        "{label}: duplication_percent must be 14/23 × 100, got {reported}: {report}"
+        approx(reported, 100.0 * 14.0 / 21.0),
+        "{label}: duplication_percent must be 14/21 × 100, got {reported}: {report}"
     );
 }

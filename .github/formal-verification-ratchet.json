@@ -238,9 +238,9 @@
     }
   ],
   "kani_file_hashes": {
-    "crates/deslop-index/src/copy_families/proofs.rs": "3f757d15ccb7c0ac9b7d030e69b74f686112c96c7a5784524a145fa1b815276c",
+    "crates/deslop-index/src/copy_families/proofs.rs": "659f7153e3716a0e6e9e8b058bbaab3da2e8dad5683e1108ec5b4df1e2ff2478",
     "crates/deslop-index/src/disjoint_sets.rs": "9d082cfce3f0636040056f324a993987b2e98482656f9d53bfd0fd1e99d80da7",
-    "crates/deslop-index/src/gate_math/proofs.rs": "e5d75141a7f70480ac8ef7a5f7cbbeb36a2106fd01b90ee7e591199faa971dc0",
+    "crates/deslop-index/src/gate_math/proofs.rs": "33586ba43310c13bff5dff176ce7da6f78d31ca054806fccde4db35044c1358f",
     "crates/deslop-index/src/live_invariants.rs": "22e9870b5123d84a63578a5cf06b9b601dba39535986a113555944eebdc194fa",
     "crates/deslop-index/src/posting_bucket.rs": "1fe49b9cc57fe70661b98416208e0d9fa4185584703224f8ffbe15301ea19352",
     "crates/deslop-index/src/recovery_index/proofs.rs": "acac4189636fc43939ec5604c6350d2a164ac032580f0c76646efa66d2bb9fc0",

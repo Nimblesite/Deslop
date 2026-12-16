@@ -74,29 +74,15 @@ suite("statusBar ([VSIX-STATUS-BAR] [VSIX-SCAN-STATE-ACCEPTANCE])", () => {
       store.setLifecycle({ kind: "ready" });
       assert.equal(bar.text, EXPECTED_READY_TEXT);
 
-      store.setLifecycle({ kind: "updating", changedFiles: THREE_CHANGED_FILES });
-      const threeFilesText = bar.text;
-      assert.equal(
-        threeFilesText,
-        `${EXPECTED_READY_TEXT}${EXPECTED_STATUS_BAR_UPDATING_THREE_FILES}`,
-      );
-      assertUpdateTextClean(threeFilesText);
-
-      store.setLifecycle({ kind: "updating", changedFiles: ONE_CHANGED_FILE });
-      const oneFileText = bar.text;
-      assert.equal(
-        oneFileText,
-        `${EXPECTED_READY_TEXT}${EXPECTED_STATUS_BAR_UPDATING_ONE_FILE}`,
-      );
-      assertUpdateTextClean(oneFileText);
-
-      store.setLifecycle({ kind: "updating", changedFiles: null });
-      const bareUpdateText = bar.text;
-      assert.equal(
-        bareUpdateText,
-        `${EXPECTED_READY_TEXT}${EXPECTED_STATUS_BAR_UPDATING_BARE}`,
-      );
-      assertUpdateTextClean(bareUpdateText);
+      for (const [changedFiles, suffix] of [
+        [THREE_CHANGED_FILES, EXPECTED_STATUS_BAR_UPDATING_THREE_FILES],
+        [ONE_CHANGED_FILE, EXPECTED_STATUS_BAR_UPDATING_ONE_FILE],
+        [null, EXPECTED_STATUS_BAR_UPDATING_BARE],
+      ] as const) {
+        store.setLifecycle({ kind: "updating", changedFiles });
+        assert.equal(bar.text, `${EXPECTED_READY_TEXT}${suffix}`);
+        assertUpdateTextClean(bar.text);
+      }
 
       store.setLifecycle({ kind: "failed", message: FAILED_MESSAGE });
       assert.equal(bar.text, EXPECTED_FAILED_TEXT);

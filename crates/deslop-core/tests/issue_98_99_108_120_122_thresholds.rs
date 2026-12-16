@@ -6,7 +6,7 @@
 //! proves the remaining convicted-noise cases at their render-stage boundary.
 
 use anyhow::Result;
-use common::ReportFixture;
+use common::report_fixture::ReportFixture;
 use deslop_core::cluster::Cluster;
 
 use crate::common;

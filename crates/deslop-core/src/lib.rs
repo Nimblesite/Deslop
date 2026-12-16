@@ -59,6 +59,7 @@ mod report_render;
 mod report_weight;
 mod shard;
 pub mod sibling;
+pub mod source_facts;
 pub mod state;
 pub mod tokens;
 pub mod version_contract;
@@ -86,8 +87,8 @@ pub use pipeline::{
 pub use report::{render_report, EmbeddingProvenance, Report, ReportInputs};
 pub use report_boilerplate::{ReportBoilerplateHint, ReportBoilerplateOccurrence};
 pub use report_metrics::{
-    compute_repo_metrics, count_analysed_lines, validate_threshold_percent, AnalysedLines,
-    MetricsInputs, RepoMetrics, ThresholdSource, ThresholdSummary,
+    compute_repo_metrics, validate_threshold_percent, AnalysedSources, MetricsInputs, RepoMetrics,
+    ThresholdSource, ThresholdSummary,
 };
 pub use version_contract::{
     json_version_line, plain_version_line, requests_version, version_contract_output, ComponentKind,

@@ -63,20 +63,13 @@ fn verbatim_copied_constants_still_surface() -> Result<()> {
          surface as duplication: {:#?}",
         clusters(&report)
     );
-    let spans_both_files = clusters(&report).iter().try_fold(false, |found, cluster| {
-        let paths = occurrence_paths(cluster);
-        let texts = occurrence_texts(&scan_root, cluster)?;
-        let touches_marker = texts
-            .iter()
-            .any(|text| text.contains("DESLOP_GENUINE_COPY_MARKER"));
-        let left = paths
-            .iter()
-            .any(|path| path.contains("feature_defaults.py"));
-        let right = paths
-            .iter()
-            .any(|path| path.contains("feature_defaults_copy.py"));
-        Ok::<bool, anyhow::Error>(found || (touches_marker && left && right))
-    })?;
+    let spans_both_files = clone_spans_both_files(
+        &report,
+        &scan_root,
+        "DESLOP_GENUINE_COPY_MARKER",
+        "feature_defaults.py",
+        "feature_defaults_copy.py",
+    )?;
     assert!(
         spans_both_files,
         "the surviving clone must span both copies of the constants module: {:#?}",

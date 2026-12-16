@@ -148,31 +148,11 @@ fn lossy_utf8_cache_key_must_not_collide_across_distinct_files() -> Result<()> {
     // An injective key can never let byte-distinct files share an entry:
     // the cold cached run must miss for both files. A single hit here IS
     // the collision — beta.rs served alpha.rs's tree.
-    let cold_stats = field(&cold, "cache_stats");
-    assert_eq!(
-        field(cold_stats, "hits").as_u64(),
-        Some(0),
-        "byte-distinct files shared a cache entry on the cold run: {cold}"
-    );
-    assert_eq!(
-        field(cold_stats, "misses").as_u64(),
-        Some(2),
-        "both files must miss the cold cache: {cold}"
-    );
+    assert_cache_stats(&cold, 0, 2, "byte-distinct files must miss the cold cache");
 
     // The warm run must hit for both files — proving the cached path is
     // genuinely exercised, not silently bypassed.
-    let warm_stats = field(&warm, "cache_stats");
-    assert_eq!(
-        field(warm_stats, "hits").as_u64(),
-        Some(2),
-        "both files must be served from cache on the warm run: {warm}"
-    );
-    assert_eq!(
-        field(warm_stats, "misses").as_u64(),
-        Some(0),
-        "warm run must not re-parse either file: {warm}"
-    );
+    assert_cache_stats(&warm, 2, 0, "both files must be served from the warm cache");
 
     // Ground truth: the clone starts on line 2 of both files, one byte
     // later in beta.rs than in alpha.rs.
@@ -204,4 +184,11 @@ fn lossy_utf8_cache_key_must_not_collide_across_distinct_files() -> Result<()> {
     }
 
     Ok(())
+}
+
+/// Asserts one run's cache hits and misses.
+fn assert_cache_stats(report: &Value, hits: u64, misses: u64, why: &str) {
+    let stats = field(report, "cache_stats");
+    let counted = ["hits", "misses"].map(|name| field(stats, name).as_u64());
+    assert_eq!(counted, [Some(hits), Some(misses)], "{why}: {report}");
 }

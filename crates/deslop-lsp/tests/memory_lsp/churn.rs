@@ -148,13 +148,14 @@ where
     Ok(grown)
 }
 
-/// Heap one scenario's rounds leave held, measured on a multi-thread
-/// runtime with the LSP's worker count while holding the measuring turn.
-fn growth_over<F>(round: F) -> Result<usize>
+/// Asserts the rounds of one scenario leave the heap where it was, measured
+/// on a multi-thread runtime while holding the measuring turn.
+fn assert_rounds_steady<F>(scenario: &str, round: F) -> Result<()>
 where
     F: for<'a> Fn(&'a Session, &'a Path, &'a mut i64) -> RoundFuture<'a>,
 {
-    run_measured(heap_growth(round))
+    assert_steady(run_measured(heap_growth(round))?, scenario);
+    Ok(())
 }
 
 /// Runs `scenario` on a multi-thread runtime with the LSP's worker count
@@ -285,13 +286,10 @@ async fn buffer_round(session: &Session, root: &Path, next_id: &mut i64) -> Resu
 #[test]
 fn range_edited_unsaved_buffers_and_request_surface_return_the_heap_to_where_it_was() -> Result<()>
 {
-    let grown =
-        growth_over(|session, root, next_id| Box::pin(buffer_round(session, root, next_id)))?;
-    assert_steady(
-        grown,
+    assert_rounds_steady(
         "range-edit and discard padded unsaved buffers, then read every surface",
-    );
-    Ok(())
+        |session, root, next_id| Box::pin(buffer_round(session, root, next_id)),
+    )
 }
 
 /// Worker threads of each round's runtime.
@@ -318,10 +316,10 @@ async fn settings_round(session: &Session, root: &Path, next_id: &mut i64) -> Re
 /// payloads may accumulate across updates.
 #[test]
 fn diagnostic_settings_toggles_return_the_heap_to_where_it_was() -> Result<()> {
-    let grown =
-        growth_over(|session, root, next_id| Box::pin(settings_round(session, root, next_id)))?;
-    assert_steady(grown, "toggle, malform and disable diagnostic settings");
-    Ok(())
+    assert_rounds_steady(
+        "toggle, malform and disable diagnostic settings",
+        |session, root, next_id| Box::pin(settings_round(session, root, next_id)),
+    )
 }
 
 /// Opens `text` at `path`, replaces the whole buffer by `replacement`, and
@@ -370,11 +368,8 @@ async fn inadmissible_round(session: &Session, root: &Path, next_id: &mut i64) -
 /// refused before its text is kept, leaves nothing at all.
 #[test]
 fn inadmissible_opens_return_the_heap_to_where_it_was() -> Result<()> {
-    let grown =
-        growth_over(|session, root, next_id| Box::pin(inadmissible_round(session, root, next_id)))?;
-    assert_steady(
-        grown,
+    assert_rounds_steady(
         "open, edit, close and delete unsupported and out-of-workspace files",
-    );
-    Ok(())
+        |session, root, next_id| Box::pin(inadmissible_round(session, root, next_id)),
+    )
 }

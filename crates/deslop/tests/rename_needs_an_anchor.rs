@@ -119,21 +119,6 @@ fn render() -> Result<Value> {
     run_report(&fixture(FIXTURE), MIN_NODES)
 }
 
-/// Every visible cluster as `id [mass] files`.
-fn published(report: &Value) -> Vec<String> {
-    clusters(report)
-        .iter()
-        .map(|cluster| {
-            format!(
-                "{id} [mass={mass}] {files:?}",
-                id = cluster_id(cluster),
-                mass = field(cluster, "mass").as_u64().unwrap_or(0),
-                files = occurrence_files(cluster),
-            )
-        })
-        .collect()
-}
-
 /// One occurrence's `(path, start_line, end_line)`, sorted so the list
 /// compares against the authored spans regardless of report order.
 fn occurrence_spans(cluster: &Value) -> Vec<(String, u64, u64)> {
@@ -188,7 +173,7 @@ fn sibling_accessors_publish_as_one_family_without_a_pair_claim() -> Result<()> 
         Some(FIXTURE_FILE_COUNT),
         "every fixture file must reach the pipeline before any verdict about \
          the family means anything: {published:#?}",
-        published = published(&report),
+        published = published_with_mass(&report),
     );
     let scan_root = fixture(FIXTURE);
     let control = expect_cluster_spanning(&report, &CONTROL_FILES)?;
@@ -198,7 +183,7 @@ fn sibling_accessors_publish_as_one_family_without_a_pair_claim() -> Result<()> 
         has_verbatim_pair(&scan_root, control)?,
         "the byte-identical control must still be published as duplication in \
          this very run: {published:#?}",
-        published = published(&report),
+        published = published_with_mass(&report),
     );
     let family = expect_cluster_spanning(&report, &FAMILY_FILES)?;
     assert_no_pair_surface_on_cluster(family, "rename-needs-an-anchor family");
@@ -207,7 +192,7 @@ fn sibling_accessors_publish_as_one_family_without_a_pair_claim() -> Result<()> 
         occurrence_spans(family).len(),
         FAMILY_METHOD_SPANS.len(),
         "the family is seven sibling methods: {published:#?}",
-        published = published(&report),
+        published = published_with_mass(&report),
     );
     Ok(())
 }
@@ -226,7 +211,7 @@ fn a_rename_is_never_proven_without_an_anchor_outside_it() -> Result<()> {
         expected_spans(&FAMILY_METHOD_SPANS),
         "[FUSED-CONTENT-GATE-INTERIOR] the family publishes as the seven whole \
          accessors, each judged with its endpoint inside the window: {published:#?}",
-        published = published(&report),
+        published = published_with_mass(&report),
     );
     assert_eq!(
         field(family, "canonical_node_count").as_u64(),
@@ -248,7 +233,7 @@ fn a_published_accessor_window_contains_the_endpoint_it_calls() -> Result<()> {
         spans.len(),
         FAMILY_METHOD_SPANS.len(),
         "every accessor is an occurrence: {published:#?}",
-        published = published(&report),
+        published = published_with_mass(&report),
     );
     for (path, start_line, end_line) in spans {
         assert!(
@@ -261,7 +246,7 @@ fn a_published_accessor_window_contains_the_endpoint_it_calls() -> Result<()> {
              these methods. A duplication claim measured over the evidence-free \
              remainder of a body is a claim about the scaffolding, not the code: \
              {published:#?}",
-            published = published(&report),
+            published = published_with_mass(&report),
         );
     }
     Ok(())
@@ -278,7 +263,7 @@ fn the_accessor_family_outranks_the_real_clone_by_mass() -> Result<()> {
         ranked.len(),
         PUBLISHED_CLUSTER_COUNT,
         "the family, the class prefix, and the control — nothing else: {published:#?}",
-        published = published(&report),
+        published = published_with_mass(&report),
     );
     let family = expect_cluster_spanning(&report, &FAMILY_FILES)?;
     let control = expect_cluster_spanning(&report, &CONTROL_FILES)?;
@@ -303,7 +288,7 @@ fn the_accessor_family_outranks_the_real_clone_by_mass() -> Result<()> {
         family_mass > control_mass,
         "[RANK-MASS-SUM] the family ({family_mass}) out-weighs the control \
          ({control_mass}): {published:#?}",
-        published = published(&report),
+        published = published_with_mass(&report),
     );
     let class_prefix = ranked
         .iter()
@@ -313,14 +298,14 @@ fn the_accessor_family_outranks_the_real_clone_by_mass() -> Result<()> {
         occurrence_spans(class_prefix),
         expected_spans(&CLASS_PREFIX_SPANS),
         "the shared class prefix is the second-heaviest duplication: {published:#?}",
-        published = published(&report),
+        published = published_with_mass(&report),
     );
     let class_prefix_mass = field(class_prefix, "mass").as_u64().unwrap_or(0);
     assert!(
         family_mass > class_prefix_mass && class_prefix_mass > control_mass,
         "masses descend with rank ({family_mass} > {class_prefix_mass} > {control_mass}): \
          {published:#?}",
-        published = published(&report),
+        published = published_with_mass(&report),
     );
     Ok(())
 }

@@ -68,13 +68,13 @@ Curated recall uses the same published-clone classification rule as the independ
 `must_find` lists duplicates a human confirmed byte-for-byte, each with the `diff` that proved it. Two check ids judge it:
 
 - `recall` — some cluster spans every path in the entry. Anything less is a false negative on code known to be duplicated.
-- `recall_quality` — every curated byte-identical endpoint relation is classified `identical`, every curated occurrence is shown in the same component, and that component is within the entry's optional `max_rank` ceiling.
+- `recall_quality` — the cluster spanning the entry is within the entry's optional `max_rank` ceiling. An entry without a ceiling is not judged here.
 
-`recall` alone used to be the whole assertion. A 137-line byte-identical pair that compared as `loosely_similar`, hid one of its two occurrences and landed in a component ranked #900 satisfied it completely. The byte-identical case is the easier proof and must not hold the weaker contract. `identical` is the only classification a byte-identical pair may reach; that classification is asserted on the exact curated endpoints, never on their closure component. `max_rank` is optional per entry, because only the entries a human ranked get a rank assertion — ranking is the product, and a finding a user never scrolls to is a finding they do not get.
+Neither check judges how the pair is classified. A byte-identical pair that the report calls loosely similar passes both, because the report carries no record of an individual pair. That gap is open (gh #488). `max_rank` is optional per entry, because only the entries a human ranked get a rank assertion — ranking is the product, and a finding a user never scrolls to is a finding they do not get.
 
 **An empty `must_find` asserts nothing, and the suite says so out loud** — such a run prints `ACCURACY UNASSERTED` and has proven only that the scan fit its budget. A green corpus test is not evidence of accuracy unless the repository has curated entries. An entry that lists no files fails rather than passing vacuously.
 
-`must_find_type2` is the same contract for renames: each human-verified pair carries `verified`, `why`, `files`, and `min_nodes`. The entry passes only when that exact pair is admitted with the required structural and content evidence, both curated occurrences are visible in the same closure component, and the reported extent reaches the node floor. Assertions read the pair record for evidence and the cluster record for visibility, extent, and mass; they never read pair scores from a cluster.
+`must_find_type2` is the same contract for renames: each human-verified pair carries `verified`, `why`, `files`, and `min_nodes`. The entry passes only when one shown cluster spans every file in it and the widest such cluster has at least `min_nodes` canonical nodes. The pair's classification and content evidence are not judged (gh #488).
 
 `must_find_type2_status` states the curation position in words and must not contradict the list. Because an empty list silently asserts nothing, the manifests are themselves under test: curated Type-2 ground truth must exist in at least two languages, and every entry must name at least two distinct files with its human evidence and its `min_nodes` extent attached.
 

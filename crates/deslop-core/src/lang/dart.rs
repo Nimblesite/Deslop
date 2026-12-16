@@ -26,8 +26,8 @@
 use crate::{
     lang::{
         merge_emit::{
-            binds_name, declared_type_in, declared_type_when, emit_merge_above_line, plain_call,
-            BraceStyle, HelperDialect, ParameterStyle,
+            binds_name, declared_type_in, declared_type_when, emit_merge_above_line, HelperDialect,
+            ParameterStyle,
         },
         LanguageSpec, MergeSupport, RefactorTables, SpecParser,
     },
@@ -207,11 +207,9 @@ fn emit_merge(request: &MergeEmitRequest<'_, '_>) -> Option<MergeEmitOutcome> {
 
 /// How Dart spells a merged helper: a lowerCamel top-level `void`
 /// function whose parameters are `Type name`.
-const MERGE_DIALECT: HelperDialect = HelperDialect {
-    name_prefix: "mergedFromCluster_",
-    indent_step: INDENT_STEP,
-    brace: BraceStyle::SameLine,
-    parameter: ParameterStyle::TypeThenName,
-    declaration_prefix: "void ",
-    call: plain_call,
-};
+const MERGE_DIALECT: HelperDialect = HelperDialect::same_line(
+    "mergedFromCluster_",
+    INDENT_STEP,
+    ParameterStyle::TypeThenName,
+    "void ",
+);

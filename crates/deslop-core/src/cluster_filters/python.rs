@@ -22,7 +22,9 @@ use super::{
     is_multi_member_language_cluster, language_cluster_shapes, node_contains_kind,
     node_intersects_range,
     node_search::KindSearch,
-    parse_for, spans_multiple_files, trimmed_snippet_range, Snippet,
+    parse_for,
+    python_dict_assert::{call_wraps_one_value, is_docstring_statement},
+    spans_multiple_files, trimmed_snippet_range, Snippet,
 };
 use crate::{
     ast::{named_children, ByteRange},
@@ -57,10 +59,53 @@ fn is_pytest_fixture_snippet(snippet: &Snippet<'_>) -> bool {
     let Some(range) = trimmed_snippet_range(snippet) else {
         return false;
     };
-    let Some(function) = enclosing_python_function(tree.root_node(), range) else {
-        return false;
-    };
-    python_function_has_fixture_decorator(function, snippet.source)
+    match enclosing_python_function(tree.root_node(), range) {
+        Some(function) => python_function_has_fixture_decorator(function, snippet.source),
+        None => range_holds_only_fixtures(tree.root_node(), range, snippet.source),
+    }
+}
+
+/// True when a range wider than one function covers whole definitions and
+/// every one of them is fixture scaffolding: a run of fixtures, or a test
+/// class that groups nothing but fixtures. Grouping adds no logic.
+fn range_holds_only_fixtures(root: Node<'_>, range: ByteRange, source: &[u8]) -> bool {
+    enclosing_kind(root, range, &["module", "block"])
+        .is_some_and(|container| every_definition_is_fixture(container, range, source))
+}
+
+/// True when `container` holds at least one definition inside `range` and
+/// each is a fixture, a class of fixtures, or the docstring above them.
+fn every_definition_is_fixture(container: Node<'_>, range: ByteRange, source: &[u8]) -> bool {
+    let mut definitions = named_children(container)
+        .into_iter()
+        .filter(|child| node_intersects_range(*child, range))
+        .filter(|child| child.kind() != "comment" && !is_docstring_statement(*child))
+        .peekable();
+    definitions.peek().is_some()
+        && definitions.all(|definition| is_fixture_definition(definition, source))
+}
+
+/// True for a decorated fixture function, or an undecorated class whose
+/// body is nothing but them.
+fn is_fixture_definition(definition: Node<'_>, source: &[u8]) -> bool {
+    match definition.kind() {
+        "decorated_definition" => named_children(definition)
+            .into_iter()
+            .find(|child| child.kind() == "function_definition")
+            .is_some_and(|function| python_function_has_fixture_decorator(function, source)),
+        "class_definition" => definition
+            .child_by_field_name("body")
+            .is_some_and(|body| every_definition_is_fixture(body, node_range(body), source)),
+        _ => false,
+    }
+}
+
+/// The byte range `node` covers.
+fn node_range(node: Node<'_>) -> ByteRange {
+    ByteRange {
+        start: node.start_byte(),
+        end: node.end_byte(),
+    }
 }
 
 /// Finds the Python function containing a reported range, including the
@@ -194,6 +239,9 @@ fn test_dict_literal_shape(snippet: &Snippet<'_>) -> Option<DictLiteralShape> {
     if !python_function_name_starts_with(function, snippet.source, b"test_") {
         return None;
     }
+    if range_asserts_computed_value(root, range) {
+        return None;
+    }
     let dict = sole_dictionary_in_range(root, range)?;
     let keys = dict_literal_top_level_keys(dict, snippet.source);
     if keys.is_empty() {
@@ -203,6 +251,32 @@ fn test_dict_literal_shape(snippet: &Snippet<'_>) -> Option<DictLiteralShape> {
         file_id: snippet.file_id,
         keys,
     })
+}
+
+/// True when an assertion the range touches compares against a value the
+/// test computes: `== reconcile_amount(...)` is logic beside the payload,
+/// so the payload's differing keys cannot excuse the copy.
+fn range_asserts_computed_value(root: Node<'_>, range: ByteRange) -> bool {
+    KindSearch::intersecting(range, |kind| kind == "assert_statement")
+        .nodes(root)
+        .into_iter()
+        .filter_map(|assertion| assertion.named_child(0))
+        .filter(|subject| subject.kind() == "comparison_operator")
+        .any(|comparison| {
+            named_children(comparison)
+                .into_iter()
+                .skip(1)
+                .any(holds_computing_call)
+        })
+}
+
+/// True when some call in `operand` works its value out of several inputs.
+fn holds_computing_call(operand: Node<'_>) -> bool {
+    KindSearch::enclosed(node_range(operand), |kind| kind == "call")
+        .with_nested_hits()
+        .nodes(operand)
+        .into_iter()
+        .any(|call| !call_wraps_one_value(call))
 }
 
 /// Returns the single outer `dictionary` node fully enclosed by `range`,

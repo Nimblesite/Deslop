@@ -14,7 +14,7 @@
 //! anchor; LSH-only matches with `structural ≈ 0` belong in
 //! `loosely_similar`, not `nearly_identical`.
 
-use std::{collections::BTreeSet, fs, path::Path};
+use std::{fs, path::Path};
 
 use anyhow::{Context, Result};
 
@@ -22,23 +22,6 @@ use crate::common::{
     signals::{assert_no_pair_surface_on_cluster, has_verbatim_pair},
     *,
 };
-
-fn cluster_paths(cluster: &serde_json::Value) -> BTreeSet<String> {
-    cluster
-        .get("occurrences")
-        .and_then(serde_json::Value::as_array)
-        .map_or_default(|occurrences| {
-            occurrences
-                .iter()
-                .filter_map(|occurrence| {
-                    occurrence
-                        .get("path")
-                        .and_then(serde_json::Value::as_str)
-                        .map(str::to_owned)
-                })
-                .collect()
-        })
-}
 
 fn occurrence_slices(cluster: &serde_json::Value, scan_root: &Path) -> Result<Vec<Vec<u8>>> {
     let Some(occurrences) = cluster
@@ -105,7 +88,7 @@ fn identical_clusters_with_different_source(
             offenders.push(format!(
                 "cluster {} spans {:?}: byte-proven={byte_proven} but slices                  {}",
                 cluster_id(cluster),
-                cluster_paths(cluster),
+                occurrence_path_set(cluster),
                 if non_identical_source_slices(&slices) {
                     "differ"
                 } else {
@@ -140,10 +123,13 @@ fn unrelated_csharp_xunit_classes_are_never_nearly_identical() -> Result<()> {
     // every visible cluster's occurrences live inside one file.
     let cross_file: Vec<String> = clusters
         .iter()
-        .filter(|cluster| cluster_paths(cluster).len() >= 2)
+        .filter(|cluster| occurrence_path_set(cluster).len() >= 2)
         .map(|cluster| {
             let id = cluster_id(cluster);
-            let paths: Vec<String> = cluster_paths(cluster).into_iter().collect();
+            let paths: Vec<String> = occurrence_path_set(cluster)
+                .into_iter()
+                .map(str::to_owned)
+                .collect();
             format!("cluster {id} spans {paths:?}")
         })
         .collect();

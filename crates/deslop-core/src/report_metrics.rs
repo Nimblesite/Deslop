@@ -4,8 +4,9 @@
 //! Computed deterministically from the same cluster set the rendered
 //! [`crate::report::Report`] carries. Hidden occurrences
 //! ([EXCLUSION-CONFIG] `report_hide`, [EXCLUSION-GENERATED-BANNER]) are
-//! excluded from the numerator so a noisy generated-code tier cannot
-//! inflate the metric.
+//! excluded from both halves of every percentage, and both halves count
+//! code lines only ([METRICS-CODE-LINES]), so neither generated code nor
+//! comments can move the figure.
 
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
@@ -24,8 +25,8 @@ use crate::{
     buckets::{TotalInclude, DEFAULT_TOTAL_INCLUDES},
     cluster::Cluster,
     diff_scope::DiffScope,
-    report_location::count_newlines,
     report_render::{relative_to_scan_root, LineIndex, LineIndices},
+    source_facts::SourceFacts,
     state::{FileId, FileRegistry},
 };
 
@@ -91,11 +92,9 @@ impl ThresholdSummary {
     }
 }
 
-/// Per-file analysed-line counts captured at file-read time on the
-/// pipeline's only I/O pass. Keyed by [`FileId`] so updates from
-/// [`crate::pipeline::PipelineSession`] can replace a single file
-/// without re-scanning the corpus.
-pub type AnalysedLines = HashMap<FileId, u64>;
+/// What each analysed file's parse learned, keyed by [`FileId`] so a live
+/// edit replaces one file without a rescan.
+pub type AnalysedSources = HashMap<FileId, SourceFacts>;
 
 /// Inputs to [`compute_repo_metrics`]. Bundled because the call site
 /// already threads every one of them through the renderer; adding a
@@ -115,13 +114,12 @@ pub struct MetricsInputs<'a> {
     /// File registry used to resolve `FileId → absolute path`.
     pub registry: &'a FileRegistry,
     /// The files whose occurrences the report hides — decided once,
-    /// where the occurrence rows are built ([EXCLUSION-CONFIG]
-    /// `report_hide`, [EXCLUSION-GENERATED-BANNER]). Their lines are
-    /// excluded from the numerator.
+    /// for the occurrence rows and the metrics alike ([EXCLUSION-CONFIG]
+    /// `report_hide`, [EXCLUSION-GENERATED-BANNER]). Their lines are in
+    /// neither half of any percentage.
     pub hidden_files: &'a HashSet<FileId>,
-    /// Per-file analysed-line counts accumulated during the corpus
-    /// read-pass.
-    pub analysed_lines: &'a AnalysedLines,
+    /// The code lines of every analysed file, hidden ones included.
+    pub analysed: &'a AnalysedSources,
     /// Scan root every `per_file` path is rendered relative to, so the
     /// metrics rows carry the same path form as occurrence rows
     /// .
@@ -137,13 +135,27 @@ pub struct MetricsInputs<'a> {
     pub total_include: &'a TotalInclude,
 }
 
+impl MetricsInputs<'_> {
+    /// The files both halves of every percentage are measured over: each
+    /// analysed file the report does not hide ([METRICS-CODE-LINES]).
+    fn measured(&self) -> impl Iterator<Item = (FileId, &SourceFacts)> {
+        self.analysed
+            .iter()
+            .filter(|(file_id, _)| !self.hidden_files.contains(file_id))
+            .map(|(file_id, facts)| (*file_id, facts))
+    }
+}
+
 /// Computes [`RepoMetrics`] for a finished analysis pass. The returned
 /// struct carries `threshold = ThresholdSummary::none()` — the CLI
 /// resolves the threshold layer afterwards and overwrites
 /// `metrics.threshold` in place.
 #[must_use]
 pub fn compute_repo_metrics(inputs: &MetricsInputs<'_>) -> RepoMetrics {
-    let analysed_loc: u64 = inputs.analysed_lines.values().copied().sum();
+    let analysed_loc: u64 = inputs
+        .measured()
+        .map(|(_, facts)| facts.code_lines.count())
+        .sum();
     // One line-set bucket per clone kind ([METRICS-TOTAL-INCLUDE]): the
     // total unions the included kinds' buckets, the per-kind rows read
     // their own, and an excluded kind's lines never reach the total's
@@ -271,7 +283,13 @@ fn diff_metrics(
     inputs: &MetricsInputs<'_>,
     scope: &DiffScope,
 ) -> DiffMetrics {
-    let added_loc = scope.added_line_total();
+    let added_loc: u64 = inputs
+        .measured()
+        .filter_map(|(file_id, facts)| {
+            let path = relative_to_scan_root(inputs.registry.path(file_id)?, inputs.scan_root);
+            Some(scope.added_code_lines(&path, &facts.code_lines))
+        })
+        .sum();
     let duplicated_added_loc: u64 = per_file_lines
         .iter()
         .filter_map(|(file_id, lines)| {
@@ -289,19 +307,16 @@ fn diff_metrics(
 }
 
 /// Builds the per-file duplication breakdown ([METRICS-REPO]
-/// `RepoMetrics.per_file`). The universe is every analysed file unioned
-/// with every file carrying duplicated lines, so clean files keep exact
-/// percentage denominators. Sorted worst-first by percentage, path
+/// `RepoMetrics.per_file`): one row per measured file, clean ones
+/// included, so percentage denominators stay exact. Sorted worst-first by percentage, path
 /// tiebreaker, so the wire order is deterministic.
 fn per_file_metrics(
     per_file_lines: &HashMap<FileId, BTreeSet<u64>>,
     inputs: &MetricsInputs<'_>,
 ) -> Vec<FileMetric> {
-    let mut universe: HashSet<FileId> = inputs.analysed_lines.keys().copied().collect();
-    universe.extend(per_file_lines.keys().copied());
-    let mut rows: Vec<FileMetric> = universe
-        .into_iter()
-        .filter_map(|file_id| file_metric(file_id, per_file_lines, inputs))
+    let mut rows: Vec<FileMetric> = inputs
+        .measured()
+        .filter_map(|(file_id, facts)| file_metric(file_id, facts, per_file_lines, inputs))
         .collect();
     sort_worst_first(&mut rows);
     rows
@@ -312,11 +327,12 @@ fn per_file_metrics(
 /// file path — a metric row with no location is useless to consumers.
 fn file_metric(
     file_id: FileId,
+    facts: &SourceFacts,
     per_file_lines: &HashMap<FileId, BTreeSet<u64>>,
     inputs: &MetricsInputs<'_>,
 ) -> Option<FileMetric> {
     let path = relative_to_scan_root(inputs.registry.path(file_id)?, inputs.scan_root);
-    let analysed_loc = inputs.analysed_lines.get(&file_id).copied().unwrap_or(0);
+    let analysed_loc = facts.code_lines.count();
     let duplicated_loc = per_file_lines
         .get(&file_id)
         .map_or(0, |lines| u64::try_from(lines.len()).unwrap_or(u64::MAX));
@@ -342,9 +358,10 @@ pub(crate) fn fold_cluster_lines(
     }
 }
 
-/// Adds the line range covered by `member` to `per_file_lines` unless
-/// the file is `report_hide`-suppressed or its source bytes are
-/// unavailable.
+/// Adds the code lines `member` covers to `per_file_lines` unless the
+/// file is hidden or its source bytes are unavailable. Comments and
+/// blanks inside the range count no more than those outside it
+/// ([METRICS-CODE-LINES]).
 fn add_member_lines(
     member: &crate::fingerprint::Fingerprint,
     inputs: &MetricsInputs<'_>,
@@ -356,12 +373,13 @@ fn add_member_lines(
     let Some(line_index) = inputs.line_indices.get(&member.file_id) else {
         return;
     };
+    let Some(facts) = inputs.analysed.get(&member.file_id) else {
+        return;
+    };
     let entry = per_file_lines.entry(member.file_id).or_default();
     let (start_line, end_line) =
         byte_range_to_line_range(line_index, member.byte_range.start, member.byte_range.end);
-    for line in start_line..=end_line {
-        let _inserted = entry.insert(line);
-    }
+    entry.extend((start_line..=end_line).filter(|line| facts.code_lines.contains(*line)));
 }
 
 /// Converts a half-open `[start, end)` byte range into a closed
@@ -376,24 +394,9 @@ fn byte_range_to_line_range(index: &LineIndex, start: usize, end: usize) -> (u64
     (start_line, end_line)
 }
 
-/// Counts physical lines in `source`: one per `\n` plus one for a
-/// trailing partial line. Empty input contributes zero.
-#[must_use]
-pub fn count_analysed_lines(source: &[u8]) -> u64 {
-    if source.is_empty() {
-        return 0;
-    }
-    let trailing: u64 = u64::from(!source.ends_with(b"\n"));
-    count_newlines(source).saturating_add(trailing)
-}
-
-/// Counts the number of `\n` bytes in `bytes`. Phrased as a manual
-/// loop to sidestep the `naive_bytecount` clippy lint — without
-/// pulling in the `bytecount` crate for a value the analysis never
-/// reads in a hot loop.
 /// `100 * num / denom`, clamped into `[0, 100]`. Returns `0.0` when
 /// `denom == 0`. The `u64 -> u32 -> f64` reduction is safe because
-/// both inputs are physical line counts — real repos never reach
+/// both inputs are line counts — real repos never reach
 /// 2^32 lines, and we clamp before casting so the `as f64` step never
 /// loses precision in the reachable range.
 pub(crate) fn percent(num: u64, denom: u64) -> f64 {

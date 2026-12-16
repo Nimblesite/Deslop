@@ -13,6 +13,8 @@ mod verify;
 
 use std::{collections::BTreeMap, path::PathBuf};
 
+use crate::source_facts::CodeLines;
+
 pub use parser::{
     parse_unified_diff, FileCopy, FilePatch, Hunk, HunkLine, HunkLineKind, ParsedDiff,
 };
@@ -55,8 +57,16 @@ impl DiffScope {
         *spans = merge_into_spans(&all);
     }
 
-    /// Total added lines across every file in the scope
+    /// How many of `path`'s code lines the diff added
     /// ([METRICS-DIFF-SCOPE] `added_loc`).
+    pub(crate) fn added_code_lines(&self, path: &std::path::Path, code: &CodeLines) -> u64 {
+        let spans = self.files.get(path).into_iter().flatten();
+        let added = spans.flat_map(|span| span.start..=span.end);
+        u64::try_from(added.filter(|line| code.contains(*line)).count()).unwrap_or(u64::MAX)
+    }
+
+    /// Total added lines across every file in the scope, comments and
+    /// blanks included: what the ingested diff itself holds.
     #[must_use]
     pub fn added_line_total(&self) -> u64 {
         self.files

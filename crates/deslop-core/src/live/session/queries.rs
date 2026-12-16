@@ -8,7 +8,7 @@ use super::{
         errors::LiveError,
         session_helpers::{
             cluster_overlaps_range, cluster_touches_path, collapse_overlapping_clusters_for_range,
-            earliest_byte_for_path, not_listed_by, parse_and_hash_snippet, truncate,
+            earliest_byte_for_path, snippet_parts, truncate,
         },
         wire::{
             AnalysisPass, AnalysisState, FileReport, FindSimilarInput, FindSimilarRequest,
@@ -152,8 +152,8 @@ impl AnalysisSession {
         max_results: Option<usize>,
     ) -> Result<FindSimilarResult, LiveError> {
         let parser = self.parser_for_language(language)?;
-        let snippet_hashes = parse_and_hash_snippet(parser, snippet, self.min_nodes)?;
-        if snippet_hashes.is_empty() {
+        let parts = snippet_parts(parser, snippet, self.min_nodes)?;
+        if parts.is_empty() {
             return Ok(FindSimilarResult {
                 clusters: Vec::new(),
                 existing: Vec::new(),
@@ -161,10 +161,11 @@ impl AnalysisSession {
                 total_occurrences: 0,
             });
         }
-        let mut clusters = self.clusters_at_subtree_hashes(&snippet_hashes);
+        let hashes: Vec<[u8; 32]> = parts.iter().map(|part| part.hash).collect();
+        let mut clusters = self.clusters_at_subtree_hashes(&hashes);
         truncate(&mut clusters, max_results);
         let existing = self.pipeline.as_ref().map_or_else(Vec::new, |pipeline| {
-            not_listed_by(pipeline.existing_occurrences(&snippet_hashes), &clusters)
+            pipeline.existing_copies(&parts, &clusters)
         });
         let total_occurrences: usize = clusters.iter().map(crate::report::occurrence_count).sum();
         Ok(FindSimilarResult {

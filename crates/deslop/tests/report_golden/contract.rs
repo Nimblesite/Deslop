@@ -316,6 +316,11 @@ fn require_u64(value: &Value, name: &str, owner: &str) -> Result<u64> {
         .with_context(|| format!("{owner} is missing {name}: {value}"))
 }
 
+/// [METRICS-CODE-LINES] Row 5 of each of the five files is blank and lies
+/// inside that file's one reported span, so the spans cover it and the
+/// figures do not count it.
+const BLANK_ROWS_INSIDE_SPANS: u64 = 5;
+
 /// Repo metrics must be transparent arithmetic over the cluster list:
 /// duplicated LOC recomputed from the visible occurrence spans, the
 /// percentage recomputed from the two LOC totals, per-file rows summing
@@ -333,9 +338,9 @@ fn assert_metrics_arithmetic(golden: &Value) -> Result<()> {
         "duplicated LOC can never exceed analysed LOC: {golden}"
     );
     assert_eq!(
-        duplicated,
+        duplicated.saturating_add(BLANK_ROWS_INSIDE_SPANS),
         visible_duplicated_loc(golden),
-        "metrics.duplicated_loc must equal the line set covered by visible occurrences: {golden}"
+        "metrics.duplicated_loc must equal the code lines covered by visible occurrences: {golden}"
     );
     let percent = metric_field(golden, "duplication_percent")
         .as_f64()

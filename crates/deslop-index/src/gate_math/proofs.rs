@@ -17,6 +17,21 @@ const MASK_BOUND: u8 = 64;
 /// Maximum byte length verified exhaustively over `{a, b, \n}` for `literal_text`.
 const LITERAL_MAX_LEN: usize = 9;
 
+/// Fills the first `len` bytes of `buf` with symbolic text over `{a, b, \n}`.
+fn fill_symbolic(buf: &mut [u8; LITERAL_MAX_LEN], len: usize) {
+    for (idx, slot) in buf.iter_mut().enumerate() {
+        if idx < len {
+            let code: u8 = kani::any();
+            kani::assume(code < 3);
+            *slot = match code {
+                0 => b'a',
+                1 => b'b',
+                _ => NEWLINE,
+            };
+        }
+    }
+}
+
 /// [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND] For all `m <= P <= 64` and
 /// `d <= m`, `agreement_ratio(m - d, m) >= 0.70` implies
 /// `d <= max_disagreements(P, 0.70)`, and `max_disagreements(P, 0.70)` is tight.
@@ -79,28 +94,8 @@ fn literal_keys_sound_for_real_literal_text() {
     let left_len: usize = kani::any();
     let right_len: usize = kani::any();
     kani::assume(left_len <= LITERAL_MAX_LEN && right_len <= LITERAL_MAX_LEN);
-    for (idx, slot) in left_buf.iter_mut().enumerate() {
-        if idx < left_len {
-            let code: u8 = kani::any();
-            kani::assume(code < 3);
-            *slot = match code {
-                0 => b'a',
-                1 => b'b',
-                _ => NEWLINE,
-            };
-        }
-    }
-    for (idx, slot) in right_buf.iter_mut().enumerate() {
-        if idx < right_len {
-            let code: u8 = kani::any();
-            kani::assume(code < 3);
-            *slot = match code {
-                0 => b'a',
-                1 => b'b',
-                _ => NEWLINE,
-            };
-        }
-    }
+    fill_symbolic(&mut left_buf, left_len);
+    fill_symbolic(&mut right_buf, right_len);
     let left = left_buf.get(..left_len).unwrap_or(&[]);
     let right = right_buf.get(..right_len).unwrap_or(&[]);
     let verdict = literal_text(left, right, SUPPORT_FLOOR);
@@ -164,7 +159,7 @@ fn prefix_shingle_count_sound() {
     let left = b1.get(..l1).unwrap_or(&[]);
     let right = b2.get(..l2).unwrap_or(&[]);
     if shingles_clear_floor(left, right, SUPPORT_FLOOR) {
-        let shared = super::sorted_u64_intersection_count(left, right);
+        let shared = super::sorted_intersection_count(left, right);
         let need_l = min_jaccard_overlap(l1, SUPPORT_FLOOR);
         let need_r = min_jaccard_overlap(l2, SUPPORT_FLOOR);
         assert!(need_l >= 1 && need_r >= 1);

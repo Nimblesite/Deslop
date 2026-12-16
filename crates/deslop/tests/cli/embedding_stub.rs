@@ -37,6 +37,30 @@ fn run_ollama_pass(
     Ok(())
 }
 
+/// Scans `fixture_name` against a mock Ollama under `mode` and asserts the
+/// report records the provider; returns the outputs and the JSON text.
+fn mock_ollama_report(
+    fixture_name: &str,
+    mode: &str,
+) -> Result<(tempfile::TempDir, RunOutputs, String)> {
+    let server = MockOllama::spawn()?;
+    let (tmp, scan_root) = seeded_fixture_root(fixture_name)?;
+    let out = outputs_under(tmp.path());
+    run_ollama_pass(
+        &scan_root,
+        &tmp.path().join("report"),
+        mode,
+        server.endpoint(),
+    )?;
+    let json = fs::read_to_string(&out.json)?;
+    assert_contains(
+        &json,
+        "\"provider_id\": \"ollama\"",
+        &format!("{mode} mode must record the provider"),
+    );
+    Ok((tmp, out, json))
+}
+
 /// Runs the CLI with `args` against the `csharp-small` fixture and
 /// asserts it exits non-zero with `expected` on stderr. Shared by the
 /// argument/provider rejection tests.
@@ -120,21 +144,7 @@ fn embeddings_flag_rejects_unknown_values() -> Result<()> {
 // Ollama install.
 #[test]
 fn mock_ollama_records_provenance_and_runs_embedding_pass() -> Result<()> {
-    let server = MockOllama::spawn()?;
-    let (tmp, scan_root) = seeded_fixture_root("csharp-type3")?;
-    let out = outputs_under(tmp.path());
-    run_ollama_pass(
-        &scan_root,
-        &tmp.path().join("report"),
-        "required",
-        server.endpoint(),
-    )?;
-    let json = fs::read_to_string(&out.json)?;
-    assert_contains(
-        &json,
-        "\"provider_id\": \"ollama\"",
-        "provenance provider_id missing",
-    );
+    let (_tmp, out, json) = mock_ollama_report("csharp-type3", "required")?;
     assert_contains(
         &json,
         "\"model_id\": \"nomic-embed-text\"",
@@ -181,21 +191,7 @@ fn mock_ollama_populates_embedding_cache() -> Result<()> {
 // provenance. Complements the failure-fallback test.
 #[test]
 fn mock_ollama_under_auto_mode_runs_embedding_pass() -> Result<()> {
-    let server = MockOllama::spawn()?;
-    let (tmp, scan_root) = seeded_fixture_root("csharp-small")?;
-    let out = outputs_under(tmp.path());
-    run_ollama_pass(
-        &scan_root,
-        &tmp.path().join("report"),
-        "auto",
-        server.endpoint(),
-    )?;
-    let json = fs::read_to_string(&out.json)?;
-    assert_contains(
-        &json,
-        "\"provider_id\": \"ollama\"",
-        "auto mode with reachable provider must record provenance",
-    );
+    let _report = mock_ollama_report("csharp-small", "auto")?;
     Ok(())
 }
 

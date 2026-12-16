@@ -8,7 +8,7 @@
 //! these tests pin the harness itself to reality.
 
 use anyhow::{bail, Result};
-use common::ReportFixture;
+use common::report_fixture::ReportFixture;
 use deslop_core::report::ReportCluster;
 
 use crate::common;

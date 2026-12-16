@@ -50,8 +50,8 @@ const NEAR_COPY_LINES: (u64, u64) = (2, COPY_LINES.1);
 const NEAR_COPY_KIND: &str = "nearly_identical";
 const EXACT_COPY_KIND: &str = "identical";
 const EXPECTED_CLUSTERS: usize = 2;
-/// Lines counted as duplicated: three near copies of 14 lines.
-const DUPLICATED_LOC: u64 = 42;
+/// Lines counted as duplicated: three near copies of 13 code lines.
+const DUPLICATED_LOC: u64 = 39;
 
 /// `rows` scaled `factor`-fold in every table.
 fn scaled(rows: TableRows, factor: usize) -> TableRows {

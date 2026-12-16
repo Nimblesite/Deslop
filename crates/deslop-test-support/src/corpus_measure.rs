@@ -116,6 +116,23 @@ pub struct ProcessCost {
     pub load_at_start: HostLoad,
 }
 
+#[cfg(test)]
+impl ProcessCost {
+    /// A one-second scan on an idle one-core host.
+    pub(crate) const fn unit() -> Self {
+        Self {
+            wall: Duration::from_secs(1),
+            peak_rss_mb: 1,
+            cpu_seconds: 1.0,
+            peak_cpu_percent: None,
+            load_at_start: HostLoad {
+                one_minute: 0.0,
+                logical_cores: 1,
+            },
+        }
+    }
+}
+
 /// One command run under this platform's measurement.
 #[derive(Debug)]
 pub struct MeasuredRun {

@@ -144,7 +144,7 @@ fn diff_tags_the_four_populations_and_metrics_add_up() -> Result<()> {
     assert_eq!(
         field(diff_metrics, "added_loc"),
         ADDED_LOC,
-        "38 added lines inside the scan root; docs/notes.md's 2 lines excluded"
+        "37 added code lines inside the scan root; docs/notes.md's 2 lines excluded"
     );
     let duplicated_added = field(diff_metrics, "duplicated_added_loc")
         .as_u64()

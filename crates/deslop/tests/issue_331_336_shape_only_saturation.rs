@@ -71,7 +71,8 @@ const DART_BODY_KIND: &str = "function_body";
 const COPY_RANK: u64 = 1;
 const COPY_DIAGNOSTIC: &str = "warning";
 const COPY_GROUP_COUNT: u64 = 1;
-const COPIED_WIDGET_LOC: u64 = 24;
+/// Two copies of eleven code lines; the blank line between the classes is not one.
+const COPIED_WIDGET_LOC: u64 = 22;
 
 /// One Flutter widget file: the framework-mandated `StatefulWidget`
 /// declaration (the shared shape) plus a state class whose `build`

@@ -46,3 +46,28 @@ fn only_the_copied_implementation_of_a_shared_trait_is_reported() -> Result<()> 
     assert_eq!(hidden, Some(0), "no filter hides a finding: {report:#}");
     Ok(())
 }
+
+/// Every signature line is small enough to be a candidate.
+const SMALL_MIN_NODES: &str = "10";
+const TRAIT_FILE: &str = "exporter.rs";
+const SIGNATURE_LINE: u64 = 10;
+
+#[test]
+fn a_required_signature_is_no_copy_of_its_implementations() -> Result<()> {
+    let report = run_report_min_nodes(&fixture(FIXTURE), SMALL_MIN_NODES)?;
+    let found = clusters(&report);
+    let copy = found.first().context("the copied pair")?;
+    assert_eq!(cluster_kind(copy), NEARLY_IDENTICAL_KIND, "{copy:#}");
+    assert_whole_file_copies(copy);
+    for cluster in found {
+        assert!(
+            !occurrence_path_set(cluster).contains(TRAIT_FILE),
+            "{cluster:#}"
+        );
+        let only_signatures = occurrences(cluster)
+            .iter()
+            .all(|at| at["start_line"] == SIGNATURE_LINE && at["end_line"] == SIGNATURE_LINE);
+        assert!(!only_signatures, "{cluster:#}");
+    }
+    Ok(())
+}

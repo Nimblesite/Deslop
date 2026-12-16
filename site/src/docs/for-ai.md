@@ -96,7 +96,7 @@ Every MCP answer comes from the editor's live analysis, which updates as files c
 
 | Tool | Use it to |
 | --- | --- |
-| `find-similar` | Ask, **before writing code**, whether equivalent code already exists. Pass a `snippet` and `language`, or a `path` with `start_byte` and `end_byte`. Read `clusters` and also `existing`: places where the snippet's code already appears once, outside any cluster. An empty `clusters` with a non-empty `existing` means you are about to create a duplicate. |
+| `find-similar` | Ask, **before writing code**, whether equivalent code already exists. Pass a `snippet` and `language`, or a `path` with `start_byte` and `end_byte`. Read `existing` first: every place that already holds the snippet's code, closest first. `text_identity` says how close: `byte_identical` and `indentation_only` mean reuse that code as it is, `different` means the same code with other names, literals or layout. Then read `clusters`, the duplicate groups that share its code. |
 | `duplicates` | List clusters worst first. Scope with `path` (and `start_byte`/`end_byte`); filter with `kinds`, `languages`, `path_contains`, `severities` or `min_size`. Start with a small `detail: "summary"` page and continue with `offset` until all matched clusters are read. |
 | `cluster-by-id` | Get every occurrence of one cluster before you change it. Pages hold 100 occurrences; page with `offset`. |
 | `merge-plan` | Get a read-only plan for merging a cluster, including a `WorkspaceEdit`, before you edit by hand. |

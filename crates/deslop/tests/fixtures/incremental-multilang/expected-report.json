@@ -9,9 +9,9 @@
     "misses": 0
   },
   "metrics": {
-    "analysed_loc": 210,
+    "analysed_loc": 167,
     "duplicated_loc": 136,
-    "duplication_percent": 64.76190476190476,
+    "duplication_percent": 81.437125748503,
     "clusters_total": 6,
     "duplicated_files": 12,
     "threshold": {
@@ -27,7 +27,7 @@
       {
         "kind": "identical",
         "duplicated_loc": 136,
-        "duplication_percent": 64.76190476190476,
+        "duplication_percent": 81.437125748503,
         "included_in_total": true,
         "threshold": {
           "percent": 0.0,
@@ -40,86 +40,86 @@
       {
         "path": "ledger_alpha.dart",
         "language": "dart",
-        "analysed_loc": 15,
+        "analysed_loc": 12,
         "duplicated_loc": 11,
-        "duplication_percent": 73.33333333333333
+        "duplication_percent": 91.66666666666667
       },
       {
         "path": "ledger_alpha.rs",
         "language": "rust",
-        "analysed_loc": 15,
+        "analysed_loc": 12,
         "duplicated_loc": 11,
-        "duplication_percent": 73.33333333333333
+        "duplication_percent": 91.66666666666667
       },
       {
         "path": "ledger_alpha.ts",
         "language": "typescript",
-        "analysed_loc": 15,
+        "analysed_loc": 12,
         "duplicated_loc": 11,
-        "duplication_percent": 73.33333333333333
-      },
-      {
-        "path": "ledger_alpha.go",
-        "language": "go",
-        "analysed_loc": 17,
-        "duplicated_loc": 11,
-        "duplication_percent": 64.70588235294117
-      },
-      {
-        "path": "ledger_beta.dart",
-        "language": "dart",
-        "analysed_loc": 17,
-        "duplicated_loc": 11,
-        "duplication_percent": 64.70588235294117
-      },
-      {
-        "path": "ledger_beta.rs",
-        "language": "rust",
-        "analysed_loc": 17,
-        "duplicated_loc": 11,
-        "duplication_percent": 64.70588235294117
-      },
-      {
-        "path": "ledger_beta.ts",
-        "language": "typescript",
-        "analysed_loc": 17,
-        "duplicated_loc": 11,
-        "duplication_percent": 64.70588235294117
-      },
-      {
-        "path": "LedgerAlpha.cs",
-        "language": "csharp",
-        "analysed_loc": 25,
-        "duplicated_loc": 16,
-        "duplication_percent": 64.0
-      },
-      {
-        "path": "LedgerBeta.cs",
-        "language": "csharp",
-        "analysed_loc": 25,
-        "duplicated_loc": 16,
-        "duplication_percent": 64.0
+        "duplication_percent": 91.66666666666667
       },
       {
         "path": "ledger_alpha.py",
         "language": "python",
-        "analysed_loc": 13,
+        "analysed_loc": 9,
         "duplicated_loc": 8,
-        "duplication_percent": 61.53846153846154
+        "duplication_percent": 88.88888888888889
       },
       {
-        "path": "ledger_beta.go",
+        "path": "ledger_alpha.go",
         "language": "go",
-        "analysed_loc": 19,
+        "analysed_loc": 13,
         "duplicated_loc": 11,
-        "duplication_percent": 57.89473684210526
+        "duplication_percent": 84.61538461538461
       },
       {
         "path": "ledger_beta.py",
         "language": "python",
-        "analysed_loc": 15,
+        "analysed_loc": 10,
         "duplicated_loc": 8,
-        "duplication_percent": 53.333333333333336
+        "duplication_percent": 80.0
+      },
+      {
+        "path": "ledger_beta.dart",
+        "language": "dart",
+        "analysed_loc": 14,
+        "duplicated_loc": 11,
+        "duplication_percent": 78.57142857142857
+      },
+      {
+        "path": "ledger_beta.rs",
+        "language": "rust",
+        "analysed_loc": 14,
+        "duplicated_loc": 11,
+        "duplication_percent": 78.57142857142857
+      },
+      {
+        "path": "ledger_beta.ts",
+        "language": "typescript",
+        "analysed_loc": 14,
+        "duplicated_loc": 11,
+        "duplication_percent": 78.57142857142857
+      },
+      {
+        "path": "LedgerAlpha.cs",
+        "language": "csharp",
+        "analysed_loc": 21,
+        "duplicated_loc": 16,
+        "duplication_percent": 76.19047619047619
+      },
+      {
+        "path": "LedgerBeta.cs",
+        "language": "csharp",
+        "analysed_loc": 21,
+        "duplicated_loc": 16,
+        "duplication_percent": 76.19047619047619
+      },
+      {
+        "path": "ledger_beta.go",
+        "language": "go",
+        "analysed_loc": 15,
+        "duplicated_loc": 11,
+        "duplication_percent": 73.33333333333333
       }
     ],
     "folders": []

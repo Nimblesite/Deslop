@@ -94,10 +94,10 @@ Deslop 与 [jscpd](https://github.com/kucherenko/jscpd) 5.4.3 在相同的 11 �
 duplication_percent = clamp(100 × duplicated_loc / analysed_loc, 0, 100)
 ```
 
-- `analysed_loc` 统计已分析源文件中的所有物理行，包括空行和注释行。
+- `analysed_loc` 统计每个已分析文件的代码行。空行和纯注释行一律不计，因此添加注释不会改变重复率。
 - `duplicated_loc` 统计每个文件中被报告副本覆盖的行，重叠范围只计一次。
 - **形状相同、内容不同**的结果仅供参考，不计入重复行、文件、质量或 CI 门禁。
-- 被 `report_hide` 或生成文件标记隐藏的副本不计入重复行，但其文件仍计入 `analysed_loc`。使用 `exclude` 可将文件完全排除。
+- 被 `report_hide` 或生成文件标记隐藏的文件不计入这两个数字。使用 `exclude` 可让 Deslop 完全不读取该文件。
 - 文件夹重复率是重复行之和除以分析行之和，而不是各文件百分比的平均值。
 
 所有百分比都由 Rust 在 [`report_metrics.rs`](https://github.com/Nimblesite/Deslop/blob/main/crates/deslop-core/src/report_metrics.rs) 中计算，编辑器只负责显示。误报会抬高百分比，漏报会拉低百分比。

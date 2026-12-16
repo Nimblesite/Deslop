@@ -17,9 +17,9 @@ const FIRST_RANK: u64 = 1;
 const CANONICAL_NODES: u64 = 197;
 /// [METRICS-TOTAL-INCLUDE] Per-file duplicated LOC counts only included kinds (identical: 14 lines).
 const DUPLICATED_LOC_PER_FILE: u64 = 14;
-/// [METRICS-TOTAL-INCLUDE] The repo total counts only included kinds (identical pairs: 28/64 = 43.75%).
-const REPO_DUPLICATION_PERCENT: f64 = 43.75;
-/// The loosely-similar copy covers both complete files (64/64 = 100.0%).
+/// [METRICS-TOTAL-INCLUDE] The repo total counts only included kinds (identical pairs: 28/60 = 46.67%).
+const REPO_DUPLICATION_PERCENT: f64 = 100.0 * 28.0 / 60.0;
+/// The loosely-similar copy covers both complete files (60/60 = 100.0%).
 const LOOSELY_SIMILAR_DUPLICATION_PERCENT: f64 = 100.0;
 const FAMILY_FIXTURE: &str = "csharp-call-target-families";
 const FAMILY_SIDES: [&str; 2] = ["Sync.cs", "Async.cs"];

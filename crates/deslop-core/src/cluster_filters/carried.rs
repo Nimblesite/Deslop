@@ -1,5 +1,5 @@
 //! Render-carried cache for incremental noise-split, noise-filter, declaration-family,
-//! escape-hatch, and generated-banner verdicts across live edits (#616).
+//! and escape-hatch verdicts across live edits (#616).
 //!
 //! Reads hit the immutable `previous` maps lock-free; only entries touched by
 //! the current render are copied into `next`, giving automatic GC of retired
@@ -45,8 +45,6 @@ pub(crate) struct CarriedNoiseCache {
     decl_family: HashMap<[u8; 32], bool>,
     /// Carried `escapes_as_copy` verdicts by `(member digest, filter)`.
     escapes: HashMap<([u8; 32], NoiseFilter), bool>,
-    /// Carried `ReportHide::is_generated_output` verdicts by file handle.
-    generated_banners: HashMap<FileId, bool>,
 }
 
 impl CarriedNoiseCache {
@@ -57,7 +55,6 @@ impl CarriedNoiseCache {
         self.is_noise.shrink_to_fit();
         self.decl_family.shrink_to_fit();
         self.escapes.shrink_to_fit();
-        self.generated_banners.shrink_to_fit();
     }
 }
 
@@ -77,8 +74,6 @@ pub(super) struct CarriedNoisePass {
     next_decl: Mutex<HashMap<[u8; 32], bool>>,
     /// Live `escapes_as_copy` verdicts for the next render.
     next_escapes: Mutex<HashMap<([u8; 32], NoiseFilter), bool>>,
-    /// Live `ReportHide::is_generated_output` verdicts for the next render.
-    next_banners: Mutex<HashMap<FileId, bool>>,
     /// Count of clusters that missed `previous.noise_splits` and ran `split_one`.
     splits_evaluated: AtomicUsize,
 }
@@ -98,7 +93,6 @@ impl CarriedNoisePass {
             next_noise: Mutex::new(HashMap::new()),
             next_decl: Mutex::new(HashMap::new()),
             next_escapes: Mutex::new(HashMap::new()),
-            next_banners: Mutex::new(HashMap::new()),
             splits_evaluated: AtomicUsize::new(0),
         }
     }
@@ -122,7 +116,6 @@ impl CarriedNoisePass {
             is_noise: std::mem::take(&mut *locked(&self.next_noise)),
             decl_family: std::mem::take(&mut *locked(&self.next_decl)),
             escapes: std::mem::take(&mut *locked(&self.next_escapes)),
-            generated_banners: std::mem::take(&mut *locked(&self.next_banners)),
         };
         cache.shrink_to_fit();
         cache
@@ -356,18 +349,6 @@ impl ParseCache {
     /// Records a freshly evaluated `escapes_as_copy` verdict.
     pub(super) fn record_escapes(&self, digest: [u8; 32], filter: NoiseFilter, verdict: bool) {
         self.record(|pass| &pass.next_escapes, (digest, filter), verdict);
-    }
-
-    /// Reuses a carried `ReportHide::is_generated_output` verdict for an unchanged file.
-    pub(crate) fn reuse_generated_banner(&self, file_id: FileId) -> Option<bool> {
-        let (pass, previous) = self.unchanged(&[])?;
-        (!pass.changed_files.contains(&file_id))
-            .then(|| carry(&previous.generated_banners, &pass.next_banners, file_id))?
-    }
-
-    /// Records a freshly evaluated `ReportHide::is_generated_output` verdict.
-    pub(crate) fn record_generated_banner(&self, file_id: FileId, generated: bool) {
-        self.record(|pass| &pass.next_banners, file_id, generated);
     }
 
     /// This render's carried pass beside the previous render's verdicts,

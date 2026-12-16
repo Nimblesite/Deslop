@@ -113,13 +113,63 @@ fn short_circuit_call_sequence_matches_eager_reference_on_mixed_clusters(
     Ok(())
 }
 
+/// Whether `bodies`, taken in this order, vary an interpolation.
+fn bodies_vary_interpolation(bodies: &[&str]) -> Result<bool, &'static str> {
+    let owned = bodies.iter().map(|body| (*body).to_owned());
+    let (sources, members) = whole_file_members("order", owned);
+    let cache = ParseCache::new();
+    let snippets = super::super::super::collect_snippets(&members, &sources, PYTHON, &cache)
+        .ok_or("collect snippets")?;
+    let shapes = snippets
+        .iter()
+        .map(super::super::call_shapes_in_range)
+        .collect::<Option<Vec<_>>>()
+        .ok_or("call shapes")?;
+    let sequences: Vec<&[super::super::CallShape]> = shapes.iter().map(AsRef::as_ref).collect();
+    Ok(super::super::sequence::sequence_varies_interpolation(
+        &sequences,
+    ))
+}
+
+/// A copied unit is one every member carries, so a call only the longer
+/// members make cannot decide, and no member order changes the verdict
+/// ([CLONE-NOISE-LITERAL-VARIATION-CALLS-COPIED-UNIT]).
+#[test]
+fn interpolation_outside_the_shared_calls_never_decides() -> Result<(), &'static str> {
+    let cases = [
+        (
+            [
+                "open(\"a\")\nget(f\"/a/{x}\")\n",
+                "open(\"b\")\nget(f\"/b/{x}\")\n",
+                "open(\"c\")\n",
+            ],
+            false,
+        ),
+        (
+            [
+                "get(f\"/a/{x}\")\nclose(\"a\")\n",
+                "get(f\"/b/{x}\")\nclose(\"b\")\n",
+                "get(f\"/c/{x}\")\n",
+            ],
+            true,
+        ),
+    ];
+    for (mut bodies, expected) in cases {
+        for _ in 0..bodies.len() {
+            assert_eq!(bodies_vary_interpolation(&bodies)?, expected, "{bodies:?}");
+            bodies.rotate_left(1);
+        }
+    }
+    Ok(())
+}
+
 /// Non-short-circuiting eager reference matching the pre-optimisation logic.
 fn eager_call_sequence_reference(snippets: &[super::super::super::Snippet<'_>]) -> bool {
     let cells: Vec<_> = snippets
         .iter()
         .map(|snippet| {
             let shapes = super::super::call_shapes_in_range(snippet);
-            let admissible = super::super::statements::covered_statements_admissible(snippet);
+            let admissible = super::super::statements::admissible_statements(snippet).is_some();
             (admissible, shapes)
         })
         .collect();

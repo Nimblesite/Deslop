@@ -22,7 +22,7 @@ use serde_json::Value;
 
 use crate::{
     common::{
-        embeddings::run_mock_embedding_report,
+        embeddings::{run_ledger_pair_report, run_mock_embedding_report},
         signals::{
             assert_no_pair_surface_on_cluster, assert_structural_only_contract, has_verbatim_pair,
             signal_dump,
@@ -32,18 +32,6 @@ use crate::{
     },
     mock_ollama::MockOllama,
 };
-
-/// Scans a private copy of just the LSH-plus-embedding pair from
-/// `ts-mixed-band` with the deterministic mock embedder wired in, so the
-/// cluster under test carries no structural anchor and no byte proof.
-fn run_two_file_report(server: &MockOllama, scan_root: &Path) -> Result<Value> {
-    let fixtures = fixture("ts-mixed-band");
-    for name in ["ledger_a.ts", "ledger_c.ts"] {
-        let _bytes = std::fs::copy(fixtures.join(name), scan_root.join(name))?;
-    }
-    let output = scan_root.join("report");
-    run_mock_embedding_report(scan_root, &output, "12", server.endpoint())
-}
 
 /// The evidence shape that exposes the clamp: an embedding-dominant
 /// near-duplicate with no structural anchor, a mid-band token signal,
@@ -85,7 +73,7 @@ fn assert_mid_band_evidence(scan_root: &Path, cluster: &Value) -> Result<()> {
 fn mid_band_pair_stays_visible_with_a_real_bucket() -> Result<()> {
     let server = MockOllama::spawn()?;
     let tmp = tempfile::tempdir()?;
-    let report = run_two_file_report(&server, tmp.path())?;
+    let report = run_ledger_pair_report(server.endpoint(), tmp.path())?;
 
     assert_eq!(
         field(&report, "files_analysed").as_u64(),

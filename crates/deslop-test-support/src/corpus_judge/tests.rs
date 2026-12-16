@@ -1,13 +1,11 @@
 //! [CORPUS-REPORT-CHECKS] A check with nothing curated is unasserted.
 
-use std::time::Duration;
-
 use serde_json::{json, Value};
 
 use super::{Judged, Scan, DETERMINISM_CHECK, GATE_CHECKS};
 use crate::{
     corpus::{Baseline, Failure},
-    corpus_measure::{HostLoad, ProcessCost},
+    corpus_measure::ProcessCost,
     corpus_score::checks::CheckOutcome,
 };
 
@@ -24,16 +22,7 @@ const CURATED_CHECKS: [&str; 5] = [
 
 /// What a scan of `manifest` records, given `failures`.
 fn recorded(kind: Scan, manifest: &Value, failures: &[Failure]) -> CheckOutcome {
-    let cost = ProcessCost {
-        wall: Duration::from_secs(1),
-        peak_rss_mb: 1,
-        cpu_seconds: 1.0,
-        peak_cpu_percent: None,
-        load_at_start: HostLoad {
-            one_minute: 0.0,
-            logical_cores: 1,
-        },
-    };
+    let cost = ProcessCost::unit();
     Judged::new(kind, REPO, manifest, &cost)
         .record(RUN_NAME, failures, &Baseline::default())
         .checks

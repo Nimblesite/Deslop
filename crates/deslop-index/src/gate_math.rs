@@ -8,6 +8,8 @@
 
 use std::cmp::Ordering;
 
+use crate::copy_families::sorted_intersection_count;
+
 #[cfg(kani)]
 mod proofs;
 #[cfg(test)]
@@ -203,7 +205,7 @@ fn short_shingles_buf(text: &[u8]) -> ([u64; 2], usize) {
 /// ([FUSED-CONTENT-GATE-LITERAL-BOUND]).
 #[must_use]
 pub fn shingle_overlap(left: &[u64], right: &[u64]) -> f64 {
-    let shared = sorted_u64_intersection_count(left, right);
+    let shared = sorted_intersection_count(left, right);
     let union = left
         .len()
         .saturating_add(right.len())
@@ -212,23 +214,6 @@ pub fn shingle_overlap(left: &[u64], right: &[u64]) -> f64 {
         return 0.0;
     }
     count_f64(shared) / count_f64(union)
-}
-
-/// Two-pointer intersection cardinality over strictly-sorted `u64` slices.
-fn sorted_u64_intersection_count(left: &[u64], right: &[u64]) -> usize {
-    let (mut left_idx, mut right_idx, mut shared) = (0_usize, 0_usize, 0_usize);
-    while let (Some(&left_item), Some(&right_item)) = (left.get(left_idx), right.get(right_idx)) {
-        match left_item.cmp(&right_item) {
-            Ordering::Less => left_idx = left_idx.saturating_add(1),
-            Ordering::Greater => right_idx = right_idx.saturating_add(1),
-            Ordering::Equal => {
-                shared = shared.saturating_add(1);
-                left_idx = left_idx.saturating_add(1);
-                right_idx = right_idx.saturating_add(1);
-            }
-        }
-    }
-    shared
 }
 
 /// Whether two sorted distinct shingle sets clear `floor`.

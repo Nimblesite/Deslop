@@ -39,7 +39,7 @@ const REQUEST_CONCURRENCY: usize = 4;
 /// - `read`: lock-free snapshot read; never blocks or fails during cold start.
 /// - `open`: `initialize`, fallible without report wait or permit.
 macro_rules! route {
-    ($dispatcher:expr, $backend:expr, $permits:expr, $method:expr, $handler:path) => {
+    (gated $dispatcher:expr, $backend:expr, $permits:expr, $method:expr, $handler:path) => {
         route!(@register $dispatcher, $backend, $permits, $method, |backend, permits, params| {
             let parsed = parse(params)?;
             await_first_report(backend).await?;
@@ -90,6 +90,13 @@ macro_rules! route {
     }};
 }
 
+/// Registers one table of `mode method => handler` rows.
+macro_rules! routes {
+    ($dispatcher:expr, $backend:expr, $permits:expr; $($mode:ident $method:path => $handler:path;)*) => {
+        $(route!($mode $dispatcher, $backend, $permits, $method, $handler);)*
+    };
+}
+
 /// Waits for the first measured report on custom LSP report queries
 /// ([LIVE-COLD-START]). Additive snapshot reads bypass this gate and answer
 /// immediately from the published snapshot ([LSP-NON-INTERFERENCE-NONBLOCKING]).
@@ -135,23 +142,13 @@ pub(super) fn register(dispatcher: &Dispatcher, backend: &Arc<LspBackend>) {
 /// The base-protocol requests ([LSP-CAPABILITIES]).
 fn register_standard(dispatcher: &Dispatcher, backend: &Arc<LspBackend>, permits: &Arc<Semaphore>) {
     use LspBackend as Backend;
-    route!(open dispatcher, backend, permits, Initialize::METHOD, Backend::initialize);
-    route!(read dispatcher, backend, permits, DocumentDiagnosticRequest::METHOD, Backend::diagnostic);
-    route!(read dispatcher, backend, permits, CodeActionRequest::METHOD, Backend::code_action);
-    route!(read dispatcher, backend, permits, CodeLensRequest::METHOD, Backend::code_lens);
-    route!(
-        dispatcher,
-        backend,
-        permits,
-        CodeActionResolveRequest::METHOD,
-        Backend::code_action_resolve
-    );
-    route!(
-        command dispatcher,
-        backend,
-        permits,
-        ExecuteCommand::METHOD,
-        Backend::execute_command
+    routes!(dispatcher, backend, permits;
+        open Initialize::METHOD => Backend::initialize;
+        read DocumentDiagnosticRequest::METHOD => Backend::diagnostic;
+        read CodeActionRequest::METHOD => Backend::code_action;
+        read CodeLensRequest::METHOD => Backend::code_lens;
+        gated CodeActionResolveRequest::METHOD => Backend::code_action_resolve;
+        command ExecuteCommand::METHOD => Backend::execute_command;
     );
     // `shutdown` has nothing to flush: admission already stopped new work.
     dispatcher.register(Shutdown::METHOD, |_params, _cancel| {
@@ -161,95 +158,27 @@ fn register_standard(dispatcher: &Dispatcher, backend: &Arc<LspBackend>, permits
 
 /// The `deslop/*` report reads ([LSP-CUSTOM-METHODS]).
 fn register_reports(dispatcher: &Dispatcher, backend: &Arc<LspBackend>, permits: &Arc<Semaphore>) {
-    route!(
-        dispatcher,
-        backend,
-        permits,
-        custom::REPORT_GET,
-        custom::report_get
-    );
-    route!(
-        dispatcher,
-        backend,
-        permits,
-        custom::REPORT_DELTA,
-        custom::report_delta
-    );
-    route!(
-        dispatcher,
-        backend,
-        permits,
-        custom::REPORT_FOR_FILE,
-        custom::report_for_file
-    );
-    route!(
-        dispatcher,
-        backend,
-        permits,
-        custom::REPORT_FOR_RANGE,
-        custom::report_for_range
-    );
-    route!(
-        dispatcher,
-        backend,
-        permits,
-        custom::CLUSTER_BY_ID,
-        custom::cluster_by_id
-    );
-    route!(
-        dispatcher,
-        backend,
-        permits,
-        custom::PAIR_COMPARE,
-        custom::pair_compare
-    );
-    route!(
-        dispatcher,
-        backend,
-        permits,
-        custom::FIND_SIMILAR,
-        custom::find_similar
-    );
-    route!(
-        fast dispatcher,
-        backend,
-        permits,
-        custom::REPORT_SCHEMA_DOC,
-        custom::report_schema_doc
-    );
-    route!(
-        dispatcher,
-        backend,
-        permits,
-        custom::VIRTUAL_DOCUMENT,
-        custom::virtual_document
+    routes!(dispatcher, backend, permits;
+        gated custom::REPORT_GET => custom::report_get;
+        gated custom::REPORT_DELTA => custom::report_delta;
+        gated custom::REPORT_FOR_FILE => custom::report_for_file;
+        gated custom::REPORT_FOR_RANGE => custom::report_for_range;
+        gated custom::CLUSTER_BY_ID => custom::cluster_by_id;
+        gated custom::PAIR_COMPARE => custom::pair_compare;
+        gated custom::FIND_SIMILAR => custom::find_similar;
+        fast custom::REPORT_SCHEMA_DOC => custom::report_schema_doc;
+        gated custom::VIRTUAL_DOCUMENT => custom::virtual_document;
     );
 }
 
 /// The `deslop/*` session controls ([LSP-CUSTOM-METHODS]).
 fn register_session(dispatcher: &Dispatcher, backend: &Arc<LspBackend>, permits: &Arc<Semaphore>) {
-    route!(
-        fast dispatcher,
-        backend,
-        permits,
-        custom::LIST_MODELS,
-        custom::embedding_list_models
+    routes!(dispatcher, backend, permits;
+        fast custom::LIST_MODELS => custom::embedding_list_models;
+        gated custom::SET_MODEL => custom::embedding_set_model;
+        gated custom::SESSION_CONFIG => custom::session_config;
+        fast custom::CPU_REPORT => custom::cpu_report;
     );
-    route!(
-        dispatcher,
-        backend,
-        permits,
-        custom::SET_MODEL,
-        custom::embedding_set_model
-    );
-    route!(
-        dispatcher,
-        backend,
-        permits,
-        custom::SESSION_CONFIG,
-        custom::session_config
-    );
-    route!(fast dispatcher, backend, permits, custom::CPU_REPORT, custom::cpu_report);
 }
 
 /// Applies the part of a notification that must take effect as it is read,

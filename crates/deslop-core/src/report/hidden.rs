@@ -177,10 +177,10 @@ pub(crate) type MaterialisedCluster = (ReportCluster, bool, ConvictionState);
 
 /// Materialises one cluster and its visibility decision together, so
 /// the metrics count exactly the clusters the report renders.
-pub(crate) fn materialise_with_visibility<'a, S: BuildHasher>(
-    cluster: &'a crate::cluster::Cluster,
+pub(crate) fn materialise_with_visibility<S: BuildHasher>(
+    cluster: &crate::cluster::Cluster,
     inputs: &ReportInputs<'_, S>,
-    report_sources: &ReportSources<'a>,
+    report_sources: &ReportSources,
     hide: &ReportHide<'_>,
 ) -> MaterialisedCluster {
     let report_cluster = cluster_to_report(
@@ -272,7 +272,7 @@ mod tests {
     use super::*;
     use crate::{
         ast::ByteRange, buckets::ClusterKind, config::ExclusionConfig, fingerprint::Fingerprint,
-        report::CacheStats, report_metrics::AnalysedLines, state::FileRegistry,
+        report::CacheStats, report_metrics::AnalysedSources, state::FileRegistry,
     };
 
     /// Work-counter gate (#700): sibling clusters cut from the same shape
@@ -318,7 +318,7 @@ mod tests {
             .collect();
         let parse_cache = ParseCache::new();
         let exclusion = ExclusionConfig::empty();
-        let analysed_lines = AnalysedLines::default();
+        let analysed = AnalysedSources::default();
         let inputs = ReportInputs {
             clusters: &clusters,
             shape_families: &shape_families,
@@ -329,11 +329,10 @@ mod tests {
             min_nodes: 12,
             scan_root: Path::new("."),
             exclusion: &exclusion,
-            parsers: &[],
             embedding_provenance: None,
             cache_stats: CacheStats::default(),
             sources: &sources,
-            analysed_lines: &analysed_lines,
+            analysed: &analysed,
             boilerplate_ranges: &[],
             diff: None,
             parse_cache: &parse_cache,

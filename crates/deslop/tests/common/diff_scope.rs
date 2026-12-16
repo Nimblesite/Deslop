@@ -46,10 +46,11 @@ pub(crate) const ADDED_SPANS: &[(&str, u64, u64)] = &[
     ("src/fresh_b.rs", 1, 12),
 ];
 
-/// Total added lines inside the scan root: 14 in `caller.rs` plus 12 in
+/// Added code lines inside the scan root: 13 in `caller.rs`, whose first
+/// added line is blank ([METRICS-CODE-LINES]), plus 12 in
 /// each fresh file. The 2 added lines of `docs/notes.md` must never be
 /// counted ([METRICS-DIFF-SCOPE]).
-pub(crate) const ADDED_LOC: u64 = 38;
+pub(crate) const ADDED_LOC: u64 = 37;
 
 /// Builds `deslop repo --output <out> --no-incremental <extra...>` with
 /// the fixture root as the working directory, so diff paths resolve the

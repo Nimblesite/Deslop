@@ -188,13 +188,16 @@ const fn window_rows(window: RowWindow) -> u64 {
     window.1.saturating_sub(window.0).saturating_add(1)
 }
 
+/// [METRICS-CODE-LINES] The blank and comment rows inside each file's
+/// shared run. A finding may span them; the figures never count them.
+const JSON_UNCOUNTED_ROWS: [u64; 4] = [28, 29, 39, 47];
+/// The text counterpart of [`JSON_UNCOUNTED_ROWS`].
+const TEXT_UNCOUNTED_ROWS: [u64; 5] = [43, 44, 45, 55, 63];
+
 /// [METRICS-REPO] The most rows an honest report of the fixture can count
-/// as duplicated: both shared runs plus the settings pair. Every row
-/// beyond it is one nobody copied.
-const HONEST_DUPLICATED_ROW_CEILING: u64 = window_rows(JSON_SHARED_RUN)
-    .saturating_add(window_rows(TEXT_SHARED_RUN))
-    .saturating_add(window_rows(TEXT_SETTINGS_PAIR[0]))
-    .saturating_add(window_rows(TEXT_SETTINGS_PAIR[1]));
+/// as duplicated: the code rows of both shared runs (29 + 29) plus the
+/// settings pair (7 + 7). Every row beyond it is one nobody copied.
+const HONEST_DUPLICATED_ROW_CEILING: u64 = 72;
 
 /// True when `row` lies inside `window`.
 fn within(window: RowWindow, row: u64) -> bool {
@@ -302,7 +305,22 @@ fn assert_only_authored_rows_are_duplicated(report: &Value, label: &str) -> Resu
     Ok(())
 }
 
-/// [METRICS-REPO] The headline `duplicated_loc` is the rows the visible
+/// The code rows the visible clusters cover, across both files.
+fn visible_code_rows(report: &Value) -> u64 {
+    visible_duplicated_lines(report)
+        .iter()
+        .flat_map(|(file, rows)| {
+            let uncounted: &[u64] = if file.ends_with(JSON_REPORT) {
+                &JSON_UNCOUNTED_ROWS
+            } else {
+                &TEXT_UNCOUNTED_ROWS
+            };
+            rows.iter().filter(move |row| !uncounted.contains(row))
+        })
+        .fold(0, |count, _row| count.saturating_add(1))
+}
+
+/// [METRICS-REPO] The headline `duplicated_loc` is the code rows the visible
 /// clusters cover, and it cannot exceed the rows the fixture duplicates.
 fn assert_duplicated_loc_within_honest_ceiling(report: &Value, label: &str) {
     let reported = metric_field(report, "duplicated_loc")
@@ -310,9 +328,9 @@ fn assert_duplicated_loc_within_honest_ceiling(report: &Value, label: &str) {
         .unwrap_or_default();
     assert_eq!(
         reported,
-        visible_duplicated_loc(report),
-        "[METRICS-REPO] {label}: duplicated_loc must be the rows the visible \
-         clusters cover: {report:#}"
+        visible_code_rows(report),
+        "[METRICS-REPO] {label}: duplicated_loc must be the code rows the \
+         visible clusters cover: {report:#}"
     );
     assert!(
         reported <= HONEST_DUPLICATED_ROW_CEILING,
