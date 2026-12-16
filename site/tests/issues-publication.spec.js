@@ -1,10 +1,10 @@
-import { expect, test } from "./helpers/issues.js";
+import { expect, fetchIssuesReport, test } from "./helpers/issues.js";
 import { contrastRatio, READABLE_CONTRAST } from "./helpers/contrast.js";
 
 const LONG_TIMESTAMP = /^Published \d{1,2}(?:st|nd|rd|th) of [A-Z][a-z]+ \d{4}, \d{1,2}(?:am|pm) UTC$/;
 
 async function expectPublicationStamp(page) {
-  const report = await page.evaluate(async () => (await fetch("/assets/data/issues.json")).json());
+  const report = await fetchIssuesReport(page);
   const stamp = page.locator(".atlas-publication");
   await expect(stamp).toHaveCount(1);
   await expect(stamp).toBeVisible();
@@ -18,10 +18,14 @@ async function expectPublicationStamp(page) {
   return stamp.textContent();
 }
 
-test("shows the publication instant on the graph report", async ({ page }) => {
+async function openNarrowIssuePage(page, route) {
   await page.setViewportSize({ width: 320, height: 844 });
-  await page.goto("/issues/");
-  const published = await expectPublicationStamp(page);
+  await page.goto(route);
+  return expectPublicationStamp(page);
+}
+
+test("shows the publication instant on the graph report", async ({ page }) => {
+  const published = await openNarrowIssuePage(page, "/issues/");
   const stampBox = await page.locator(".atlas-publication").boundingBox();
   const filterBox = await page.locator(".graph-filter-panel summary").boundingBox();
   expect(filterBox.y + filterBox.height <= stampBox.y || stampBox.y + stampBox.height <= filterBox.y).toBeTruthy();
@@ -38,9 +42,7 @@ test("shows the publication instant on the graph report", async ({ page }) => {
 });
 
 test("keeps one publication instant across every planner report", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 844 });
-  await page.goto("/issues/planner/");
-  const published = await expectPublicationStamp(page);
+  const published = await openNarrowIssuePage(page, "/issues/planner/");
   for (const tab of await page.locator(".view-tab").all()) {
     expect(await contrastRatio(tab)).toBeGreaterThanOrEqual(READABLE_CONTRAST);
     expect(await tab.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(await tab.evaluate((element) => element.clientWidth));

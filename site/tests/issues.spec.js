@@ -1,4 +1,4 @@
-import { expect, test } from "./helpers/issues.js";
+import { expect, fetchIssuesReport, test } from "./helpers/issues.js";
 import { expectNoHorizontalOverflow } from "./helpers/layout.js";
 import { contrastRatio, READABLE_CONTRAST } from "./helpers/contrast.js";
 
@@ -47,22 +47,43 @@ const PRIORITY_LADDER = ["showstopper", "critical", "normal", "low", "unset"];
 const LANE_LABEL_PREFIX = "lane/";
 const UNASSIGNED_LANE = "unassigned";
 
+/** Opens an issue atlas route and waits until the visible-count banner renders. */
+async function openIssueView(page, route) {
+  await page.goto(route);
+  await expect(page.locator("[data-visible-count]")).toContainText("Showing");
+}
+
+/** Asserts the main pane occupies the remaining desktop width beside `sidebar` and height below `header`. */
+function expectFillsDesktopPane(pane, sidebar, header) {
+  expectRightOfSidebar(pane, sidebar);
+  expect(pane.width).toBeCloseTo(DESKTOP_VIEWPORT.width - sidebar.width, 0);
+  expect(pane.height).toBeCloseTo(DESKTOP_VIEWPORT.height - header.height, 0);
+}
+
+/** Asserts every populated entry in `groups` renders one container and matching label text. */
+async function expectPopulatedGroups(page, groups, containerSelector, labelSelector) {
+  const populated = groups.filter((entry) => entry.count > 0);
+  await expect(page.locator(containerSelector)).toHaveCount(populated.length);
+  await expect(page.locator(labelSelector)).toHaveText(populated.map((entry) => entry.name));
+  return populated;
+}
+
+/** Drags the mouse across `box` between two fractional `(fx, fy)` coordinates. */
+async function dragBox(page, box, [fromX, fromY], [toX, toY]) {
+  await page.mouse.move(box.x + box.width * fromX, box.y + box.height * fromY);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * toX, box.y + box.height * toY);
+  await page.mouse.up();
+}
+
 test.describe("documentation navigation", () => {
   test("keeps releases and issue tools inside the docs menu", async ({ page }) => {
     await page.goto(DOCS_CLUSTER_PANEL_ROUTE);
 
-    await expect(
-      page.locator(".site-header .nav-links").getByRole("link", {
-        name: "Issue graph",
-        exact: true,
-      }),
-    ).toHaveCount(0);
-    await expect(
-      page.locator(".site-header .nav-links").getByRole("link", {
-        name: "Releases",
-        exact: true,
-      }),
-    ).toHaveCount(0);
+    const headerNav = page.locator(".site-header .nav-links");
+    for (const name of ["Issue graph", "Releases"]) {
+      await expect(headerNav.getByRole("link", { name, exact: true })).toHaveCount(0);
+    }
 
     const docsNav = await expectDocsNavLinks(page);
     await expect(page.locator(".docs-sidebar").getByText("The Manuscript", { exact: true })).toHaveCount(0);
@@ -173,17 +194,12 @@ test.describe("documentation navigation", () => {
 });
 
 test.describe("issue atlas", () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto("/issues/");
-    await expect(page.locator("[data-visible-count]")).toContainText("Showing");
-  });
+  test.beforeEach(({ page }) => openIssueView(page, "/issues/"));
 
   test("renders the relationship graph without dashboard content", async ({ page }) => {
-    const report = await page.evaluate(async () => (await fetch("/assets/data/issues.json")).json());
-    const populatedStreams = report.workstreams.filter((stream) => stream.count > 0);
+    const report = await fetchIssuesReport(page);
     await expect(page.locator(".graph-node")).toHaveCount(report.issues.length);
-    await expect(page.locator(".graph-halo")).toHaveCount(populatedStreams.length);
-    await expect(page.locator(".graph-cluster-label")).toHaveText(populatedStreams.map((stream) => stream.name));
+    await expectPopulatedGroups(page, report.workstreams, ".graph-halo", ".graph-cluster-label");
     await expect(page.locator(".graph-edge")).toHaveCount(report.relationships.length);
     expect(await page.locator(".graph-edge--blocks").count()).toBeGreaterThan(0);
     expect(await page.locator(".graph-edge--sub_issue").count()).toBeGreaterThan(0);
@@ -204,10 +220,8 @@ test.describe("issue atlas", () => {
       stage: ".atlas-stage", canvas: ".network-canvas",
     });
 
-    expectRightOfSidebar(visualizer, sidebar);
-    expect(visualizer.width).toBeCloseTo(DESKTOP_VIEWPORT.width - sidebar.width, 0);
+    expectFillsDesktopPane(visualizer, sidebar, header);
     expectBelowHeader(visualizer, header);
-    expect(visualizer.height).toBeCloseTo(DESKTOP_VIEWPORT.height - header.height, 0);
     expect(stage.y).toBeCloseTo(visualizer.y, 0);
     expect(canvas.width).toBeCloseTo(visualizer.width, 0);
     await expectPageFitsViewportHeight(page, DESKTOP_VIEWPORT.height);
@@ -234,10 +248,7 @@ test.describe("issue atlas", () => {
     const canvas = page.locator(".network-canvas");
     await canvas.scrollIntoViewIfNeeded();
     const box = await canvas.boundingBox();
-    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width * 0.45, box.y + box.height * 0.45);
-    await page.mouse.up();
+    await dragBox(page, box, [0.5, 0.5], [0.45, 0.45]);
     await expect(viewport).not.toHaveAttribute("transform", transform);
     const selectedNode = page.locator(".graph-node").first();
     await selectedNode.click();
@@ -383,10 +394,7 @@ test.describe("issue atlas", () => {
 });
 
 test.describe("issue planner document", () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto("/issues/planner/");
-    await expect(page.locator("[data-visible-count]")).toContainText("Showing");
-  });
+  test.beforeEach(({ page }) => openIssueView(page, "/issues/planner/"));
 
   test("fills the remaining viewport with exactly one active planner tab", async ({ page }) => {
     const { header, sidebar, workspace, app, tabs, stage, panel } = await desktopBoxes(page, {
@@ -394,9 +402,7 @@ test.describe("issue planner document", () => {
       app: ".atlas-app--planner", tabs: ".view-tabs", stage: ".atlas-stage", panel: "[data-view-panel]",
     });
 
-    expectRightOfSidebar(workspace, sidebar);
-    expect(workspace.width).toBeCloseTo(DESKTOP_VIEWPORT.width - sidebar.width, 0);
-    expect(workspace.height).toBeCloseTo(DESKTOP_VIEWPORT.height - header.height, 0);
+    expectFillsDesktopPane(workspace, sidebar, header);
     expect(app.width).toBeCloseTo(workspace.width, 0);
     expect(app.height).toBeCloseTo(workspace.height, 0);
     expect(panel.width).toBeCloseTo(stage.width, 0);
@@ -441,20 +447,18 @@ test.describe("issue planner document", () => {
   });
 
   test("boards issues by the GitHub Priority field, showstoppers first", async ({ page }) => {
-    const report = await page.evaluate(async () => (await fetch("/assets/data/issues.json")).json());
-    const populated = report.priorities.filter((priority) => priority.count > 0);
+    const report = await fetchIssuesReport(page);
 
     expect(report.priorities.map((priority) => priority.id)).toEqual(PRIORITY_LADDER);
     expect(report.priorities.map((priority) => priority.rank)).toEqual([1, 2, 3, 4, 5]);
     expect(report.issues.every((issue) => PRIORITY_LADDER.includes(issue.priority))).toBe(true);
-    await expect(page.locator(".board-lane")).toHaveCount(populated.length);
-    await expect(page.locator(".board-lane h3")).toHaveText(populated.map((priority) => priority.name));
+    const populated = await expectPopulatedGroups(page, report.priorities, ".board-lane", ".board-lane h3");
     await expect(page.locator(".board-lane").first()).toHaveAttribute("data-priority", populated[0].id);
     await expect(page.locator(".board-lane__order").first()).toContainText(String(populated[0].rank).padStart(2, "0"));
   });
 
   test("lanes every issue by its lane/* label", async ({ page }) => {
-    const report = await page.evaluate(async () => (await fetch("/assets/data/issues.json")).json());
+    const report = await fetchIssuesReport(page);
 
     expect(report.workstreams.map((stream) => stream.id)).toContain(UNASSIGNED_LANE);
     for (const issue of report.issues) {

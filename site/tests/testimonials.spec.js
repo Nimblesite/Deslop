@@ -20,12 +20,16 @@ const REACTION_SOURCE_URL = "https://x.com/kevmoo/status/2084863688184578520";
 const MINUS = "−";
 const LOC_LABEL = { en: "LOC", zh: "行" };
 const MERGED_PULL_REQUESTS = [
-  { repo: "peanut.dart", url: "https://github.com/kevmoo/peanut.dart/pull/220", linesRemoved: 16 },
-  { repo: "mysql.dart", url: "https://github.com/kevmoo/mysql.dart/pull/29", linesRemoved: 22 },
-  { repo: "pubviz", url: "https://github.com/kevmoo/pubviz/pull/179", linesRemoved: 55 },
-  { repo: "scripts.dart", url: "https://github.com/kevmoo/scripts.dart/pull/54", linesRemoved: 20 },
-  { repo: "dtt", url: "https://github.com/kevmoo/dtt/pull/25", linesRemoved: 13 },
-];
+  ["peanut.dart", 220, 16],
+  ["mysql.dart", 29, 22],
+  ["pubviz", 179, 55],
+  ["scripts.dart", 54, 20],
+  ["dtt", 25, 13],
+].map(([repo, number, linesRemoved]) => ({
+  repo,
+  url: `https://github.com/kevmoo/${repo}/pull/${number}`,
+  linesRemoved,
+}));
 
 const HOME_ROUTE = { en: "/", zh: "/zh/" };
 // [SITE-HOME-VIDEO] The introduction and actual product demo share one hero.

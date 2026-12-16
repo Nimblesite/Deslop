@@ -1,4 +1,4 @@
-import { clear, element, emptyState, labelChip, publicationStamp, svgElement } from "./dom.js";
+import { clear, element, emptyState, labelChip, normalizeHexColor, publicationStamp, svgElement } from "./dom.js";
 import { SHOWSTOPPER, priorityMap, streamMap, visibleRelationships } from "./model.js";
 
 const WIDTH = 1200;
@@ -102,8 +102,7 @@ function createNode(position, stream, priority, onSelect, tooltip) {
   ].filter(Boolean).join(", ");
   const group = svgElement("g", { class: nodeClass(issue), role: "button", tabindex: "0", "aria-label": accessibleState });
   if (fixedOnMain) {
-    const color = fixedOnMain.color.startsWith("#") ? fixedOnMain.color : `#${fixedOnMain.color}`;
-    group.style.setProperty("--fixed-on-main-color", color);
+    group.style.setProperty("--fixed-on-main-color", normalizeHexColor(fixedOnMain.color));
   }
   group.dataset.issue = String(issue.number);
   group.setAttribute("transform", `translate(${position.x} ${position.y})`);
@@ -149,12 +148,13 @@ function showTooltip(tooltip, issue, priority, event) {
   placeTooltip(tooltip, event);
 }
 
+const clampTooltipAxis = (cursor, origin, limit, size) =>
+  Math.max(8, Math.min(cursor - origin + 14, limit - size - 8));
+
 function placeTooltip(tooltip, event) {
   const bounds = tooltip.parentElement.getBoundingClientRect();
-  const left = Math.min(event.clientX - bounds.left + 14, bounds.width - tooltip.offsetWidth - 8);
-  const top = Math.min(event.clientY - bounds.top + 14, bounds.height - tooltip.offsetHeight - 8);
-  tooltip.style.left = `${Math.max(8, left)}px`;
-  tooltip.style.top = `${Math.max(8, top)}px`;
+  tooltip.style.left = `${clampTooltipAxis(event.clientX, bounds.left, bounds.width, tooltip.offsetWidth)}px`;
+  tooltip.style.top = `${clampTooltipAxis(event.clientY, bounds.top, bounds.height, tooltip.offsetHeight)}px`;
 }
 
 function appendNodes(layer, report, positions, onSelect, tooltip) {

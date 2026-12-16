@@ -57,7 +57,7 @@ export function relatedIssues(report, issue) {
 }
 
 function relatedForEdge(edge, number, lookup) {
-  if (edge.source === number && lookup.has(edge.target)) return [{ issue: lookup.get(edge.target), kind: edge.kind, direction: "out" }];
-  if (edge.target === number && lookup.has(edge.source)) return [{ issue: lookup.get(edge.source), kind: edge.kind, direction: "in" }];
-  return [];
+  const [other, direction] =
+    edge.source === number ? [edge.target, "out"] : edge.target === number ? [edge.source, "in"] : [];
+  return other !== undefined && lookup.has(other) ? [{ issue: lookup.get(other), kind: edge.kind, direction }] : [];
 }
