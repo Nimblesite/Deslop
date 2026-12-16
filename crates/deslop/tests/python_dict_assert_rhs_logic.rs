@@ -115,3 +115,38 @@ fn the_copy_is_whole_without_module_docstrings() -> Result<()> {
     assert_eq!(clusters_hidden(&report), 0, "{report:#}");
     Ok(())
 }
+
+/// `== pytest.approx(12.5)` wraps one value and computes nothing, so two
+/// unrelated payload tests that expect one stay suppressed.
+/// `str(user.id)` and `now()` are the same; a second input is not.
+#[test]
+fn a_call_that_wraps_one_value_is_not_logic() -> Result<()> {
+    const WRAPPED: &str = "pytest.approx(12.5, rel=0.01)";
+    const FILES: [&str; 2] = ["test_invoice.py", "test_parcel.py"];
+    let origin = fixture("python-dict-fixture-wrapped-value");
+    for (expected, findings) in [
+        (WRAPPED, 0),
+        ("str(client.id)", 0),
+        ("clock.now()", 0),
+        ("[pytest.approx(12.5), str(client.id)]", 0),
+        ("reconcile(client.rows, 0.1, 2)", 1),
+        ("total(client.rows[0].net)", 1),
+    ] {
+        let workspace = tempfile::tempdir()?;
+        for file in FILES {
+            let source = std::fs::read_to_string(origin.join(file))?
+                .replace(WRAPPED, expected)
+                .replace("pytest.approx(7.25, rel=0.01)", expected);
+            std::fs::write(workspace.path().join(file), source)?;
+        }
+        let report = run_report(workspace.path(), 12)?;
+        assert_eq!(clusters(&report).len(), findings, "{expected}: {report:#}");
+        if findings == 0 {
+            assert_fully_suppressed(&report, 1);
+        } else {
+            let copy = expect_cluster_spanning(&report, &FILES)?;
+            assert_eq!(occurrences(copy).len(), FILES.len(), "{expected}: {copy:#}");
+        }
+    }
+    Ok(())
+}

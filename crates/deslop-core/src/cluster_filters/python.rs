@@ -23,7 +23,7 @@ use super::{
     node_intersects_range,
     node_search::KindSearch,
     parse_for,
-    python_dict_assert::{is_docstring_statement, is_static_data},
+    python_dict_assert::{call_wraps_one_value, is_docstring_statement},
     spans_multiple_files, trimmed_snippet_range, Snippet,
 };
 use crate::{
@@ -266,8 +266,17 @@ fn range_asserts_computed_value(root: Node<'_>, range: ByteRange) -> bool {
             named_children(comparison)
                 .into_iter()
                 .skip(1)
-                .any(|operand| !is_static_data(operand) && node_contains_kind(operand, "call"))
+                .any(holds_computing_call)
         })
+}
+
+/// True when some call in `operand` works its value out of several inputs.
+fn holds_computing_call(operand: Node<'_>) -> bool {
+    KindSearch::enclosed(node_range(operand), |kind| kind == "call")
+        .with_nested_hits()
+        .nodes(operand)
+        .into_iter()
+        .any(|call| !call_wraps_one_value(call))
 }
 
 /// Returns the single outer `dictionary` node fully enclosed by `range`,
