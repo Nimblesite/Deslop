@@ -28,7 +28,7 @@ const GUARD_DIR_VARIABLE = "PATH_GUARD_DIR";
 const GUARDED_PATH_VARIABLE = "GUARDED_PATH";
 
 /** Every make target that runs a test suite, and so must run behind the guard. */
-const TEST_TARGETS = ["test", "_test-shard", "_coverage-run", "_vsix-test", "_vsix-test-ollama", "_vsix-coverage"];
+const TEST_TARGETS = ["test", "_coverage-run", "_vsix-test", "_vsix-test-ollama", "_vsix-coverage"];
 
 /** Commands that remove a user's install. The guard and the Makefile run none of them. */
 const DESTRUCTIVE_COMMANDS = ["brew uninstall", "cargo uninstall", "scoop uninstall", "_delete-path-binaries"];

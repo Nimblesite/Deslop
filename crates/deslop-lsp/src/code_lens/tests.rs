@@ -1,5 +1,4 @@
 //! Unit pins for [`super`] — [LSP-CODE-LENS].
-#![allow(clippy::missing_docs_in_private_items)]
 
 use std::path::PathBuf;
 

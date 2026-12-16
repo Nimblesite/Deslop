@@ -270,22 +270,12 @@ suite("register command implementations", () => {
     assertCompareUnloadableDiagnostic(doc.getText(), "selected-pair");
   });
 
-  async function assertPackagedSchemaDoc(store: ReportStore, label: string): Promise<string> {
+  test("openSchemaDoc shows the packaged reference", async () => {
     const expected = fs.readFileSync(packagedSchemaDocPath(), UTF8_ENCODING);
-    await openSchemaDoc(fakeCtx(), store);
-    const active = activeEditor(label);
+    await openSchemaDoc(fakeCtx());
+    const active = activeEditor("packaged schema doc editor should be active");
     assert.equal(active.document.languageId, MARKDOWN_LANGUAGE);
     assert.equal(active.document.getText(), expected);
-    return active.document.getText();
-  }
-
-  test("openSchemaDoc prefers packaged docs over a stale snapshot", async () => {
-    const text = await assertPackagedSchemaDoc(storeWith(report([])), "schema doc editor should be active");
-    assert.doesNotMatch(text, /# docs/);
-  });
-
-  test("openSchemaDoc reads the packaged fallback when schema_doc is absent", async () => {
-    await assertPackagedSchemaDoc(new ReportStore(), "packaged schema doc editor should be active");
   });
 
   test("openCpuReport fetches the LSP CPU report and opens markdown", async () => {

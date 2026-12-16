@@ -5,15 +5,10 @@ import com.intellij.openapi.project.Project
 import java.nio.file.Path
 
 /**
- * The deslop-lsp launch arguments shared by every JetBrains surface: the workspace
- * root only. Embedding/min-node settings are read by the LSP from `.deslop.toml`,
- * never passed as flags (issue #83), so [settings] is intentionally unused but kept
- * for call-site symmetry and future use.
+ * [JETBRAINS-SETTINGS] The deslop-lsp launch arguments shared by every JetBrains
+ * surface: the workspace root only. The LSP reads every setting from `.deslop.toml`.
  */
-internal fun buildLspParameters(
-    workspaceRoot: Path,
-    @Suppress("UNUSED_PARAMETER") settings: DeslopLaunchSettings,
-): List<String> = listOf(workspaceRoot.toString())
+internal fun buildLspParameters(workspaceRoot: Path): List<String> = listOf(workspaceRoot.toString())
 
 /** The project's workspace root, falling back to the process working directory. */
 internal fun deslopWorkspaceRoot(project: Project): Path =
@@ -27,10 +22,9 @@ internal fun deslopWorkspaceRoot(project: Project): Path =
 fun buildLspCommandLine(
     binary: DeslopResolvedBinary,
     project: Project,
-    settings: DeslopLaunchSettings,
 ): GeneralCommandLine {
     val workspaceRoot = deslopWorkspaceRoot(project)
     return GeneralCommandLine(binary.path.toString())
-        .withParameters(buildLspParameters(workspaceRoot, settings))
+        .withParameters(buildLspParameters(workspaceRoot))
         .withWorkDirectory(workspaceRoot.toFile())
 }

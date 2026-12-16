@@ -95,7 +95,7 @@ pub fn distinct_visible_path_count(cluster: &ReportCluster) -> usize {
         .len()
 }
 
-/// Inputs accepted by [`render_report`].
+/// Inputs accepted by [`render_report_with_hidden`].
 #[derive(Debug)]
 pub struct ReportInputs<'a, S: BuildHasher> {
     /// Final closure components.
@@ -194,18 +194,6 @@ pub(crate) fn collect_complete_slots<T>(
         out.push(item);
     }
     Ok(out)
-}
-
-/// Converts closure components to the canonical report.
-///
-/// # Errors
-///
-/// Returns [`crate::CoreError::WorkerPool`] if the persistent worker pool
-/// cannot be created.
-pub fn render_report<S: BuildHasher + Sync>(
-    inputs: ReportInputs<'_, S>,
-) -> Result<Report, crate::CoreError> {
-    render_report_with_hidden(inputs).map(|(report, _)| report)
 }
 
 /// Converts closure components to the canonical report alongside compact

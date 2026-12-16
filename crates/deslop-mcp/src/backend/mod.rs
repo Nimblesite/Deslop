@@ -11,9 +11,9 @@ use std::path::{Path, PathBuf};
 
 use deslop_core::{
     live::wire::{ChangeSummary, EmbeddingModelInfo},
-    report::{CacheStats, ExistingCopy, ReportCluster},
+    report::{ExistingCopy, ReportCluster},
     wire_generated::{HiddenCountParams, PairComparison, PairComparisonParams},
-    CoreError, EmbeddingProvenance, EmbeddingSpec, Report,
+    EmbeddingProvenance, EmbeddingSpec, Report,
 };
 use thiserror::Error;
 
@@ -28,9 +28,6 @@ pub use state::LiveBackend;
 /// Errors surfaced by the backend during tool execution.
 #[derive(Debug, Error)]
 pub enum BackendError {
-    /// Underlying core pipeline error.
-    #[error("core pipeline failure: {0}")]
-    Core(#[from] CoreError),
     /// Path argument resolved outside the workspace root
     /// ([MCP-SAFETY]).
     #[error(transparent)]
@@ -45,12 +42,6 @@ pub enum BackendError {
     /// `find-similar` received a snippet tree-sitter could not parse.
     #[error("failed to parse snippet: {0}")]
     UnparseableInput(String),
-    /// A registered embedding provider id is unknown.
-    #[error("embedding provider {0:?} is not registered")]
-    UnknownEmbeddingProvider(String),
-    /// Internal mutex was poisoned. Fatal — the session is toast.
-    #[error("backend state mutex poisoned; analysis aborted")]
-    MutexPoisoned,
     /// The LSP server is not running — neither its IPC socket nor the
     /// TCP discovery record beside it answered ([MCP-IPC-DISCOVERY]).
     /// Includes the absolute socket path so users hit by `--root .`
@@ -116,7 +107,7 @@ pub trait McpBackend: Send + Sync {
     ///
     /// # Errors
     ///
-    /// Propagates [`BackendError::Core`] on analysis failure or
+    /// Propagates [`BackendError::IpcTransport`] on analysis failure or
     /// [`BackendError::MutexPoisoned`] on a fatal state lock error.
     fn report_get(&self) -> Result<std::sync::Arc<Report>, BackendError>;
 
@@ -202,7 +193,7 @@ pub trait McpBackend: Send + Sync {
     ///
     /// # Errors
     ///
-    /// Returns [`BackendError::Provider`] for provider errors other
+    /// Returns [`BackendError::IpcTransport`] for provider errors other
     /// than `Unreachable`, which degrades gracefully.
     fn list_embedding_models(&self) -> Result<Vec<EmbeddingModelInfo>, BackendError>;
 
@@ -210,7 +201,7 @@ pub trait McpBackend: Send + Sync {
     ///
     /// # Errors
     ///
-    /// Returns [`BackendError::Provider`] when the new provider is
+    /// Returns [`BackendError::IpcTransport`] when the new provider is
     /// unreachable or misbehaves.
     fn set_embedding_model(
         &self,
@@ -223,7 +214,7 @@ pub trait McpBackend: Send + Sync {
     ///
     /// # Errors
     ///
-    /// Propagates [`BackendError::Core`] on report refresh failure.
+    /// Propagates [`BackendError::IpcTransport`] on report refresh failure.
     fn session_config(&self) -> Result<SessionConfigSnapshot, BackendError>;
 
     /// Signals to the backend that one or more watched files have
@@ -234,7 +225,7 @@ pub trait McpBackend: Send + Sync {
     ///
     /// # Errors
     ///
-    /// Propagates [`BackendError::Core`] on analysis failure.
+    /// Propagates [`BackendError::IpcTransport`] on analysis failure.
     fn mark_changed(&self, paths: &[PathBuf]) -> Result<RescanProgress, BackendError>;
 
     /// Wires the shared writer so the backend can push server →
@@ -293,8 +284,6 @@ pub struct SessionConfigSnapshot {
     pub embedding_provenance: Option<EmbeddingProvenance>,
     /// Whether the incremental fingerprint cache is enabled.
     pub incremental: bool,
-    /// Cache-hit totals since session start.
-    pub cumulative_cache_stats: CacheStats,
 }
 
 /// Progress returned by a synchronous `rescan` pass.
@@ -304,13 +293,4 @@ pub struct RescanProgress {
     pub generation: u64,
     /// Compact add/remove/update counts for the refresh.
     pub summary: ChangeSummary,
-}
-
-/// Knobs for constructing a [`LiveBackend`].
-#[derive(Debug, Clone)]
-pub struct SessionBackendConfig {
-    /// Workspace root to analyse.
-    pub root: PathBuf,
-    /// Optional `.deslop.toml` override path.
-    pub config_path: Option<PathBuf>,
 }

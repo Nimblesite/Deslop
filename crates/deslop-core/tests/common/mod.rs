@@ -318,14 +318,7 @@ pub(crate) fn refactor_golden(name: &str) -> PathBuf {
 /// Runs the full analysis pipeline over a fixture workspace with the
 /// refactor suites' settings (embeddings off, incremental off).
 pub(crate) fn analyse_refactor_fixture(root: &Path) -> Result<deslop_core::report::Report> {
-    deslop_core::run(&deslop_core::PipelineConfig {
-        root: root.to_path_buf(),
-        min_nodes: REFACTOR_MIN_NODES,
-        config_path: None,
-        embedding: refactor_embedding_settings(),
-        incremental: false,
-    })
-    .map_err(|error| anyhow!("pipeline failed: {error}"))
+    refactor_pipeline_session(root).map(|(_session, report)| report)
 }
 
 /// Initialises a live pipeline session over a fixture workspace with

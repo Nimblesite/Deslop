@@ -33,7 +33,7 @@ pub mod safety;
 pub mod server;
 pub mod tools;
 
-pub use backend::{LiveBackend, McpBackend, SessionBackendConfig};
+pub use backend::{LiveBackend, McpBackend};
 pub use notify::NotificationSender;
 pub use protocol::{ErrorCode, JsonRpcError, JsonRpcRequest, JsonRpcResponse, RequestId};
 pub use safety::{resolve_within_root, PathResolutionError};

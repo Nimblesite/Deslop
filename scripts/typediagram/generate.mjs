@@ -32,7 +32,7 @@ function generateTs() {
 // The Rust output is a source file of deslop-core, and cargo fingerprints
 // local sources by mtime — so rewriting it with byte-identical content
 // still invalidates deslop-core and every crate and test target below it.
-// This generator is a prerequisite of `fmt`, `lint`, `test`, `test-shard`,
+// This generator is a prerequisite of `fmt`, `lint`, `test`,
 // `coverage` and `_vsix-build`, so an unconditional write discarded the
 // release build the previous target had just cached. Measured: a no-op
 // workspace rebuild is 0.13s, and 1m30s after one generator run.

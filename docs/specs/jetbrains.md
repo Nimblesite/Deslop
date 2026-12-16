@@ -76,18 +76,9 @@ Release packaging must stage:
 
 ### [JETBRAINS-SETTINGS] Settings contract
 
-The plugin persists project-level Deslop settings through `DeslopSettings` and validates them before building the `deslop-lsp` launch command. The stored contract mirrors the VSIX setting names so workspace state stays portable:
+The plugin stores no Deslop settings. It launches `deslop-lsp` with the workspace root as its only argument, and the LSP reads every setting from the repository's `.deslop.toml` ([EXCLUSION-CONFIG](exclusion.md)), so the IDE, the CLI and MCP always analyse with the same configuration.
 
-- `deslop.minNodes`
-- `deslop.embedding.provider`
-- `deslop.embedding.model`
-- `deslop.embedding.endpoint`
-- `deslop.embedding.mode`
-- `deslop.incremental`
-
-Fresh installs keep `deslop.embedding.mode = off`; the model picker or a future settings UI must be the user action that flips it to `auto` or `required`. Invalid `minNodes`, provider ids, endpoint URLs, blank model ids, and embedding modes must block startup before the LSP process is launched.
-
-When the plugin adds model selection, it must persist the same workspace embedding settings described in [LSP-EMBEDDING-CONSENT]. The LSP and MCP must still converge through one setting contract.
+Embeddings stay off until the user turns them on, under the consent rules in [LSP-EMBEDDING-CONSENT]. When the plugin adds model selection, it goes through the LSP's `embedding/setModel`, never through launch flags or IDE-private state.
 
 ### [JETBRAINS-UX] Native IDE surfaces
 

@@ -74,7 +74,7 @@ fn provenance_str<'a>(
 fn ollama_run(fixture: &str, min_nodes: &str, mode: &str) -> Result<(TempDir, RunOutputs)> {
     let (tmp, scan_root) = seed_scan(fixture)?;
     let outputs = outputs_under(tmp.path());
-    run_ollama_scan(
+    let _embedded = run_ollama_scan(
         &scan_root,
         &tmp.path().join(REPORT_OUTPUT_STEM),
         min_nodes,
@@ -88,7 +88,7 @@ fn run_ollama_scan(
     output_prefix: &Path,
     min_nodes: &str,
     mode: &str,
-) -> Result<()> {
+) -> Result<usize> {
     run_deslop(
         scan_root,
         output_prefix,
@@ -110,7 +110,8 @@ fn run_ollama_scan(
 fn first_type4_run() -> Result<(TempDir, PathBuf, Value)> {
     let (tmp, scan_root) = seed_scan("csharp-type4")?;
     let first = tmp.path().join("first");
-    run_ollama_scan(&scan_root, &first, TYPE4_MIN_NODES, REQUIRED_MODE)?;
+    let embedded = run_ollama_scan(&scan_root, &first, TYPE4_MIN_NODES, REQUIRED_MODE)?;
+    assert!(embedded > 0, "a cold run must ask the provider for vectors");
     let json = read_json_report(&with_ext(&first, "json"))?;
     Ok((tmp, scan_root, json))
 }
@@ -126,7 +127,11 @@ fn rerun_with_counters(
     misses: u64,
     why_misses: &str,
 ) -> Result<Value> {
-    run_ollama_scan(scan_root, &tmp.join(label), TYPE4_MIN_NODES, REQUIRED_MODE)?;
+    let embedded = run_ollama_scan(scan_root, &tmp.join(label), TYPE4_MIN_NODES, REQUIRED_MODE)?;
+    assert_eq!(
+        embedded, 0,
+        "{label} run must take every vector from the embedding cache"
+    );
     let json = read_json_report(&with_ext(&tmp.join(label), "json"))?;
     assert_cache_counters(
         &json,
@@ -157,8 +162,10 @@ const TYPE4_BEHAVIOUR_GROUPS: &[&[&str]] = &[&["class Recursive", "class Iterati
 /// with the given trailing `args` against a freshly-spawned happy-path
 /// mock Ollama, asserting the process succeeds. The mock stays alive for
 /// the synchronous run; its deterministic vectors keep the cache
-/// round-trip tests converging across separate invocations.
-fn run_deslop(scan_root: &Path, output_prefix: &Path, args: &[&str]) -> Result<()> {
+/// round-trip tests converging across separate invocations. Returns the
+/// largest batch of inputs the run sent to be embedded: zero means every
+/// vector came from the on-disk cache.
+fn run_deslop(scan_root: &Path, output_prefix: &Path, args: &[&str]) -> Result<usize> {
     let server = MockOllama::spawn_semantic(TYPE4_BEHAVIOUR_GROUPS)?;
     let mut cmd = deslop_command(scan_root, output_prefix)?;
     let _assertion = cmd
@@ -167,7 +174,7 @@ fn run_deslop(scan_root: &Path, output_prefix: &Path, args: &[&str]) -> Result<(
         .arg(server.endpoint())
         .assert()
         .success();
-    Ok(())
+    Ok(server.max_embed_batch_len())
 }
 
 // GH#286 [FUSED-EMBED-PROVIDER]: the per-input budget belongs to the
@@ -332,9 +339,7 @@ fn ollama_auto_mode_populates_provenance_when_reachable() -> Result<()> {
 // s or more. The 10 s cap catches cache misses without flaking.
 #[test]
 fn ollama_embedding_cache_persists_across_runs() -> Result<()> {
-    use std::time::Instant;
-
-    let (tmp, scan_root, _first) = first_type4_run()?;
+    let (tmp, scan_root, first) = first_type4_run()?;
 
     let cache_root = scan_root
         .join(".deslop/cache")
@@ -352,20 +357,21 @@ fn ollama_embedding_cache_persists_across_runs() -> Result<()> {
         version_dir.display(),
     );
 
-    let started = Instant::now();
-    run_ollama_scan(
+    clear_completed_report(&scan_root)?;
+    let json = rerun_with_counters(
         &scan_root,
-        &tmp.path().join("second"),
-        TYPE4_MIN_NODES,
-        REQUIRED_MODE,
+        tmp.path(),
+        "second",
+        2,
+        "second run must hit the fingerprint cache for both files",
+        0,
+        "second run must have zero fingerprint-cache misses",
     )?;
-    let elapsed = started.elapsed();
-    assert!(
-        elapsed.as_secs() < 10,
-        "second run took {elapsed:?} — cache is not being used (cold Ollama runs take 30s+)",
+    assert_eq!(
+        json.get("clusters"),
+        first.get("clusters"),
+        "cached vectors must reproduce the cold run's clusters"
     );
-
-    let json = read_json_report(&with_ext(&tmp.path().join("second"), "json"))?;
     assert_eq!(
         provenance_str(&json, "second run lost provenance", "model_id")?,
         Some("nomic-embed-text"),

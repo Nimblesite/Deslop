@@ -332,7 +332,6 @@ fn session_config(backend: &dyn McpBackend) -> Result<Value, JsonRpcError> {
         languages: snapshot.languages,
         incremental: snapshot.incremental,
         embedding_provenance: snapshot.embedding_provenance,
-        cache_stats: snapshot.cumulative_cache_stats,
         generation: backend.generation(),
     })
 }

@@ -262,6 +262,5 @@ fn action_for_plan(uri: &Uri, text: &str, plan: &ExtractMethodPlan) -> CodeActio
 }
 
 #[cfg(test)]
-#[allow(clippy::missing_docs_in_private_items)]
 #[path = "code_action_tests.rs"]
 mod tests;

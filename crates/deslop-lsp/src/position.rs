@@ -63,7 +63,6 @@ pub fn buffer_edits(changes: Vec<TextDocumentContentChangeEvent>) -> Vec<BufferE
 }
 
 #[cfg(test)]
-#[allow(clippy::missing_docs_in_private_items)]
 mod tests {
     use anyhow::{anyhow, Result};
 

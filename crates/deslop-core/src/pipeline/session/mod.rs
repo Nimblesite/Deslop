@@ -229,12 +229,6 @@ impl PipelineSession {
         &self.root
     }
 
-    /// Returns the active subtree-size floor.
-    #[must_use]
-    pub const fn min_nodes(&self) -> u32 {
-        self.min_nodes
-    }
-
     /// Filterable metadata for hidden clone clusters from the most recent render
     /// ([MCP-TOOL-DUPLICATES]).
     #[must_use]
@@ -294,13 +288,6 @@ impl PipelineSession {
         &self.registry
     }
 
-    /// Returns the per-file language map in the same shape the
-    /// renderer consumes.
-    #[must_use]
-    pub fn file_languages(&self) -> &HashMap<FileId, &'static str> {
-        &self.file_languages
-    }
-
     /// Returns the language parsers registered with this session.
     #[must_use]
     pub fn parsers(&self) -> &[Box<dyn LanguageParser>] {
@@ -319,19 +306,6 @@ impl PipelineSession {
     #[must_use]
     pub fn exclusion_handle(&self) -> Arc<ExclusionConfig> {
         Arc::clone(&self.exclusion)
-    }
-
-    /// Returns the cumulative cache-hit telemetry since session start.
-    #[must_use]
-    pub const fn cumulative_cache_stats(&self) -> CacheStats {
-        self.cumulative_stats
-    }
-
-    /// Returns the number of files in the corpus at the most recent
-    /// generation.
-    #[must_use]
-    pub const fn files_analysed(&self) -> usize {
-        self.files_analysed
     }
 
     /// Whether this session keeps a pair ledger for incremental live edits

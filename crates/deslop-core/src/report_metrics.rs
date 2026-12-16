@@ -103,7 +103,7 @@ pub type AnalysedSources = HashMap<FileId, SourceFacts>;
 #[derive(Debug)]
 pub struct MetricsInputs<'a> {
     /// The clusters that survive into the rendered report — the visible
-    /// set after [`crate::report::render_report`] drops report-hidden and
+    /// set after [`crate::report::render_report_with_hidden`] drops report-hidden and
     /// noise / structural-only clusters. The metric counts the same
     /// clusters the report carries, never one the report dropped, so
     /// per-file and repo percentages stay consistent with the cluster list

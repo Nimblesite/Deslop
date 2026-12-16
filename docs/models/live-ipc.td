@@ -653,8 +653,7 @@ type SetEmbeddingModelResponse {
 
 # ---------------------------------------------------------------------------
 # MCP `session` tool payload. Distinct from the LSP `SessionConfig`
-# above (richer, MCP-specific keys: `root` (not `workspace_root`),
-# `cache_stats`, `generation`).
+# above (MCP-specific keys: `root` (not `workspace_root`), `generation`).
 # ---------------------------------------------------------------------------
 
 type McpSessionConfig {
@@ -663,7 +662,6 @@ type McpSessionConfig {
   languages: List<String>
   incremental: Bool
   embedding_provenance: Option<EmbeddingProvenance>
-  cache_stats: CacheStats
   generation: Int
 }
 

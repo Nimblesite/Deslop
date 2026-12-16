@@ -10,7 +10,7 @@ use deslop_core::{
     ast::ByteRange,
     cluster::Cluster,
     fingerprint::Fingerprint,
-    render_report,
+    render_report_with_hidden,
     report::{CacheStats, ParseCache},
     report_metrics::AnalysedSources,
     source_facts::{parse_with_facts, SourceFacts},
@@ -54,13 +54,13 @@ fn assemble_member_files<'p>(
     (assembled, spans)
 }
 
-/// Shared `render_report` fixture for the report-rendering regression
+/// Shared `render_report_with_hidden` fixture for the report-rendering regression
 /// suites (`issue_98_99_108_120_122_thresholds`,
 /// `issue_121_pytest_fixture_boilerplate`, `issue_239_csharp_reparse`).
 /// Registers
 /// sources under one scan root, stamps every file with a single
 /// `language`, and renders fabricated clusters through the production
-/// [`render_report`] path. Consolidated here from the byte-identical
+/// [`render_report_with_hidden`] path. Consolidated here from the byte-identical
 /// copies previously duplicated per test file (Deslop cluster
 /// `a59932844b88648e`).
 pub(crate) struct ReportFixture {
@@ -174,7 +174,7 @@ impl ReportFixture {
     pub(crate) fn render(&self, clusters: &[Cluster]) -> Result<deslop_core::Report> {
         let exclusion = ExclusionConfig::empty();
         let parse_cache = ParseCache::new();
-        render_report(ReportInputs {
+        render_report_with_hidden(ReportInputs {
             shape_families: &[],
             clusters,
             registry: &self.registry,
@@ -201,6 +201,7 @@ impl ReportFixture {
             diff: None,
             parse_cache: &parse_cache,
         })
-        .map_err(|error| anyhow!("render_report failed: {error}"))
+        .map(|(report, _)| report)
+        .map_err(|error| anyhow!("render_report_with_hidden failed: {error}"))
     }
 }

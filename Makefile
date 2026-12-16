@@ -9,7 +9,7 @@
 # human entry points and are the only ones `make help` lists.
 # =============================================================================
 
-.PHONY: website-serve website-build _website-node-modules build _dup-gate test _test-ollama lint kani fmt clean ci _ci-ollama setup help _deployment-verify coverage _coverage-run _coverage-report _ci-analyze _ci-contract-tests _ci-build _ci-gate _ci-test _ci-test-rust _ci-test-vsix _vsix-package vsix-rebuild _android-studio-rebuild _android-studio-rebuild-reinstall _typediagram-gen _guard-path-binaries _kill-deslop-processes _vsix-install _vsix-node-modules _vsix-build _vsix-test _vsix-test-ollama _vsix-coverage _vsix-coverage-check _vsix-webview-coverage _vsix-playwright-html _vsix-install-code _vsix-clean _vsix-stage-bundled-binaries _vsix-stage-and-package _jetbrains-build _jetbrains-verify _jetbrains-package _jetbrains-test _jetbrains-real-binary-test _android-studio-install _android-studio-uninstall
+.PHONY: website-serve website-build _website-node-modules build _dup-gate test _test-ollama lint kani fmt clean ci setup help _deployment-verify coverage _coverage-run _coverage-report _ci-analyze _ci-contract-tests _ci-build _ci-gate _ci-test _ci-test-rust _ci-test-vsix _vsix-package vsix-rebuild _android-studio-rebuild _android-studio-rebuild-reinstall _typediagram-gen _guard-path-binaries _kill-deslop-processes _vsix-install _vsix-node-modules _vsix-build _vsix-test _vsix-test-ollama _vsix-coverage _vsix-coverage-check _vsix-webview-coverage _vsix-playwright-html _vsix-install-code _vsix-clean _vsix-stage-bundled-binaries _vsix-stage-and-package _jetbrains-build _jetbrains-verify _jetbrains-package _jetbrains-test _jetbrains-real-binary-test _android-studio-install _android-studio-uninstall
 
 _JETBRAINS_DIR := clients/jetbrains
 
@@ -303,7 +303,7 @@ clean:
 ##       4. `_coverage-report`, then `_vsix-coverage-check` — calculate and
 ##          enforce thresholds only after both collectors succeed.
 ##
-##     Ollama-gated suites are excluded; they run via `make _ci-ollama`.
+##     Ollama-gated suites are excluded; they run via `make _test-ollama`.
 ci:
 	@$(MAKE) _ci-build
 	@$(MAKE) _ci-gate
@@ -370,24 +370,6 @@ _ci-test-vsix:
 	@$(MAKE) _vsix-webview-coverage
 	@$(MAKE) _vsix-playwright-html
 
-## _test-shard: [TEST-SELECTION] One optional slice of the release suite for
-##             local diagnosis. `make test` remains the whole
-##             suite and is what a developer runs. The split is over test
-##             *binaries*, never test names — `cargo test --skip` matches a
-##             substring of the name and silently dropped whole suites that
-##             way (gh #412) — and `test-shards.test.mjs` proves the union of
-##             the shards is the whole set for every shard count CI uses.
-##             [TEST-ONE-BINARY] Each crate's suites are modules of one
-##             binary, so the partition is over 13 binaries rather than the
-##             200 that preceded it, and the bulk of the runtime sits in
-##             `deslop`'s. libtest already runs that binary's tests across
-##             every core, so a shard is worth having for the crates it can
-##             actually separate, not for balance.
-##             Usage: `make _test-shard SHARD=1 SHARDS=4`.
-_test-shard: _guard-path-binaries _typediagram-gen
-	@echo "==> Testing shard $(SHARD)/$(SHARDS) (fail-fast, release profile)..."
-	@$(GUARDED_PATH) node scripts/repository/test-shards.mjs --shard $(SHARD) --of $(SHARDS) --features $(_TEST_FEATURES)
-
 ## coverage: [CI-RELEASE-BUILD] [COVERAGE-THRESHOLDS-JSON] Instrumented
 ##           release run + per-crate threshold enforcement. Split out of
 ##           `make test` because llvm-cov's instrumented target directory
@@ -444,9 +426,6 @@ _coverage-report:
 ##              hermetic (mock server / dead endpoint) and run in `make test`;
 ##              they were never daemon-gated, only name-filtered (gh #412).
 _test-ollama: _vsix-test-ollama
-
-## _ci-ollama: `make ci` plus `make _test-ollama`.
-_ci-ollama: ci _test-ollama
 
 ## test-corpus: [CORPUS-*] Accuracy + resource suite against real public repos
 ##              pinned by `corpus/*.json`. Clones into git-ignored `.corpus/`

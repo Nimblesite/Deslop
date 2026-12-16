@@ -8,10 +8,13 @@
 use std::{
     collections::{BTreeMap, VecDeque},
     sync::{Arc, Mutex},
-    time::{Instant, SystemTime, UNIX_EPOCH},
+    time::Instant,
 };
 
+use deslop_core::observe::elapsed_ms;
 use serde::Serialize;
+
+use crate::cache_seed::now_ms;
 
 /// Maximum number of completed phases retained in a CPU report.
 const PHASE_HISTORY_LIMIT: usize = 100;
@@ -194,7 +197,7 @@ pub struct PhaseGuard {
 
 impl Drop for PhaseGuard {
     fn drop(&mut self) {
-        let duration_ms = duration_ms(self.started);
+        let duration_ms = elapsed_ms(self.started);
         self.observability.finish_phase(CpuPhaseRecord {
             phase: self.phase,
             started_at_ms: self.started_at_ms,
@@ -203,19 +206,6 @@ impl Drop for PhaseGuard {
             files_touched: self.files_touched.clone(),
         });
     }
-}
-
-/// Returns milliseconds elapsed since `started`.
-fn duration_ms(started: Instant) -> u64 {
-    u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)
-}
-
-/// Returns the current Unix epoch timestamp in milliseconds.
-fn now_ms() -> u64 {
-    let elapsed = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
-    u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
 }
 
 #[cfg(test)]
@@ -362,7 +352,7 @@ mod tests {
     #[test]
     fn duration_and_timestamp_helpers_are_bounded() {
         let started = Instant::now();
-        let elapsed = duration_ms(started);
+        let elapsed = elapsed_ms(started);
         assert!(
             elapsed < u64::MAX,
             "duration helper should convert ordinary monotonic elapsed time"

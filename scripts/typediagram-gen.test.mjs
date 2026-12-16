@@ -8,7 +8,7 @@
 // depend on it.
 //
 // `typediagram-gen` is a prerequisite of `fmt`, `lint`, `test`,
-// `test-shard`, `coverage` and `_vsix-build`. An unconditional write
+// `coverage` and `_vsix-build`. An unconditional write
 // therefore threw away the release build CI had just cached, on every
 // one of those targets. Measured on this tree: a no-op
 // `cargo build --release --workspace` is 0.13s; the same build after one

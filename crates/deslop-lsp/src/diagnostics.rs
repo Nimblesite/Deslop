@@ -209,14 +209,7 @@ fn canonical_item(
     })
 }
 
-/// Public helper for the code-lens layer.
-#[must_use]
-pub fn byte_range(start_byte: usize, end_byte: usize, source: &str) -> Range {
-    byte_range_to_lsp(start_byte, end_byte, source)
-}
-
 #[cfg(test)]
-#[allow(clippy::missing_docs_in_private_items)]
 #[path = "diagnostics_tests.rs"]
 mod tests;
 

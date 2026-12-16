@@ -122,9 +122,6 @@ pub trait LiveApi: Send + Sync + std::fmt::Debug {
 
     /// `session/config` — resolved configuration snapshot.
     async fn session_config(&self) -> SessionConfig;
-
-    /// Returns every cluster mass in report order.
-    async fn all_cluster_masses(&self) -> Vec<u64>;
 }
 
 /// Concrete [`LiveApi`] implementation backed by an [`AnalysisSession`].
@@ -324,16 +321,6 @@ impl LiveApi for LiveService {
     async fn session_config(&self) -> SessionConfig {
         let guard = self.inner.lock().await;
         guard.session_config()
-    }
-
-    async fn all_cluster_masses(&self) -> Vec<u64> {
-        let guard = self.inner.lock().await;
-        guard
-            .report()
-            .clusters
-            .iter()
-            .map(|cluster| cluster.mass)
-            .collect()
     }
 }
 

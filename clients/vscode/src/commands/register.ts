@@ -90,7 +90,7 @@ export const COMMAND_BINDINGS: readonly CommandBinding[] = [
   { id: "deslop.pickEmbeddingModel", run: ({ store, clientOf }) => pickEmbeddingModel(store, clientOf) },
   clientCommand("deslop.refreshReport", refreshReport),
   { id: "deslop.toggleShowAllLenses", run: toggleShowAllLenses },
-  { id: "deslop.showSchemaDoc", run: ({ context, store, clientOf }) => openSchemaDoc(context, store, clientOf) },
+  { id: "deslop.showSchemaDoc", run: ({ context, clientOf }) => openSchemaDoc(context, clientOf) },
   clientCommand("deslop.revealCpuReport", openCpuReport),
   // [VSIX-CODE-LENS] The lens "Jump" action cycles occurrences without
   // routing through textDocument/definition ([LSP-NON-INTERFERENCE]).
@@ -286,18 +286,13 @@ function occurrenceAfterCommandIndex(
 
 export async function openSchemaDoc(
   ctx: vscode.ExtensionContext,
-  store: ReportStore,
   clientOf?: ClientFactory,
 ): Promise<void> {
   // The packaged markdown is the current extension-facing reference.
-  // RPC/snapshot fallbacks are only for unusual packaging failures;
-  // persisted reports may be discarded and recreated when their shape
-  // no longer matches.
+  // The RPC fallback is only for unusual packaging failures.
   const packaged = await readPackagedSchemaDoc(ctx);
   const remote = await fetchSchemaDocViaRpc(clientOf);
-  const fallback = store.current.report?.schema_doc;
-  const content =
-    firstNonEmpty(packaged, remote, fallback) ?? "Schema doc unavailable.";
+  const content = firstNonEmpty(packaged, remote) ?? "Schema doc unavailable.";
   const doc = await vscode.workspace.openTextDocument({
     language: MARKDOWN_LANGUAGE,
     content,

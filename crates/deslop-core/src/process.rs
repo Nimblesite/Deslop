@@ -9,9 +9,7 @@
 //! identical in both and now lives here so the two servers cannot drift.
 //!
 //! This is server shell scaffolding, not analysis. It sits alongside
-//! [`crate::version_contract`] (the other cross-binary server glue) and is
-//! a candidate to migrate into the shared `lspkit` toolkit once it matures
-//! (see the repo migration note in `CLAUDE.md`).
+//! [`crate::version_contract`], the other cross-binary server glue.
 
 #[cfg(all(test, windows))]
 #[path = "process/tests.rs"]

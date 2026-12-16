@@ -321,7 +321,7 @@ export const REPORT_TYPE_CONFIG = {
     docs: "MCP session metadata.",
     derives: ["Debug", "Clone", "Serialize", "Deserialize"],
     fieldOverrides: { root: "PathBuf", min_nodes: "u32", generation: "u64" },
-    fieldDocs: { root: "Pinned workspace root.", min_nodes: "Subtree floor.", languages: "Registered languages.", incremental: "Whether incremental analysis is enabled.", embedding_provenance: "Active embedding provenance.", cache_stats: "Cache telemetry.", generation: "Current generation." },
+    fieldDocs: { root: "Pinned workspace root.", min_nodes: "Subtree floor.", languages: "Registered languages.", incremental: "Whether incremental analysis is enabled.", embedding_provenance: "Active embedding provenance.", generation: "Current generation." },
   },
   RoutingTuning: {
     docs: "Effective category thresholds ([CLONE-BUCKETS-THRESHOLDS]).",
