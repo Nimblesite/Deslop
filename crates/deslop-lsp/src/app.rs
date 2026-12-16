@@ -5,7 +5,7 @@
 //! runtime sizing, and startup dispatch live in this module so tests can
 //! exercise the highest-level behavior without spawning a process.
 
-use std::{io::Write, path::PathBuf, process::ExitCode};
+use std::{io::Write, path::PathBuf, process::ExitCode, str::FromStr};
 
 use anyhow::{anyhow, Result};
 use deslop_core::{
@@ -209,7 +209,7 @@ fn parse_workspace_root(args: &[String]) -> Result<PathBuf> {
 fn parse_worker_threads(args: &[String]) -> Result<usize> {
     for (index, arg) in args.iter().enumerate() {
         if arg == WORKER_THREADS_FLAG {
-            return parse_required_usize(args, index, WORKER_THREADS_FLAG);
+            return parse_required::<usize>(args, index, WORKER_THREADS_FLAG);
         }
     }
     Ok(0)
@@ -219,7 +219,7 @@ fn parse_worker_threads(args: &[String]) -> Result<usize> {
 fn parse_nice(args: &[String]) -> Result<i32> {
     for (index, arg) in args.iter().enumerate() {
         if arg == NICE_FLAG {
-            let nice = parse_required_i32(args, index, NICE_FLAG)?;
+            let nice = parse_required::<i32>(args, index, NICE_FLAG)?;
             if !(-20..=19).contains(&nice) {
                 return Err(anyhow!("--nice must be in the range -20..=19"));
             }
@@ -247,14 +247,12 @@ fn parse_ipc_mode(args: &[String]) -> Result<IpcMode> {
     Ok(IpcMode::platform_default())
 }
 
-/// Parses a required usize flag value after `flag`.
-fn parse_required_usize(args: &[String], index: usize, flag: &str) -> Result<usize> {
-    Ok(required_flag_value(args, index, flag)?.parse::<usize>()?)
-}
-
-/// Parses a required i32 flag value after `flag`.
-fn parse_required_i32(args: &[String], index: usize, flag: &str) -> Result<i32> {
-    Ok(required_flag_value(args, index, flag)?.parse::<i32>()?)
+/// Parses the required `T` value after `flag`.
+fn parse_required<T: FromStr>(args: &[String], index: usize, flag: &str) -> Result<T>
+where
+    <T as FromStr>::Err: std::error::Error + Send + Sync + 'static,
+{
+    Ok(required_flag_value(args, index, flag)?.parse::<T>()?)
 }
 
 /// Returns the string value immediately following a required flag.

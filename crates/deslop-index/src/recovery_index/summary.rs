@@ -155,10 +155,7 @@ impl LengthStats {
 
     /// Returns the shingle frequency map for varying literal position `pos`, if populated.
     pub(super) fn shingle_freq_for(&self, pos: usize) -> Option<&SmallMap<u64, usize>> {
-        self.lit_shingle_freq
-            .iter()
-            .find(|(stored, _)| *stored == pos)
-            .map(|(_, freq)| freq)
+        slotted(&self.lit_shingle_freq, pos)
     }
 }
 
@@ -187,11 +184,24 @@ impl GroupSummary {
 
     /// Looks up length statistics for frontier length `len`.
     pub(super) fn stats_for(&self, len: usize) -> Option<&LengthStats> {
-        self.per_length
-            .iter()
-            .find(|(stored, _)| *stored == len)
-            .map(|(_, stats)| stats)
+        slotted(&self.per_length, len)
     }
+}
+
+/// The value a `(position, value)` table stores under `position`.
+fn slotted<T>(table: &[(usize, T)], position: usize) -> Option<&T> {
+    table
+        .iter()
+        .find(|(stored, _)| *stored == position)
+        .map(|(_, value)| value)
+}
+
+/// The resolved frontier of member `idx`, when it has one.
+pub(super) fn frontier_at<'members, 'leaf>(
+    members: &'members [MemberSummary<'leaf>],
+    idx: usize,
+) -> Option<&'members [LeafSummary<'leaf>]> {
+    members.get(idx)?.leaves.as_deref()
 }
 
 /// Groups resolved member indices by frontier length, keeping first-seen order.
@@ -287,11 +297,7 @@ impl ColumnAcc {
 fn summarize_column(pos: usize, indices: &[usize], members: &[MemberSummary<'_>]) -> ColumnAcc {
     let mut acc = ColumnAcc::new();
     for &member_idx in indices {
-        if let Some(leaf) = members
-            .get(member_idx)
-            .and_then(|member| member.leaves.as_ref())
-            .and_then(|leaves| leaves.get(pos))
-        {
+        if let Some(leaf) = frontier_at(members, member_idx).and_then(|leaves| leaves.get(pos)) {
             acc.observe(leaf);
         }
     }
@@ -415,14 +421,17 @@ fn count_carried_shingles(members: &[MemberSummary<'_>]) -> SmallMap<u64, usize>
     let mut freq = SmallMap::default();
     for member in members {
         if member.carries_endpoint {
-            for &shingle in member.carried_shingles {
-                freq.update_or_default(shingle, |count: &mut usize| {
-                    *count = count.saturating_add(1);
-                });
-            }
+            count_shingles(member.carried_shingles, &mut freq);
         }
     }
     freq
+}
+
+/// Adds one count per `shingle` to `freq`.
+fn count_shingles(shingles: &[u64], freq: &mut SmallMap<u64, usize>) {
+    for &shingle in shingles {
+        freq.update_or_default(shingle, |count| *count = count.saturating_add(1));
+    }
 }
 
 /// Counts per-varying-literal-position shingle frequencies across `indices`.
@@ -435,16 +444,8 @@ fn count_position_shingles(
     for &pos in varying_lits {
         let mut freq = SmallMap::default();
         for &idx in indices {
-            if let Some(leaf) = members
-                .get(idx)
-                .and_then(|member| member.leaves.as_ref())
-                .and_then(|leaves| leaves.get(pos))
-            {
-                for &shingle in leaf.shingles {
-                    freq.update_or_default(shingle, |count: &mut usize| {
-                        *count = count.saturating_add(1);
-                    });
-                }
+            if let Some(leaf) = frontier_at(members, idx).and_then(|leaves| leaves.get(pos)) {
+                count_shingles(leaf.shingles, &mut freq);
             }
         }
         if !freq.is_empty() {
@@ -517,9 +518,7 @@ fn columns_always_equal(
     members: &[MemberSummary<'_>],
 ) -> bool {
     indices.iter().all(|&idx| {
-        members
-            .get(idx)
-            .and_then(|member| member.leaves.as_ref())
+        frontier_at(members, idx)
             .and_then(|leaves| leaves.get(col_a).zip(leaves.get(col_b)))
             .is_some_and(|(left, right)| left.key == right.key)
     })

@@ -16,11 +16,14 @@ pub(crate) use cache::{
 };
 use core_frontier::joined_content;
 use frontier::{
-    frontiers_aligned, key_set_jaccard, member_content, member_count, operator_contradiction,
-    positional_agreement, LiteralText, MemberContent, Population,
+    frontiers_aligned, key_set_jaccard, member_count, operator_contradiction, positional_agreement,
+    LiteralText, MemberContent, Population,
 };
 
-use crate::{ast::NormalizedNode, fingerprint::Fingerprint, state::FileId};
+#[cfg(test)]
+use frontier::member_content;
+
+use crate::{fingerprint::Fingerprint, state::FileId};
 
 /// Minimum combined literal count before literal share is meaningful.
 const LITERAL_TABLE_MIN_LITERALS: usize = 8;
@@ -110,25 +113,9 @@ impl ContentEvidence {
     }
 }
 
-pub(crate) use crate::ast::tree_index_of;
-
-/// Measures all content axes on the two supplied endpoints.
-pub fn measure_pair_content<S: BuildHasher, L: BuildHasher>(
-    left: &Fingerprint,
-    right: &Fingerprint,
-    trees: &[NormalizedNode],
-    sources: &HashMap<FileId, Vec<u8>, S>,
-    languages: &HashMap<FileId, &'static str, L>,
-) -> ContentEvidence {
-    let tree_index = tree_index_of(trees);
-    measure_pair_content_indexed(left, right, &tree_index, sources, languages, false)
-}
-
-/// Measures both content axes using a caller-owned tree index.
-///
-/// The pre-closure admission gate evaluates many candidate pairs against one
-/// tree population. Building the same file-id index per edge would turn a
-/// pairwise measurement into an accidental corpus walk.
+/// Measures both content axes with no memo: the reference the memoised
+/// measurements are held to.
+#[cfg(test)]
 pub(crate) fn measure_pair_content_indexed<S: BuildHasher, L: BuildHasher>(
     left: &Fingerprint,
     right: &Fingerprint,

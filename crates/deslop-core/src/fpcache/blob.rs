@@ -158,18 +158,19 @@ pub(super) fn encode(cached: &CachedFile, binding: &BlobBinding<'_>) -> Vec<u8> 
 fn encode_payload(cached: &CachedFile) -> Vec<u8> {
     let mut out = Vec::with_capacity(payload_capacity(cached));
     encode_tree(&cached.tree, &mut out);
-    let fp_len = u64::try_from(cached.fingerprints.len()).unwrap_or(u64::MAX);
-    out.extend_from_slice(&fp_len.to_le_bytes());
-    for fp in &cached.fingerprints {
-        encode_fingerprint(fp, &mut out);
-    }
-    let signature_len = u64::try_from(cached.signatures.len()).unwrap_or(u64::MAX);
-    out.extend_from_slice(&signature_len.to_le_bytes());
-    for signature in &cached.signatures {
-        encode_signature(signature, &mut out);
-    }
+    encode_sequence(&cached.fingerprints, &mut out, encode_fingerprint);
+    encode_sequence(&cached.signatures, &mut out, encode_signature);
     encode_facts(&cached.facts, &mut out);
     out
+}
+
+/// Appends `items` as a little-endian `u64` count followed by each item.
+fn encode_sequence<T>(items: &[T], out: &mut Vec<u8>, encode: impl Fn(&T, &mut Vec<u8>)) {
+    let count = u64::try_from(items.len()).unwrap_or(u64::MAX);
+    out.extend_from_slice(&count.to_le_bytes());
+    for item in items {
+        encode(item, out);
+    }
 }
 
 /// Exact payload byte length, so [`encode_payload`] allocates once.

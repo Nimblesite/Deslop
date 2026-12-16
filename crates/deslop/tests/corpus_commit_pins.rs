@@ -15,7 +15,11 @@ use std::fs;
 
 use anyhow::{Context, Result};
 use deslop_test_support::{
-    corpus::{describes_a_repository, file_stem, repo_root},
+    corpus::{
+        describes_a_repository, file_stem, repo_root, JUDGING_QUEUE, NAME, QUEUED_REPOSITORIES,
+        REGISTER_DIR,
+    },
+    corpus_score::CLEARLY_IN,
     read_json,
 };
 use serde_json::Value;
@@ -23,14 +27,6 @@ use serde_json::Value;
 /// The two manifest sets: scan targets for the resource suite, and the judged
 /// clone registers. Both name upstream repositories, so both must pin commits.
 const MANIFEST_DIRS: [&str; 2] = ["corpus", "corpus/register"];
-/// Repositories queued for a first judging pass. They are scanned like a
-/// register but carry no verdicts yet, so they live in their own list.
-const JUDGING_QUEUE: &str = "corpus/judging-queue.json";
-const REGISTER_DIR: &str = "corpus/register";
-const QUEUED_REPOSITORIES: &str = "repositories";
-const NAME: &str = "name";
-/// The verdict whose presence means a register no longer waits in the queue.
-const CLEARLY_IN: &str = "clearly_in";
 /// The pin field, and its length as a full git object name.
 const SHA: &str = "sha";
 const COMMIT_ID_LENGTH: usize = 40;

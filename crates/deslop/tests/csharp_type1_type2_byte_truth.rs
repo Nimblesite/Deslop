@@ -189,22 +189,15 @@ fn type1_copies_slice_to_identical_bytes_while_type2_renames_do_not() -> Result<
     let type1_scan = fixture("csharp-type1");
     let type1_report = run_report(&type1_scan, 30)?;
 
-    assert_two_copy_cluster(
-        clusters(&type2_report).first().ok_or_else(|| {
-            anyhow!("csharp-small must produce at least one cluster: {type2_report}")
-        })?,
-        &TYPE2_FILES,
-        NEARLY_IDENTICAL_KIND,
-        "Type-2",
-    );
-    assert_two_copy_cluster(
-        clusters(&type1_report).first().ok_or_else(|| {
-            anyhow!("csharp-type1 must produce at least one cluster: {type1_report}")
-        })?,
-        &TYPE1_FILES,
-        NEARLY_IDENTICAL_KIND,
-        "Type-1",
-    );
+    for (report, files, label) in [
+        (&type2_report, &TYPE2_FILES, "Type-2"),
+        (&type1_report, &TYPE1_FILES, "Type-1"),
+    ] {
+        let first = clusters(report)
+            .first()
+            .ok_or_else(|| anyhow!("{label} must produce at least one cluster: {report}"))?;
+        assert_two_copy_cluster(first, files, NEARLY_IDENTICAL_KIND, label);
+    }
 
     assert_type2_rename_relation(&type2_scan, &type2_report)?;
     assert_type1_byte_equal(&type1_scan, &type1_report)?;

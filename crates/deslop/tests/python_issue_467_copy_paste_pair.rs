@@ -372,14 +372,6 @@ fn assert_repo_metrics(report: &Value) -> Result<()> {
     assert_percent_re_derives(REPO_SCOPE, reported, EXPECTED_DUPLICATED_LOC, ANALYSED_LOC)
 }
 
-/// The `metrics.per_file` row for `name`.
-fn per_file_row<'a>(report: &'a Value, name: &str) -> Result<&'a Value> {
-    per_file_metrics(report)
-        .iter()
-        .find(|row| field(row, "path").as_str() == Some(name))
-        .ok_or_else(|| anyhow!("no per-file metric row for {name}: {report:#}"))
-}
-
 /// The file-level statement of the defect. The repo total cannot say which
 /// file earned a line, so a copy-pasted file being called clean is
 /// invisible to it.

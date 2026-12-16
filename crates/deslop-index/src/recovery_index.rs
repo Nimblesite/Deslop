@@ -37,6 +37,25 @@ pub use keys::{
     RecoveryKey,
 };
 
+/// Merges the components `member` welded into, with `member` appended,
+/// into the first of them; a member that welded nothing starts its own.
+pub fn join_components(components: &mut Vec<Vec<usize>>, joined: &[usize], member: usize) {
+    let Some((&first, rest)) = joined.split_first() else {
+        components.push(vec![member]);
+        return;
+    };
+    let mut merged = vec![member];
+    for &index in rest.iter().rev() {
+        if index < components.len() {
+            merged.append(&mut components.remove(index));
+        }
+    }
+    if let Some(target) = components.get_mut(first) {
+        target.append(&mut merged);
+        target.sort_unstable();
+    }
+}
+
 /// Result of [`walk_indexed_group`], reporting exact emitted pairs and probes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IndexedWalkOutcome<P> {

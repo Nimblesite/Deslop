@@ -2,6 +2,21 @@
 //! literal-variation call sequences ([CLONE-NOISE-LITERAL-VARIATION-CALLS]).
 
 use super::*;
+use crate::cluster_filters::snippets::{collect_snippets, Snippet};
+
+/// The snippets of `members` read as Python.
+fn python_snippets<'a>(
+    members: &[Fingerprint],
+    sources: &'a HashMap<FileId, Vec<u8>>,
+    cache: &'a ParseCache,
+) -> Result<Vec<Snippet<'a>>, &'static str> {
+    collect_snippets(members, sources, PYTHON, cache).ok_or("collect snippets")
+}
+
+/// `bodies` as the owned strings a member set is built from.
+fn owned<'a>(bodies: &'a [&str]) -> impl Iterator<Item = String> + 'a {
+    bodies.iter().map(|body| (*body).to_owned())
+}
 
 /// Work-counter gate (#700): `is_literal_variation_call_cluster` must stop at
 /// the first disagreeing member instead of walking every member of a large
@@ -17,8 +32,7 @@ fn literal_variation_call_short_circuits_large_disagreeing_cluster() -> Result<(
     });
     let (sources, members) = whole_file_members("member", bodies);
     let cache = ParseCache::new();
-    let snippets = super::super::super::collect_snippets(&members, &sources, PYTHON, &cache)
-        .ok_or("collect snippets")?;
+    let snippets = python_snippets(&members, &sources, &cache)?;
     assert!(
         !super::super::is_literal_variation_call_cluster(&snippets, &cache),
         "non-call member 0 cannot be a literal-variation call cluster"
@@ -97,11 +111,9 @@ fn short_circuit_call_sequence_matches_eager_reference_on_mixed_clusters(
     ];
 
     for &(label, bodies, expected) in cases {
-        let bodies = bodies.iter().map(|body| (*body).to_owned());
-        let (sources, members) = whole_file_members("case", bodies);
+        let (sources, members) = whole_file_members("case", owned(bodies));
         let cache = ParseCache::new();
-        let snippets = super::super::super::collect_snippets(&members, &sources, PYTHON, &cache)
-            .ok_or("collect snippets")?;
+        let snippets = python_snippets(&members, &sources, &cache)?;
         let actual = super::super::sequence::is_literal_variation_call_sequence(&snippets, &cache);
         let eager = eager_call_sequence_reference(&snippets);
         assert_eq!(
@@ -115,12 +127,9 @@ fn short_circuit_call_sequence_matches_eager_reference_on_mixed_clusters(
 
 /// Whether `bodies`, taken in this order, vary an interpolation.
 fn bodies_vary_interpolation(bodies: &[&str]) -> Result<bool, &'static str> {
-    let owned = bodies.iter().map(|body| (*body).to_owned());
-    let (sources, members) = whole_file_members("order", owned);
+    let (sources, members) = whole_file_members("order", owned(bodies));
     let cache = ParseCache::new();
-    let snippets = super::super::super::collect_snippets(&members, &sources, PYTHON, &cache)
-        .ok_or("collect snippets")?;
-    let shapes = snippets
+    let shapes = python_snippets(&members, &sources, &cache)?
         .iter()
         .map(super::super::call_shapes_in_range)
         .collect::<Option<Vec<_>>>()

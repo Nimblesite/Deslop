@@ -37,7 +37,13 @@ fn client(workspace: &std::path::Path) -> Result<Client> {
         if let Ok(mut held) = slot.lock() {
             *held = Some(client.clone());
         }
-        LspBackend::new_with_defaults(client, root, MIN_NODES)
+        LspBackend::new_with_config(
+            client,
+            root,
+            MIN_NODES,
+            &LspEmbeddingConfig::default(),
+            IpcMode::platform_default(),
+        )
     })?;
     let held = captured
         .lock()

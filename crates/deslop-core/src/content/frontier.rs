@@ -185,6 +185,12 @@ pub(super) fn operator_contradiction(left: &MemberContent, right: &MemberContent
     }
 }
 
+/// Whether `left` and `right` are both `population` leaves whose keys
+/// differ: one substitution inside that population.
+pub(super) fn substituted(left: &LeafKey, right: &LeafKey, population: Population) -> bool {
+    left.population == population && right.population == population && left.key != right.key
+}
+
 /// Whether aligned behaviour-bearing operator positions disagree.
 ///
 /// Unlike an identifier rename or literal edit, an operator change is
@@ -192,11 +198,9 @@ pub(super) fn operator_contradiction(left: &MemberContent, right: &MemberContent
 /// as a hard contradiction instead of allowing surrounding matches to
 /// dilute it into a high agreement ratio (#432).
 fn operators_disagree(left: &[LeafKey], right: &[LeafKey]) -> bool {
-    left.iter().zip(right).any(|(left, right)| {
-        left.population == Population::Operator
-            && right.population == Population::Operator
-            && left.key != right.key
-    })
+    left.iter()
+        .zip(right)
+        .any(|(left, right)| substituted(left, right, Population::Operator))
 }
 
 /// Whether the two operator populations prove a changed computation.

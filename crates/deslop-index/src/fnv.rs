@@ -120,26 +120,29 @@ impl<K: Eq + Hash, V> SmallMap<K, V> {
     /// Looks up `key` mutably.
     pub(crate) fn get_mut(&mut self, key: &K) -> Option<&mut V> {
         match self {
-            Self::Small(entries) => entries
-                .as_mut_slice()
-                .iter_mut()
-                .flatten()
-                .find_map(|(stored, value)| (stored == key).then_some(value)),
+            Self::Small(entries) => Self::inline_value(entries, key),
             #[cfg(not(kani))]
             Self::Large(map) => map.get_mut(key),
         }
+    }
+
+    /// The value stored under `key` in the inline table, scanning it once.
+    fn inline_value<'entries>(
+        entries: &'entries mut InlineVec<Option<(K, V)>, SMALL_MAP_MAX>,
+        key: &K,
+    ) -> Option<&'entries mut V> {
+        entries
+            .as_mut_slice()
+            .iter_mut()
+            .flatten()
+            .find_map(|(stored, value)| (stored == key).then_some(value))
     }
 
     /// Inserts `(key, value)` if absent, or replaces the existing value.
     pub(crate) fn insert(&mut self, key: K, value: V) {
         match self {
             Self::Small(entries) => {
-                if let Some((_, existing)) = entries
-                    .as_mut_slice()
-                    .iter_mut()
-                    .flatten()
-                    .find(|(stored, _)| *stored == key)
-                {
+                if let Some(existing) = Self::inline_value(entries, &key) {
                     *existing = value;
                     return;
                 }
@@ -164,12 +167,7 @@ impl<K: Eq + Hash, V> SmallMap<K, V> {
     {
         match self {
             Self::Small(entries) => {
-                if let Some((_, value)) = entries
-                    .as_mut_slice()
-                    .iter_mut()
-                    .flatten()
-                    .find(|(stored, _)| *stored == key)
-                {
+                if let Some(value) = Self::inline_value(entries, &key) {
                     update(value);
                     return;
                 }

@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use super::{common_subsequence_len, KindPositions, Row};
 use crate::overlap::{
     alignment::{Aligner, PostNode},
-    shapes::{generate, postorder, Lcg, RefTree, KINDS, SEED},
+    shapes::{postorder, seeded_shapes, Lcg, RefTree, KINDS, SEED},
 };
 
 /// Shapes generated for the soundness corpus; every ordered pair is
@@ -125,15 +125,6 @@ fn windowed(tree: &RefTree) -> (Vec<PostNode>, usize) {
     (nodes, total)
 }
 
-/// The deterministic shape corpus, largest-first so the widest cases
-/// are asserted even if the generator draws small.
-fn corpus() -> Vec<RefTree> {
-    let mut source = Lcg(SEED);
-    (0..GENERATED_SHAPES)
-        .map(|_| generate(&mut source, MAX_GENERATED_NODES))
-        .collect()
-}
-
 /// [FUSED-SHARED-SUBTREE-BOUND-ORDER] The bit-parallel row must return
 /// exactly the textbook table's answer, at and around every word
 /// boundary, in both argument orders — the subsequence length is
@@ -186,7 +177,7 @@ fn the_bit_parallel_row_matches_the_textbook_table() {
 /// bound the rescue substitutes for it — and the bound must dominate.
 #[test]
 fn the_bound_never_understates_what_the_alignment_measures() {
-    let shapes = corpus();
+    let shapes = seeded_shapes(GENERATED_SHAPES, MAX_GENERATED_NODES);
     let mut aligner = Aligner::default();
     let mut row = Row::default();
     let mut asserted = 0_usize;

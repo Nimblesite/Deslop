@@ -42,9 +42,9 @@ pub(super) type ShapeFamilyKey = (usize, Vec<[u8; 32]>);
 /// every other cell: the walk behind a value can cover a whole function body,
 /// and holding the memo across it would serialise every worker in the sharded
 /// noise split.
-fn memo_value<T: Copy>(
-    map: &Mutex<HashMap<SnippetKey, T>>,
-    key: SnippetKey,
+fn memo_value<K: Eq + std::hash::Hash, T: Copy>(
+    map: &Mutex<HashMap<K, T>>,
+    key: K,
     cap: usize,
     compute: impl FnOnce() -> T,
 ) -> T {
@@ -209,16 +209,12 @@ impl ParseCache {
         key: ShapeFamilyKey,
         compute: impl FnOnce() -> Option<super::super::NoiseFilter>,
     ) -> Option<super::super::NoiseFilter> {
-        if let Some(hit) = locked(&self.shape_family_verdicts).get(&key) {
-            return *hit;
-        }
-        let computed = compute();
-        let mut map = locked(&self.shape_family_verdicts);
-        if map.len() < SHAPE_FAMILY_VERDICT_MEMO_MAX {
-            let _previous = map.insert(key, computed);
-        }
-        drop(map);
-        computed
+        memo_value(
+            &self.shape_family_verdicts,
+            key,
+            SHAPE_FAMILY_VERDICT_MEMO_MAX,
+            compute,
+        )
     }
 
     /// [DECISION-MEMBER-WALK] Whether `snippet`'s range covers whole

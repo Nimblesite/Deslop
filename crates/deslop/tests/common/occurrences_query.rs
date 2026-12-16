@@ -154,6 +154,14 @@ pub(crate) fn occurrences_in<'a>(cluster: &'a Value, file: &str) -> Vec<&'a Valu
         .collect()
 }
 
+/// Whether `cluster` shows an occurrence in the file ending with `file` that
+/// spans exactly `lines`: the shape of "this side kept its full extent".
+pub(crate) fn has_occurrence_spanning(cluster: &Value, file: &str, lines: (u64, u64)) -> bool {
+    occurrences_in(cluster, file)
+        .iter()
+        .any(|occurrence| occurrence_line_span(occurrence) == lines)
+}
+
 /// True when any *visible* occurrence path in `report` has `name` as a
 /// path component. Split on both separators so this holds on Windows
 /// runners too; a leak into an excluded directory is named by that
@@ -227,6 +235,14 @@ pub(crate) fn per_file_metrics(report: &Value) -> &[Value] {
     metric_field(report, "per_file")
         .as_array()
         .map_or_default(Vec::as_slice)
+}
+
+/// The `metrics.per_file` row for exactly `path`, or why the report has none.
+pub(crate) fn per_file_row<'a>(report: &'a Value, path: &str) -> Result<&'a Value> {
+    per_file_metrics(report)
+        .iter()
+        .find(|row| field(row, "path").as_str() == Some(path))
+        .ok_or_else(|| anyhow!("no per-file metric row for {path}: {report:#}"))
 }
 
 /// Line-set cardinality as the `u64` the wire metric uses.

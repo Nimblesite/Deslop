@@ -247,7 +247,7 @@ fn byte_range_to_lsp_spans_newlines_and_utf16() {
         also, range,
         "public byte_range helper delegates to the same implementation"
     );
-    let at = position_at(source, 4);
+    let at = position_for_byte(source, 4);
     assert_eq!(at.line, 1);
     assert_eq!(at.character, 0);
 }

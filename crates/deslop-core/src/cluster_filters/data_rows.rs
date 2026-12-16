@@ -20,8 +20,8 @@ use tree_sitter::Node;
 const MIN_RUN_ROWS: usize = 2;
 
 use super::{
-    calls::is_statement_shape, node_intersects_range, node_search::node_enclosed_by_range,
-    parse_for, raw_snippet_texts_differ, trimmed_snippet_range, Snippet,
+    calls::is_statement_shape, covering_node_satisfies, node_intersects_range,
+    node_search::node_enclosed_by_range, parse_for, raw_snippet_texts_differ, Snippet,
 };
 use crate::ast::{named_children, named_children_touching, ByteRange};
 
@@ -114,14 +114,9 @@ fn node_range(node: Node<'_>) -> ByteRange {
 /// ([DECISION-MEMBER-WALK]).
 fn covers_data_rows(snippet: &Snippet<'_>) -> bool {
     snippet.cache.data_row_cover(snippet, || {
-        let Some(tree) = parse_for(snippet) else {
-            return false;
-        };
-        let range = trimmed_snippet_range(snippet).unwrap_or(snippet.range);
-        let end_inclusive = range.end.saturating_sub(1).max(range.start);
-        tree.root_node()
-            .descendant_for_byte_range(range.start, end_inclusive)
-            .is_some_and(|parent| is_data_row_run(parent, range, snippet.source))
+        covering_node_satisfies(snippet, |parent, range| {
+            is_data_row_run(parent, range, snippet.source)
+        })
     })
 }
 

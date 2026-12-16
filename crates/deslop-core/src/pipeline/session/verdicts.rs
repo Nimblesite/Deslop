@@ -24,7 +24,7 @@ use crate::{
     cluster_filters::ParseCache,
     fingerprint::Fingerprint,
     overlap::{apply_shared_subtree_rescue_in, RescueContext},
-    pair::{apply_pair_content_gate, CandidatePair, FusedCluster, Recovery},
+    pair::{apply_pair_content_gate, fingerprints_at, CandidatePair, FusedCluster, Recovery},
     state::FileId,
 };
 
@@ -116,9 +116,7 @@ impl CarriedVerdicts {
         verdicts
             .function_runs
             .retain(|(file, ..), _| !changed.contains(file));
-        let records = re_paired
-            .iter()
-            .filter_map(|index| fingerprints.get(*index));
+        let records = fingerprints_at(&re_paired, fingerprints);
         Self {
             verdicts,
             rescue_unsettled: Unsettled::new(changed.clone(), records),
@@ -128,9 +126,13 @@ impl CarriedVerdicts {
         }
     }
 
-    /// Whether both endpoints of `pair` are settled under `unsettled`.
-    fn settled(unsettled: &Unsettled, pair: &CandidatePair, fingerprints: &[Fingerprint]) -> bool {
-        [pair.left, pair.right].into_iter().all(|index| {
+    /// Whether every fingerprint at `indices` is settled under `unsettled`.
+    fn all_settled(
+        unsettled: &Unsettled,
+        indices: impl IntoIterator<Item = usize>,
+        fingerprints: &[Fingerprint],
+    ) -> bool {
+        indices.into_iter().all(|index| {
             fingerprints
                 .get(index)
                 .is_some_and(|record| unsettled.settles(record))
@@ -139,14 +141,14 @@ impl CarriedVerdicts {
 
     /// The previous rescue outcome of `pair`, when it still holds.
     fn rescue(&self, pair: &CandidatePair, fingerprints: &[Fingerprint]) -> Option<(f64, bool)> {
-        if !Self::settled(&self.rescue_unsettled, pair, fingerprints) {
+        if !Self::all_settled(
+            &self.rescue_unsettled,
+            [pair.left, pair.right],
+            fingerprints,
+        ) {
             return None;
         }
-        let rows = &self.verdicts.rescue;
-        let position = rows
-            .binary_search_by_key(&(pair.left, pair.right), |row| (row.0, row.1))
-            .ok()?;
-        rows.get(position).map(|row| (row.2, row.3))
+        stored_row(&self.verdicts.rescue, pair, |row| (row.0, row.1)).map(|row| (row.2, row.3))
     }
 
     /// The previous fold of `fused` on side `clones`, when every member
@@ -158,12 +160,7 @@ impl CarriedVerdicts {
         fingerprints: &[Fingerprint],
     ) -> Option<Folded> {
         let unsettled = self.gate_unsettled.as_ref()?;
-        let settled = fused.members.iter().all(|index| {
-            fingerprints
-                .get(*index)
-                .is_some_and(|record| unsettled.settles(record))
-        });
-        if !settled {
+        if !Self::all_settled(unsettled, fused.members.iter().copied(), fingerprints) {
             return None;
         }
         self.verdicts
@@ -180,12 +177,11 @@ impl CarriedVerdicts {
         family: &FusedCluster,
         fingerprints: &[Fingerprint],
     ) -> Option<Vec<CandidatePair>> {
-        let settled = family.members.iter().all(|index| {
-            fingerprints
-                .get(*index)
-                .is_some_and(|record| self.rescue_unsettled.settles(record))
-        });
-        if !settled {
+        if !Self::all_settled(
+            &self.rescue_unsettled,
+            family.members.iter().copied(),
+            fingerprints,
+        ) {
             return None;
         }
         self.verdicts.recovery.get(&family.members).cloned()
@@ -194,14 +190,10 @@ impl CarriedVerdicts {
     /// The previous gate verdict of `pair`, when it still holds.
     fn gate(&self, pair: &CandidatePair, fingerprints: &[Fingerprint]) -> Option<bool> {
         let unsettled = self.gate_unsettled.as_ref()?;
-        if !Self::settled(unsettled, pair, fingerprints) {
+        if !Self::all_settled(unsettled, [pair.left, pair.right], fingerprints) {
             return None;
         }
-        let rows = &self.verdicts.gate;
-        let position = rows
-            .binary_search_by_key(&(pair.left, pair.right), |row| (row.0, row.1))
-            .ok()?;
-        rows.get(position).map(|row| row.2)
+        stored_row(&self.verdicts.gate, pair, |row| (row.0, row.1)).map(|row| row.2)
     }
 
     /// Partitions `pairs` in place so pairs that must be measured sit in
@@ -253,6 +245,17 @@ impl CarriedVerdicts {
             .filter_map(|index| fingerprints.get(index));
         self.gate_unsettled = Some(Unsettled::new(self.changed.clone(), records));
     }
+}
+
+/// The row stored for `pair`, keyed by `key` as its two fingerprint indices.
+fn stored_row<'rows, R>(
+    rows: &'rows [R],
+    pair: &CandidatePair,
+    key: impl FnMut(&R) -> (usize, usize),
+) -> Option<&'rows R> {
+    rows.binary_search_by_key(&(pair.left, pair.right), key)
+        .ok()
+        .and_then(|position| rows.get(position))
 }
 
 /// One render's verdict bookkeeping: what it may reuse, and what it

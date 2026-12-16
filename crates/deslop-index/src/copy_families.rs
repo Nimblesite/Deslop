@@ -48,6 +48,16 @@ pub struct PairCopyOutcome {
     pub comparisons: usize,
 }
 
+impl PairCopyOutcome {
+    /// The verdict `matched` after `comparisons` set comparisons.
+    pub(crate) const fn new(matched: bool, comparisons: usize) -> Self {
+        Self {
+            matched,
+            comparisons,
+        }
+    }
+}
+
 /// A row proven to hold at least [`MIN_COPY_STRINGS`] sorted strings, making
 /// prefix extraction infallible ([CLONE-NOISE-DATA-ROWS-COPY-SPLIT]).
 #[derive(Clone, Copy)]
@@ -126,29 +136,17 @@ pub fn sets_are_copies_indexed<T: Ord + Hash>(sets: &[BTreeSet<T>]) -> PairCopyO
 #[must_use]
 pub fn sets_are_copies_sorted<T: Ord + Hash + Copy>(sets: &[&[T]]) -> PairCopyOutcome {
     if sets.len() < MIN_FAMILY_ROWS {
-        return PairCopyOutcome {
-            matched: true,
-            comparisons: 0,
-        };
+        return PairCopyOutcome::new(true, 0);
     }
     if sets.iter().any(|set| set.len() < MIN_COPY_STRINGS) {
-        return PairCopyOutcome {
-            matched: false,
-            comparisons: 0,
-        };
+        return PairCopyOutcome::new(false, 0);
     }
     let unique = deduplicate_slices(sets);
     if unique.len() < MIN_FAMILY_ROWS || common_core_certifies_all(&unique) {
-        return PairCopyOutcome {
-            matched: true,
-            comparisons: 0,
-        };
+        return PairCopyOutcome::new(true, 0);
     }
     if smallest_prefix_cannot_cover_all(&unique) {
-        return PairCopyOutcome {
-            matched: false,
-            comparisons: 0,
-        };
+        return PairCopyOutcome::new(false, 0);
     }
     check_all_pairs(&unique)
 }
@@ -202,10 +200,7 @@ pub fn some_pair_copied_sorted<T: Ord + Hash + Copy, G: Eq>(
 ) -> PairCopyOutcome {
     let frequencies = eligible_frequencies(sets);
     if frequencies.is_empty() {
-        return PairCopyOutcome {
-            matched: false,
-            comparisons: 0,
-        };
+        return PairCopyOutcome::new(false, 0);
     }
     builder::find_any_copied_pair(sets, &frequencies, group_of)
 }
@@ -309,17 +304,11 @@ fn check_all_pairs<T: Ord>(unique: &[&[T]]) -> PairCopyOutcome {
         for &right in unique.iter().skip(index.saturating_add(1)) {
             comparisons = comparisons.saturating_add(1);
             if !mostly_shared_sorted(left, right) {
-                return PairCopyOutcome {
-                    matched: false,
-                    comparisons,
-                };
+                return PairCopyOutcome::new(false, comparisons);
             }
         }
     }
-    PairCopyOutcome {
-        matched: true,
-        comparisons,
-    }
+    PairCopyOutcome::new(true, comparisons)
 }
 
 /// Counts element frequencies across eligible (`len >= MIN_COPY_STRINGS`) sets;

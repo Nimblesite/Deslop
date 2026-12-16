@@ -12,7 +12,7 @@
 
 use super::{
     keys::{MemberKeys, RecoveryKey},
-    summary::{mix_u64, LeafSummary, MemberSummary, FNV_OFFSET},
+    summary::{frontier_at, mix_u64, LeafSummary, MemberSummary, FNV_OFFSET},
 };
 use crate::fnv::{sort_small_or_std, SmallMap};
 
@@ -104,7 +104,7 @@ fn class_populations(
 ) -> Vec<(Vec<u64>, usize)> {
     let mut vectors: Vec<Vec<u64>> = indices
         .iter()
-        .filter_map(|&idx| members.get(idx)?.leaves.as_ref())
+        .filter_map(|&idx| frontier_at(members, idx))
         .map(|leaves| id_vector(leaves, id_cols))
         .collect();
     vectors.sort_unstable();

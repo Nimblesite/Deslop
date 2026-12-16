@@ -13,6 +13,8 @@
 
 use std::collections::HashMap;
 
+use deslop_test_support::fixtures::dart_widget_scaffold;
+
 use super::super::{collect_snippets, is_noise_pattern, NoiseFilter, ParseCache};
 use crate::{
     ast::ByteRange,
@@ -23,7 +25,7 @@ use crate::{
 /// The template-stamped Flutter widget scaffold, parameterised by the
 /// one body expression a template stamps per app — the #331 corpus.
 fn widget_scaffold(body: &str) -> String {
-    scaffold(body, FRAMEWORK_BASE, OVERRIDE_MARKER)
+    dart_widget_scaffold(body, FRAMEWORK_BASE, OVERRIDE_MARKER)
 }
 
 /// Known Flutter base class.
@@ -40,20 +42,7 @@ const DART: &str = "dart";
 /// The same scaffold with the `@override` annotation removed — an
 /// ordinary same-named class, no compiler proof of any contract.
 fn widget_scaffold_without_marker(body: &str) -> String {
-    scaffold(body, FRAMEWORK_BASE, NO_MARKER)
-}
-
-/// Builds one class with the requested contract and body.
-fn scaffold(body: &str, base: &str, marker: &str) -> String {
-    format!(
-        "class ExampleApp extends {base} {{\n\
-         \x20 const ExampleApp({{super.key}});\n\
-         \x20 {marker}\n\
-         \x20 Widget build(BuildContext context) {{\n\
-         \x20   return MaterialApp(home: {body});\n\
-         \x20 }}\n\
-         }}\n"
-    )
+    dart_widget_scaffold(body, FRAMEWORK_BASE, NO_MARKER)
 }
 
 /// The four bodies the #331 fixture stamps into the scaffold. Each
@@ -167,7 +156,7 @@ fn known_widget_scaffolding_uses_its_language_rule_without_an_override_marker() 
 fn ordinary_subclasses_without_contract_proof_are_not_convicted() {
     let bodies: Vec<String> = STAMPED_BODIES
         .iter()
-        .map(|body| scaffold(body, GENERIC_BASE, NO_MARKER))
+        .map(|body| dart_widget_scaffold(body, GENERIC_BASE, NO_MARKER))
         .collect();
     let component = Component::across_files(&bodies);
     assert_eq!(component.verdict(&ParseCache::new()), None);

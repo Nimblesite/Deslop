@@ -142,6 +142,15 @@ pub(crate) struct CapturedEvent {
 }
 
 impl CapturedEvent {
+    /// The numeric field `name`, or which record lacks it.
+    pub(crate) fn count(&self, name: &str) -> Result<u64> {
+        self.values
+            .get(name)
+            .ok_or_else(|| anyhow!("the record has no {name}: {self:?}"))?
+            .parse()
+            .with_context(|| format!("{name} is not a count"))
+    }
+
     /// Returns the event's `message` field, if present.
     pub(crate) fn message(&self) -> Option<&str> {
         self.values.get("message").map(String::as_str)

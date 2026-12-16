@@ -22,7 +22,7 @@ use serde_json::Value;
 
 use crate::{
     common::{
-        embeddings::{run_ledger_pair_report, run_mock_embedding_report},
+        embeddings::{ledger_pair_run, run_mock_embedding_report},
         signals::{
             assert_no_pair_surface_on_cluster, assert_structural_only_contract, has_verbatim_pair,
             signal_dump,
@@ -72,14 +72,8 @@ fn assert_mid_band_evidence(scan_root: &Path, cluster: &Value) -> Result<()> {
             own work. Assertions are intact — run with `-- --ignored`."]
 fn mid_band_pair_stays_visible_with_a_real_bucket() -> Result<()> {
     let server = MockOllama::spawn()?;
-    let tmp = tempfile::tempdir()?;
-    let report = run_ledger_pair_report(server.endpoint(), tmp.path())?;
+    let (tmp, report) = ledger_pair_run(&server)?;
 
-    assert_eq!(
-        field(&report, "files_analysed").as_u64(),
-        Some(2),
-        "both seeded ledgers must be read"
-    );
     assert_eq!(cluster_count(&report), 1, "exactly one visible cluster");
     assert_eq!(
         clusters_hidden(&report),

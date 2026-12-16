@@ -14,17 +14,6 @@ const FRONTIER_SLOTS: usize = 4;
 /// Number of distinct member count verified in `indexed_walk_matches_brute_force_components`.
 const WALK_MEMBERS: usize = 4;
 
-/// True when two `MemberKeys` intersect across `symmetric`, `prefix -> full`,
-/// or `full -> prefix`.
-fn keys_intersect(left: &MemberKeys, right: &MemberKeys) -> bool {
-    let overlaps = |lhs: &[RecoveryKey], rhs: &[RecoveryKey]| {
-        lhs.iter().any(|key| rhs.binary_search(key).is_ok())
-    };
-    overlaps(&left.symmetric, &right.symmetric)
-        || overlaps(&left.prefix, &right.full)
-        || overlaps(&left.full, &right.prefix)
-}
-
 /// Decodes a compact 2-bit leaf kind + 2-bit key + 1-bit multiline flag into a
 /// `LeafSummary` (short literals `< 8` bytes so shingles are empty; `newline`
 /// toggles `Documents` unmeasured handling).
@@ -116,7 +105,7 @@ fn index_is_sound_for_every_admitted_pair() {
     let [left_member, right_member] = &members;
     let left_keys = extract_member_keys(left_member, &group, SUPPORT_FLOOR);
     let right_keys = extract_member_keys(right_member, &group, SUPPORT_FLOOR);
-    assert!(keys_intersect(&left_keys, &right_keys));
+    assert!(left_keys.intersects(&right_keys));
 }
 
 /// Merges `joined[..joined_len]` components and `member` into the first joined slot.
@@ -285,7 +274,7 @@ fn class_split_sound_and_separates_same_class() {
     let (left_keys, right_keys) = (file(left), file(right));
     let split = left_keys.symmetric.is_empty();
     let distinct = ids[0] != ids[1];
-    let meet = keys_intersect(&left_keys, &right_keys);
+    let meet = left_keys.intersects(&right_keys);
     kani::cover!(split && distinct);
     kani::cover!(split && !distinct);
     kani::cover!(!split && distinct);

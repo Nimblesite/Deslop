@@ -20,9 +20,7 @@ use deslop_core::{
     report::{report_path, ReportCluster, ReportOccurrence},
     report_facts::clone_kind_left_out_of_total,
 };
-use lsp_types::{
-    Diagnostic, DiagnosticRelatedInformation, DiagnosticSeverity, Location, Position, Range,
-};
+use lsp_types::{Diagnostic, DiagnosticRelatedInformation, DiagnosticSeverity, Location, Range};
 
 use crate::{
     diagnostic_settings::DiagnosticSettings,
@@ -215,12 +213,6 @@ fn canonical_item(
 #[must_use]
 pub fn byte_range(start_byte: usize, end_byte: usize, source: &str) -> Range {
     byte_range_to_lsp(start_byte, end_byte, source)
-}
-
-/// Exposed helper for tests.
-#[must_use]
-pub fn position_at(source: &str, byte_offset: usize) -> Position {
-    position_for_byte(source, byte_offset)
 }
 
 #[cfg(test)]

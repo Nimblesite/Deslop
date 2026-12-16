@@ -51,6 +51,21 @@ async fn read_reply_for<R: tokio::io::AsyncRead + Unpin>(
     .await?
 }
 
+/// A workspace holding the sample file, with that file's URI.
+fn sample_workspace() -> TestResult<(tempfile::TempDir, String)> {
+    let workspace = tempfile::tempdir()?;
+    let file = workspace.path().join(SAMPLE_FILE);
+    std::fs::write(&file, SAMPLE_SOURCE)?;
+    let uri = crate::backend::path_to_uri(&file).ok_or("sample file has a URI")?;
+    Ok((workspace, uri.to_string()))
+}
+
+/// A session opened on `root` with the default backend.
+fn opened(root: &std::path::Path) -> TestResult<(Session, ClientSocket)> {
+    let root = root.to_path_buf();
+    Ok(connect(move |client| default_backend(client, root))?)
+}
+
 /// Opens a served uninitialised session whose first scan cannot commit while
 /// the caller holds the returned session lock.
 fn cold_editor() -> TestResult<(
@@ -58,15 +73,8 @@ fn cold_editor() -> TestResult<(
     Arc<tokio::sync::Mutex<deslop_core::live::AnalysisSession>>,
     String,
 )> {
-    let workspace = tempfile::tempdir()?;
-    let file = workspace.path().join(SAMPLE_FILE);
-    std::fs::write(&file, SAMPLE_SOURCE)?;
-    let uri = crate::backend::path_to_uri(&file)
-        .ok_or("sample file has a URI")?
-        .to_string();
-    let root = workspace.path().to_path_buf();
-    let (session, socket) =
-        connect(move |client| LspBackend::new_with_defaults(client, root, MIN_NODES))?;
+    let (workspace, uri) = sample_workspace()?;
+    let (session, socket) = opened(workspace.path())?;
     let analysis = session.backend().service().session();
     Ok((serve(session, socket, workspace), analysis, uri))
 }
@@ -188,16 +196,9 @@ async fn cold_start_never_starves_snapshot_reads_fast_routes_cancel_or_shutdown(
 /// Boots a session whose `.deslop.toml` is broken and waits for the first scan to fail.
 async fn failed_startup_session() -> TestResult<(Session, ClientSocket, tempfile::TempDir, String)>
 {
-    let workspace = tempfile::tempdir()?;
-    let file = workspace.path().join(SAMPLE_FILE);
-    std::fs::write(&file, SAMPLE_SOURCE)?;
+    let (workspace, uri) = sample_workspace()?;
     std::fs::write(workspace.path().join(CONFIG_FILE), BROKEN_TOML)?;
-    let uri = crate::backend::path_to_uri(&file)
-        .ok_or("sample file has a URI")?
-        .to_string();
-    let root = workspace.path().to_path_buf();
-    let (session, socket) =
-        connect(move |client| LspBackend::new_with_defaults(client, root, MIN_NODES))?;
+    let (session, socket) = opened(workspace.path())?;
     let outcome = timeout(NEVER, session.backend().service().wait_first_report()).await?;
     assert!(
         outcome.is_err(),

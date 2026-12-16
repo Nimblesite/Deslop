@@ -117,6 +117,20 @@ pub struct MemberKeys {
     pub full: Vec<RecoveryKey>,
 }
 
+#[cfg(any(test, kani))]
+impl MemberKeys {
+    /// True when the two members intersect across `symmetric`,
+    /// `prefix -> full`, or `full -> prefix`.
+    pub(super) fn intersects(&self, other: &Self) -> bool {
+        let overlaps = |lhs: &[RecoveryKey], rhs: &[RecoveryKey]| {
+            lhs.iter().any(|key| rhs.binary_search(key).is_ok())
+        };
+        overlaps(&self.symmetric, &other.symmetric)
+            || overlaps(&self.prefix, &other.full)
+            || overlaps(&self.full, &other.prefix)
+    }
+}
+
 /// Extracts all sound witness keys for `member` against `group` at `floor`.
 #[must_use]
 pub fn extract_member_keys(
@@ -310,10 +324,7 @@ fn emit_half_identity_keys(
                 out,
             );
         } else {
-            out.push(RecoveryKey::PosKey {
-                pos: pos_u32(pos),
-                digest: leaf.content_digest(),
-            });
+            out.push(pos_key(pos, leaf));
         }
     }
 }
@@ -364,45 +375,28 @@ fn emit_half_id_corroborated(
 
 /// Wraps one corroboration [`RecoveryKey`] into [`RecoveryKey::HalfIdCorroborated`].
 const fn wrap_half_id_witness(pos: u32, digest: u64, witness: RecoveryKey) -> Option<RecoveryKey> {
-    match witness {
-        RecoveryKey::RepeatId { first, second } => Some(RecoveryKey::HalfIdCorroborated {
-            pos,
-            digest,
-            kind: 0,
-            first,
-            second,
-            len_diff: 0,
-            side: 0,
-            byte: 0,
-        }),
-        RecoveryKey::EchoPair { id_pos, lit_pos } => Some(RecoveryKey::HalfIdCorroborated {
-            pos,
-            digest,
-            kind: 1,
-            first: id_pos,
-            second: lit_pos,
-            len_diff: 0,
-            side: 0,
-            byte: 0,
-        }),
+    let (kind, first, second, len_diff, side, byte) = match witness {
+        RecoveryKey::RepeatId { first, second } => (0, first, second, 0, 0, 0),
+        RecoveryKey::EchoPair { id_pos, lit_pos } => (1, id_pos, lit_pos, 0, 0, 0),
         RecoveryKey::SiblingBoundary {
             first,
             second,
             len_diff,
             side,
             byte,
-        } => Some(RecoveryKey::HalfIdCorroborated {
-            pos,
-            digest,
-            kind: 2,
-            first,
-            second,
-            len_diff,
-            side,
-            byte,
-        }),
-        _ => None,
-    }
+        } => (2, first, second, len_diff, side, byte),
+        _ => return None,
+    };
+    Some(RecoveryKey::HalfIdCorroborated {
+        pos,
+        digest,
+        kind,
+        first,
+        second,
+        len_diff,
+        side,
+        byte,
+    })
 }
 
 /// Emits exact `PosKey` entries for the first `take` positions of `positions`.
@@ -414,10 +408,7 @@ fn emit_pos_keys_only(
 ) {
     for &pos in positions.iter().take(take) {
         if let Some(leaf) = leaves.get(pos) {
-            out.push(RecoveryKey::PosKey {
-                pos: pos_u32(pos),
-                digest: leaf.content_digest(),
-            });
+            out.push(pos_key(pos, leaf));
         }
     }
 }
@@ -438,10 +429,7 @@ fn emit_varying_literal_affirm_keys(
             continue;
         };
         let slot = pos_u32(lit_pos);
-        out.push(RecoveryKey::PosKey {
-            pos: slot,
-            digest: leaf.content_digest(),
-        });
+        out.push(pos_key(lit_pos, leaf));
         emit_literal_echo_keys(slot, leaf, leaves, stats, out);
     }
 }
@@ -483,14 +471,9 @@ fn emit_position_match_keys(
     floor: f64,
     out: &mut Vec<RecoveryKey>,
 ) {
-    let Some(leaf) = leaves.get(pos) else {
+    let Some((slot, leaf)) = push_position_key(pos, leaves, out) else {
         return;
     };
-    let slot = pos_u32(pos);
-    out.push(RecoveryKey::PosKey {
-        pos: slot,
-        digest: leaf.content_digest(),
-    });
     if leaf.kind == LeafKind::Literal && !leaf.shingles.is_empty() {
         let prefix = rarest_shingle_prefix(leaf.shingles, stats.shingle_freq_for(pos), floor);
         out.extend(
@@ -508,14 +491,9 @@ fn emit_position_anchor_keys(
     stats: &LengthStats,
     out: &mut Vec<RecoveryKey>,
 ) {
-    let Some(leaf) = leaves.get(pos) else {
+    let Some((slot, leaf)) = push_position_key(pos, leaves, out) else {
         return;
     };
-    let slot = pos_u32(pos);
-    out.push(RecoveryKey::PosKey {
-        pos: slot,
-        digest: leaf.content_digest(),
-    });
     if leaf.kind == LeafKind::Identifier {
         emit_id_repeat_keys(pos, leaf, leaves, stats, out);
         emit_id_echo_keys(slot, leaf, leaves, stats, out);
@@ -648,6 +626,27 @@ fn emit_id_pair_corroboration(
 /// Saturating `usize -> u32` conversion for frontier position tags.
 fn pos_u32(pos: usize) -> u32 {
     u32::try_from(pos).unwrap_or(u32::MAX)
+}
+
+/// The [`RecoveryKey::PosKey`] of the leaf at frontier position `pos`.
+fn pos_key(pos: usize, leaf: &LeafSummary<'_>) -> RecoveryKey {
+    RecoveryKey::PosKey {
+        pos: pos_u32(pos),
+        digest: leaf.content_digest(),
+    }
+}
+
+/// Pushes `pos`'s [`RecoveryKey::PosKey`] and yields the leaf there with
+/// its slot; `None` when `pos` lies past the frontier.
+fn push_position_key<'leaves, 'leaf>(
+    pos: usize,
+    leaves: &'leaves [LeafSummary<'leaf>],
+    out: &mut Vec<RecoveryKey>,
+) -> Option<(u32, &'leaves LeafSummary<'leaf>)> {
+    let leaf = leaves.get(pos)?;
+    let slot = pos_u32(pos);
+    out.push(pos_key(pos, leaf));
+    Some((slot, leaf))
 }
 
 /// Sorts and deduplicates all three key lists so no bucket is probed twice.

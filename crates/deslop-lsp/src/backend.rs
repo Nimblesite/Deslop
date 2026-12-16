@@ -78,29 +78,6 @@ pub struct LspBackend {
 }
 
 impl LspBackend {
-    /// Constructs a backend rooted at `workspace_root` with embeddings
-    /// disabled. Used by callers that have not yet wired the
-    /// embedding-config plumbing through the editor surface.
-    ///
-    /// # Errors
-    ///
-    /// Propagates [`deslop_core::live::LiveError`] when the
-    /// underlying session cannot initialise.
-    pub fn new_with_defaults(
-        client: Client,
-        workspace_root: PathBuf,
-        min_nodes: u32,
-    ) -> Result<Self, deslop_core::live::LiveError> {
-        let embedding = LspEmbeddingConfig::default();
-        Self::new_with_config(
-            client,
-            workspace_root,
-            min_nodes,
-            &embedding,
-            deslop_core::live::transport::IpcMode::platform_default(),
-        )
-    }
-
     /// Constructs a backend with explicit embedding startup config.
     ///
     /// # Errors

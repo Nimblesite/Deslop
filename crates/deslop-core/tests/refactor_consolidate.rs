@@ -465,14 +465,12 @@ fn definition_run_spanning_two_functions_consolidates() -> Result<()> {
     edits.sort_unstable_by_key(|edit| std::cmp::Reverse(edit.start_byte));
     let buffer = apply_checked_edits(&file_b, &edits, Path::new(names.1))?;
     compile_two_module_crate(&file_a, &buffer)?;
-    ensure!(
-        !buffer.contains("pub fn scale"),
-        "duplicate no longer defines the consolidated `scale`:\n{buffer}"
-    );
-    ensure!(
-        !buffer.contains("pub fn offset"),
-        "duplicate no longer defines the consolidated `offset`:\n{buffer}"
-    );
+    for name in ["scale", "offset"] {
+        ensure!(
+            !buffer.contains(&format!("pub fn {name}")),
+            "duplicate no longer defines the consolidated `{name}`:\n{buffer}"
+        );
+    }
     Ok(())
 }
 

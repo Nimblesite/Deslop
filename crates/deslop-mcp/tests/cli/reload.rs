@@ -47,9 +47,14 @@ fn workspace_with_initial_count() -> Result<(tempfile::TempDir, McpChild, u64)> 
 
 /// Polls the broad `duplicates` page until its cluster count drops below
 /// `before`, returning the settled count.
-fn settled_count_below(child: &mut McpChild, before: u64) -> Result<u64> {
-    let after = poll_total_clusters_below(child, DUPLICATES_TOOL, &broad_page_arguments(), before)?;
-    value_u64(&after, TOTAL_CLUSTERS_POINTER)
+fn assert_count_settles_below(child: &mut McpChild, before: u64) -> Result<()> {
+    let page = poll_total_clusters_below(child, DUPLICATES_TOOL, &broad_page_arguments(), before)?;
+    let after = value_u64(&page, TOTAL_CLUSTERS_POINTER)?;
+    assert!(
+        after < before,
+        "a filesChanged notification must reload and drop the Two.cs clone; was {before}, now {after}"
+    );
+    Ok(())
 }
 
 /// Asserts `frame` is a `method` notification: it carries no id.
@@ -95,11 +100,7 @@ fn files_changed_notification_triggers_reanalysis() -> Result<()> {
     // mark_changed triggers the reload; the poll waits for the report to
     // settle to its post-reload state so the watcher-debounced pass cannot
     // race the read under heavy CI load (see poll_total_clusters_below).
-    let after_count = settled_count_below(&mut child, before_count)?;
-    assert!(
-        after_count < before_count,
-        "filesChanged notification must reload the state file and drop the Two.cs clone; was {before_count}, now {after_count}"
-    );
+    assert_count_settles_below(&mut child, before_count)?;
     let _ = child.finish();
     Ok(())
 }
@@ -122,11 +123,7 @@ fn issue_77_session_reports_incremental_true_after_mutation_reload() -> Result<(
 
     mutate_two_and_notify(&mut child, temp.path())?;
 
-    let after_count = settled_count_below(&mut child, before_count)?;
-    assert!(
-        after_count < before_count,
-        "mutation reload should remove the stale duplicate cluster"
-    );
+    assert_count_settles_below(&mut child, before_count)?;
     let after_config = structured_tool_result(&call_tool(&mut child, SESSION_TOOL, &json!({}))?)?;
     // [MCP-IPC-CLIENT] min_nodes now comes from the live LSP, not
     // the test's `generate_state_file` invocation — LSP defaults

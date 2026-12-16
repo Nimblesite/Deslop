@@ -19,6 +19,7 @@
 use std::{collections::HashMap, time::Duration};
 
 use anyhow::{anyhow, Result};
+use deslop_test_support::corpus::string_field;
 use pprof::{Frames, Report, Symbol};
 use serde_json::Value;
 
@@ -161,25 +162,17 @@ fn samples_of(thread: &Value) -> Result<u64> {
 /// Asserts a thread carries the identity every authored stack was sampled on.
 fn assert_authored_thread(thread: &Value, profile: &Value) -> Result<()> {
     assert_eq!(
-        text_of(thread, THREAD_ID_FIELD)?,
+        string_field(thread, THREAD_ID_FIELD)?,
         THREAD_ID.to_string(),
         "both stacks were sampled on thread {THREAD_ID}, and the surviving \
          thread must be that one: {profile}"
     );
     assert_eq!(
-        text_of(thread, THREAD_NAME_FIELD)?,
+        string_field(thread, THREAD_NAME_FIELD)?,
         THREAD_NAME,
         "{profile}"
     );
     Ok(())
-}
-
-/// A named string field on a thread.
-fn text_of<'a>(thread: &'a Value, field: &str) -> Result<&'a str> {
-    thread
-        .get(field)
-        .and_then(Value::as_str)
-        .ok_or_else(|| anyhow!("the thread has no {field}: {thread}"))
 }
 
 #[test]
@@ -193,7 +186,7 @@ fn an_idle_run_still_produces_a_profile_that_opens() -> Result<()> {
          it carries must be the placeholder that says why it is empty: {profile}"
     );
     assert_eq!(
-        text_of(thread, THREAD_NAME_FIELD)?,
+        string_field(thread, THREAD_NAME_FIELD)?,
         PROCESS_NAME,
         "the placeholder thread must still be named after the process it \
          profiled, or the file opens with an anonymous thread: {profile}"

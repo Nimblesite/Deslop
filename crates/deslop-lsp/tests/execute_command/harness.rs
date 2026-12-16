@@ -6,7 +6,10 @@
 use std::process::{ChildStdin, ChildStdout};
 
 use anyhow::{anyhow, Result};
-use deslop_lsp::{connect, jsonrpc::Error, ClientSocket, LspBackend, Session};
+use deslop_core::live::transport::IpcMode;
+use deslop_lsp::{
+    backend::LspEmbeddingConfig, connect, jsonrpc::Error, ClientSocket, LspBackend, Session,
+};
 use futures::FutureExt;
 use lspkit_server::{Message, RequestId};
 use serde_json::{json, Value};
@@ -73,7 +76,13 @@ const EXECUTE_ID: i64 = 2;
 pub(super) fn in_process_lsp(workspace_root: &std::path::Path) -> Result<(Session, ClientSocket)> {
     let root = workspace_root.to_path_buf();
     Ok(connect(move |client| {
-        LspBackend::new_with_defaults(client, root, 30)
+        LspBackend::new_with_config(
+            client,
+            root,
+            30,
+            &LspEmbeddingConfig::default(),
+            IpcMode::platform_default(),
+        )
     })?)
 }
 

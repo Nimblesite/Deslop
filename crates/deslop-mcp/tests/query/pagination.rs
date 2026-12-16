@@ -49,14 +49,19 @@ fn read_page(mcp: &mut McpHandle, offset: usize) -> Result<Value> {
     )
 }
 
-/// Pins the returned member and the totals that budget trimming must not change.
-fn assert_page(page: &Value, id: &str, rank: usize) -> Result<()> {
+/// The page's first cluster row, which must be all the budget admits.
+fn sole_row(page: &Value) -> Result<&Value> {
     let clusters = page
         .get("clusters")
         .and_then(Value::as_array)
         .context("cluster rows")?;
     assert_eq!(clusters.len(), OCCURRENCE_BUDGET);
-    let cluster = clusters.first().context("one ranked cluster")?;
+    clusters.first().context("one ranked cluster")
+}
+
+/// Pins the returned member and the totals that budget trimming must not change.
+fn assert_page(page: &Value, id: &str, rank: usize) -> Result<()> {
+    let cluster = sole_row(page)?;
     assert_eq!(cluster.get("id"), Some(&json!(id)));
     assert_eq!(cluster.get("rank"), Some(&json!(rank)));
     assert_eq!(cluster.get("occurrences_truncated"), Some(&json!(true)));
@@ -219,12 +224,7 @@ fn read_similarity_summary(mcp: &mut McpHandle, offset: usize, path: &str) -> Re
 
 /// Pin the pair, its canonical navigation path, and the requested metrics detail.
 fn assert_summary_pair(page: &Value, id: &str, rank: usize, path: &str) -> Result<()> {
-    let clusters = page
-        .get("clusters")
-        .and_then(Value::as_array)
-        .context("summary rows")?;
-    assert_eq!(clusters.len(), OCCURRENCE_BUDGET);
-    let cluster = clusters.first().context("ranked summary")?;
+    let cluster = sole_row(page)?;
     assert_summary_row(cluster, id, rank, path);
     let metrics = page
         .pointer("/metrics/per_file")

@@ -33,6 +33,25 @@ pub struct Fingerprint {
 }
 
 impl Fingerprint {
+    /// A `node_count`-node occurrence of `hash` over `len` bytes from `start`.
+    #[cfg(test)]
+    pub(crate) fn at(
+        hash: [u8; 32],
+        file_id: FileId,
+        (start, len): (usize, usize),
+        node_count: usize,
+    ) -> Self {
+        Self {
+            hash,
+            file_id,
+            byte_range: ByteRange {
+                start,
+                end: start.saturating_add(len),
+            },
+            node_count,
+        }
+    }
+
     /// Whether `inner` lies wholly inside this occurrence, in the same file.
     #[must_use]
     pub fn covers(&self, inner: &Self) -> bool {
@@ -89,6 +108,7 @@ pub(crate) fn visit_fingerprints(
 
 /// Returns fingerprints for non-boilerplate subtrees only.
 #[must_use]
+#[cfg(any(test, feature = "test-support"))]
 pub fn collect_non_boilerplate_fingerprints(
     root: &NormalizedNode,
     min_nodes: usize,

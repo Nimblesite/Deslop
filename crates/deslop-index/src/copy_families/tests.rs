@@ -9,6 +9,28 @@ use super::{
     some_pair_copied_sorted, sorted_from_mask_6,
 };
 
+/// Every subset of the six-element universe that `keep` admits, sorted.
+fn six_element_subsets(keep: impl Fn(&[u8]) -> bool) -> Vec<Vec<u8>> {
+    (0_u8..64)
+        .map(|mask| {
+            let (buf, len) = sorted_from_mask_6(mask);
+            buf.get(..len).unwrap_or(&[]).to_vec()
+        })
+        .filter(|set| keep(set))
+        .collect()
+}
+
+/// Pins the indexed families, and whether any pair copied at all, to the
+/// pairwise reference.
+fn assert_families_match_pairwise(rows: &[&[u8]]) {
+    let pairwise = edited_copy_families_pairwise_sorted(rows);
+    assert_eq!(edited_copy_families_sorted(rows).families, pairwise);
+    assert_eq!(
+        some_pair_copied_sorted(rows, None::<&dyn Fn(usize) -> usize>).matched,
+        !pairwise.is_empty()
+    );
+}
+
 fn set_of<'a>(items: &[&'a str]) -> BTreeSet<&'a str> {
     items.iter().copied().collect()
 }
@@ -57,13 +79,7 @@ fn preserves_out_of_order_six_element_bridge_witness() {
 /// `sets_are_copies` against the pairwise reference.
 #[test]
 fn exhaustive_bounded_domain_6elem_all_279841_4tuples_matches_pairwise() {
-    let subsets: Vec<Vec<u8>> = (0_u8..64)
-        .map(|mask| {
-            let (buf, len) = sorted_from_mask_6(mask);
-            buf.get(..len).unwrap_or(&[]).to_vec()
-        })
-        .filter(|set| set.is_empty() || set.len() >= 4)
-        .collect();
+    let subsets = six_element_subsets(|set| set.is_empty() || set.len() >= 4);
     assert_eq!(subsets.len(), 23);
     let non_copy_eligible = subsets
         .iter()
@@ -82,13 +98,7 @@ fn exhaustive_bounded_domain_6elem_all_279841_4tuples_matches_pairwise() {
             for c in &subsets {
                 for d in &subsets {
                     let input = [a.as_slice(), b.as_slice(), c.as_slice(), d.as_slice()];
-                    let indexed = edited_copy_families_sorted(&input);
-                    let pairwise = edited_copy_families_pairwise_sorted(&input);
-                    assert_eq!(indexed.families, pairwise);
-                    assert_eq!(
-                        some_pair_copied_sorted(&input, None::<&dyn Fn(usize) -> usize>).matched,
-                        !pairwise.is_empty()
-                    );
+                    assert_families_match_pairwise(&input);
                     let pairs = [
                         (0_usize, 1_usize, mostly_shared_sorted(a, b)),
                         (0, 2, mostly_shared_sorted(a, c)),
@@ -125,13 +135,7 @@ fn exhaustive_bounded_domain_6elem_all_279841_4tuples_matches_pairwise() {
 ///    cross-block bridges (`{0,1,2,6,7,8}`, `{6,7,8,12,13,14}`, `{12,13,14,18,19,20}`).
 #[test]
 fn heap_spill_differential_over_all_23_six_element_subsets_matches_pairwise() {
-    let eligible_only: Vec<Vec<u8>> = (0_u8..64)
-        .map(|mask| {
-            let (buf, len) = sorted_from_mask_6(mask);
-            buf.get(..len).unwrap_or(&[]).to_vec()
-        })
-        .filter(|set| set.len() >= 4)
-        .collect();
+    let eligible_only = six_element_subsets(|set| set.len() >= 4);
     assert_eq!(eligible_only.len(), 22);
     let mut reversed = eligible_only.clone();
     reversed.reverse();
@@ -153,13 +157,7 @@ fn heap_spill_differential_over_all_23_six_element_subsets_matches_pairwise() {
 
     for order in [&eligible_only, &reversed, &interleaved, &multi_vocab] {
         let refs: Vec<&[u8]> = order.iter().map(Vec::as_slice).collect();
-        let indexed = edited_copy_families_sorted(&refs);
-        let pairwise = edited_copy_families_pairwise_sorted(&refs);
-        assert_eq!(indexed.families, pairwise);
-        assert_eq!(
-            some_pair_copied_sorted(&refs, None::<&dyn Fn(usize) -> usize>).matched,
-            !pairwise.is_empty()
-        );
+        assert_families_match_pairwise(&refs);
         let all_pairwise = refs.iter().enumerate().all(|(i, left)| {
             refs.iter()
                 .skip(i.saturating_add(1))

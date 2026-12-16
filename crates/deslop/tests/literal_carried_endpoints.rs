@@ -115,6 +115,14 @@ fn different_sql_queries_are_not_duplicates_of_each_other() -> Result<()> {
     Ok(())
 }
 
+/// The report's only cluster; any other count is the finding.
+fn only_cluster(report: &Value) -> Result<&Value> {
+    let [cluster] = clusters(report) else {
+        anyhow::bail!("exactly one cluster is reported: {:?}", reported(report));
+    };
+    Ok(cluster)
+}
+
 /// The same query copied under new names is reported, without the other query.
 #[test]
 fn a_copied_sql_query_is_still_reported_alone() -> Result<()> {
@@ -123,12 +131,7 @@ fn a_copied_sql_query_is_still_reported_alone() -> Result<()> {
     seed(&fixture(SQL_COPY_FIXTURE), &root)?;
     let report = run_report(&root, MIN_NODES)?;
     assert_eq!(field(&report, "files_analysed").as_u64(), Some(TWO_FILES));
-    let [copy] = clusters(&report) else {
-        anyhow::bail!(
-            "exactly the copied query is reported: {:?}",
-            reported(&report)
-        );
-    };
+    let copy = only_cluster(&report)?;
     assert!([IDENTICAL_KIND, NEARLY_IDENTICAL_KIND].contains(&cluster_kind(copy)));
     assert_eq!(occurrences(copy).len(), PAIR);
     let mut files = occurrence_files(copy);
@@ -194,12 +197,7 @@ fn near_identical_string_exports_are_duplicates() -> Result<()> {
     let root = fixture(EXPORTS_FIXTURE);
     let report = run_report(&root, MIN_NODES)?;
     assert_eq!(field(&report, "files_analysed").as_u64(), Some(ONE_FILE));
-    let [exports] = clusters(&report) else {
-        anyhow::bail!(
-            "exactly the two exports are reported: {:?}",
-            reported(&report)
-        );
-    };
+    let exports = only_cluster(&report)?;
     assert_eq!(cluster_kind(exports), NEARLY_IDENTICAL_KIND);
     assert_eq!(occurrence_files(exports), [EXPORTS_FILE, EXPORTS_FILE]);
     assert_eq!(

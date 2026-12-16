@@ -13,6 +13,7 @@ use std::path::PathBuf;
 
 use anyhow::Context as _;
 use assert_cmd::Command;
+use deslop_test_support::corpus::{string_field, u64_field};
 use serde_json::Value;
 
 use super::{clusters, field, fixture, load_json, occurrence_path_set, occurrences, Result};
@@ -148,19 +149,8 @@ pub(crate) fn rederive_duplicated_added(report: &Value) -> Result<u64> {
             continue;
         }
         for occ in visible {
-            let path = occ
-                .get("path")
-                .and_then(Value::as_str)
-                .context("occurrence path")?;
-            let start = occ
-                .get("start_line")
-                .and_then(Value::as_u64)
-                .context("start_line")?;
-            let end = occ
-                .get("end_line")
-                .and_then(Value::as_u64)
-                .context("end_line")?;
-            for line in start..=end {
+            let path = string_field(occ, "path")?;
+            for line in u64_field(occ, "start_line")?..=u64_field(occ, "end_line")? {
                 if in_added_span(path, line) {
                     let _ = per_file.entry(path).or_default().insert(line);
                 }

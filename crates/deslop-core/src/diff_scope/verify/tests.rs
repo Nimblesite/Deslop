@@ -232,18 +232,20 @@ fn metadata_only_copy_divergence_is_refused_at_first_divergent_line() -> Result<
     Ok(())
 }
 
+/// The diff Git writes when `to` is a byte-for-byte copy of `from`.
+fn whole_copy(from: &str, to: &str) -> String {
+    format!("diff --git a/{from} b/{to}\nsimilarity index 100%\ncopy from {from}\ncopy to {to}\n")
+}
+
 // [PIPELINE-DIFF-INGEST] P0-3: a copy whose target is nowhere in the
 // tree is a stale diff — the wholesale duplication the diff describes
 // cannot be verified, and ignoring it would hide exactly the event
 // this tool exists to catch.
 #[test]
 fn copy_target_missing_from_tree_is_refused() -> Result<()> {
-    let text = "diff --git a/src/a.rs b/src/missing.rs\n\
-                similarity index 100%\n\
-                copy from src/a.rs\n\
-                copy to src/missing.rs\n";
+    let text = whole_copy(SOURCE_A_PATH, "src/missing.rs");
     let tree: &Tree = &[(SOURCE_A_PATH, b"alpha\n")];
-    let (path, line) = refused(text, tree, "missing copy target")?;
+    let (path, line) = refused(&text, tree, "missing copy target")?;
     assert_eq!(path, PathBuf::from("src/missing.rs"));
     assert_eq!(line, 1);
     Ok(())
@@ -255,17 +257,11 @@ fn copy_target_missing_from_tree_is_refused() -> Result<()> {
 #[test]
 fn copy_target_out_of_root_or_unsupported_stays_ignored() -> Result<()> {
     let tree: &Tree = &[("x.rs", b"fn keep() {}\n")];
-    let out_of_root = "diff --git a/docs/a.md b/docs/b.md\n\
-                       similarity index 100%\n\
-                       copy from docs/a.md\n\
-                       copy to docs/b.md\n";
+    let out_of_root = &whole_copy("docs/a.md", "docs/b.md");
     let out_of_root_why = "out-of-root copy target is skipped";
     let scope = verified_rooted(out_of_root, "/repo/src", tree, out_of_root_why)?;
     assert_eq!(scope.added_line_total(), 0);
-    let unsupported = "diff --git a/a.md b/b.md\n\
-                       similarity index 100%\n\
-                       copy from a.md\n\
-                       copy to b.md\n";
+    let unsupported = &whole_copy("a.md", "b.md");
     let unsupported_why = "unsupported-extension copy target is skipped";
     let scope = verified(unsupported, tree, unsupported_why)?;
     assert_eq!(scope.added_line_total(), 0);
@@ -277,12 +273,9 @@ fn copy_target_out_of_root_or_unsupported_stays_ignored() -> Result<()> {
 // describes a different revision.
 #[test]
 fn copy_source_missing_everywhere_is_refused() -> Result<()> {
-    let text = "diff --git a/src/ghost.rs b/src/b.rs\n\
-                similarity index 100%\n\
-                copy from src/ghost.rs\n\
-                copy to src/b.rs\n";
+    let text = whole_copy("src/ghost.rs", SOURCE_B_PATH);
     let tree: &Tree = &[(SOURCE_B_PATH, b"alpha\n")];
-    let (path, _line) = refused(text, tree, "missing copy source")?;
+    let (path, _line) = refused(&text, tree, "missing copy source")?;
     assert_eq!(path, PathBuf::from("src/ghost.rs"));
     Ok(())
 }

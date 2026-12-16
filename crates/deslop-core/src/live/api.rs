@@ -156,6 +156,7 @@ impl LiveService {
     }
 
     /// Overrides the Ollama endpoint used by `embedding/listModels`.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn set_ollama_endpoint(&mut self, endpoint: String) {
         self.ollama_endpoint = endpoint;
     }

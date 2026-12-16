@@ -32,7 +32,7 @@ use std::{
 use anyhow::Result;
 use assert_cmd::Command;
 
-use crate::common::scan_dir::temp_scan_dir;
+use crate::common::{cluster_id, scan_dir::temp_scan_dir};
 
 /// Runs the CLI against `scan_root`, writing reports under
 /// `<tmp>/report.*`, and returns the parsed JSON report.
@@ -80,15 +80,6 @@ fn array_field<'a>(value: &'a serde_json::Value, key: &str) -> &'a [serde_json::
 /// `Vec` when the field is absent or not an array.
 fn clusters_array(report: &serde_json::Value) -> Vec<serde_json::Value> {
     array_field(report, "clusters").to_vec()
-}
-
-/// Returns a cluster's short id, or `"?"` when the field is absent, so
-/// every failure message names the cluster the same way.
-fn cluster_id(cluster: &serde_json::Value) -> &str {
-    cluster
-        .get("id")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or("?")
 }
 
 /// Returns a cluster's `occurrences` array, or an empty slice when the

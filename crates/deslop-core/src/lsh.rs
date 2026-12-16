@@ -61,7 +61,8 @@ pub(crate) type BandKey = [u8; BAND_KEY_LEN];
 
 /// The all-zero signature — the neutral stand-in tests use for a
 /// fingerprint whose signature was never built.
-pub const ZEROED_SIGNATURE: Signature = [0; SIGNATURE_LEN];
+#[cfg(test)]
+pub(crate) const ZEROED_SIGNATURE: Signature = [0; SIGNATURE_LEN];
 
 /// A borrowed, positionally-indexed view over a signature population
 /// stored as contiguous segments ([PERF-FLUTTER-TODO-MEMORY]).

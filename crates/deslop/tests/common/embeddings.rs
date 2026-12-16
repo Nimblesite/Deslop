@@ -10,7 +10,7 @@ use std::path::Path;
 use anyhow::anyhow;
 use serde_json::Value;
 
-use super::{deslop_cmd, fixture, load_json, seed, with_ext, Result};
+use super::{deslop_cmd, field, fixture, load_json, seed, with_ext, Result};
 use crate::mock_ollama::MockOllama;
 
 /// The `embedding_provenance` block of the report a run wrote under
@@ -111,4 +111,21 @@ pub(crate) fn run_ledger_pair_report(endpoint: &str, scan_root: &Path) -> Result
         let _bytes = std::fs::copy(fixtures.join(name), scan_root.join(name))?;
     }
     run_mock_embedding_report(scan_root, &scan_root.join("report"), "12", endpoint)
+}
+
+/// Files [`run_ledger_pair_report`] seeds; a report that read both names this many.
+const LEDGER_PAIR_FILES: u64 = 2;
+
+/// [`run_ledger_pair_report`] against `server` in a throwaway directory, asserted
+/// to have read both ledgers. The directory comes back because callers read
+/// occurrence bytes from it.
+pub(crate) fn ledger_pair_run(server: &MockOllama) -> Result<(tempfile::TempDir, Value)> {
+    let workspace = tempfile::tempdir()?;
+    let report = run_ledger_pair_report(server.endpoint(), workspace.path())?;
+    assert_eq!(
+        field(&report, "files_analysed").as_u64(),
+        Some(LEDGER_PAIR_FILES),
+        "both seeded ledgers must be read"
+    );
+    Ok((workspace, report))
 }

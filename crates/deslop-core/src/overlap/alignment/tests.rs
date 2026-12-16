@@ -17,7 +17,7 @@
 
 use super::{Aligner, PostNode};
 use crate::overlap::{
-    shapes::{forest_nodes, generate, postorder, Lcg, RefTree, SEED},
+    shapes::{forest_nodes, postorder, seeded_shapes, RefTree},
     view::EndpointView,
 };
 
@@ -80,15 +80,6 @@ fn uniform_branch(kind: &'static str) -> RefTree {
     }
 }
 
-/// The generated corpus: [`GENERATED_SHAPES`] shapes from the seeded
-/// source, the same for every test so each measures the same trees.
-fn generated_shapes() -> Vec<RefTree> {
-    let mut source = Lcg(SEED);
-    (0..GENERATED_SHAPES)
-        .map(|_| generate(&mut source, MAX_GENERATED_NODES))
-        .collect()
-}
-
 /// [FUSED-SHARED-SUBTREE] Identical topology plus disjoint changed kinds
 /// makes positional relabelling both an upper and lower bound, so exact DP
 /// has no work left to do.
@@ -110,28 +101,31 @@ fn align_flat_leaves(left: &[&'static str], right: &[&'static str]) -> (usize, u
     (distance, aligner.forest_runs)
 }
 
-/// Unchanged nodes may use the same kind as a changed left node; only
-/// kinds at changed positions matter to the multiset lower bound.
+/// Unchanged nodes may use the same kind as a changed left node: only kinds
+/// at changed positions matter to the multiset lower bound, so one relabel
+/// needs no forest DP. The same topology is not enough when changed kinds can
+/// match after a shift; there the exact DP finds the cheaper
+/// delete-and-insert path.
 #[test]
-fn one_changed_kind_amid_equal_nodes_needs_no_forest_dp() {
-    let (distance, runs) = align_flat_leaves(
-        &[WIDE_LEFT_KIND, WIDE_LEFT_KIND, OTHER_KIND],
-        &[WIDE_LEFT_KIND, WIDE_RIGHT_KIND, OTHER_KIND],
-    );
-    assert_eq!(distance, SINGLE_RELABEL_DISTANCE);
-    assert_eq!(runs, 0);
-}
-
-/// The same topology is not enough when changed kinds can match after a
-/// shift; the exact DP must find the cheaper delete-and-insert path.
-#[test]
-fn shifted_kinds_still_take_the_forest_dp() {
-    let (distance, runs) = align_flat_leaves(
-        &[WIDE_LEFT_KIND, WIDE_RIGHT_KIND, OTHER_KIND],
-        &[WIDE_RIGHT_KIND, OTHER_KIND, WIDE_LEFT_KIND],
-    );
-    assert_eq!(distance, SHIFTED_RUN_DISTANCE);
-    assert!(runs > 0);
+fn only_changed_kinds_that_can_match_after_a_shift_take_the_forest_dp() {
+    for (left, right, expected, takes_forest_dp) in [
+        (
+            [WIDE_LEFT_KIND, WIDE_LEFT_KIND, OTHER_KIND],
+            [WIDE_LEFT_KIND, WIDE_RIGHT_KIND, OTHER_KIND],
+            SINGLE_RELABEL_DISTANCE,
+            false,
+        ),
+        (
+            [WIDE_LEFT_KIND, WIDE_RIGHT_KIND, OTHER_KIND],
+            [WIDE_RIGHT_KIND, OTHER_KIND, WIDE_LEFT_KIND],
+            SHIFTED_RUN_DISTANCE,
+            true,
+        ),
+    ] {
+        let (distance, runs) = align_flat_leaves(&left, &right);
+        assert_eq!(distance, expected, "{left:?} against {right:?}");
+        assert_eq!(runs > 0, takes_forest_dp, "{left:?} against {right:?}");
+    }
 }
 
 /// Flat tree postorder: leaves followed by their common root.
@@ -264,7 +258,7 @@ fn promote(rest: &[RefTree], children: &[RefTree]) -> Vec<RefTree> {
 /// symmetric, and a decomposition bug is often not.
 #[test]
 fn the_dynamic_program_matches_the_textbook_recurrence() {
-    let shapes = generated_shapes();
+    let shapes = seeded_shapes(GENERATED_SHAPES, MAX_GENERATED_NODES);
     let sequences: Vec<Vec<PostNode>> = shapes.iter().map(postorder).collect();
     let mut compared = 0_usize;
     let mut non_trivial = 0_usize;
@@ -310,7 +304,7 @@ fn the_dynamic_program_matches_the_textbook_recurrence() {
 /// *identity* is the zero case rather than some other coincidence.
 #[test]
 fn identical_shapes_cost_nothing_and_differing_ones_cost_something() {
-    let shapes = generated_shapes();
+    let shapes = seeded_shapes(GENERATED_SHAPES, MAX_GENERATED_NODES);
     for (index, shape) in shapes.iter().enumerate() {
         let sequence = postorder(shape);
         let distance = Aligner::default().distance(&sequence, &sequence);
@@ -343,7 +337,7 @@ fn identical_shapes_cost_nothing_and_differing_ones_cost_something() {
 /// than the one that wrote it.
 #[test]
 fn a_reused_aligner_measures_what_a_fresh_one_does() {
-    let shapes = generated_shapes();
+    let shapes = seeded_shapes(GENERATED_SHAPES, MAX_GENERATED_NODES);
     let mut sequences: Vec<Vec<PostNode>> = shapes.iter().map(postorder).collect();
     // Largest first, so every later pair reuses grids sized for a
     // bigger problem — the arrangement a stale cell survives.

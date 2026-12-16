@@ -38,6 +38,8 @@ mod gates;
 pub(crate) use gates::{alignment_required, crosses_files, rescue_eligible, token_carried};
 use gates::{endpoints_are_size_coherent, shared_subtree_rescued};
 
+use crate::fingerprint::Fingerprint;
+
 /// Transitive-closure clustering over surviving pairs.
 mod closure;
 pub use closure::cluster_by_transitive_closure;
@@ -260,6 +262,15 @@ pub struct FusedEdge {
     pub left: usize,
     /// Higher fingerprint index of the surviving pair.
     pub right: usize,
+}
+
+/// The fingerprints at `indices`, skipping any index that resolves to
+/// nothing, in index order.
+pub(crate) fn fingerprints_at<'a>(
+    indices: &'a [usize],
+    fingerprints: &'a [Fingerprint],
+) -> impl Iterator<Item = &'a Fingerprint> + 'a {
+    indices.iter().filter_map(|index| fingerprints.get(*index))
 }
 
 /// Reason one candidate pair did or did not enter transitive closure.

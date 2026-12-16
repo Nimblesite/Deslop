@@ -83,9 +83,11 @@ fn ipc_allows_list_models_during_cold_start_and_recovers_failed_scan_via_refresh
     let workspace = tempfile::tempdir()?;
     let service = cold_service(workspace.path());
     let (tx, mut rx) = tokio::sync::broadcast::channel(8);
+    let dispatch = |method: &str| {
+        super::dispatch::dispatch(method, &json!({}), &service, &tx, runtime.handle())
+    };
 
-    let pending =
-        super::dispatch::dispatch("report/get", &json!({}), &service, &tx, runtime.handle());
+    let pending = dispatch("report/get");
     let code = pending
         .err()
         .and_then(|e| e.get("code").and_then(Value::as_i64));
@@ -94,26 +96,14 @@ fn ipc_allows_list_models_during_cold_start_and_recovers_failed_scan_via_refresh
         Some(deslop_core::wire_generated::ErrorCode::AnalysisInProgress as i64)
     );
 
-    let models = super::dispatch::dispatch(
-        "embedding/listModels",
-        &json!({}),
-        &service,
-        &tx,
-        runtime.handle(),
-    );
+    let models = dispatch("embedding/listModels");
     assert!(
         models.is_ok(),
         "embedding/listModels must work during cold start: {models:?}"
     );
 
     service.finish_first_report(Err("broken .deslop.toml".to_owned()));
-    let refreshed = super::dispatch::dispatch(
-        crate::commands::REFRESH_REPORT,
-        &json!({}),
-        &service,
-        &tx,
-        runtime.handle(),
-    );
+    let refreshed = dispatch(crate::commands::REFRESH_REPORT);
     assert!(
         refreshed.is_ok(),
         "IPC refreshReport must recover failed scan: {refreshed:?}"
@@ -123,8 +113,7 @@ fn ipc_allows_list_models_during_cold_start_and_recovers_failed_scan_via_refresh
         rx.try_recv().is_ok(),
         "recovery refresh must broadcast report/changed"
     );
-    let report =
-        super::dispatch::dispatch("report/get", &json!({}), &service, &tx, runtime.handle());
+    let report = dispatch("report/get");
     assert!(
         report.is_ok(),
         "report/get must succeed after IPC recovery: {report:?}"

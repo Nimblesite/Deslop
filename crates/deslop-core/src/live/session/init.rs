@@ -115,6 +115,7 @@ impl AnalysisSession {
     /// `None` if the cache file is missing or corrupt. Callers must
     /// follow up with [`Self::install_pipeline`] when the
     /// asynchronous pass produces a real `(PipelineSession, Report)`.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn try_seeded_from_cache(
         root: PathBuf,
         min_nodes: u32,

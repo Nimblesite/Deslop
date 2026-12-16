@@ -306,11 +306,7 @@ fn fold_small_clusters<L: BuildHasher + Sync>(
                 .collect::<Vec<(usize, (Folded, bool))>>()
         },
     )?;
-    for (idx, entry) in chunks.into_iter().flatten() {
-        if let Some(slot) = slots.get_mut(idx) {
-            *slot = Some(entry);
-        }
-    }
+    crate::shard::fill_slots(slots, chunks.into_iter().flatten());
     Ok(())
 }
 

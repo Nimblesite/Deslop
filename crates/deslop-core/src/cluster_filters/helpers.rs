@@ -160,6 +160,22 @@ pub(super) fn parse_member(snippet: &Snippet<'_>) -> Option<(Arc<Tree>, ByteRang
     Some((tree, range))
 }
 
+/// True when the smallest node covering the member's trimmed range — its
+/// last byte inclusive — satisfies `judge` on that range; `false` when the
+/// member does not parse or no node covers it.
+pub(super) fn covering_node_satisfies(
+    snippet: &Snippet<'_>,
+    judge: impl FnOnce(Node<'_>, ByteRange) -> bool,
+) -> bool {
+    let Some((tree, range)) = parse_member(snippet) else {
+        return false;
+    };
+    let end_inclusive = range.end.saturating_sub(1).max(range.start);
+    tree.root_node()
+        .descendant_for_byte_range(range.start, end_inclusive)
+        .is_some_and(|node| judge(node, range))
+}
+
 /// `node` when it is a `kind` node.
 pub(super) fn of_kind<'tree>(node: Node<'tree>, kind: &str) -> Option<Node<'tree>> {
     (node.kind() == kind).then_some(node)

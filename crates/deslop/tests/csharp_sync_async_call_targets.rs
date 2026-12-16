@@ -37,7 +37,7 @@ fn copied_method_family_keeps_both_complete_classes() -> Result<()> {
         .find(|cluster| {
             FAMILY_SIDES
                 .iter()
-                .all(|side| has_complete_family(cluster, side))
+                .all(|side| has_occurrence_spanning(cluster, side, (FAMILY_START, FAMILY_END)))
         })
         .context("one clone contains both complete eight-method classes")?;
     assert_eq!(
@@ -49,13 +49,6 @@ fn copied_method_family_keeps_both_complete_classes() -> Result<()> {
     assert_eq!(cluster_kind(cluster), NEARLY_IDENTICAL_KIND, "{report:#}");
     assert_eq!(field(cluster, "mass").as_u64(), Some(FAMILY_MASS));
     Ok(())
-}
-
-fn has_complete_family(cluster: &Value, side: &str) -> bool {
-    occurrences(cluster).iter().any(|occurrence| {
-        occurrence_path(occurrence).is_ok_and(|path| path.ends_with(side))
-            && occurrence_line_span(occurrence) == (FAMILY_START, FAMILY_END)
-    })
 }
 
 #[test]

@@ -144,15 +144,12 @@ fn fold_scales_to_a_corpus_shaped_population_and_stays_byte_faithful() -> Result
     let mut fingerprints: Vec<Fingerprint> = (0..CANARY_STATEMENTS)
         .map(|index| {
             let start = index.saturating_mul(CANARY_STATEMENT_SPAN);
-            Fingerprint {
-                hash: exact_hash,
+            Fingerprint::at(
+                exact_hash,
                 file_id,
-                byte_range: ByteRange {
-                    start,
-                    end: start.saturating_add(STATEMENT_END),
-                },
-                node_count: CANARY_STATEMENT_NODES,
-            }
+                (start, STATEMENT_END),
+                CANARY_STATEMENT_NODES,
+            )
         })
         .collect();
     let exact_population = fingerprints.len();

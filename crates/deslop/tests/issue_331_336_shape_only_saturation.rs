@@ -5,6 +5,7 @@
 use std::path::PathBuf;
 
 use deslop_core::lang::{dart, LanguageParser};
+use deslop_test_support::fixtures::dart_widget_scaffold;
 use serde_json::Value;
 
 use crate::common::{
@@ -385,15 +386,7 @@ fn issue_331_template_stamped_widget_scaffolds_do_not_surface() -> Result<()> {
         "ListView(shrinkWrap: true)",
     ];
     for (index, body) in bodies.iter().enumerate() {
-        let source = format!(
-            "class ExampleApp extends StatelessWidget {{\n\
-             \x20 const ExampleApp({{super.key}});\n\
-             \x20 @override\n\
-             \x20 Widget build(BuildContext context) {{\n\
-             \x20   return MaterialApp(home: {body});\n\
-             \x20 }}\n\
-             }}\n"
-        );
+        let source = dart_widget_scaffold(body, "StatelessWidget", "@override");
         std::fs::write(root.join(format!("example_{index}.dart")), source)?;
     }
     for (name, source) in genuine_pair("metrics_a.dart", "metrics_b.dart", DART_GENUINE_CLONE) {

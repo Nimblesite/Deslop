@@ -3,7 +3,10 @@
 use std::{collections::BTreeMap, fs, path::Path};
 
 use anyhow::{anyhow, Context, Result};
-use deslop_core::{live::AnalysisSession, report::Report};
+use deslop_core::{
+    live::AnalysisSession,
+    report::{Report, ReportCluster},
+};
 use serde_json::Value;
 
 use super::{live_session, CaptureSubscriber, CapturedEvents};
@@ -60,16 +63,22 @@ pub(crate) fn lone_file_cost<M>(
     observed_with(|| live_session(alone.path()), read).map(|(_, metric)| metric)
 }
 
+/// Whether `cluster` has an occurrence in each of `files`.
+pub(crate) fn touches_every_file(cluster: &ReportCluster, files: &[&str]) -> bool {
+    files.iter().all(|name| {
+        cluster
+            .occurrences
+            .iter()
+            .any(|occurrence| occurrence.path.ends_with(name))
+    })
+}
+
 /// Asserts that `files` remain together in one whole reported cluster.
 pub(crate) fn assert_clustered_files(report: &Report, files: &[&str], when: &str) {
-    let family = report.clusters.iter().find(|cluster| {
-        files.iter().all(|name| {
-            cluster
-                .occurrences
-                .iter()
-                .any(|occurrence| occurrence.path.ends_with(name))
-        })
-    });
+    let family = report
+        .clusters
+        .iter()
+        .find(|cluster| touches_every_file(cluster, files));
     assert_eq!(
         family.map(|cluster| cluster.occurrences.len()),
         Some(files.len()),

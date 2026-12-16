@@ -241,14 +241,7 @@ fn newest_log(output_prefix: &Path) -> Result<PathBuf> {
     let mut newest: Option<PathBuf> = None;
     for entry in fs::read_dir(&logs_dir).context("logs dir readable")? {
         let path = entry.context("read logs dir entry")?.path();
-        let is_log = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(|name| name.starts_with("deslop-"))
-            && path
-                .extension()
-                .is_some_and(|extension| extension.eq_ignore_ascii_case("log"));
-        if !is_log {
+        if !crate::common::store::is_timestamped_log(&path) {
             continue;
         }
         let newer = match &newest {

@@ -34,6 +34,30 @@ fn request_top_offenders(mcp: &mut McpHandle, count: u32) -> Result<Value> {
     )
 }
 
+/// The merge plan for `cluster_id`, which must be mechanical.
+fn mechanical_plan(mcp: &mut McpHandle, cluster_id: &str) -> Result<Value> {
+    let plan = call_tool(mcp, "merge-plan", &json!({ "id": cluster_id }))?;
+    ensure!(
+        plan.pointer("/verdict/kind").and_then(Value::as_str) == Some("mechanical"),
+        "the cluster must merge mechanically, got {plan}"
+    );
+    Ok(plan)
+}
+
+/// Ensures the plan's workspace edit carries exactly `expected` text edits.
+fn ensure_edit_count(plan: &Value, expected: usize) -> Result<()> {
+    let edits = plan
+        .pointer("/workspace_edit/documentChanges/0/edits")
+        .and_then(Value::as_array)
+        .context("workspace edit present")?;
+    ensure!(
+        edits.len() == expected,
+        "{expected} edits expected, got {}: {plan}",
+        edits.len()
+    );
+    Ok(())
+}
+
 /// [AUTOFIX-MERGE-MCP]: a mergeable cluster returns a mechanical plan
 /// end to end (MCP → IPC → LSP → refactor engine).
 #[test]
@@ -47,12 +71,7 @@ fn merge_plan_returns_mechanical_plan_over_ipc() -> Result<()> {
         .context("worst cluster id present")?
         .to_owned();
 
-    let plan = call_tool(&mut mcp, "merge-plan", &json!({ "id": cluster_id }))?;
-
-    ensure!(
-        plan.pointer("/verdict/kind").and_then(Value::as_str) == Some("mechanical"),
-        "the fixture cluster must merge mechanically, got {plan}"
-    );
+    let plan = mechanical_plan(&mut mcp, &cluster_id)?;
     let helper = plan
         .pointer("/helper_name")
         .and_then(Value::as_str)
@@ -78,12 +97,7 @@ fn merge_plan_returns_mechanical_plan_over_ipc() -> Result<()> {
         types == ["PricingBook", "string", "int"],
         "declared types over the wire, got {types:?}"
     );
-    ensure!(
-        plan.pointer("/workspace_edit/documentChanges/0/edits")
-            .and_then(Value::as_array)
-            .is_some_and(|edits| edits.len() == 3),
-        "workspace edit carries one insertion plus two rewrites"
-    );
+    ensure_edit_count(&plan, 3)?;
     Ok(())
 }
 
@@ -171,24 +185,12 @@ fn merge_plan_routes_cross_file_cluster_to_consolidation() -> Result<()> {
         .context("a cross-file cluster surfaces in the offenders")?
         .to_owned();
 
-    let plan = call_tool(&mut mcp, "merge-plan", &json!({ "id": cluster_id }))?;
-    ensure!(
-        plan.pointer("/verdict/kind").and_then(Value::as_str) == Some("mechanical"),
-        "the cross-file cluster must consolidate mechanically, got {plan}"
-    );
+    let plan = mechanical_plan(&mut mcp, &cluster_id)?;
     ensure!(
         plan.pointer("/helper_name").and_then(Value::as_str) == Some("normalise_labels"),
         "the consolidated symbol rides in helper_name, got {plan}"
     );
-    let edits = plan
-        .pointer("/workspace_edit/documentChanges/0/edits")
-        .and_then(Value::as_array)
-        .context("consolidation edit present")?;
-    ensure!(
-        edits.len() == 2,
-        "deletion plus import expected, got {}",
-        edits.len()
-    );
+    ensure_edit_count(&plan, 2)?;
     let uri = plan
         .pointer("/workspace_edit/documentChanges/0/textDocument/uri")
         .and_then(Value::as_str)

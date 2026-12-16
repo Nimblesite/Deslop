@@ -170,19 +170,6 @@ fn run_deslop(scan_root: &Path, output_prefix: &Path, args: &[&str]) -> Result<(
     Ok(())
 }
 
-/// Builds a valid C# file whose single method body exceeds
-/// `minimum_chars`, used to prove a large subtree survives the
-/// embedding pass when the provider declares room for it.
-fn huge_csharp_source(minimum_chars: usize) -> String {
-    let mut statements = String::new();
-    while statements.chars().count() < minimum_chars {
-        statements.push_str("            total = total + 1;\n");
-    }
-    format!(
-        "namespace Big {{ public class Huge {{ public int Run(int seed) {{ var total = seed;\n{statements}            return total; }} }} }}\n"
-    )
-}
-
 // GH#286 [FUSED-EMBED-PROVIDER]: the per-input budget belongs to the
 // model, not the pipeline. The mock reports a 32,768-token context via
 // `/api/show`, so a ~12k-char method must reach the provider instead of
@@ -198,7 +185,10 @@ fn issue_286_large_subtree_survives_when_the_model_declares_the_context() -> Res
         u64::try_from(oversized).unwrap_or(u64::MAX) < MOCK_CONTEXT_TOKENS.saturating_mul(3),
         "fixture must fit the declared budget or the test proves nothing"
     );
-    fs::write(scan_root.join("Huge.cs"), huge_csharp_source(oversized))?;
+    fs::write(
+        scan_root.join("Huge.cs"),
+        deslop_test_support::fixtures::huge_csharp_source("Big", oversized),
+    )?;
     let out = outputs_under(tmp.path());
 
     let mut cmd = deslop_command(&scan_root, &tmp.path().join("report"))?;

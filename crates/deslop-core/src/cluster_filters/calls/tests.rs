@@ -182,24 +182,15 @@ impl Pin {
         )
     }
 
-    /// A whole-statement pair the noise bank must let publish.
-    const fn published_statement(
+    /// A `cut` pair the noise bank must let publish.
+    const fn published(
+        cut: Cut,
         sources: [&'static str; 2],
         needle: &'static str,
         language: &'static str,
         why: &'static str,
     ) -> Self {
-        Self::new(Cut::Statement, sources, needle, language, None, why)
-    }
-
-    /// A bare-call pair the noise bank must let publish.
-    const fn published_call(
-        sources: [&'static str; 2],
-        needle: &'static str,
-        language: &'static str,
-        why: &'static str,
-    ) -> Self {
-        Self::new(Cut::Call, sources, needle, language, None, why)
+        Self::new(cut, sources, needle, language, None, why)
     }
 
     /// An expression-cut pair the noise bank must convict.
@@ -282,14 +273,16 @@ const STATEMENT_PINS: &[Pin] = &[
         shared callee is [CLONE-NOISE-LITERAL-VARIATION-CALLS] \
         scaffolding and must be convicted at the Split stage",
     ),
-    Pin::published_statement(
+    Pin::published(
+        Cut::Statement,
         [INTERP_A, INTERP_B],
         "describe(",
         PYTHON,
         "the differing argument is authored interpolation — code choosing \
         data — so the pair is a copy-paste pair and must publish",
     ),
-    Pin::published_statement(
+    Pin::published(
+        Cut::Statement,
         [SAME_A, SAME_B],
         "greet(",
         PYTHON,
@@ -320,7 +313,8 @@ const STATEMENT_PINS: &[Pin] = &[
         `let`, and every varying registration consumes that binding as its \
         method receiver; the run is call scaffolding, not a clone",
     ),
-    Pin::published_statement(
+    Pin::published(
+        Cut::Statement,
         [WRAPPER_CALLEE_A, WRAPPER_CALLEE_B],
         "buildRequest(",
         TYPESCRIPT,
@@ -328,7 +322,8 @@ const STATEMENT_PINS: &[Pin] = &[
         the difference is which code runs, not the data it is given, so \
         the pair must publish",
     ),
-    Pin::published_statement(
+    Pin::published(
+        Cut::Statement,
         [OVERLOADS_COMMAND, OVERLOADS_GROUP],
         "t.TypeVar(",
         PYTHON,
@@ -353,14 +348,16 @@ const STATEMENT_PINS: &[Pin] = &[
 /// The same rule one level up: a `group` wrapper carries a body, so its
 /// name is not payload and the wrapper pair must publish.
 const CALL_PINS: &[Pin] = &[
-    Pin::published_call(
+    Pin::published(
+        Cut::Call,
         [TS_TEST_A, TS_TEST_B],
         "it(",
         TYPESCRIPT,
         "the members' bodies are byte-identical statements, so the differing \
         test name is not literal-variation payload",
     ),
-    Pin::published_call(
+    Pin::published(
+        Cut::Call,
         [DART_GROUP_A, DART_GROUP_B],
         "group(",
         DART,

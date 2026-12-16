@@ -45,15 +45,16 @@ const CROSS_LANGUAGE_OFF: bool = false;
 
 fn member(file_id: FileId, position: usize) -> Fingerprint {
     let start = position.saturating_mul(MEMBER_BYTES);
-    Fingerprint {
-        hash: SHARED_HASH,
-        file_id,
-        byte_range: ByteRange {
-            start,
-            end: start.saturating_add(MEMBER_BYTES),
-        },
-        node_count: NODE_COUNT,
-    }
+    Fingerprint::at(SHARED_HASH, file_id, (start, MEMBER_BYTES), NODE_COUNT)
+}
+
+/// One member per entry of `placement`, which names each member's file.
+fn members(files: &[FileId], placement: &[usize]) -> Vec<Fingerprint> {
+    placement
+        .iter()
+        .enumerate()
+        .filter_map(|(position, file)| files.get(*file).map(|file| member(*file, position)))
+        .collect()
 }
 
 fn structural_pairs(fingerprints: &[Fingerprint]) -> Vec<(usize, usize)> {
@@ -122,11 +123,7 @@ fn a_bucket_whose_first_member_is_another_language_still_stars_each_language() {
         .copied()
         .zip(LANGUAGE_FILES.iter().map(|(_, language)| *language))
         .collect();
-    let fingerprints: Vec<Fingerprint> = LANGUAGE_MEMBERS
-        .iter()
-        .enumerate()
-        .filter_map(|(position, file)| files.get(*file).map(|file| member(*file, position)))
-        .collect();
+    let fingerprints = members(&files, &LANGUAGE_MEMBERS);
     let signatures = vec![ZEROED_SIGNATURE; fingerprints.len()];
     let index = SignatureIndex::from_segments([signatures.as_slice()]);
     let no_lsh_pairs: Vec<(usize, usize)> = Vec::new();
@@ -153,11 +150,7 @@ fn a_bucket_spanning_files_owes_every_member_a_cross_file_pair() {
         registry.register("left.cs".into()),
         registry.register("right.cs".into()),
     ];
-    let fingerprints: Vec<Fingerprint> = SPANNING_FILES
-        .iter()
-        .enumerate()
-        .filter_map(|(position, file)| files.get(*file).map(|file| member(*file, position)))
-        .collect();
+    let fingerprints = members(&files, &SPANNING_FILES);
     assert_eq!(structural_pairs(&fingerprints), SPANNING_PAIRS.to_vec());
 }
 

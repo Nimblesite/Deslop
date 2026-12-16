@@ -2,8 +2,8 @@
 //! ([FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND]).
 
 use super::{
-    extract_member_keys, walk_indexed_group, GroupSummary, LeafKind, LeafSummary, MemberKeys,
-    MemberSummary, RecoveryKey,
+    extract_member_keys, join_components, walk_indexed_group, GroupSummary, LeafKind, LeafSummary,
+    MemberKeys, MemberSummary, RecoveryKey,
 };
 use crate::gate_math::{shingles, shingles_clear_floor, NEWLINE};
 
@@ -36,27 +36,9 @@ fn brute_force_walk(
                 joined.push(slot);
             }
         }
-        join_components_ref(&mut components, &joined, member);
+        join_components(&mut components, &joined, member);
     }
     pairs
-}
-
-/// Reference `join_components` matching `deslop-core/src/pair/recovery.rs`.
-fn join_components_ref(components: &mut Vec<Vec<usize>>, joined: &[usize], member: usize) {
-    let Some((&first, rest)) = joined.split_first() else {
-        components.push(vec![member]);
-        return;
-    };
-    let mut merged = vec![member];
-    for &index in rest.iter().rev() {
-        if index < components.len() {
-            merged.append(&mut components.remove(index));
-        }
-    }
-    if let Some(target) = components.get_mut(first) {
-        target.append(&mut merged);
-        target.sort_unstable();
-    }
 }
 
 /// Every member's keys against its own group.
@@ -68,22 +50,11 @@ pub(super) fn keys_of(members: &[MemberSummary<'_>]) -> Vec<MemberKeys> {
         .collect()
 }
 
-/// True when two `MemberKeys` intersect across `symmetric`, `prefix -> full`,
-/// or `full -> prefix`.
-pub(super) fn keys_intersect(left: &MemberKeys, right: &MemberKeys) -> bool {
-    let overlaps = |lhs: &[RecoveryKey], rhs: &[RecoveryKey]| {
-        lhs.iter().any(|key| rhs.binary_search(key).is_ok())
-    };
-    overlaps(&left.symmetric, &right.symmetric)
-        || overlaps(&left.prefix, &right.full)
-        || overlaps(&left.full, &right.prefix)
-}
-
 /// Whether members `left` and `right` of `keys` intersect in any table.
 pub(super) fn members_meet(keys: &[MemberKeys], left: usize, right: usize) -> bool {
     keys.get(left)
         .zip(keys.get(right))
-        .is_some_and(|(lhs, rhs)| keys_intersect(lhs, rhs))
+        .is_some_and(|(lhs, rhs)| lhs.intersects(rhs))
 }
 
 /// Helper building one non-multiline leaf summary.

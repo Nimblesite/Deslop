@@ -102,7 +102,7 @@ fn assert_extract_case(case: &ExtractCase) -> Result<()> {
         "edits must be ordered by descending start byte"
     );
 
-    let applied = String::from_utf8(plan.apply_to(&source)).context("applied buffer utf8")?;
+    let applied = String::from_utf8(applied(&plan, &source)).context("applied buffer utf8")?;
     assert_body_deduplicated(
         std::str::from_utf8(&source).context("fixture source utf8")?,
         &applied,
@@ -168,7 +168,7 @@ fn tax_table_applied(needle: &str) -> Result<String> {
         "one insertion plus two call-site rewrites expected, got {}",
         plan.edits.len()
     );
-    String::from_utf8(plan.apply_to(TAX_TABLE.as_bytes())).context("applied buffer utf8")
+    String::from_utf8(applied(&plan, TAX_TABLE.as_bytes())).context("applied buffer utf8")
 }
 
 /// Control for [PIPELINE-CLUSTER-EXACT]: the whole-body census has to
@@ -409,23 +409,10 @@ fn sibling_window_occurrence_extracts() -> Result<()> {
     Ok(())
 }
 
-/// `apply_to` skips (rather than panics on) an edit whose range lies
-/// outside the buffer — unreachable from `compute_plan`, pinned here
-/// so the guard stays honest.
-#[test]
-fn apply_to_ignores_out_of_range_edits() {
-    let plan = ExtractMethodPlan {
-        method_name: "x".to_owned(),
-        free_variables: Vec::new(),
-        edits: vec![deslop_core::refactor::PlannedEdit {
-            start_byte: 3,
-            end_byte: usize::MAX,
-            new_text: "gone".to_owned(),
-        }],
-    };
-    assert_eq!(
-        plan.apply_to(b"abc"),
-        b"abc",
-        "out-of-range edit is a no-op"
-    );
+/// `source` with the plan's edits, which run from the last byte back, made.
+fn applied(plan: &ExtractMethodPlan, source: &[u8]) -> Vec<u8> {
+    plan.edits.iter().fold(source.to_vec(), |mut text, edit| {
+        drop(text.splice(edit.start_byte..edit.end_byte, edit.new_text.bytes()));
+        text
+    })
 }

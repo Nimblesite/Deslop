@@ -23,7 +23,7 @@ use std::{
 use literal_echo::{affirming_literal_count, literal_echoes, LiteralEchoes};
 
 use super::{
-    frontier::{frontiers_aligned, population, MemberContent, Population},
+    frontier::{frontiers_aligned, population, substituted, MemberContent, Population},
     vacuous_share,
 };
 use crate::{buckets::CONTENT_SUPPORT_FLOOR, content::PairScope, state::FileId};
@@ -132,11 +132,7 @@ fn zero_id_sub_rename_consistency(
             .keys
             .iter()
             .zip(member.keys.iter())
-            .filter(|(left, right)| {
-                left.population == Population::Literal
-                    && right.population == Population::Literal
-                    && left.key != right.key
-            })
+            .filter(|(left, right)| substituted(left, right, Population::Literal))
             .map(|(left, right)| (left.key, right.key))
             .collect();
         affirming.saturating_add(constrained_differing_literals(&differing))

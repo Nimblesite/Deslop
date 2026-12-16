@@ -140,3 +140,12 @@ pub(super) fn wide_function(name: &str, statements: usize, tail: &str) -> String
     let body = accumulator_lines(statements, FUNCTION_INDENT, "total");
     format!("fn {name}(seed: u32) -> u32 {{\n    let mut total = seed;\n{body}{tail}}}\n")
 }
+
+/// `count` shapes of up to `max_nodes` nodes from the seeded source, the same
+/// for every caller so each measures the same trees.
+pub(super) fn seeded_shapes(count: usize, max_nodes: usize) -> Vec<RefTree> {
+    let mut source = Lcg(SEED);
+    (0..count)
+        .map(|_| generate(&mut source, max_nodes))
+        .collect()
+}

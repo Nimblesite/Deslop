@@ -353,6 +353,16 @@ fn merge_fixture_offers_and_resolves_rewrite_action() -> Result<()> {
     )
 }
 
+/// A resolved action carries its edit or its refusal, never both: `pointer`
+/// is the half that must be missing.
+fn ensure_absent(resolved: &Value, pointer: &str) -> Result<()> {
+    ensure!(
+        resolved.pointer(pointer).is_none(),
+        "the resolved action must not carry `{pointer}`: {resolved}"
+    );
+    Ok(())
+}
+
 /// [AUTOFIX-CONSOLIDATE-SURFACE] The cross-file Rust fixture holds
 /// one byte-identical `normalise_labels` in two sibling modules whose
 /// other definitions differ. The cluster is the function itself, not
@@ -368,10 +378,7 @@ fn merge_fixture_offers_and_resolves_rewrite_action() -> Result<()> {
 fn cross_file_fixture_offers_and_resolves_consolidate_action() -> Result<()> {
     let mut session = FixtureSession::open("rust-consolidate")?;
     let resolved = session.resolved_offer("pricing_b.rs", (2, 5), CONSOLIDATE_OFFER_TITLE)?;
-    ensure!(
-        resolved.pointer("/result/disabled").is_none(),
-        "a consolidation the gate admits carries no refusal: {resolved}"
-    );
+    ensure_absent(&resolved, "/result/disabled")?;
     let changes = resolved
         .pointer("/result/edit/documentChanges")
         .and_then(Value::as_array)
@@ -390,18 +397,25 @@ fn cross_file_fixture_offers_and_resolves_consolidate_action() -> Result<()> {
         .context("the duplicate module is rewritten")?;
     let source = fs::read_to_string(session.workspace.path().join("pricing_b.rs"))?;
     let applied = apply_text_edits(&source, &edits)?;
-    ensure!(
-        applied.contains("use crate::pricing_a::normalise_labels;"),
-        "the duplicate module imports the canonical definition:\n{applied}"
-    );
-    ensure!(
-        !applied.contains("fn normalise_labels"),
-        "the duplicate definition is deleted:\n{applied}"
-    );
-    ensure!(
-        applied.contains("fn describe_ledger"),
-        "the module's own differing definition survives:\n{applied}"
-    );
+    for (text, kept, outcome) in [
+        (
+            "use crate::pricing_a::normalise_labels;",
+            true,
+            "the duplicate module imports the canonical definition",
+        ),
+        (
+            "fn normalise_labels",
+            false,
+            "the duplicate definition is deleted",
+        ),
+        (
+            "fn describe_ledger",
+            true,
+            "the module's own differing definition survives",
+        ),
+    ] {
+        ensure!(applied.contains(text) == kept, "{outcome}:\n{applied}");
+    }
     Ok(())
 }
 
@@ -415,10 +429,7 @@ fn cross_file_fixture_offers_and_resolves_consolidate_action() -> Result<()> {
 fn drifted_fixture_resolve_disables_with_reason() -> Result<()> {
     let mut session = FixtureSession::open("csharp-merge-leafdrift")?;
     let resolved = session.resolved_offer("DriftLimits.cs", (4, 6), MERGE_OFFER_TITLE)?;
-    ensure!(
-        resolved.pointer("/result/edit").is_none(),
-        "no edit attaches to a refused merge"
-    );
+    ensure_absent(&resolved, "/result/edit")?;
     let reason = resolved
         .pointer("/result/disabled/reason")
         .and_then(Value::as_str)

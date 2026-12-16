@@ -95,19 +95,25 @@ fn exact_text_verdict_ignores_changed_bytes_shape_and_language() {
     assert_eq!(classify(&fixture), None);
 }
 
+/// Asserts the memo holds `kind` as the verdict of the ordered `pair`.
+fn assert_seen(cache: &mut PairKindMemo, pair: (usize, usize), kind: Option<ClusterKind>) {
+    assert_eq!(cache.get(pair), PairKindLookup::Seen(kind));
+}
+
 /// [CLONE-KIND-FOLD] Repeated pair grading reuses the exact ordered verdict.
 #[test]
 fn ordered_pair_verdicts_include_rejection_and_do_not_flip_direction() {
     let mut cache = PairKindMemo::default();
     assert_eq!(cache.get((LEFT, RIGHT)), PairKindLookup::Unseen);
     cache.remember((LEFT, RIGHT), Some(ClusterKind::NearlyIdentical));
-    assert_eq!(
-        cache.get((LEFT, RIGHT)),
-        PairKindLookup::Seen(Some(ClusterKind::NearlyIdentical))
+    assert_seen(
+        &mut cache,
+        (LEFT, RIGHT),
+        Some(ClusterKind::NearlyIdentical),
     );
     assert_eq!(cache.get((RIGHT, LEFT)), PairKindLookup::Unseen);
     cache.remember((RIGHT, LEFT), None);
-    assert_eq!(cache.get((RIGHT, LEFT)), PairKindLookup::Seen(None));
+    assert_seen(&mut cache, (RIGHT, LEFT), None);
 }
 
 /// A memo filled to capacity with identical verdicts against `RIGHT`.
@@ -129,9 +135,10 @@ fn pair_kind_memo_rotates_after_capacity() {
     );
     assert_eq!(cache.len(), 1);
     assert_eq!(cache.get((LEFT, RIGHT)), PairKindLookup::Unseen);
-    assert_eq!(
-        cache.get((PAIR_KIND_MEMO_MAX, RIGHT)),
-        PairKindLookup::Seen(Some(ClusterKind::NearlyIdentical))
+    assert_seen(
+        &mut cache,
+        (PAIR_KIND_MEMO_MAX, RIGHT),
+        Some(ClusterKind::NearlyIdentical),
     );
 }
 
@@ -139,18 +146,12 @@ fn pair_kind_memo_rotates_after_capacity() {
 #[test]
 fn pair_kind_memo_keeps_reused_verdicts_across_rotation() {
     let mut cache = filled_memo();
-    assert_eq!(
-        cache.get((LEFT, RIGHT)),
-        PairKindLookup::Seen(Some(ClusterKind::Identical))
-    );
+    assert_seen(&mut cache, (LEFT, RIGHT), Some(ClusterKind::Identical));
     cache.remember(
         (PAIR_KIND_MEMO_MAX, RIGHT),
         Some(ClusterKind::NearlyIdentical),
     );
-    assert_eq!(
-        cache.get((LEFT, RIGHT)),
-        PairKindLookup::Seen(Some(ClusterKind::Identical))
-    );
+    assert_seen(&mut cache, (LEFT, RIGHT), Some(ClusterKind::Identical));
     assert_eq!(cache.get((COLD_LEFT, RIGHT)), PairKindLookup::Unseen);
     assert_eq!(cache.len(), RETAINED_AFTER_ROTATION);
 }

@@ -171,11 +171,7 @@ fn materialise_all<S: BuildHasher + Sync>(
     )?;
     let mut slots: Vec<Option<MaterialisedCluster>> =
         (0..inputs.clusters.len()).map(|_| None).collect();
-    for (idx, item) in chunks.into_iter().flatten() {
-        if let Some(slot) = slots.get_mut(idx) {
-            *slot = Some(item);
-        }
-    }
+    crate::shard::fill_slots(&mut slots, chunks.into_iter().flatten());
     collect_complete_slots("report_materialise", slots)
 }
 

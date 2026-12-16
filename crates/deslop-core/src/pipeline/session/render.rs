@@ -450,10 +450,8 @@ fn attach_shape_families(
     let members = shape_families
         .iter()
         .map(|shape| {
-            shape
-                .members
-                .iter()
-                .filter_map(|member| fingerprints.get(*member).cloned())
+            crate::pair::fingerprints_at(&shape.members, fingerprints)
+                .cloned()
                 .collect()
         })
         .collect();

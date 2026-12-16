@@ -13,7 +13,9 @@ use std::{
 use anyhow::{Context, Result};
 use common::{
     at, fixture, handshake, path as json_path,
-    reports::{assert_initialize_contract, assert_report_shell, dependency_workspace},
+    reports::{
+        assert_initialize_contract, assert_report_shell, copy_fixture_files, dependency_workspace,
+    },
     spawn_lsp_guarded, wait_for_report_matching, LspGuard,
 };
 
@@ -180,21 +182,13 @@ fn opted_in_dependency_edit_refreshes_clusters_metrics_and_occurrences() -> Resu
 }
 
 fn seed_workspace(root: &Path) -> Result<()> {
-    copy_pair(root)?;
-    copy_pair(&root.join("node_modules/pkg"))?;
+    for destination in [root, &root.join("node_modules/pkg")] {
+        copy_fixture_files("csharp-small", &FILES, destination)?;
+    }
     fs::write(
         root.join(".deslop.toml"),
         "[analysis]\ninclude_dependencies = true\n",
     )?;
-    Ok(())
-}
-
-fn copy_pair(destination: &Path) -> Result<()> {
-    fs::create_dir_all(destination)?;
-    let source = fixture("csharp-small");
-    for file in FILES {
-        let _bytes = fs::copy(source.join(file), destination.join(file))?;
-    }
     Ok(())
 }
 

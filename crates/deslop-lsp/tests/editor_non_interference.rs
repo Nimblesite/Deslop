@@ -114,18 +114,16 @@ fn initialize_advertises_no_standard_language_providers() -> Result<()> {
 
     // Positive control: the additive, Deslop-owned surfaces stay declared,
     // so removing the standard providers did not lobotomise the linter.
-    assert!(
-        caps.get("codeLensProvider").is_some(),
-        "the additive clone code-lens must still be advertised: {caps}"
-    );
-    assert!(
-        caps.get("executeCommandProvider").is_some(),
-        "Deslop's own deslop.* commands must still be advertised: {caps}"
-    );
-    assert!(
-        caps.get("diagnosticProvider").is_some(),
-        "the additive clone diagnostics must still be advertised: {caps}"
-    );
+    for additive in [
+        "codeLensProvider",
+        "executeCommandProvider",
+        "diagnosticProvider",
+    ] {
+        assert!(
+            caps.get(additive).is_some(),
+            "Deslop's own additive {additive} must still be advertised: {caps}"
+        );
+    }
     Ok(())
 }
 

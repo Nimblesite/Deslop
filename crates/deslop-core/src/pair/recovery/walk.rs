@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use deslop_index::gate_math::candidate_exists_sorted;
+use deslop_index::{gate_math::candidate_exists_sorted, recovery_index::join_components};
 
 use super::{CopyWeld, Probed, MIN_RECOVERY_MEMBERS, PAIR_ENDPOINTS};
 use crate::{
@@ -69,25 +69,6 @@ pub(super) fn connected_hash_pairs(
         join_components(&mut components, &joined, member);
     }
     pairs
-}
-
-/// Merges the components `member` welded into, with `member` appended,
-/// into the first of them; a member that welded nothing starts its own.
-fn join_components(components: &mut Vec<Vec<usize>>, joined: &[usize], member: usize) {
-    let Some((&first, rest)) = joined.split_first() else {
-        components.push(vec![member]);
-        return;
-    };
-    let mut merged = vec![member];
-    for &index in rest.iter().rev() {
-        if index < components.len() {
-            merged.append(&mut components.remove(index));
-        }
-    }
-    if let Some(target) = components.get_mut(first) {
-        target.append(&mut merged);
-        target.sort_unstable();
-    }
 }
 
 /// Whether `left` and `right` are already a candidate (`existing` is sorted).

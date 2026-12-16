@@ -283,26 +283,17 @@ pub(super) fn find_any_copied_pair<T: Ord + Hash + Copy, G: Eq>(
         };
         if let Some(first) = index.exact_twin(row.all) {
             if pair_allowed(first, position, group_of) {
-                return PairCopyOutcome {
-                    matched: true,
-                    comparisons: index.comparisons,
-                };
+                return PairCopyOutcome::new(true, index.comparisons);
             }
             continue;
         }
         let prefix = rarest_prefix(&row, frequencies);
         if probe_any_match(&mut index, position, row.all, &prefix, sets, group_of) {
-            return PairCopyOutcome {
-                matched: true,
-                comparisons: index.comparisons,
-            };
+            return PairCopyOutcome::new(true, index.comparisons);
         }
         index.insert(position, row.all, &prefix, &mut dsu);
     }
-    PairCopyOutcome {
-        matched: false,
-        comparisons: index.comparisons,
-    }
+    PairCopyOutcome::new(false, index.comparisons)
 }
 
 /// Probes both tables for any single allowed edited-copy match for `set`.

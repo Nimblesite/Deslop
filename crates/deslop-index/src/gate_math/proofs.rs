@@ -7,6 +7,7 @@ use super::{
     prefix_len_for_jaccard, shingles_clear_floor, sibling_boundary_witnesses, strip_common_affixes,
     u32_to_f64, LiteralText, NEWLINE,
 };
+use crate::copy_families::sorted_from_mask_6;
 
 /// Support floor under verification.
 const SUPPORT_FLOOR: f64 = 0.70;
@@ -139,23 +140,9 @@ fn prefix_shingle_count_sound() {
     let m2: u8 = kani::any();
     kani::assume(m1 < MASK_BOUND && m2 < MASK_BOUND);
     kani::cover!(m1 == MASK_BOUND - 1);
-    let mut b1 = [0_u64; 6];
-    let mut b2 = [0_u64; 6];
-    let (mut l1, mut l2) = (0_usize, 0_usize);
-    for bit in 0_u8..6 {
-        if (m1 & (1_u8 << bit)) != 0 {
-            if let Some(slot) = b1.get_mut(l1) {
-                *slot = u64::from(bit);
-                l1 += 1;
-            }
-        }
-        if (m2 & (1_u8 << bit)) != 0 {
-            if let Some(slot) = b2.get_mut(l2) {
-                *slot = u64::from(bit);
-                l2 += 1;
-            }
-        }
-    }
+    let (b1, l1) = sorted_from_mask_6(m1);
+    let (b2, l2) = sorted_from_mask_6(m2);
+    let (b1, b2) = (b1.map(u64::from), b2.map(u64::from));
     let left = b1.get(..l1).unwrap_or(&[]);
     let right = b2.get(..l2).unwrap_or(&[]);
     if shingles_clear_floor(left, right, SUPPORT_FLOOR) {

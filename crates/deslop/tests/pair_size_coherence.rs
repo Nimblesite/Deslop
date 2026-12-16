@@ -34,7 +34,7 @@ use serde_json::Value;
 
 use crate::{
     common::{
-        embeddings::{mock_embedding_run, run_ledger_pair_report},
+        embeddings::{ledger_pair_run, mock_embedding_run},
         signals::*,
         verdict::duplicated_loc_for_path,
         *,
@@ -113,14 +113,8 @@ fn lossy_ratio(largest: usize, smallest: usize) -> f64 {
 #[test]
 fn an_embedding_only_pair_does_not_join_occurrences_of_different_size() -> Result<()> {
     let server = MockOllama::spawn()?;
-    let tmp = tempfile::tempdir()?;
-    let report = run_ledger_pair_report(server.endpoint(), tmp.path())?;
+    let (_tmp, report) = ledger_pair_run(&server)?;
 
-    assert_eq!(
-        field(&report, "files_analysed").as_u64(),
-        Some(2),
-        "both seeded ledgers must be read"
-    );
     for cluster in clusters(&report) {
         assert_cluster_is_size_coherent(cluster)?;
     }

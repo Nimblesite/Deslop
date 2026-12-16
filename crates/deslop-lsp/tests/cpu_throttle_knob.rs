@@ -172,14 +172,12 @@ fn lsp_nice_and_worker_knobs_preserve_idle_cpu_report() -> Result<()> {
 
     let output = child.wait_with_output()?;
     let stderr_buf = String::from_utf8_lossy(&output.stderr).into_owned();
-    assert!(
-        stderr_buf.contains("worker_threads=1"),
-        "startup log must record worker_threads=1; stderr was:\n{stderr_buf}"
-    );
-    assert!(
-        stderr_buf.contains("nice=5"),
-        "startup log must record nice=5; stderr was:\n{stderr_buf}"
-    );
+    for knob in ["worker_threads=1", "nice=5"] {
+        assert!(
+            stderr_buf.contains(knob),
+            "startup log must record {knob}; stderr was:\n{stderr_buf}"
+        );
+    }
     Ok(())
 }
 

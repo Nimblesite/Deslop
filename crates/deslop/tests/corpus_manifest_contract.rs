@@ -67,16 +67,13 @@ fn curated_type2_ground_truth_exists_and_is_not_confined_to_one_language() -> Re
         "no manifest curates `must_find_type2`, so the curated Type-2 recall gate iterates \
          nothing and passes while asserting nothing. Hand-verify a rename pair and list it."
     );
-    assert!(
-        languages.contains(&"rust"),
-        "curated Type-2 ground truth covers {languages:?} but not rust; a Rust-only recall \
-         regression would pass this gate"
-    );
-    assert!(
-        languages.contains(&"typescript"),
-        "curated Type-2 ground truth covers {languages:?} but not typescript; a \
-         TypeScript-only recall regression would pass this gate"
-    );
+    for required in ["rust", "typescript"] {
+        assert!(
+            languages.contains(&required),
+            "curated Type-2 ground truth covers {languages:?} but not {required}; a recall \
+             regression in {required} alone would pass this gate"
+        );
+    }
     Ok(())
 }
 
