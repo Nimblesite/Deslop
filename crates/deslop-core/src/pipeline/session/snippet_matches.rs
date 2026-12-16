@@ -17,11 +17,13 @@ use crate::{
 /// One fingerprinted part of a snippet: what it normalises to, its own
 /// text, and whether it is all the code the snippet holds.
 #[derive(Debug)]
-pub struct SnippetPart {
+pub struct SnippetPart<'snippet> {
     /// Digest of the part's normalised subtree.
     pub hash: [u8; 32],
-    /// The part as the caller wrote it.
-    pub text: String,
+    /// The part as the caller wrote it, borrowed: parts nest, so a copy of
+    /// each would grow with the square of the snippet
+    /// ([LIVE-SCHEDULER-HEAP-LOOKUP-PEAK]).
+    pub text: &'snippet str,
     /// True when no code of the snippet lies outside this part.
     pub whole: bool,
 }
@@ -60,7 +62,7 @@ impl PipelineSession {
     #[must_use]
     pub fn existing_copies(
         &self,
-        parts: &[SnippetPart],
+        parts: &[SnippetPart<'_>],
         clusters: &[ReportCluster],
     ) -> Vec<ExistingCopy> {
         let hide = ReportHide::new(&self.exclusion, &self.analysed);
@@ -86,7 +88,7 @@ impl PipelineSession {
     fn closest_text<'p>(
         &self,
         member: &Fingerprint,
-        parts: impl Iterator<Item = &'p SnippetPart>,
+        parts: impl Iterator<Item = &'p SnippetPart<'p>>,
     ) -> PairTextIdentity {
         let text = self
             .sources
@@ -95,7 +97,7 @@ impl PipelineSession {
             .and_then(|bytes| std::str::from_utf8(bytes).ok());
         text.and_then(|text| {
             parts
-                .map(|part| raw_text_identity(&part.text, text))
+                .map(|part| raw_text_identity(part.text, text))
                 .min_by_key(|identity| identity_rank(*identity))
         })
         .unwrap_or(PairTextIdentity::Different)

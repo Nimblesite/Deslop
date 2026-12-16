@@ -188,11 +188,11 @@ pub(super) fn earliest_byte_for_path(cluster: &ReportCluster, path: &Path) -> us
 }
 
 /// Parses `snippet` and returns every part of it that meets `min_nodes`.
-pub(super) fn snippet_parts(
+pub(super) fn snippet_parts<'snippet>(
     parser: &dyn LanguageParser,
-    snippet: &str,
+    snippet: &'snippet str,
     min_nodes: u32,
-) -> Result<Vec<SnippetPart>, LiveError> {
+) -> Result<Vec<SnippetPart<'snippet>>, LiveError> {
     let mut registry = FileRegistry::new();
     let file_id = registry.register(PathBuf::from("__snippet__"));
     let normalised = parser
@@ -212,8 +212,7 @@ pub(super) fn snippet_parts(
             hash: found.hash,
             text: snippet
                 .get(found.byte_range.start..found.byte_range.end)
-                .unwrap_or_default()
-                .to_owned(),
+                .unwrap_or_default(),
             whole: found.byte_range.covers(code),
         })
         .collect())

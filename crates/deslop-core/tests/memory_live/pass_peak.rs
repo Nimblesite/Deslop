@@ -235,3 +235,73 @@ fn saving_a_live_seed_uses_bounded_heap() -> Result<()> {
     );
     Ok(())
 }
+
+/// Terms in the shorter of the two measured sums; the longer holds twice as many.
+const SUM_TERMS: usize = 200;
+/// Most the doubled snippet may borrow, as a percentage of the shorter one's
+/// heap: proportional work doubles, a copy of every nested part quadruples.
+const MAX_DOUBLED_PERCENT: usize = 250;
+
+/// A class whose one method adds `terms` long names, so each sum nests inside
+/// the next and every one of them is a part of the snippet.
+fn nested_sum(terms: usize) -> String {
+    let sum = vec!["accumulatedQuarterlyLedgerAmount"; terms].join(" + ");
+    super::class_source("Nested", &format!("total = {sum};"))
+}
+
+/// Heap one lookup of a `terms`-long sum borrows over the session at rest.
+async fn lookup_borrows(service: &deslop_core::live::LiveService, terms: usize) -> Result<usize> {
+    use deslop_core::live::{api::LiveApi, FindSimilarInput, FindSimilarRequest};
+
+    let request = FindSimilarRequest {
+        input: FindSimilarInput::Snippet {
+            snippet: nested_sum(terms),
+            language: "csharp".to_owned(),
+        },
+        max_results: None,
+    };
+    let _warm = service
+        .find_similar(&request)
+        .await
+        .context("warm lookup")?;
+    let resting = ALLOCATOR.current_usage();
+    ALLOCATOR.reset_peak_usage();
+    let found = service.find_similar(&request).await.context("lookup")?;
+    let borrowed = ALLOCATOR.peak_usage().saturating_sub(resting);
+    assert!(
+        !found.below_min_nodes,
+        "{terms} terms hold parts to look up"
+    );
+    let places: Vec<_> = found
+        .existing
+        .iter()
+        .map(|copy| &copy.occurrence.path)
+        .collect();
+    assert_eq!(
+        places,
+        [Path::new("Nested.cs")],
+        "the one copy is named once"
+    );
+    Ok(borrowed)
+}
+
+/// [LIVE-SCHEDULER-HEAP-LOOKUP-PEAK] A snippet lookup borrows heap in
+/// proportion to the snippet, however deeply its parts nest.
+#[tokio::test]
+async fn a_nested_snippet_lookup_borrows_heap_in_proportion_to_the_snippet() -> Result<()> {
+    let mut borrowed = Vec::new();
+    for terms in [SUM_TERMS, SUM_TERMS * 2] {
+        let workspace = MeasuredWorkspace::new()?;
+        std::fs::write(workspace.root().join("Nested.cs"), nested_sum(terms))?;
+        let service = super::seeded_service(workspace.root())?;
+        borrowed.push(lookup_borrows(&service, terms).await?);
+    }
+    let [single, doubled] = borrowed[..] else {
+        anyhow::bail!("two lookups were measured");
+    };
+    assert!(
+        doubled.saturating_mul(PERCENT) <= single.saturating_mul(MAX_DOUBLED_PERCENT),
+        "doubling the snippet took the borrowed heap from {single} to {doubled} bytes"
+    );
+    Ok(())
+}
