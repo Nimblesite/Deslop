@@ -1,23 +1,53 @@
 {
   "_agent_pmo": "9a71cbf",
-  "name": "Deslop (Rust)",
-  "image": "mcr.microsoft.com/devcontainers/base:bookworm",
+  "name": "Deslop (CI's Linux machine)",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu26.04",
   "features": {
     "ghcr.io/devcontainers/features/rust:1": {
       "version": "1.100.1",
       "profile": "minimal"
     },
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "22"
+    },
+    "ghcr.io/devcontainers/features/python:1": {
+      "version": "3.13",
+      "installTools": false
+    },
+    "ghcr.io/devcontainers/features/java:1": {
+      "version": "21",
+      "jdkDistro": "tem"
+    },
     "ghcr.io/devcontainers/features/github-cli:1": {}
   },
   "remoteUser": "vscode",
-  "containerEnv": {
-    "DESLOP_LEAN_TOOLCHAIN": "leanprover/lean4:v4.25.0",
-    "DESLOP_KANI_VERSION": "0.68.0"
+  "init": true,
+  "capAdd": [
+    "SYS_PTRACE"
+  ],
+  "securityOpt": [
+    "seccomp=unconfined"
+  ],
+  "runArgs": [
+    "--shm-size=2g"
+  ],
+  "hostRequirements": {
+    "cpus": 4,
+    "memory": "12gb",
+    "storage": "64gb"
   },
   "mounts": [
-    "source=${localEnv:HOME}${localEnv:USERPROFILE}/.cargo,target=/home/vscode/.cargo,type=bind,consistency=cached"
+    "source=deslop-target-${devcontainerId},target=${containerWorkspaceFolder}/target,type=volume",
+    "source=deslop-lake-${devcontainerId},target=${containerWorkspaceFolder}/proofs/.lake,type=volume",
+    "source=deslop-vscode-modules-${devcontainerId},target=${containerWorkspaceFolder}/clients/vscode/node_modules,type=volume",
+    "source=deslop-webview-modules-${devcontainerId},target=${containerWorkspaceFolder}/clients/vscode/webview-ui/node_modules,type=volume",
+    "source=deslop-vscode-test-${devcontainerId},target=${containerWorkspaceFolder}/clients/vscode/.vscode-test,type=volume",
+    "source=deslop-site-modules-${devcontainerId},target=${containerWorkspaceFolder}/site/node_modules,type=volume"
   ],
-  "postCreateCommand": "make setup",
+  "remoteEnv": {
+    "GITHUB_TOKEN": "${localEnv:GITHUB_TOKEN}"
+  },
+  "postCreateCommand": "sudo chown vscode: target proofs/.lake clients/vscode/node_modules clients/vscode/webview-ui/node_modules clients/vscode/.vscode-test site/node_modules && make setup",
   "customizations": {
     "vscode": {
       "extensions": [

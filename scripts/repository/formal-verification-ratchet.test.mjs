@@ -24,7 +24,7 @@ function stageCopy() {
   for (const rel of [
     ".github/formal-verification-ratchet.json",
     ".github/workflows/ci.yml",
-    ".devcontainer/devcontainer.json",
+    "scripts/ci/install-tools.sh",
     "Makefile",
     "proofs",
     "crates/deslop-index/src",
@@ -130,18 +130,20 @@ test("[FORMAL-VERIFICATION-RATCHET] rejects sorryAx, custom axiom, or statement 
   assertFailuresContain(failures, ["sorryAx", "statement hash changed"]);
 });
 
-test("[FORMAL-VERIFICATION-RATCHET] rejects drifted Lean pin, Makefile Kani pin, unpinned elan pipe, or Kani file hash drift", () => {
+test("[FORMAL-VERIFICATION-RATCHET] rejects drifted Lean pin, installer Kani pin, Kani installed past the installer, unpinned elan pipe, or Kani file hash drift", () => {
   const dir = stageCopy();
   try {
     writeFileSync(join(dir, "proofs/lean-toolchain"), "leanprover/lean4:v4.0.0\n");
     appendText(join(dir, ".github/workflows/ci.yml"), "\ncurl https://example/elan-init.sh | sh\n");
-    const mkPath = join(dir, "Makefile");
-    writeFileSync(mkPath, readFileSync(mkPath, "utf8").replace(/kani-verifier --version [0-9.]+/g, "kani-verifier"));
+    const installer = join(dir, "scripts/ci/install-tools.sh");
+    writeFileSync(installer, readFileSync(installer, "utf8").replace("KANI_VERSION=", "KANI_VERSION=9"));
+    appendText(join(dir, "Makefile"), "\nstray:\n\tcargo install kani-verifier\n");
     appendText(join(dir, "crates/deslop-index/src/shard_order.rs"), "\n// tampered harness file\n");
     assertFailuresContain(checkRatchet(dir, { checkMergeBase: false }).failures, [
       "lean-toolchain",
       "elan-init.sh",
-      "Makefile missing Kani pin",
+      "scripts/ci/install-tools.sh missing Kani pin",
+      "Makefile must install Kani through",
       "kani_file_hashes",
     ]);
   } finally {
