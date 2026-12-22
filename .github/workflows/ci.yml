@@ -125,10 +125,9 @@ jobs:
 
       # `typediagram` CLI is the wire-format generator invoked by both
       # `make _typediagram-gen` and the deslop-core build.rs on every
-      # `cargo build`. Pinned to keep CI / devcontainer / Makefile in
-      # sync per CLAUDE.md dependency-pinning rules.
+      # `cargo build`. install-tools.sh pins its version ([CI-LINUX-TOOLS]).
       - name: Install typediagram
-        run: npm install -g typediagram@0.11.0
+        run: bash scripts/ci/install-tools.sh typediagram
 
       # This job keeps its own cache entry rather than reading the release
       # one. Clippy writes `.rmeta` that only clippy reuses; while these
@@ -225,12 +224,7 @@ jobs:
         timeout-minutes: 20
         run: |
           set -euo pipefail
-          if ! command -v cargo-kani >/dev/null 2>&1; then
-            cargo install --locked kani-verifier --version 0.68.0
-          fi
-          if [ ! -d "$HOME/.kani/kani-0.68.0" ]; then
-            cargo kani setup
-          fi
+          bash scripts/ci/install-tools.sh kani
           make kani
 
   build:
@@ -271,10 +265,9 @@ jobs:
 
       # `typediagram` CLI is the wire-format generator invoked by both
       # `make _typediagram-gen` and the deslop-core build.rs on every
-      # `cargo build`. Pinned to keep CI / devcontainer / Makefile in
-      # sync per CLAUDE.md dependency-pinning rules.
+      # `cargo build`. install-tools.sh pins its version ([CI-LINUX-TOOLS]).
       - name: Install typediagram
-        run: npm install -g typediagram@0.11.0
+        run: bash scripts/ci/install-tools.sh typediagram
 
       - name: Restore prior release cache
         uses: actions/cache/restore@v6
@@ -375,12 +368,10 @@ jobs:
       # See the build job — typediagram is required by build.rs and by
       # `make _coverage-run`'s own `typediagram-gen` prerequisite.
       - name: Install typediagram
-        run: npm install -g typediagram@0.11.0
+        run: bash scripts/ci/install-tools.sh typediagram
 
       - name: Install cargo-llvm-cov
-        uses: taiki-e/install-action@v2.87.14
-        with:
-          tool: cargo-llvm-cov
+        run: bash scripts/ci/install-tools.sh llvm-cov
 
       - name: Cache instrumented Rust build
         uses: actions/cache@v6
@@ -437,7 +428,7 @@ jobs:
             clients/vscode/package-lock.json
             clients/vscode/webview-ui/package-lock.json
       - name: Install typediagram
-        run: npm install -g typediagram@0.11.0
+        run: bash scripts/ci/install-tools.sh typediagram
       - name: Restore release build
         uses: actions/cache/restore@v6
         with:
@@ -493,7 +484,7 @@ jobs:
         with:
           node-version: "22.x"
       - name: Install typediagram
-        run: npm install -g typediagram@0.11.0
+        run: bash scripts/ci/install-tools.sh typediagram
       - name: Restore release build
         uses: actions/cache/restore@v6
         with:
@@ -644,12 +635,10 @@ jobs:
           node-version: "22.x"
 
       - name: Install typediagram
-        run: npm install -g typediagram@0.11.0
+        run: bash scripts/ci/install-tools.sh typediagram
 
       - name: Install cargo-llvm-cov
-        uses: taiki-e/install-action@v2.87.14
-        with:
-          tool: cargo-llvm-cov
+        run: bash scripts/ci/install-tools.sh llvm-cov
 
       # [CI-COVERAGE-ONCE] `merge-multiple: true` is load-bearing: a
       # single-path upload zips the directory's *contents* at the zip
@@ -757,9 +746,8 @@ jobs:
           toolchain: "1.100.1"
 
       - name: Install cargo-llvm-cov
-        uses: taiki-e/install-action@v2.87.14
-        with:
-          tool: cargo-llvm-cov
+        shell: bash
+        run: bash scripts/ci/install-tools.sh llvm-cov
 
       - uses: actions/setup-node@v7
         with:
@@ -769,7 +757,8 @@ jobs:
       # invokes it on every cargo build to produce the gitignored wire
       # models from docs/models/live-ipc.td.
       - name: Install typediagram
-        run: npm install -g typediagram@0.11.0
+        shell: bash
+        run: bash scripts/ci/install-tools.sh typediagram
 
       # [LIVE-PARENT-LIVENESS] The native process-job accounting driver uses Python.
       - uses: actions/setup-python@v6
@@ -888,7 +877,7 @@ jobs:
 
       # See ci job — typediagram is required by build.rs and Makefile.
       - name: Install typediagram
-        run: npm install -g typediagram@0.11.0
+        run: bash scripts/ci/install-tools.sh typediagram
 
       # [CI-RELEASE-BUILD] Restore-only: the `build` job owns the entry
       # for this commit, and a second job writing the same key would
@@ -911,27 +900,9 @@ jobs:
       # xvfb gives Electron a display; dbus gives it a session bus so
       # ubuntu-latest stops flooding "Failed to connect to the bus" from the
       # Electron subprocesses.
-      # A stalled Ubuntu mirror hangs `apt-get` indefinitely, and with the whole
-      # job on one 20-minute budget that silently consumed every minute the E2E
-      # needed: the job reported `cancelled` with all six test steps `skipped`,
-      # which reads exactly like a test failure but proves nothing either way.
-      # Bounding each call turns an 18-minute stall into a 150-second one plus a
-      # retry, so a transient mirror fault costs a few minutes instead of the run.
       - name: Install xvfb + dbus (headless VS Code)
         timeout-minutes: 10
-        run: |
-          set -uo pipefail
-          for attempt in 1 2 3; do
-            if sudo timeout 150 apt-get update \
-              && sudo timeout 150 apt-get install -y xvfb dbus dbus-x11; then
-              echo "xvfb + dbus installed on attempt ${attempt}"
-              exit 0
-            fi
-            echo "::warning::apt-get attempt ${attempt} stalled or failed; retrying"
-            sleep 10
-          done
-          echo "::error::apt-get could not install xvfb/dbus after 3 bounded attempts"
-          exit 1
+        run: bash scripts/ci/install-tools.sh headless
 
       # Builds the real deslop-lsp + deslop-mcp from the workspace
       # and installs Node deps for the extension + webview-ui.
@@ -1000,7 +971,7 @@ jobs:
 
       # See ci job — typediagram is required by build.rs and Makefile.
       - name: Install typediagram
-        run: npm install -g typediagram@0.11.0
+        run: bash scripts/ci/install-tools.sh typediagram
 
       - uses: actions/setup-java@v5.7.0
         with:

@@ -9,7 +9,7 @@
 # human entry points and are the only ones `make help` lists.
 # =============================================================================
 
-.PHONY: website-serve website-build _website-node-modules build _dup-gate test _test-ollama lint kani fmt clean ci setup help _deployment-verify coverage _coverage-run _coverage-report _ci-analyze _ci-contract-tests _ci-build _ci-gate _ci-test _ci-test-rust _ci-test-vsix _vsix-package vsix-rebuild _android-studio-rebuild _android-studio-rebuild-reinstall _typediagram-gen _guard-path-binaries _kill-deslop-processes _vsix-install _vsix-node-modules _vsix-build _vsix-test _vsix-test-ollama _vsix-coverage _vsix-coverage-check _vsix-webview-coverage _vsix-playwright-html _vsix-install-code _vsix-clean _vsix-stage-bundled-binaries _vsix-stage-and-package _jetbrains-build _jetbrains-verify _jetbrains-package _jetbrains-test _jetbrains-real-binary-test _android-studio-install _android-studio-uninstall
+.PHONY: website-serve website-build _website-node-modules build _dup-gate test _test-ollama lint kani fmt clean ci ci-linux setup help _deployment-verify coverage _coverage-run _coverage-report _ci-analyze _ci-contract-tests _ci-build _ci-gate _ci-test _ci-test-rust _ci-test-vsix _vsix-package vsix-rebuild _android-studio-rebuild _android-studio-rebuild-reinstall _typediagram-gen _guard-path-binaries _kill-deslop-processes _vsix-install _vsix-node-modules _vsix-build _vsix-test _vsix-test-ollama _vsix-coverage _vsix-coverage-check _vsix-webview-coverage _vsix-playwright-html _vsix-install-code _vsix-clean _vsix-stage-bundled-binaries _vsix-stage-and-package _jetbrains-build _jetbrains-verify _jetbrains-package _jetbrains-test _jetbrains-real-binary-test _android-studio-install _android-studio-uninstall
 
 _JETBRAINS_DIR := clients/jetbrains
 
@@ -270,6 +270,8 @@ _ci-contract-tests: _vsix-node-modules
 	@node --test scripts/repository/formal-verification-ratchet.test.mjs
 	@echo "==> Running allocator gate tests ([DECISION-ALLOCATOR])..."
 	@node --test scripts/repository/allocator-gate.test.mjs
+	@echo "==> Dev container and CI parity gate ([CI-LINUX-TOOLS])..."
+	@node --test scripts/ci/ci-linux.test.mjs
 	@echo "==> Wire-model generator idempotence gate ([BUILD-GEN-IDEMPOTENT])..."
 	@node --test scripts/typediagram-gen.test.mjs
 
@@ -311,19 +313,19 @@ ci:
 	@$(MAKE) _coverage-report
 	@$(MAKE) _vsix-coverage-check
 
-## setup: Post-create dev environment setup (used by devcontainer).
-##        Version pin for `typediagram` must match `.github/workflows/ci.yml`
-##        per CLAUDE.md dependency-pinning rules. The CLI is required by
-##        `make _typediagram-gen` and the deslop-core `build.rs` on every
-##        cargo build, so a fresh devcontainer needs it on PATH.
+## setup: Install every tool the checks need ([CI-LINUX-TOOLS]). The dev
+##        container runs it once after it is created.
 setup:
 	@echo "==> Setting up development environment..."
 	rustup component add llvm-tools-preview clippy rustfmt
-	cargo install --locked cargo-llvm-cov
-	cargo install --locked kani-verifier --version 0.68.0
-	cargo kani setup
-	npm install -g typediagram@0.11.0
-	@echo "==> Setup complete. Run 'make ci' to validate."
+	bash scripts/ci/install-tools.sh all
+	@echo "==> Setup complete."
+
+## ci-linux: [CI-LINUX-LOCAL] Run every Linux job of ci.yml, step for step, on
+##           this machine: a dev container or any Ubuntu host. JOBS="lint site"
+##           runs only those jobs. Logs go to target/ci-linux/.
+ci-linux:
+	@node scripts/ci/run-jobs.mjs $(JOBS)
 
 # =============================================================================
 # Repo-Specific Targets
@@ -680,7 +682,7 @@ _vsix-install:
 #                     the webview's own dependencies belong to the VSIX build,
 #                     not to these script gates.
 _vsix-node-modules:
-	@test -d clients/vscode/node_modules \
+	@test -f clients/vscode/node_modules/.package-lock.json \
 	  || (cd clients/vscode && npm ci --no-audit --no-fund)
 
 # _vsix-build: Build deslop-lsp + deslop-mcp + VSIX bundle + webview UI.
@@ -952,7 +954,8 @@ help:
 	@echo "  fmt            - Format all code in-place (CHECK=1 for read-only CI check)"
 	@echo "  clean          - Remove build artifacts"
 	@echo "  ci             - fmt + lint + rust test + build + deployment verify + VSIX coverage + HTML-report CSS"
-	@echo "  setup          - Post-create dev environment setup"
+	@echo "  ci-linux       - Every Linux job of ci.yml, run in the dev container (JOBS=\"lint site\" for some)"
+	@echo "  setup          - Install every tool the checks need"
 	@echo ""
 	@echo "Repo-specific targets:"
 	@echo "  website-serve          - Serve the website locally with live reload"

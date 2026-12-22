@@ -187,10 +187,11 @@ jobs:
       # `typediagram` CLI is the wire-format generator invoked by the
       # deslop-core build.rs on every `cargo build`. It must be installed
       # before any cargo build step (matching .github/workflows/ci.yml),
-      # else build.rs fails with `spawnSync typediagram ENOENT`. Pinned to
-      # keep CI / devcontainer / Makefile in sync per CLAUDE.md.
+      # else build.rs fails with `spawnSync typediagram ENOENT`. The
+      # version is pinned in install-tools.sh ([CI-LINUX-TOOLS]).
       - name: Install typediagram
-        run: npm install -g typediagram@0.11.0
+        shell: bash
+        run: bash scripts/ci/install-tools.sh typediagram
 
       - name: Stamp release version
         run: node scripts/release/stamp-release-version.mjs "${{ needs.version.outputs.version }}"

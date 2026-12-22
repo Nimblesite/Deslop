@@ -6,8 +6,7 @@
 //! two cases, equal and different, and each operation is run on fixed values
 //! of them. All run with CBMC's memory-leak check, which proves that each
 //! block allocated is freed by the end. That reads return the right slots is
-//! covered by the slot-code proofs and the unit tests; `splice` is beyond the
-//! prover's memory budget and is covered by the `memory_live` tests.
+//! covered by the slot-code proofs and the unit tests.
 
 use super::{SignatureSegment, SlotCodes};
 
@@ -71,4 +70,41 @@ fn swept_segment_leaks_nothing() {
     segment.recode(&codes.sweep(&live));
     assert_held(&segment, 1, 1);
     assert_eq!(codes.len(), 1);
+}
+
+/// Inserts one signature, whose code is 0, before `stored`, and requires
+/// `distinct` rows. The stored row is given as a code, so the proof spends
+/// its budget on the insertion and not on building a segment first.
+fn insert_before(stored: Option<u32>, distinct: usize) {
+    let mut codes = SlotCodes::default();
+    let mut segment = SignatureSegment::default();
+    if let Some(code) = stored {
+        segment.rows.push(&[code]);
+        segment.ids.push(0);
+    }
+    let records = segment.len() + 1;
+    segment.splice(0, &mut codes, &[SEVEN]);
+    assert_eq!(segment.len(), records);
+    assert_eq!(segment.distinct(), distinct);
+}
+
+/// An empty segment takes its first record.
+#[kani::proof]
+#[kani::unwind(4)]
+fn insert_into_empty_segment_leaks_nothing() {
+    insert_before(None, 1);
+}
+
+/// A repeat of the stored signature shares its row.
+#[kani::proof]
+#[kani::unwind(4)]
+fn inserted_repeat_leaks_nothing() {
+    insert_before(Some(0), 1);
+}
+
+/// A different signature gets its own row, widened to match the stored one.
+#[kani::proof]
+#[kani::unwind(4)]
+fn inserted_different_signature_leaks_nothing() {
+    insert_before(Some(1), 2);
 }

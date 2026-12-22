@@ -77,24 +77,101 @@ function runBodyWithin(lines, start, end) {
   return { line: at, body: body.join("\n") };
 }
 
+/** A scalar without the quotes YAML allows around it. */
+function unquoted(value) {
+  const quoted = value.length > 1 && [`"`, `'`].includes(value[0]) && value.endsWith(value[0]);
+  return quoted ? value.slice(1, -1) : value;
+}
+
+/**
+ * The scalar `key` holds at exactly `indent`, or an empty string.
+ *
+ * @param {string[]} lines
+ * @param {string} key
+ * @param {number} indent
+ * @returns {string}
+ */
+function valueAt(lines, key, indent) {
+  const opener = `${" ".repeat(indent)}${key}:`;
+  const line = lines.find((candidate) => candidate.startsWith(opener));
+  return line === undefined ? "" : unquoted(line.slice(opener.length).trim());
+}
+
+/** Lines that carry YAML: neither blank nor a comment. */
+const isContent = (line) => line.trim() !== "" && !line.trimStart().startsWith("#");
+
+/**
+ * The one-line `key: value` pairs of the mapping `key` opens at `indent`.
+ *
+ * @param {string[]} lines
+ * @param {string} key
+ * @param {number} indent
+ * @returns {Record<string, string>}
+ */
+function mappingAt(lines, key, indent) {
+  const at = lines.indexOf(`${" ".repeat(indent)}${key}:`);
+  if (at === -1) return {};
+  const nested = lines.slice(at + 1).filter(isContent);
+  const end = nested.findIndex((line) => leadingSpaces(line) <= indent);
+  return Object.fromEntries((end === -1 ? nested : nested.slice(0, end)).map((line) => {
+    const colon = line.indexOf(":");
+    return [line.slice(0, colon).trim(), unquoted(line.slice(colon + 1).trim())];
+  }));
+}
+
+/** Indentation of a job id under `jobs:`, and of the keys below it. */
+const JOB_INDENT = 2;
+const JOB_KEY_INDENT = 4;
+
+/**
+ * Every job of a workflow, in file order.
+ *
+ * @param {string} workflow the workflow source
+ * @returns {{id: string, needs: string[], runsOn: string, matrix: string, env: Record<string, string>, steps: ReturnType<typeof runBodies>}[]}
+ */
+export function workflowJobs(workflow) {
+  const lines = workflow.split("\n");
+  const jobs = lines.slice(lines.indexOf("jobs:") + 1);
+  const starts = jobs.flatMap((line, index) => (isContent(line) && leadingSpaces(line) === JOB_INDENT ? [index] : []));
+  return starts.map((start, order) => {
+    const body = jobs.slice(start + 1, starts[order + 1]);
+    const needs = valueAt(body, "needs", JOB_KEY_INDENT);
+    return {
+      id: jobs[start].trim().slice(0, -1),
+      needs: (needs.startsWith("[") ? needs.slice(1, -1) : needs).split(",").map((id) => id.trim()).filter(Boolean),
+      runsOn: valueAt(body, "runs-on", JOB_KEY_INDENT),
+      matrix: mappingAt(body, "strategy", JOB_KEY_INDENT).matrix ?? "",
+      env: mappingAt(body, "env", JOB_KEY_INDENT),
+      steps: runBodies(body.join("\n")),
+    };
+  });
+}
+
 /**
  * Every composite step that carries a shell body, in file order.
  *
  * @param {string} action the action.yml source
- * @returns {{name: string, line: number, body: string}[]} one entry per
- *   `run:` step, `line` being the 1-based line its `run:` key sits on
+ * @returns {{name: string, line: number, body: string, env: Record<string, string>, directory: string, shell: string}[]}
+ *   one entry per `run:` step, `line` being the 1-based line its `run:` key
+ *   sits on; `directory` and `shell` are empty when the step names none
  */
 export function runBodies(action) {
   const lines = action.split("\n");
   const steps = [];
   lines.forEach((line, index) => {
     if (!line.trimStart().startsWith(STEP_MARKER)) return;
-    const found = runBodyWithin(lines, index, stepEnd(lines, index, leadingSpaces(line)));
+    const end = stepEnd(lines, index, leadingSpaces(line));
+    const found = runBodyWithin(lines, index, end);
     if (!found) return;
+    const keys = lines.slice(index + 1, end);
+    const keyIndent = leadingSpaces(line) + BLOCK_INDENT;
     steps.push({
       name: line.trimStart().slice(STEP_MARKER.length).trim(),
       line: found.line + 1,
       body: found.body,
+      env: mappingAt(keys, "env", keyIndent),
+      directory: valueAt(keys, "working-directory", keyIndent),
+      shell: valueAt(keys, "shell", keyIndent),
     });
   });
   return steps;

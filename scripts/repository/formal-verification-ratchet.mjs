@@ -343,7 +343,10 @@ function checkKaniFileHashes(pinned, actual, failures) {
   }
 }
 
-/** Checks Lean and Kani version pins across toolchain, CI, Makefile, and devcontainer. */
+/** The one script that names the Kani version CI, the dev container and `make setup` install. */
+const INSTALL_TOOLS = "scripts/ci/install-tools.sh";
+
+/** Checks the Lean and Kani version pins, and that nothing installs Kani past the shared script. */
 function checkToolchainPins(root, ratchet, failures) {
   const toolchain = readFileSync(join(root, "proofs/lean-toolchain"), "utf8").trim();
   if (toolchain !== ratchet.pins.lean) failures.push(`proofs/lean-toolchain "${toolchain}" != pinned "${ratchet.pins.lean}"`);
@@ -353,16 +356,11 @@ function checkToolchainPins(root, ratchet, failures) {
     failures.push(`.github/workflows/ci.yml must pin leanprover/lean-action to a 40-char commit SHA`);
   }
   if (!ciYaml.includes(ratchet.pins.lean)) failures.push(`.github/workflows/ci.yml missing Lean pin "${ratchet.pins.lean}"`);
-  const kaniPin = `kani-verifier --version ${ratchet.pins.kani}`;
-  if (!ciYaml.includes(kaniPin)) failures.push(`.github/workflows/ci.yml missing Kani pin "${ratchet.pins.kani}"`);
-  const makefile = readFileSync(join(root, "Makefile"), "utf8");
-  if (!makefile.includes(kaniPin)) failures.push(`Makefile missing Kani pin "${ratchet.pins.kani}"`);
-  const env = JSON.parse(readFileSync(join(root, ".devcontainer/devcontainer.json"), "utf8")).containerEnv ?? {};
-  if (env.DESLOP_LEAN_TOOLCHAIN !== ratchet.pins.lean) {
-    failures.push(`.devcontainer/devcontainer.json DESLOP_LEAN_TOOLCHAIN "${env.DESLOP_LEAN_TOOLCHAIN}" != "${ratchet.pins.lean}"`);
-  }
-  if (env.DESLOP_KANI_VERSION !== ratchet.pins.kani) {
-    failures.push(`.devcontainer/devcontainer.json DESLOP_KANI_VERSION "${env.DESLOP_KANI_VERSION}" != "${ratchet.pins.kani}"`);
+  if (!ciYaml.includes(`kani-${ratchet.pins.kani}`)) failures.push(`.github/workflows/ci.yml Kani cache key missing pin "${ratchet.pins.kani}"`);
+  const installer = readFileSync(join(root, INSTALL_TOOLS), "utf8").split("\n");
+  if (!installer.includes(`KANI_VERSION=${ratchet.pins.kani}`)) failures.push(`${INSTALL_TOOLS} missing Kani pin "${ratchet.pins.kani}"`);
+  for (const path of [".github/workflows/ci.yml", "Makefile"]) {
+    if (readFileSync(join(root, path), "utf8").includes("kani-verifier")) failures.push(`${path} must install Kani through ${INSTALL_TOOLS}`);
   }
 }
 

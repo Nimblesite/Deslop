@@ -24,7 +24,7 @@ Reference material for agents. Read it when you need to locate something — it 
 | `.claude/skills/` | Agent workflows: ci-prep, clone-register-prepare, code-dedup, fix-bug, judge-clone-pairs, log-issue, spec-check, submit-pr, triage, upgrade-packages, website-audit. |
 | `.github/coverage-thresholds.json` | Single source of truth for coverage. |
 | `Cargo.toml` | Workspace + strict lints. |
-| `.github/workflows/ci.yml` · `.devcontainer/` | CI and dev container; dependency versions mirror `Cargo.toml`. |
+| `.github/workflows/ci.yml` · `.devcontainer/` | CI and the dev container that mirrors it. Both install tools with `scripts/ci/install-tools.sh`; `make ci-linux` runs `ci.yml`'s Linux jobs in the container. |
 
 ## Pipeline stages
 

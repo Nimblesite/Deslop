@@ -311,7 +311,7 @@ Every live pass frees its working set when it ends. `deslop-lsp` runs on the sys
 
 Three checks cover leaks, each where the others cannot see:
 
-- **Proved.** Every Kani harness runs with CBMC's `--memory-leak-check`, so a harness also proves that each block it allocates is freed. The segment harnesses in `signature_segment/proofs.rs` cover building, removing and sweeping, on fixed inputs of at most two signatures. They do not cover `splice`, which needs more memory than a CI runner has, nor the language server as a whole.
+- **Proved.** Every Kani harness runs with CBMC's `--memory-leak-check`, so a harness also proves that each block it allocates is freed. The segment harnesses in `signature_segment/proofs.rs` cover building, inserting, removing and sweeping, on fixed inputs of at most two signatures. They do not cover larger inputs, nor the language server as a whole.
 - **Counted.** `scripts/reports/lsp_footprint.py` runs macOS `leaks` on a live server and fails on any leaked block of up to 32 KiB. Larger blocks are not counted, because `leaks` reports live hash tables of that size as leaked.
 - **Watched.** A larger leak shows as growth in live malloc bytes across edits, in the same script and in the `memory_live` tests.
 
