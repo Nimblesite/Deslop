@@ -14,13 +14,9 @@
 //! rows directly because those rows already fill the 32-byte bucket key.
 
 mod banding;
-mod segment;
-#[cfg(test)]
-mod segment_tests;
 
 pub(crate) use banding::{band_key, emit_sorted_star, equal_run_end};
 pub use banding::{for_each_band_collision, for_each_band_collision_in_band, BandCollisionSource};
-pub use segment::SignatureSegment;
 
 /// Signature length. Product of [`BANDS`] and [`ROWS_PER_BAND`]; a 128-length
 /// signature gives a band-collision probability curve that starts rising
@@ -48,6 +44,20 @@ pub type SignatureSlot = u32;
 /// `MinHash` signature for one subtree, as stored and compared.
 /// Fixed-length array to avoid per-call allocation in the hot loop.
 pub type Signature = [SignatureSlot; SIGNATURE_LEN];
+
+/// One stored signature, borrowed: a [`Signature`]'s slots, or their exact
+/// short codes ([LSH-SIGNATURE-SLOT-CODES]).
+pub type StoredSignature<'a> = deslop_index::SlotRow<'a, SIGNATURE_LEN>;
+
+/// A stored run of signatures ([LSH-SIGNATURE-INTERN]).
+pub type SignatureSegment = deslop_index::SignatureSegment<SIGNATURE_LEN>;
+
+/// A [`SignatureSegment`] under construction.
+pub(crate) type SegmentBuilder = deslop_index::SegmentBuilder<SIGNATURE_LEN>;
+
+/// The dictionary one corpus's stored signatures share
+/// ([LSH-SIGNATURE-SLOT-CODES]).
+pub type SlotCodes = deslop_index::SlotCodes<SIGNATURE_LEN>;
 
 /// The 64-bit `MinHash` a signature is built and folded in; stored only
 /// after [`narrow`] ([LSH-SIGNATURE-SLOT-WIDTH]).
@@ -103,9 +113,9 @@ impl<'a> SegmentRef<'a> {
     }
 
     /// The signature of the record at `within`.
-    fn get(self, within: usize) -> Option<&'a Signature> {
+    fn get(self, within: usize) -> Option<StoredSignature<'a>> {
         match self {
-            Self::Plain(slice) => slice.get(within),
+            Self::Plain(slice) => slice.get(within).map(StoredSignature::from),
             Self::Interned(segment) => segment.get(within),
         }
     }
@@ -146,7 +156,7 @@ impl<'a> SignatureIndex<'a> {
     }
 
     /// Every signature with its global index, in index order.
-    pub(crate) fn each(&self) -> impl Iterator<Item = (usize, &'a Signature)> + '_ {
+    pub(crate) fn each(&self) -> impl Iterator<Item = (usize, StoredSignature<'a>)> + '_ {
         self.segments
             .iter()
             .zip(&self.offsets)
@@ -178,7 +188,7 @@ impl<'a> SignatureIndex<'a> {
 
     /// The signature at global `index`, or `None` past the end.
     #[must_use]
-    pub fn get(&self, index: usize) -> Option<&Signature> {
+    pub fn get(&self, index: usize) -> Option<StoredSignature<'_>> {
         let segment = self
             .offsets
             .partition_point(|&start| start <= index)
@@ -217,7 +227,7 @@ pub trait SignatureLookup: Sync {
 
     /// The signature at `index`, or `None` when the population has no
     /// such position.
-    fn signature(&self, index: usize) -> Option<&Signature>;
+    fn signature(&self, index: usize) -> Option<StoredSignature<'_>>;
 }
 
 impl std::fmt::Debug for dyn SignatureLookup + '_ {
@@ -235,7 +245,7 @@ impl SignatureLookup for SignatureIndex<'_> {
         SignatureIndex::len(self)
     }
 
-    fn signature(&self, index: usize) -> Option<&Signature> {
+    fn signature(&self, index: usize) -> Option<StoredSignature<'_>> {
         self.get(index)
     }
 }
@@ -289,14 +299,8 @@ fn low_bits(value: u64) -> SignatureSlot {
 /// agreement because they both mean "the set was empty" and agreement is
 /// still the correct answer (both sets contained no features).
 #[must_use]
-pub fn estimate_jaccard(left: &Signature, right: &Signature) -> f64 {
-    let mut agreements: u32 = 0;
-    for (l, r) in left.iter().zip(right.iter()) {
-        if l == r {
-            agreements = agreements.saturating_add(1);
-        }
-    }
-    f64::from(agreements) / f64::from(u32::try_from(SIGNATURE_LEN).unwrap_or(u32::MAX))
+pub fn estimate_jaccard(left: StoredSignature<'_>, right: StoredSignature<'_>) -> f64 {
+    f64::from(left.agreements(right)) / f64::from(u32::try_from(SIGNATURE_LEN).unwrap_or(u32::MAX))
 }
 
 /// Flattens a k-gram into a byte buffer with a nul separator so

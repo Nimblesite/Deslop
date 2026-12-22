@@ -31,7 +31,9 @@ use super::{
 };
 use crate::{
     fingerprint::Fingerprint,
-    lsh::{band_key, emit_sorted_star, BandKey, Signature, SignatureLookup, SignatureSlot, BANDS},
+    lsh::{
+        band_key, emit_sorted_star, BandKey, SignatureLookup, SignatureSlot, StoredSignature, BANDS,
+    },
     state::FileId,
 };
 
@@ -79,7 +81,11 @@ pub(crate) struct RetiredKeys {
 
 impl RetiredKeys {
     /// Records one removed record's keys.
-    pub(crate) fn retire(&mut self, fingerprint: &Fingerprint, signature: Option<&Signature>) {
+    pub(crate) fn retire(
+        &mut self,
+        fingerprint: &Fingerprint,
+        signature: Option<StoredSignature<'_>>,
+    ) {
         let _new = self.hashes.insert(fingerprint.hash);
         let Some(signature) = signature else {
             return;

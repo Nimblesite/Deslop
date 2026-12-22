@@ -159,10 +159,15 @@ fn parity_source(index: usize) -> String {
     )
 }
 
-/// The flattened signature population, across however many segments
-/// the sharded merge produced.
-fn flattened_signatures(corpus: &FingerprintCorpus) -> Vec<crate::lsh::Signature> {
-    corpus.signatures.iter().flatten().copied().collect()
+/// The flattened signature population, slot by slot, across however many
+/// segments the sharded merge produced.
+fn flattened_signatures(corpus: &FingerprintCorpus) -> Vec<Vec<u32>> {
+    let index = crate::lsh::SignatureIndex::from_stored(&corpus.signatures);
+    let slots = 0..crate::lsh::SIGNATURE_LEN;
+    index
+        .each()
+        .map(|(_, row)| slots.clone().filter_map(|slot| row.slot(slot)).collect())
+        .collect()
 }
 
 /// Comparable view of the boilerplate ranges.
@@ -266,6 +271,10 @@ fn cold_corpus_is_identical_for_any_worker_count() -> Result<(), String> {
             flattened_signatures(&sharded),
             flattened_signatures(&serial),
             "{workers} workers: the flattened signature population must match"
+        );
+        assert_eq!(
+            sharded.slot_codes, serial.slot_codes,
+            "{workers} workers must number every slot value alike"
         );
         assert_eq!(
             sharded.per_file, serial.per_file,

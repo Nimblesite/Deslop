@@ -22,7 +22,7 @@ use crate::{
     fingerprint::Fingerprint,
     fpcache::{FingerprintCache, LiveBlobs},
     lang::LanguageParser,
-    lsh::{Signature, SignatureSegment},
+    lsh::{SegmentBuilder, Signature, SignatureSegment, SlotCodes},
     pipeline::config::PipelineConfig,
     report::CacheStats,
     source_facts::SourceFacts,
@@ -52,7 +52,9 @@ pub(super) fn serial_file_work(
         )?;
         if let Some((one, signatures)) = work {
             target.absorb(position, one);
-            target.push_segment(SignatureSegment::from_signatures(signatures));
+            let codes = &mut target.corpus.slot_codes;
+            let segment = SignatureSegment::from_signatures(codes, &signatures);
+            target.corpus.signatures.push(segment);
         }
     }
     Ok(())
@@ -91,10 +93,13 @@ impl AbsorbTarget<'_> {
         self.corpus.fingerprints.extend(work.fingerprints);
     }
 
-    /// Appends the signatures of the files absorbed since the last call —
-    /// moved, never copied. One segment per shard keeps every
-    /// `SignatureIndex` lookup's search tiny ([PERF-FLUTTER-TODO-MEMORY]).
-    fn push_segment(&mut self, segment: SignatureSegment) {
+    /// Appends a shard's signatures — moved, never copied — in the corpus's
+    /// own slot codes. One segment per shard keeps every `SignatureIndex`
+    /// lookup's search tiny ([PERF-FLUTTER-TODO-MEMORY]), and merging the
+    /// dictionaries in shard order gives the codes one serial pass would
+    /// ([LSH-SIGNATURE-SLOT-CODES]).
+    fn absorb_signatures(&mut self, mut segment: SignatureSegment, codes: &SlotCodes) {
+        segment.recode(&self.corpus.slot_codes.absorb(codes));
         self.corpus.signatures.push(segment);
     }
 }
@@ -108,14 +113,16 @@ pub(super) struct ShardWork {
     /// file is parsed: a raw copy per record until the merge was the
     /// largest single spend of a corpus-scale build
     /// ([PERF-FLUTTER-TODO-MEMORY], [LSH-SIGNATURE-INTERN]).
-    pub(super) signatures: SignatureSegment,
+    pub(super) signatures: SegmentBuilder,
+    /// The dictionary this shard's signatures are coded by.
+    pub(super) slot_codes: SlotCodes,
 }
 
 impl ShardWork {
     /// Adds the next file's products.
     pub(super) fn push(&mut self, work: Option<(FileWork, Vec<Signature>)>) {
         self.files.push(work.map(|(one, signatures)| {
-            self.signatures.extend(signatures);
+            self.signatures.extend(&mut self.slot_codes, &signatures);
             one
         }));
     }
@@ -177,7 +184,6 @@ pub(super) fn parallel_file_work(
                 };
                 shard.push(work);
             }
-            shard.signatures.shrink_to_fit();
             Ok((shard, state))
         },
     )?;
@@ -207,7 +213,7 @@ pub(super) fn parallel_file_work(
             }
             position = position.saturating_add(1);
         }
-        target.push_segment(shard.signatures);
+        target.absorb_signatures(shard.signatures.finish(), &shard.slot_codes);
     }
     Ok(())
 }

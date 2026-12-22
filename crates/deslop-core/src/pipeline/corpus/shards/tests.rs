@@ -57,13 +57,18 @@ fn a_shard_never_holds_a_signature_per_record() {
         FILES * 2,
         "skipped files keep their place"
     );
-    let expected: Vec<Signature> = std::iter::repeat_with(repeats)
-        .take(FILES)
-        .flatten()
-        .collect();
-    let held: Vec<Signature> = shard.signatures.iter().copied().collect();
-    assert_eq!(
-        held, expected,
-        "every record still reads its own signature, in order"
-    );
+    let mut codes = shard.slot_codes;
+    let segment = shard.signatures.finish();
+    assert_eq!(segment.len(), FILES * RECORDS);
+    let expected = std::iter::repeat_with(repeats).take(FILES).flatten();
+    for (record, signature) in expected.enumerate() {
+        let agreeing = segment
+            .get(record)
+            .map(|held| held.agreements((&codes.encode(&signature)).into()));
+        assert_eq!(
+            agreeing.map(usize::try_from),
+            Some(Ok(SIGNATURE_LEN)),
+            "record {record} still reads its own signature, in order"
+        );
+    }
 }

@@ -82,6 +82,8 @@ pub struct FingerprintCorpus {
     /// deliberately **not** retained: their only later consumers
     /// parse them from `sources` on demand ([PIPELINE-INCREMENTAL-ANALYSIS-TREES]).
     pub signatures: Vec<crate::lsh::SignatureSegment>,
+    /// The dictionary `signatures` are coded by ([LSH-SIGNATURE-SLOT-CODES]).
+    pub slot_codes: crate::lsh::SlotCodes,
     /// `(file id, fingerprint count)` per **processed** file, in the
     /// same ascending `(path, file id)` order — the store's entry list,
     /// which the session zips with the sorted discovery list.
@@ -178,6 +180,7 @@ fn fingerprint_corpus_with_workers(
         )?;
     }
     let fingerprints_running = target.fingerprints_running;
+    corpus.slot_codes.settle();
     corpus.skipped = std::mem::take(&mut pass_state.skipped);
     add_cache_stats(&mut corpus.cache_stats, &pass_state.cache_stats);
     log_corpus_built(
@@ -241,10 +244,10 @@ fn log_corpus_built(
         signature_mib = corpus
             .signatures
             .iter()
-            .map(crate::lsh::SignatureSegment::distinct)
+            .map(crate::lsh::SignatureSegment::row_bytes)
             .sum::<usize>()
-            .saturating_mul(std::mem::size_of::<crate::lsh::Signature>())
             / (1024 * 1024),
+        slot_codes = corpus.slot_codes.len(),
         source_mib = corpus
             .sources
             .values()

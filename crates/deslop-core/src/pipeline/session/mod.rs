@@ -366,7 +366,10 @@ fn build_store(
     CorpusStore::from_flat_parts(
         entries,
         std::mem::take(&mut corpus.fingerprints),
-        std::mem::take(&mut corpus.signatures),
+        (
+            std::mem::take(&mut corpus.signatures),
+            std::mem::take(&mut corpus.slot_codes),
+        ),
     )
 }
 

@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use super::{BandKey, Signature, SignatureIndex, SignatureSlot, BANDS, ROWS_PER_BAND};
+use super::{BandKey, SignatureIndex, SignatureSlot, StoredSignature, BANDS, ROWS_PER_BAND};
 
 /// End of the equal-hash run that `start` opens in the hash-sorted
 /// `tagged`: the first position holding another hash, or the length.
@@ -221,7 +221,7 @@ fn index_as_usize(index: u32) -> usize {
 /// Encodes one band as its four little-endian rows for use as a `HashMap` key.
 /// The rows fill the key, so key equality exactly preserves band
 /// equality without an additional hash.
-pub(crate) fn band_key(signature: &Signature, band: usize) -> BandKey {
+pub(crate) fn band_key(signature: StoredSignature<'_>, band: usize) -> BandKey {
     let mut key = BandKey::default();
     let start = band.saturating_mul(ROWS_PER_BAND);
     for (offset, key_row) in key
@@ -231,7 +231,7 @@ pub(crate) fn band_key(signature: &Signature, band: usize) -> BandKey {
         .enumerate()
     {
         let slot_index = start.saturating_add(offset);
-        let value = signature.get(slot_index).copied().unwrap_or(0);
+        let value = signature.slot(slot_index).unwrap_or(0);
         key_row.copy_from_slice(&value.to_le_bytes());
     }
     key
@@ -415,6 +415,9 @@ mod tests {
         let mut signature: Signature = [0; SIGNATURE_LEN];
         signature[ROWS_PER_BAND..ROWS_PER_BAND * 2].copy_from_slice(&rows);
 
-        assert_eq!(band_key(&signature, 1), std::array::from_fn(byte_index));
+        assert_eq!(
+            band_key((&signature).into(), 1),
+            std::array::from_fn(byte_index)
+        );
     }
 }

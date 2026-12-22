@@ -257,7 +257,10 @@ impl PipelineSession {
                     .copied(),
             )
         };
-        estimate_jaccard(&signature(pair.left), &signature(pair.right))
+        estimate_jaccard(
+            (&signature(pair.left)).into(),
+            (&signature(pair.right)).into(),
+        )
     }
 
     /// Measures cosine for the two exact source slices when embeddings are active.

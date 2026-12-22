@@ -66,7 +66,7 @@ impl StoreChanges {
         &mut self,
         file_id: FileId,
         fingerprint: &Fingerprint,
-        signature: Option<&crate::lsh::Signature>,
+        signature: Option<crate::lsh::StoredSignature<'_>>,
     ) {
         let _new = self.touched.insert(file_id);
         self.retired.retire(fingerprint, signature);

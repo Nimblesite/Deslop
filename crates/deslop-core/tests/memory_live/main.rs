@@ -24,6 +24,7 @@ use peak_alloc::PeakAlloc;
 
 mod churn;
 mod pass_peak;
+mod resting;
 
 /// Counts every live heap byte.
 #[global_allocator]

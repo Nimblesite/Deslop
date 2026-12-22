@@ -155,7 +155,7 @@ fn scan_range(
             continue;
         };
         for (filter_idx, filter) in filters.iter().enumerate() {
-            let Some(&slot) = signature.get(filter.row) else {
+            let Some(slot) = signature.slot(filter.row) else {
                 continue;
             };
             if filter.matches_first_row(slot) {
@@ -287,7 +287,7 @@ mod tests {
                 }
                 let mut groups: BTreeMap<BandKey, Vec<usize>> = BTreeMap::new();
                 for (i, sig) in signatures_owned.iter().enumerate() {
-                    let key = band_key(sig, band);
+                    let key = band_key(sig.into(), band);
                     if dirty.contains(&key) {
                         groups.entry(key).or_default().push(i);
                     }
