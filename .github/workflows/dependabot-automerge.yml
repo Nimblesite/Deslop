@@ -95,6 +95,12 @@ on:
   # concern does not apply.
   schedule:
     - cron: "0 6 * * 1"
+  # Merging the consolidation PR deletes its head branch (the repository deletes
+  # merged branches), and Dependabot opens no version PR while its target branch
+  # is missing. So the deletion itself starts the run that cuts the branch again.
+  # Like `schedule`, it runs the default branch's copy and adds no check to any PR.
+  # ([GITHUB-DEPENDABOT-STAGING])
+  delete:
 
 permissions:
   contents: write
@@ -108,7 +114,7 @@ jobs:
     # assumption explicit and resilient if the trigger set is ever widened.
     # Scheduled runs carry neither, so they pass on the event name alone and
     # execute only the drain step below.
-    if: github.event_name == 'schedule' || (github.actor == 'dependabot[bot]' && startsWith(github.head_ref, 'dependabot/'))
+    if: github.event_name == 'schedule' || (github.event_name == 'delete' && github.event.ref == 'dependabot-upgrades') || (github.actor == 'dependabot[bot]' && startsWith(github.head_ref, 'dependabot/'))
     # Deliberately the standard runner, NOT a larger/paid one: a trivial merge
     # bot must not consume CI minutes meant for the real build matrix.
     runs-on: ubuntu-latest
@@ -195,6 +201,22 @@ jobs:
           gh pr close "${PR_URL}" --delete-branch \
             --comment "Swept into \`dependabot-upgrades\` (latest bump of a file clobbers the previous one)." \
             || git push origin --delete "${PR_HEAD}" || true
+
+      # Outside a pull request GITHUB_SHA is main's tip, and a pull request run
+      # already has the branch as its base. Matching refs answer a missing branch
+      # with an empty list, so a failed lookup still fails the run.
+      - name: Cut the staging branch from main when it is missing
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          found="$(gh api \
+            "repos/${GITHUB_REPOSITORY}/git/matching-refs/heads/dependabot-upgrades" \
+            --jq 'map(select(.ref == "refs/heads/dependabot-upgrades")) | length')"
+          if [ "${found}" = "0" ]; then
+            gh api --silent "repos/${GITHUB_REPOSITORY}/git/refs" \
+              -f ref=refs/heads/dependabot-upgrades -f sha="${GITHUB_SHA}"
+          fi
 
       # THE DRAIN (see header): without this step nothing ever flows OUT of the
       # staging branch. Runs after every sweep and on the weekly schedule.
