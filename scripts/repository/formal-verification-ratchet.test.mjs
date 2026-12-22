@@ -13,6 +13,7 @@ import {
   checkMonotonicUpgrade,
   checkRatchet,
   isPending,
+  kaniArgs,
   loadMergeBaseRatchet,
   parseLeanStatementHashes,
   parsePeakRssMb,
@@ -250,6 +251,13 @@ test("[FORMAL-VERIFICATION-RATCHET] parses macOS/Linux peak RSS and rejects null
   assert.ok(checkHarnessRss(entry, null)?.includes("failed to parse peak RSS"));
   assert.ok(checkHarnessRss(entry, 600)?.includes("exceeded cap"));
   assert.equal(checkHarnessRss(entry, 512), null);
+});
+
+test("[LIVE-SCHEDULER-HEAP-PROVED] every Kani harness runs with the memory-leak check, handed to CBMC", () => {
+  const args = kaniArgs("-l", "some_harness");
+  assert.deepEqual(args.slice(0, 3), ["-l", "cargo", "kani"]);
+  assert.equal(args[args.indexOf("--harness") + 1], "some_harness");
+  assert.deepEqual(args.slice(-4), ["-Z", "unstable-options", "--cbmc-args", "--memory-leak-check"]);
 });
 
 test("[FORMAL-VERIFICATION-RATCHET] a verified harness never returns to pending, and a pending one must link its issue", () => {

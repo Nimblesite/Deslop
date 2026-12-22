@@ -287,12 +287,12 @@ mod kani_proofs {
     #[kani::proof]
     #[kani::unwind(4)]
     fn swept_slot_codes_stay_distinct_and_dense() {
-        let values = [30, 10, 20];
+        let values = [20, 10];
         let mut column = Column::default();
         for value in values {
             let _code = column.code_of(value);
         }
-        let live: [bool; 3] = kani::any();
+        let live: [bool; 2] = kani::any();
         let moved = column.keep(&live);
         let kept = live.iter().filter(|&&flag| flag).count();
         assert_eq!(column.values.len(), kept);

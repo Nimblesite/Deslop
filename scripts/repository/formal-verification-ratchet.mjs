@@ -416,12 +416,23 @@ function verifyKaniHarnessList(root, ratchet, kaniEnv) {
   }
 }
 
+/**
+ * The `/usr/bin/time` arguments that verify `name`. CBMC's memory-leak check
+ * makes every harness also prove that each allocation it reaches is freed
+ * ([LIVE-SCHEDULER-HEAP-PROVED]); everything after `--cbmc-args` goes to CBMC.
+ */
+export function kaniArgs(timeFlag, name) {
+  return [
+    timeFlag, "cargo", "kani", "--output-format=terse", "-p", "deslop-index", "--harness", name,
+    "-Z", "unstable-options", "--cbmc-args", "--memory-leak-check",
+  ];
+}
+
 /** Runs a single Kani harness under `/usr/bin/time` and checks its RSS ceiling. */
 function runSingleKaniHarness(root, kaniEnv, timeFlag, entry, failures) {
   return new Promise((resolveOne) => {
     const started = Date.now();
-    const args = [timeFlag, "cargo", "kani", "--output-format=terse", "-p", "deslop-index", "--harness", entry.name];
-    const child = spawn("/usr/bin/time", args, { cwd: root, env: kaniEnv });
+    const child = spawn("/usr/bin/time", kaniArgs(timeFlag, entry.name), { cwd: root, env: kaniEnv });
     let stdout = "";
     let stderr = "";
     let settled = false;
