@@ -169,12 +169,12 @@ test("[CI-LINUX-CLOUD] a cloud session runs the setup script and any other machi
   }
 });
 
-test("[CI-LINUX-CLOUD] the guide pastes a script that runs the setup script and allows every download host", () => {
+test("[CI-LINUX-CLOUD] the guide pastes a script that runs the setup script, with full network access", () => {
   const guide = read("CLOUD-SETUP.md");
-  const block = (language) => guide.split(`\`\`\`${language}\n`)[1].split("```")[0];
-  assert.ok(block("bash").startsWith("#!/bin/bash\n"));
-  assert.ok(block("bash").includes(`-path '*/${SETUP}'`), "it finds the setup script by its path");
-  assert.deepEqual(block("text").trim().split("\n"), ["*.lean-lang.org", "cdn.playwright.dev", "update.code.visualstudio.com", "vscode.download.prss.microsoft.com"]);
+  const pasted = guide.split("```bash\n")[1].split("```")[0];
+  assert.ok(pasted.startsWith("#!/bin/bash\n"));
+  assert.ok(pasted.includes(`-path '*/${SETUP}'`), "it finds the setup script by its path");
+  assert.ok(guide.includes("**Network access:** choose **Full**"), "every download host is reachable");
   assert.ok(read("README.md").includes("(CLOUD-SETUP.md)"), "the README links the guide");
 });
 

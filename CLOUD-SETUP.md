@@ -2,9 +2,9 @@
 
 Do this once. Afterwards `Deslop` is in the environment list on your phone, the web and the desktop app.
 
-1. Open https://claude.ai/code in a browser.
-2. Click the first control under the message box, then **New environment**.
-3. **Name:** `Deslop`
+1. Open https://claude.ai/settings/claude-code in a browser and find **Cloud environments**.
+2. Click **Add**. **Name:** `Deslop`. **Repositories:** `Nimblesite/Deslop`.
+3. **Network access:** choose **Full**.
 4. **Setup script:** paste this:
 
 ```bash
@@ -13,18 +13,7 @@ Do this once. Afterwards `Deslop` is in the environment list on your phone, the 
 { find / -maxdepth 6 \( -path /proc -o -path /sys \) -prune -o -path '*/.devcontainer/setup.sh' -print0 2>/dev/null || true; } | xargs -0 -r -n1 bash
 ```
 
-5. **Network access:** leave it on **Limited** with **Allow package managers** checked, and add these to **Allowed domains**:
-
-```text
-*.lean-lang.org
-cdn.playwright.dev
-update.code.visualstudio.com
-vscode.download.prss.microsoft.com
-```
-
-6. Click **Add environment**.
-
-**Rather not fill in the form?** Click **Set up with Claude** in step 2's dialog, send it the name, script and network settings from this page, then check the card it shows and accept it.
+5. Click **Add environment**.
 
 **Start working:** pick the Deslop repo and the `Deslop` environment, or open
 https://claude.ai/code?repositories=Nimblesite/Deslop&environment=Deslop
