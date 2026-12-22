@@ -13,10 +13,7 @@
 use std::{
     hash::BuildHasher,
     num::NonZeroUsize,
-    sync::{
-        atomic::{AtomicUsize, Ordering},
-        Mutex,
-    },
+    sync::atomic::{AtomicUsize, Ordering},
 };
 
 use deslop_index::recovery_index::{walk_indexed_group, CompactRecoveryIndex, IndexedWalkOutcome};
@@ -427,27 +424,13 @@ fn run_small_group_tasks<W: CopyWeld + Send>(
     existing: &[CandidatePair],
     probed: &Probed,
 ) -> Result<Vec<(usize, RecordedHashGroup)>, crate::CoreError> {
-    if tasks.is_empty() {
-        return Ok(Vec::new());
-    }
-    let workers = crate::shard::worker_count(tasks.len(), RECOVERY_SHARD_MIN_GROUPS);
-    let cells: Vec<Mutex<Option<PendingGroup>>> = tasks
-        .into_iter()
-        .map(|task| Mutex::new(Some(task)))
-        .collect();
-    let (chunks, _welds) = crate::shard::map_chunks(
-        cells.chunks(RECOVERY_CHUNK_GROUPS),
-        workers,
+    large::map_owned_tasks(
+        tasks,
+        RECOVERY_CHUNK_GROUPS,
+        RECOVERY_SHARD_MIN_GROUPS,
         open,
-        |weld, chunk: &[Mutex<Option<PendingGroup>>]| {
-            chunk
-                .iter()
-                .filter_map(|cell| cell.lock().ok().and_then(|mut guard| guard.take()))
-                .map(|task| run_one_small_task(task, weld, existing, probed))
-                .collect::<Vec<_>>()
-        },
-    )?;
-    Ok(chunks.into_iter().flatten().collect())
+        &|weld, task| Ok(run_one_small_task(task, weld, existing, probed)),
+    )
 }
 
 /// Executes one small-group task (incremental or full sequential walk).

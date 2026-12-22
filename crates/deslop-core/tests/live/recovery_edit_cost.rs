@@ -202,6 +202,17 @@ fn editing_one_file_in_large_shape_family_reuses_settled_recovery_work() -> Resu
     assert_grouped(&session, &COPY_FILES, "cold identical copies");
     assert_grouped(&session, &RENAMED_FILES, "cold renamed copies");
 
+    let assert_edit_budget = |step: &str, probed: u64, trees: u64| {
+        assert!(
+            trees <= MAX_EDIT_TREES_PARSED,
+            "{step} recovery parsed {trees} trees (cold={cold_trees}, cap={MAX_EDIT_TREES_PARSED}, probed={probed}, cold_probed={cold_probed})"
+        );
+        assert!(
+            probed.saturating_mul(MIN_PROBE_REDUCTION) <= cold_probed,
+            "{step} probed {probed} pairs (cold={cold_probed}, need >={MIN_PROBE_REDUCTION}x reduction)"
+        );
+    };
+
     // 1. Append an unrelated function to Z99_Edited.cs: Z99's existing member
     //    is re-indexed, but the 260+ settled members must NOT be re-parsed or re-walked.
     let with_extra = csharp_file(
@@ -217,14 +228,7 @@ fn editing_one_file_in_large_shape_family_reuses_settled_recovery_work() -> Resu
         recovery_metrics,
     )?;
     assert_matches_cold(&session, root, "append unrelated function")?;
-    assert!(
-        edit1_probed.saturating_mul(MIN_PROBE_REDUCTION) <= cold_probed,
-        "edit 1 probed {edit1_probed} pairs (cold={cold_probed}, need >={MIN_PROBE_REDUCTION}x reduction)"
-    );
-    assert!(
-        edit1_trees <= MAX_EDIT_TREES_PARSED,
-        "edit 1 recovery parsed {edit1_trees} trees (cold={cold_trees}, cap={MAX_EDIT_TREES_PARSED}, edit1_probed={edit1_probed}, cold_probed={cold_probed}); untouched filler files were re-parsed"
-    );
+    assert_edit_budget("edit 1", edit1_probed, edit1_trees);
 
     // 2. Edit Z99_Edited.cs so its shaped method becomes a copy of COPY_FILES.
     let joined_copy = csharp_file("EditedNs", "EditedCls", &copy_method());
@@ -238,14 +242,7 @@ fn editing_one_file_in_large_shape_family_reuses_settled_recovery_work() -> Resu
         &[COPY_FILES[0], COPY_FILES[1], COPY_FILES[2], EDITED_FILE],
         "Z99 joins copy cluster",
     );
-    assert!(
-        edit2_trees <= MAX_EDIT_TREES_PARSED,
-        "edit 2 recovery parsed {edit2_trees} trees (cap={MAX_EDIT_TREES_PARSED})"
-    );
-    assert!(
-        edit2_probed.saturating_mul(MIN_PROBE_REDUCTION) <= cold_probed,
-        "edit 2 probed {edit2_probed} pairs (cold={cold_probed}, need >={MIN_PROBE_REDUCTION}x reduction)"
-    );
+    assert_edit_budget("edit 2", edit2_probed, edit2_trees);
 
     // 3. Edit Z99_Edited.cs to leave COPY_FILES and become distinct again.
     let left_copy = csharp_file(
@@ -258,47 +255,33 @@ fn editing_one_file_in_large_shape_family_reuses_settled_recovery_work() -> Resu
         recovery_metrics,
     )?;
     assert_matches_cold(&session, root, "leave identical copy cluster")?;
-    assert!(
-        edit3_trees <= MAX_EDIT_TREES_PARSED,
-        "edit 3 recovery parsed {edit3_trees} trees (cap={MAX_EDIT_TREES_PARSED})"
-    );
-    assert!(
-        edit3_probed.saturating_mul(MIN_PROBE_REDUCTION) <= cold_probed,
-        "edit 3 probed {edit3_probed} pairs (cold={cold_probed}, need >={MIN_PROBE_REDUCTION}x reduction)"
-    );
+    assert_edit_budget("edit 3", edit3_probed, edit3_trees);
 
-    // 4. Delete B01_CopyA.cs — the first member (spanning-tree bridge!) of COPY_FILES.
-    //    B02 and B03 MUST reconnect and stay clustered, without re-walking all 260 fillers!
-    let b01_path = root.join(COPY_FILES[0]);
-    let b01_saved = fs::read_to_string(&b01_path)?;
-    fs::remove_file(&b01_path)?;
+    // 4. Delete D01_CopyA.cs — the first member (spanning-tree bridge!) of COPY_FILES.
+    //    D02 and D03 MUST reconnect and stay clustered, without re-walking all 260 fillers!
+    let d01_path = root.join(COPY_FILES[0]);
+    let d01_saved = fs::read_to_string(&d01_path)?;
+    fs::remove_file(&d01_path)?;
     let ((), (del_probed, del_trees)) = observed_with(
         || {
             session
-                .apply_changes(std::slice::from_ref(&b01_path))
+                .apply_changes(std::slice::from_ref(&d01_path))
                 .map(drop)
                 .map_err(Into::into)
         },
         recovery_metrics,
     )?;
-    assert_matches_cold(&session, root, "delete spanning-tree bridge B01")?;
+    assert_matches_cold(&session, root, "delete spanning-tree bridge D01")?;
     assert_grouped(
         &session,
         &[COPY_FILES[1], COPY_FILES[2]],
-        "B02+B03 reconnected",
+        "D02+D03 reconnected",
     );
-    assert!(
-        del_trees <= MAX_EDIT_TREES_PARSED,
-        "bridge deletion recovery parsed {del_trees} trees (cap={MAX_EDIT_TREES_PARSED})"
-    );
-    assert!(
-        del_probed.saturating_mul(MIN_PROBE_REDUCTION) <= cold_probed,
-        "bridge deletion probed {del_probed} pairs (cold={cold_probed}, need >={MIN_PROBE_REDUCTION}x reduction)"
-    );
+    assert_edit_budget("bridge deletion", del_probed, del_trees);
 
-    // 5. Restore B01_CopyA.cs and verify full 3-file cluster returns identically.
-    save_edit(&mut session, root, COPY_FILES[0], &b01_saved, 5)?;
-    assert_matches_cold(&session, root, "restore B01")?;
+    // 5. Restore D01_CopyA.cs and verify full 3-file cluster returns identically.
+    save_edit(&mut session, root, COPY_FILES[0], &d01_saved, 5)?;
+    assert_matches_cold(&session, root, "restore D01")?;
     assert_grouped(&session, &COPY_FILES, "restored 3-file copy cluster");
     Ok(())
 }

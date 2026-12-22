@@ -52,6 +52,46 @@ pub(super) fn run_large_group_tasks<W: CopyWeld + Send>(
     shard_large_tasks(tasks, open, existing, probed, keep_indexes)
 }
 
+/// Shards owned `tasks` across Step 1 pool workers in chunks of `chunk_size`,
+/// moving each task into its worker without cloning.
+pub(super) fn map_owned_tasks<W, T, R>(
+    tasks: Vec<T>,
+    chunk_size: usize,
+    min_per_worker: NonZeroUsize,
+    open: &(impl Fn() -> W + Sync),
+    work: &(impl Fn(&mut W, T) -> Result<R, crate::CoreError> + Sync),
+) -> Result<Vec<R>, crate::CoreError>
+where
+    W: Send,
+    T: Send,
+    R: Send,
+{
+    if tasks.is_empty() {
+        return Ok(Vec::new());
+    }
+    let workers = crate::shard::worker_count(tasks.len(), min_per_worker);
+    let cells: Vec<Mutex<Option<T>>> = tasks
+        .into_iter()
+        .map(|task| Mutex::new(Some(task)))
+        .collect();
+    let (chunks, _welds) = crate::shard::map_chunks(
+        cells.chunks(chunk_size.max(1)),
+        workers,
+        open,
+        |weld, chunk: &[Mutex<Option<T>>]| {
+            chunk
+                .iter()
+                .filter_map(|cell| cell.lock().ok().and_then(|mut guard| guard.take()))
+                .map(|task| work(weld, task))
+                .collect::<Result<Vec<_>, _>>()
+        },
+    )?;
+    chunks
+        .into_iter()
+        .collect::<Result<Vec<_>, _>>()
+        .map(|lists| lists.into_iter().flatten().collect())
+}
+
 /// Shards `>= 2` independent large-group tasks across Step 1 pool workers,
 /// moving each task's carried index into its worker without cloning.
 fn shard_large_tasks<W: CopyWeld + Send>(
@@ -61,27 +101,9 @@ fn shard_large_tasks<W: CopyWeld + Send>(
     probed: &Probed,
     keep_indexes: bool,
 ) -> Result<Vec<(usize, RecordedHashGroup)>, crate::CoreError> {
-    let workers = crate::shard::worker_count(tasks.len(), NonZeroUsize::MIN);
-    let cells: Vec<Mutex<Option<PendingGroup>>> = tasks
-        .into_iter()
-        .map(|task| Mutex::new(Some(task)))
-        .collect();
-    let (chunks, _welds) = crate::shard::map_chunks(
-        cells.chunks(1),
-        workers,
-        open,
-        |weld, chunk: &[Mutex<Option<PendingGroup>>]| {
-            chunk
-                .iter()
-                .filter_map(|cell| cell.lock().ok().and_then(|mut guard| guard.take()))
-                .map(|task| run_one_large_task(task, weld, false, existing, probed, keep_indexes))
-                .collect::<Result<Vec<_>, _>>()
-        },
-    )?;
-    chunks
-        .into_iter()
-        .collect::<Result<Vec<_>, _>>()
-        .map(|lists| lists.into_iter().flatten().collect())
+    map_owned_tasks(tasks, 1, NonZeroUsize::MIN, open, &|weld, task| {
+        run_one_large_task(task, weld, false, existing, probed, keep_indexes)
+    })
 }
 
 /// Executes one large-group task: tries incremental probing against its cached
