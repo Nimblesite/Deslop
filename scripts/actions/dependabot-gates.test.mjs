@@ -11,11 +11,13 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join, resolve } from "node:path";
 
 import { repoRoot } from "../lib/repo-root.mjs";
-import { leadingSpaces, mappingValues } from "./action-yaml.mjs";
+import { leadingSpaces, mappingValues, stepBody } from "./action-yaml.mjs";
 
 /** The workflows gating a pull request into `main`, and the one job that is dependency review. */
 const MAIN_GATES = ["ci.yml", "codeql.yml", "action-selftest.yml"];
@@ -26,6 +28,34 @@ const MAIN = "main";
 const STAGING = "dependabot-upgrades";
 /** What an actor skip looks like in a workflow, in any of its spellings. */
 const ACTOR_SKIP_MARKERS = ["github.actor", "dependabot[bot]", "$ACTOR", "${{ github.triggering_actor"];
+
+/** The workflow that sweeps bumps, its step that restores the staging branch, and that step's inputs. */
+const SWEEP = "dependabot-automerge.yml";
+const RESTORE_STEP = "Cut the staging branch from main when it is missing";
+const REPOSITORY = "owner/repo";
+const MAIN_TIP = "0123456789abcdef0123456789abcdef01234567";
+/** A `gh` that reports $FOUND branches, fails its lookup when $FOUND is empty, and logs what it creates. */
+const SCRIPTED_GH = `#!/usr/bin/env bash
+case "$*" in
+  *matching-refs*) [ -n "$FOUND" ] || exit 1; echo "$FOUND" ;;
+  *) echo "$*" >> "$CREATED" ;;
+esac
+`;
+
+/** Runs the restore step against a scripted `gh`: its exit code, and the call that created a branch. */
+function restoreStaging(found) {
+  const dir = mkdtempSync(join(tmpdir(), "deslop-staging-"));
+  try {
+    writeFileSync(join(dir, "gh"), SCRIPTED_GH);
+    chmodSync(join(dir, "gh"), 0o755);
+    const created = join(dir, "created");
+    const env = { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}`, FOUND: found, CREATED: created, GITHUB_REPOSITORY: REPOSITORY, GITHUB_SHA: MAIN_TIP };
+    const { status } = spawnSync("bash", ["-c", stepBody(workflow(SWEEP), RESTORE_STEP)], { env, encoding: "utf8" });
+    return { status, created: existsSync(created) ? readFileSync(created, "utf8").trim() : "" };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 /** A workflow's text, by file name. */
 function workflow(name) {
@@ -87,6 +117,31 @@ test("[GITHUB-DEPENDABOT] every routine version bump targets the staging branch,
 });
 
 test("[GITHUB-DEPENDABOT] the sweep only ever takes PRs based on the staging branch", () => {
-  const branches = pullRequestBranches(workflow("dependabot-automerge.yml"));
+  const branches = pullRequestBranches(workflow(SWEEP));
   assert.deepEqual(branches, [STAGING], `the sweep must not take a security PR out of ${MAIN}`);
+});
+
+test("[GITHUB-DEPENDABOT-STAGING] a deleted staging branch is cut again from main's tip, and a live one is left alone", () => {
+  const missing = restoreStaging("0");
+  assert.equal(missing.status, 0, "restoring the branch succeeds");
+  assert.equal(
+    missing.created,
+    `api --silent repos/${REPOSITORY}/git/refs -f ref=refs/heads/${STAGING} -f sha=${MAIN_TIP}`,
+    `exactly one call, creating ${STAGING} at ${MAIN}'s tip`,
+  );
+  assert.deepEqual(restoreStaging("1"), { status: 0, created: "" }, "an existing branch keeps its swept bumps");
+  const unanswered = restoreStaging("");
+  assert.notEqual(unanswered.status, 0, "a failed lookup fails the run rather than passing for a missing branch");
+  assert.equal(unanswered.created, "", "a failed lookup creates nothing");
+});
+
+test("[GITHUB-DEPENDABOT-STAGING] the branch is restored when it is deleted, before the drain compares it", () => {
+  const source = workflow(SWEEP);
+  const lines = source.split("\n");
+  assert.ok(lines.includes("  delete:"), "merging the consolidation PR deletes the branch, and that starts the workflow");
+  assert.ok(lines.includes("  schedule:"), "the weekly run restores it too");
+  const [gate] = mappingValues(source, "if");
+  assert.ok(gate.includes(`github.event_name == 'delete' && github.event.ref == '${STAGING}'`), "deleting any other branch does nothing");
+  const restore = source.indexOf(`- name: ${RESTORE_STEP}`);
+  assert.ok(restore >= 0 && restore < source.indexOf("- name: Ensure the consolidation PR is open"), "the drain never compares a missing branch");
 });
