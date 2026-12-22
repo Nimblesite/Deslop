@@ -21,7 +21,8 @@ LLVM_COV_VERSION=0.9.4
 KANI_VERSION=0.68.0
 ELAN_VERSION=4.5.0
 HEADLESS_PACKAGES=(xvfb dbus dbus-x11)
-RUNNER_PACKAGES=(build-essential git-lfs jq time unzip zip)
+# The two libraries bring in everything VS Code links that a runner has through Chrome.
+RUNNER_PACKAGES=(build-essential git-lfs jq libasound2t64 libgtk-3-0t64 time unzip zip)
 APT_ATTEMPTS=3
 APT_TIMEOUT_SECONDS=150
 
