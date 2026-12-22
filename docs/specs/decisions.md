@@ -116,6 +116,10 @@ Two rules follow from mistakes made during this fix:
 - **A proof domain must contain failures.** The first harnesses used 5 strings, where every pair of 4-string rows is a copy, so nothing was ever rejected and the proofs said nothing. A harness or exhaustive test asserts that its domain holds both outcomes.
 - **Production code is not changed to make a proof cheaper.** A constant or algorithm changes only with a production measurement recorded in the plan. A harness that is too expensive gets a smaller domain under a new name, or its own model; it never gets a different production program.
 
+### [LINT-DENY-ALLOCATION-WASTE] Wasted memory is a compile error
+
+**Decided 2026-12-22.** `Cargo.toml` denies the lints that catch a collection nobody reads, a clone nobody needs, an allocation that could be avoided and a result silently dropped. `clippy.toml` lowers the size limits for stack arrays, stack frames, futures, enum variants and values passed by copy. Code is fixed, never exempted.
+
 ### [DECISION-FIX-SCOPE] A fix changes only what its measured causes require
 
 **Decided 2026-12-07.** A bug fix starts from a table of measured causes. Every changed file traces to one row of that table, or to the test, proof or spec of that row. An unrelated improvement found on the way goes into its own change with its own evidence. Three more rules hold a fix together:

@@ -11,7 +11,7 @@
 //! `MinHash` signature construction uses `blake3` so two different processes
 //! produce identical signatures given the same input — a prerequisite for
 //! caching per [PRINCIPLES-LONG-RUNNING-DAEMON]. Band keys preserve their four
-//! rows directly because those rows already fill the 32-byte bucket key.
+//! rows directly because those rows already fill the 16-byte bucket key.
 
 mod banding;
 
@@ -206,11 +206,10 @@ impl<'a> SignatureIndex<'a> {
 /// backing would implement — with the caveat that the banding and
 /// pair-gate consumers read the population ~10⁸ times on a
 /// corpus-scale run, so any such backing must serve reads at memory
-/// speed and lend a reference rather than copy. A signature is a
-/// kilobyte, and the cluster-signal stage alone asked for 32 million of
-/// them on the Flutter corpus ([PERF-FLUTTER-TODO-PAIRS]); handing back
-/// a borrow rather than filling a caller buffer removes 32 GB of
-/// memcpy from that stage without changing a single measured value.
+/// speed and lend a reference rather than copy. The
+/// cluster-signal stage alone asked for 32 million signatures on the
+/// Flutter corpus ([PERF-FLUTTER-TODO-PAIRS]), so rows are lent, never
+/// copied into a caller's buffer.
 pub trait SignatureLookup: Sync {
     /// The type's name, for `Debug`.
     fn kind(&self) -> &'static str {
