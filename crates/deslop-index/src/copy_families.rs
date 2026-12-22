@@ -375,13 +375,13 @@ pub(super) fn sorted_from_mask_6(mask: u8) -> ([u8; 6], usize) {
 fn edited_copy_families_pairwise_sorted<T: Ord>(sets: &[&[T]]) -> Vec<Vec<usize>> {
     let mut families: Vec<Vec<usize>> = Vec::new();
     for (position, &payload) in sets.iter().enumerate() {
-        let (mut joined, rest): (Vec<_>, Vec<_>) = families.into_iter().partition(|family| {
+        let (joined, rest): (Vec<_>, Vec<_>) = families.into_iter().partition(|family| {
             family
                 .iter()
                 .filter_map(|member| sets.get(*member))
                 .any(|other| mostly_shared_sorted(payload, other))
         });
-        let mut family: Vec<usize> = joined.drain(..).flatten().collect();
+        let mut family: Vec<usize> = joined.into_iter().flatten().collect();
         family.push(position);
         families = rest;
         families.push(family);

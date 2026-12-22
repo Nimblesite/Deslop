@@ -86,7 +86,7 @@ fn assert_scenario_steady(
     let mut session = seeded_session(root)?;
     let cold = shape(&session)?;
     let grown = heap_growth(&mut session, root, round, rounds)?;
-    assert_steady_shape(&mut session, cold)?;
+    assert_steady_shape(&session, cold)?;
     assert_steady(grown, scenario, rounds.1);
     Ok(())
 }
@@ -100,7 +100,7 @@ fn assert_steady(grown: usize, scenario: &str, rounds: u32) {
 }
 
 /// Requires the session to report the same shape it reported when cold.
-fn assert_steady_shape(session: &mut AnalysisSession, cold: (usize, usize, usize)) -> Result<()> {
+fn assert_steady_shape(session: &AnalysisSession, cold: (usize, usize, usize)) -> Result<()> {
     assert_eq!(
         shape(session)?,
         cold,

@@ -93,7 +93,7 @@ fn positive_fixture() -> Result<(Vec<u8>, Span, Span)> {
     let (_, second_start) = both_spans(&source, "var total = 0;")?;
     let ((_, first_end), (_, second_end)) = both_spans(&source, "return total;")?;
     Ok((
-        source.clone().into_bytes(),
+        source.into_bytes(),
         (first_start.0, first_end),
         (second_start.0, second_end),
     ))

@@ -86,7 +86,7 @@ pub(super) fn in_process_lsp(workspace_root: &std::path::Path) -> Result<(Sessio
     })?)
 }
 
-pub(super) async fn initialize_in_process(service: &mut Session) -> Result<Value> {
+pub(super) async fn initialize_in_process(service: &Session) -> Result<Value> {
     let request = Message::request(
         RequestId::Number(INITIALIZE_ID),
         "initialize",
@@ -96,7 +96,7 @@ pub(super) async fn initialize_in_process(service: &mut Session) -> Result<Value
 }
 
 pub(super) async fn execute_in_process(
-    service: &mut Session,
+    service: &Session,
     socket: &mut ClientSocket,
     params: Value,
 ) -> Result<(Value, Vec<Value>)> {
@@ -105,7 +105,7 @@ pub(super) async fn execute_in_process(
 }
 
 pub(super) async fn execute_raw_in_process(
-    service: &mut Session,
+    service: &Session,
     socket: &mut ClientSocket,
     params: Value,
 ) -> Result<(Option<Message>, Vec<Value>)> {
@@ -113,12 +113,12 @@ pub(super) async fn execute_raw_in_process(
     call_service_with_client(service, socket, request).await
 }
 
-pub(super) async fn call_service(service: &mut Session, request: Message) -> Option<Message> {
+pub(super) async fn call_service(service: &Session, request: Message) -> Option<Message> {
     service.call(request).await
 }
 
 pub(super) async fn call_service_with_client(
-    service: &mut Session,
+    service: &Session,
     socket: &mut ClientSocket,
     request: Message,
 ) -> Result<(Option<Message>, Vec<Value>)> {

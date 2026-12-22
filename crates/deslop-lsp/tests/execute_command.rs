@@ -139,19 +139,19 @@ fn execute_command_dispatches_refresh_models_and_incremental_toggle() -> Result<
 #[tokio::test(flavor = "current_thread")]
 async fn execute_command_handlers_run_in_process_for_coverage() -> Result<()> {
     let workspace = copy_fixture(CSHARP_FIXTURE)?;
-    let (mut service, mut socket) = in_process_lsp(workspace.path())?;
-    let init = initialize_in_process(&mut service).await?;
+    let (service, mut socket) = in_process_lsp(workspace.path())?;
+    let init = initialize_in_process(&service).await?;
     assert_advertised_commands(&init)?;
-    assert_open_report_command(&mut service, &mut socket).await?;
-    assert_render_html_report_command(&mut service, &mut socket).await?;
-    assert_report_json_command(&mut service, &mut socket).await?;
-    assert_open_cluster_command(&mut service, &mut socket).await?;
-    assert_toggle_incremental_command(&mut service, &mut socket).await?;
-    assert_pick_embedding_model_command(&mut service, &mut socket).await?;
-    assert_open_cluster_invalid_id(&mut service, &mut socket).await?;
-    assert_unknown_command(&mut service, &mut socket).await?;
-    assert_refresh_report_command(&mut service, &mut socket).await?;
-    assert_refresh_after_edit_notifies_report_changed(&mut service, &mut socket, workspace.path())
+    assert_open_report_command(&service, &mut socket).await?;
+    assert_render_html_report_command(&service, &mut socket).await?;
+    assert_report_json_command(&service, &mut socket).await?;
+    assert_open_cluster_command(&service, &mut socket).await?;
+    assert_toggle_incremental_command(&service, &mut socket).await?;
+    assert_pick_embedding_model_command(&service, &mut socket).await?;
+    assert_open_cluster_invalid_id(&service, &mut socket).await?;
+    assert_unknown_command(&service, &mut socket).await?;
+    assert_refresh_report_command(&service, &mut socket).await?;
+    assert_refresh_after_edit_notifies_report_changed(&service, &mut socket, workspace.path())
         .await?;
     Ok(())
 }

@@ -365,12 +365,12 @@ impl SourceBook {
             row.2 |= source;
         } else if let Some(mask) = self.added.get_mut(&key) {
             *mask |= source;
-        } else if !self.refused.contains(&key) {
-            if builder.admit(key).is_some() {
-                let _new = self.added.insert(key, source);
-            } else {
-                let _new = self.refused.insert(key);
-            }
+        } else if self.refused.contains(&key) {
+            // Refused earlier in this edit: no source can admit it now.
+        } else if builder.admit(key).is_some() {
+            let _new = self.added.insert(key, source);
+        } else {
+            let _new = self.refused.insert(key);
         }
     }
 

@@ -1,0 +1,12 @@
+# [LINT-DENY-ALLOCATION-WASTE] Size limits for the memory-footprint lints that
+# Cargo.toml denies, tighter than clippy's defaults (given in brackets).
+# Bytes one function may hold on the stack [512000].
+stack-size-threshold = 65536
+# Bytes one local array may hold [16384].
+array-size-threshold = 8192
+# Bytes a future may hold before it must be boxed [16384].
+future-size-threshold = 10240
+# Bytes of difference between an enum's variants [200].
+enum-variant-size-threshold = 128
+# Bytes an argument passed by value may hold [256].
+pass-by-value-size-limit = 128

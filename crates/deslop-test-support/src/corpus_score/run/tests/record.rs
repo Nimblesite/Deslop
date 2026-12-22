@@ -446,7 +446,7 @@ fn a_fixed_pair_never_offsets_a_regression_and_every_result_is_listed() -> Resul
         FIRST_RUN,
         ENGINE_LABEL,
     );
-    seed(root, &json!([failing, passing.clone()]))?;
+    seed(root, &json!([failing, passing]))?;
 
     let mixed = scored(root, SECOND_RUN, &report(&the_pair()), STRICT)?;
     let standings: Vec<Standing> = mixed

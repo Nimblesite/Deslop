@@ -217,12 +217,11 @@ fn assert_informational_presentation(body: &str) {
 #[test]
 fn shape_only_information_is_excluded_from_every_duplication_figure() -> Result<()> {
     let report = report_for("shape_only", SHAPE_ONLY_FILE, SHAPE_ONLY_DISJOINT)?;
-    let informational: Vec<&Value> = clusters(&report)
-        .iter()
-        .filter(|group| cluster_kind(group) == STRUCTURAL_ONLY_KIND)
-        .collect();
     assert_eq!(
-        informational.len(),
+        clusters(&report)
+            .iter()
+            .filter(|group| cluster_kind(group) == STRUCTURAL_ONLY_KIND)
+            .count(),
         ONE_GROUP,
         "the disjoint-content pair is listed for interest as \
          {STRUCTURAL_ONLY_TITLE}: {report:#}"

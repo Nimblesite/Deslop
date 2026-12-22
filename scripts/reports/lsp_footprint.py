@@ -4,7 +4,8 @@
 Owns one server on a workspace copy, waits for the cold pass, then appends one
 function to one file per edit and samples the process with macOS `vmmap`
 (physical footprint and its peak) and `heap` (live malloc bytes; zero when the
-binary's allocator is not the system one) every `--every` edits
+binary's allocator is not the system one) every `--every` edits, and counts
+unreachable heap bytes with `leaks`: any at all fails the run
 ([LIVE-SCHEDULER-HEAP-STEADY], [LIVE-SCHEDULER-HEAP-RETURN]). Beside them goes
 the last `footprint_mib` the server logged itself ([OBSERVE-FOOTPRINT]), so the
 report shows whether the log and the OS agree. A flat live heap
@@ -39,19 +40,29 @@ APPEND_DART = "\nint footprintProbe{edit}() => {edit};\n"
 FOOTPRINT = re.compile(r"Physical footprint:\s+(\S+)")
 PEAK = re.compile(r"Physical footprint \(peak\):\s+(\S+)")
 LIVE = re.compile(r"All zones: \d+ nodes \((\d+) bytes\)")
+LEAKED = re.compile(r"^Process \d+: \d+ leaks? for (\d+) total leaked bytes\.$", re.MULTILINE)
 LOGGED = re.compile(r"footprint_mib=(\d+)")
 GENERATOR = "scripts/reports/lsp_footprint.py"
 
 
+def leaked_bytes(pid):
+    """Heap bytes of `pid` nothing points at any more, counted by macOS `leaks`."""
+    result = subprocess.run(["leaks", str(pid)], capture_output=True, text=True)
+    found = LEAKED.search(result.stdout)
+    if not found:
+        raise RuntimeError(f"leaks gave no count for the server: {result.stderr.strip()}")
+    return int(found.group(1))
+
+
 def sample(pid, label, log):
-    """One row: footprint, its peak, live malloc MiB of `pid`, and its last logged footprint."""
+    """One row: footprint, its peak, live malloc MiB and leaked bytes of `pid`, and its last logged footprint."""
     vmmap = subprocess.run(["vmmap", "--summary", str(pid)], capture_output=True, text=True).stdout
     heap = subprocess.run(["heap", "-s", str(pid)], capture_output=True, text=True).stdout
     live = LIVE.search(heap)
     live_mib = int(live.group(1)) // BYTES_PER_MIB if live else 0
     logged = LOGGED.findall(log.read_text())
     return (label, FOOTPRINT.search(vmmap).group(1), PEAK.search(vmmap).group(1), live_mib,
-            logged[-1] if logged else "none")
+            leaked_bytes(pid), logged[-1] if logged else "none")
 
 
 def append_template(args, target):
@@ -94,10 +105,11 @@ def write_report(args, rows):
     lines = [f"\n## {args.label}\n", f"- binary: `{args.binary}` (sha256 `{digest}`)",
              f"- workspace: {sum(1 for _ in args.workspace.rglob('*') if _.is_file())} files",
              f"- generator: `{GENERATOR}`\n",
-             "| When | Physical footprint | Footprint peak | Live malloc (MiB) | Last logged footprint (MiB) |",
-             "|---|---|---|---|---|"]
-    lines += [f"| {label} | {footprint} | {peak} | {live} | {logged} |"
-              for label, footprint, peak, live, logged in rows]
+             "| When | Physical footprint | Footprint peak | Live malloc (MiB) | Leaked bytes "
+             "| Last logged footprint (MiB) |",
+             "|---|---|---|---|---|---|"]
+    lines += [f"| {label} | {footprint} | {peak} | {live} | {leaked} | {logged} |"
+              for label, footprint, peak, live, leaked, logged in rows]
     append_report(args.report, lines)
 
 
@@ -126,6 +138,8 @@ def main():
         log.unlink()
     write_report(args, rows)
     print(args.report)
+    if any(leaked for _, _, _, _, leaked, _ in rows):
+        raise SystemExit("FAIL: the server holds heap nothing points at")
 
 
 if __name__ == "__main__":

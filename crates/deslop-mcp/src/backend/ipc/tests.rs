@@ -29,7 +29,7 @@ fn decode(body: Value) -> Result<Value, BackendError> {
 #[test]
 fn a_result_is_returned_whole_and_an_error_is_never_a_result() -> Result<(), String> {
     let result = json!([{"id": "alpha", "mass": 40, "occurrences": [{"start": 0, "end": 9}]}]);
-    let decoded = decode(json!({"result": result.clone()})).map_err(|error| error.to_string())?;
+    let decoded = decode(json!({"result": result})).map_err(|error| error.to_string())?;
     assert_eq!(
         decoded, result,
         "every field of the result survives the decode"

@@ -92,7 +92,7 @@ fn replay_preserves_all_clone_kinds_when_the_original_include_field_is_absent() 
         metric_field(&original, "total_includes"),
         &serde_json::json!(ALL_KINDS)
     );
-    let mut stripped = original.clone();
+    let mut stripped = original;
     remove_metrics(&mut stripped, &["total_includes", "per_kind"])?;
     let output = tmp.path().join(REPLAY_STEM);
     assert_replay_refused(&scan, &output, &stripped, "total_includes")?;

@@ -28,12 +28,11 @@ fn rust_iter_map_collect_idiom_does_not_cluster_across_unrelated_types() -> Resu
         &fixture("rust-issue-147-iter-collect-idiom"),
         ITER_COLLECT_MIN_NODES,
     )?;
-    let cross_file_clusters: Vec<&Value> = clusters(&report)
+    let crosses_files = clusters(&report)
         .iter()
-        .filter(|cluster| occurrence_path_set(cluster).len() >= 2)
-        .collect();
+        .any(|cluster| occurrence_path_set(cluster).len() >= 2);
     assert!(
-        cross_file_clusters.is_empty(),
+        !crosses_files,
         "the `.iter().map(|x| x.field.method()).collect()` idiom must not \
          cluster across unrelated element types: {report:#}"
     );

@@ -195,7 +195,7 @@ impl Parser {
     /// count — it describes the preceding line's terminator, and counting
     /// it would shift every new-side line number after it. Outside a file
     /// section it is still junk, and refused like any other stray line.
-    fn consume_no_newline_marker(&mut self, line_no: usize) -> Result<(), CoreError> {
+    fn consume_no_newline_marker(&self, line_no: usize) -> Result<(), CoreError> {
         if self.current.is_none() {
             return Err(parse_error(
                 line_no,

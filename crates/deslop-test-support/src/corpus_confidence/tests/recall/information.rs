@@ -33,7 +33,7 @@ fn family_report(label: &str) -> Result<Value> {
 
 fn judge_both(label: &str) -> Result<Vec<Failure>> {
     let entry = json!({FILES_FIELD: PAIR, NODES_FIELD: EXTENT_FLOOR});
-    let manifest = json!({EXACT_FIELD: [entry.clone()], RENAMED_FIELD: [entry]});
+    let manifest = json!({EXACT_FIELD: [entry], RENAMED_FIELD: [entry]});
     let report = family_report(label)?;
     let mut failures = Vec::new();
     check_curated_recall(&manifest, &report, &mut failures);

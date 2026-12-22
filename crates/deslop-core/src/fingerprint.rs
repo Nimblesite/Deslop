@@ -361,15 +361,7 @@ pub(crate) fn subtree_hash<'tree>(
     node: &'tree NormalizedNode,
     scratch: &mut HashScratch<'tree>,
 ) -> [u8; 32] {
-    let mut discarded = Vec::new();
-    let (hash, _count) = hash_and_collect(
-        node,
-        usize::MAX,
-        &mut |_, fingerprint| discarded.push(fingerprint),
-        None,
-        true,
-        scratch,
-    );
+    let (hash, _count) = hash_and_collect(node, usize::MAX, &mut |_, _| {}, None, true, scratch);
     hash
 }
 

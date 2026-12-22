@@ -6,6 +6,7 @@ import unittest
 
 from edit_cost import files_analysed
 from idle_churn import ROOT
+from lsp_footprint import leaked_bytes
 from lsp_heap_return import MAX_RETAINED_FRACTION, PROBE, archive, running, snapshot, withdraw_corpus
 from lsp_report_history import REPORT_BUDGET, editor_samples
 
@@ -26,15 +27,19 @@ class EditorMemory(unittest.TestCase):
                 child, _, _, count = session
                 self.assertGreater(count, 1)
                 samples = editor_samples(session, workspace / PROBE)
+                leaked_after_edits = leaked_bytes(child.pid)
                 report = withdraw_corpus(session, workspace, root, 80)
                 self.assertEqual(files_analysed(report), 1)
                 self.assertEqual(report["clusters"], [])
                 final_physical, final_live = snapshot(child.pid)
+                leaked_after_withdrawal = leaked_bytes(child.pid)
 
         sizes, live = zip(*samples)
         self.assertLessEqual(max(sizes) - min(sizes), min(sizes) // 10, "report size changed during edits")
         released = live[-1] - final_live
         self.assertGreater(released, 0, "withdrawing the corpus must release live allocations")
+        with self.subTest(cause="heap nothing points at any more"):
+            self.assertEqual((leaked_after_edits, leaked_after_withdrawal), (0, 0), "leaks found unreachable bytes")
         with self.subTest(cause="full reports retained across editor edits"):
             self.assertLessEqual(live[-1] - live[0], REPORT_BUDGET * max(sizes),
                                  "live heap growth exceeded the two-report budget")

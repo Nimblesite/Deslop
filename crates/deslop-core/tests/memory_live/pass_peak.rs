@@ -295,6 +295,7 @@ async fn a_nested_snippet_lookup_borrows_heap_in_proportion_to_the_snippet() -> 
         std::fs::write(workspace.root().join("Nested.cs"), nested_sum(terms))?;
         let service = super::seeded_service(workspace.root())?;
         borrowed.push(lookup_borrows(&service, terms).await?);
+        drop(workspace);
     }
     let [single, doubled] = borrowed[..] else {
         anyhow::bail!("two lookups were measured");

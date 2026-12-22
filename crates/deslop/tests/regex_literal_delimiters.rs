@@ -16,7 +16,6 @@
 
 use anyhow::Result;
 use assert_cmd::Command;
-use serde_json::Value;
 
 use crate::common::*;
 
@@ -94,15 +93,12 @@ fn a_regex_literal_collapses_to_a_single_leaf_with_no_delimiter_operators() -> R
 #[test]
 fn two_unrelated_regex_constants_do_not_publish_as_duplication() -> Result<()> {
     let report = scan_dir::run_report_min_nodes(&fixture(FIXTURE), MIN_NODES)?;
-    let spanning: Vec<&Value> = clusters(&report)
-        .iter()
-        .filter(|cluster| {
-            let paths = occurrence_path_set(cluster);
-            FIXTURE_FILES.iter().all(|wanted| paths.contains(wanted))
-        })
-        .collect();
+    let spanning = clusters(&report).iter().any(|cluster| {
+        let paths = occurrence_path_set(cluster);
+        FIXTURE_FILES.iter().all(|wanted| paths.contains(wanted))
+    });
     assert!(
-        spanning.is_empty(),
+        !spanning,
         "`/[a-z]+@[a-z]+/i` and `/[0-9]{{3}}-[0-9]{{4}}/g` match different text \
          and share no logic — a cluster spanning {FIXTURE_FILES:?} is the gh \
          #147 inflation mechanism reproduced on regex delimiters: {report:#}"

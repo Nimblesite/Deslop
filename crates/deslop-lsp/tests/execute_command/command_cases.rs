@@ -40,7 +40,7 @@ pub(super) fn assert_advertised_commands(init: &Value) -> Result<()> {
 }
 
 pub(super) async fn assert_open_report_command(
-    service: &mut Session,
+    service: &Session,
     socket: &mut ClientSocket,
 ) -> Result<()> {
     let (response, shows) =
@@ -54,7 +54,7 @@ pub(super) async fn assert_open_report_command(
 /// Executes the string-returning `command` in process, requiring it to open
 /// no document, and returns what it rendered.
 async fn rendered_in_process(
-    service: &mut Session,
+    service: &Session,
     socket: &mut ClientSocket,
     command: &str,
 ) -> Result<String> {
@@ -71,7 +71,7 @@ async fn rendered_in_process(
 }
 
 pub(super) async fn assert_render_html_report_command(
-    service: &mut Session,
+    service: &Session,
     socket: &mut ClientSocket,
 ) -> Result<()> {
     let html = rendered_in_process(service, socket, "deslop.lsp.renderHtmlReport").await?;
@@ -86,7 +86,7 @@ pub(super) async fn assert_render_html_report_command(
 /// worst-first `clusters` array, each cluster with a clone-type `bucket` and
 /// located `occurrences` — and the lean wire shape (no `schema_doc`).
 pub(super) async fn assert_report_json_command(
-    service: &mut Session,
+    service: &Session,
     socket: &mut ClientSocket,
 ) -> Result<()> {
     let json = rendered_in_process(service, socket, "deslop.lsp.reportJson").await?;
@@ -178,7 +178,7 @@ pub(super) fn assert_well_formed_report_html(html: &str) {
 }
 
 pub(super) async fn assert_open_cluster_command(
-    service: &mut Session,
+    service: &Session,
     socket: &mut ClientSocket,
 ) -> Result<()> {
     let (response, shows) = execute_in_process(
@@ -194,7 +194,7 @@ pub(super) async fn assert_open_cluster_command(
 }
 
 pub(super) async fn assert_toggle_incremental_command(
-    service: &mut Session,
+    service: &Session,
     socket: &mut ClientSocket,
 ) -> Result<()> {
     let (response, shows) = execute_in_process(
@@ -209,7 +209,7 @@ pub(super) async fn assert_toggle_incremental_command(
 }
 
 pub(super) async fn assert_pick_embedding_model_command(
-    service: &mut Session,
+    service: &Session,
     socket: &mut ClientSocket,
 ) -> Result<()> {
     let (response, shows) = execute_in_process(
@@ -229,7 +229,7 @@ pub(super) async fn assert_pick_embedding_model_command(
 /// Runs a `command` the server must refuse, proves it never contacted the
 /// client, and returns the error it answered with.
 async fn refused_command(
-    service: &mut Session,
+    service: &Session,
     socket: &mut ClientSocket,
     command: Value,
 ) -> Result<Error> {
@@ -242,7 +242,7 @@ async fn refused_command(
 }
 
 pub(super) async fn assert_open_cluster_invalid_id(
-    service: &mut Session,
+    service: &Session,
     socket: &mut ClientSocket,
 ) -> Result<()> {
     let error = refused_command(
@@ -262,7 +262,7 @@ pub(super) async fn assert_open_cluster_invalid_id(
 }
 
 pub(super) async fn assert_unknown_command(
-    service: &mut Session,
+    service: &Session,
     socket: &mut ClientSocket,
 ) -> Result<()> {
     let error = refused_command(
@@ -276,7 +276,7 @@ pub(super) async fn assert_unknown_command(
 }
 
 pub(super) async fn assert_refresh_report_command(
-    service: &mut Session,
+    service: &Session,
     socket: &mut ClientSocket,
 ) -> Result<()> {
     let (response, shows) =
@@ -296,7 +296,7 @@ pub(super) async fn assert_refresh_report_command(
 /// Without this the notification could be unwired entirely and every existing
 /// assertion would still pass, because an empty delta returns before it.
 pub(super) async fn assert_refresh_after_edit_notifies_report_changed(
-    service: &mut Session,
+    service: &Session,
     socket: &mut ClientSocket,
     workspace_root: &Path,
 ) -> Result<()> {
