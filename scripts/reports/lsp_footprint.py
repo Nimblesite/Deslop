@@ -40,18 +40,32 @@ APPEND_DART = "\nint footprintProbe{edit}() => {edit};\n"
 FOOTPRINT = re.compile(r"Physical footprint:\s+(\S+)")
 PEAK = re.compile(r"Physical footprint \(peak\):\s+(\S+)")
 LIVE = re.compile(r"All zones: \d+ nodes \((\d+) bytes\)")
-LEAKED = re.compile(r"^Process \d+: \d+ leaks? for (\d+) total leaked bytes\.$", re.MULTILINE)
+LEAK_COUNT = re.compile(r"^Process \d+: \d+ leaks? for \d+ total leaked bytes\.$", re.MULTILINE)
+LEAK_NODE = re.compile(r"^ +\d+ \([^)]*\) (ROOT LEAK: )?.*\[(\d+)\]", re.MULTILINE)
+# A hash table is held by one pointer to its control bytes. From 16,384 buckets
+# up, `leaks` does not follow that pointer and calls the live table leaked. Such
+# a table always takes more than 32 KiB, so only trees rooted in smaller blocks
+# are leaks for certain; a larger one that leaks shows as live malloc growth.
+MAX_CERTAIN_ROOT_BYTES = 32 * 1024
 LOGGED = re.compile(r"footprint_mib=(\d+)")
 GENERATOR = "scripts/reports/lsp_footprint.py"
+
+
+def certain_leaks(listing):
+    """Bytes in the leak trees of `listing` whose root is small enough to trust."""
+    total, trusted = 0, False
+    for root, size in LEAK_NODE.findall(listing):
+        trusted = int(size) <= MAX_CERTAIN_ROOT_BYTES if root else trusted
+        total += int(size) if trusted else 0
+    return total
 
 
 def leaked_bytes(pid):
     """Heap bytes of `pid` nothing points at any more, counted by macOS `leaks`."""
     result = subprocess.run(["leaks", str(pid)], capture_output=True, text=True)
-    found = LEAKED.search(result.stdout)
-    if not found:
+    if not LEAK_COUNT.search(result.stdout):
         raise RuntimeError(f"leaks gave no count for the server: {result.stderr.strip()}")
-    return int(found.group(1))
+    return certain_leaks(result.stdout)
 
 
 def sample(pid, label, log):
