@@ -83,11 +83,12 @@ fetch() {
   [ "${actual%% *}" = "$expected" ] || die "$name: checksum ${actual%% *}, expected $expected"
 }
 
-# Unpacks a GitHub release archive into a directory.
+# Unpacks a GitHub release archive into a folder of its own in WORK_DIR.
 fetch_release() {
-  local repo="$1" tag="$2" name="$3" into="$4"
-  fetch "$name" "https://github.com/$repo/releases/download/$tag/$name.tar.gz" "$into/$name.tar.gz"
-  tar -xzf "$into/$name.tar.gz" -C "$into"
+  local repo="$1" tag="$2" name="$3"
+  fetch "$name" "https://github.com/$repo/releases/download/$tag/$name.tar.gz" "$WORK_DIR/$name.tar.gz"
+  mkdir "$WORK_DIR/$name"
+  tar -xzf "$WORK_DIR/$name.tar.gz" -C "$WORK_DIR/$name"
 }
 
 apt_installed() {
@@ -118,9 +119,9 @@ install_typediagram() {
 
 install_llvm_cov() {
   [ "$(cargo llvm-cov --version 2>/dev/null || true)" = "cargo-llvm-cov $LLVM_COV_VERSION" ] && return
-  fetch_release taiki-e/cargo-llvm-cov "v$LLVM_COV_VERSION" "cargo-llvm-cov-$(host_triple)" "$WORK_DIR"
+  fetch_release taiki-e/cargo-llvm-cov "v$LLVM_COV_VERSION" "cargo-llvm-cov-$(host_triple)"
   mkdir -p "$CARGO_BIN"
-  mv "$WORK_DIR/cargo-llvm-cov" "$CARGO_BIN/"
+  mv "$WORK_DIR/cargo-llvm-cov-$(host_triple)"/cargo-llvm-cov* "$CARGO_BIN/"
 }
 
 install_kani() {
@@ -135,8 +136,8 @@ install_lean() {
   local toolchain elan="$HOME/.elan/bin/elan"
   toolchain="$(cat "$REPO_ROOT/proofs/lean-toolchain")"
   if [ ! -x "$elan" ]; then
-    fetch_release leanprover/elan "v$ELAN_VERSION" "elan-$(host_triple)" "$WORK_DIR"
-    "$WORK_DIR/elan-init" -y --no-modify-path --default-toolchain none
+    fetch_release leanprover/elan "v$ELAN_VERSION" "elan-$(host_triple)"
+    "$WORK_DIR/elan-$(host_triple)/elan-init" -y --no-modify-path --default-toolchain none
   fi
   "$elan" toolchain list | grep -qF "$toolchain" || "$elan" toolchain install "$toolchain"
 }
@@ -155,20 +156,19 @@ install_rust() {
   if ! command -v rustup >/dev/null; then
     fetch "rustup-$(host_triple)" "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$(host_triple)/rustup-init" "$WORK_DIR/rustup-init"
     chmod +x "$WORK_DIR/rustup-init"
-    "$WORK_DIR/rustup-init" -y --no-modify-path --profile minimal --default-toolchain none
+    "$WORK_DIR/rustup-init" -y --no-modify-path --profile minimal --default-toolchain "$channel"
   fi
   installed="$(rustup toolchain list)"
   case "$installed" in *"$channel-"*) ;; *) rustup toolchain install "$channel" --profile minimal ;; esac
 }
 
 install_toolchains() {
-  local java packages=(ca-certificates curl make xz-utils)
+  local java packages=(ca-certificates curl make xz-utils "${RUNNER_PACKAGES[@]}" "${HEADLESS_PACKAGES[@]}")
   is_linux || die "toolchains are installed on Linux only"
   java="$(java -version 2>&1 || true)"
   case "$java" in *"version \"$JAVA_VERSION"[.\"]*) ;; *) packages+=("openjdk-$JAVA_VERSION-jdk-headless") ;; esac
   apt_install "${packages[@]}"
-  install_node
-  install_rust
+  in_parallel install_node install_rust
 }
 
 # Runs installers side by side and fails when any of them fails.
