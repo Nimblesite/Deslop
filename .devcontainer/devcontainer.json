@@ -47,7 +47,7 @@
   "remoteEnv": {
     "GITHUB_TOKEN": "${localEnv:GITHUB_TOKEN}"
   },
-  "postCreateCommand": "sudo chown vscode: target proofs/.lake clients/vscode/node_modules clients/vscode/webview-ui/node_modules clients/vscode/.vscode-test site/node_modules && make setup",
+  "postCreateCommand": "sudo chown vscode: target proofs/.lake clients/vscode/node_modules clients/vscode/webview-ui/node_modules clients/vscode/.vscode-test site/node_modules && git config --global --add safe.directory ${containerWorkspaceFolder} && make setup",
   "customizations": {
     "vscode": {
       "extensions": [
