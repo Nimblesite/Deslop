@@ -11,7 +11,8 @@ use std::{collections::HashMap, hash::BuildHasher, num::NonZeroUsize};
 use deslop_index::{
     gate_math::{shingles, NEWLINE, SHINGLE_BYTES},
     recovery_index::{
-        extract_member_keys, GroupSummary, LeafKind, LeafSummary, MemberKeys, MemberSummary,
+        extract_member_keys, extract_member_keys_incremental, GroupSummary, LeafKind, LeafSummary,
+        MemberKeys, MemberSummary,
     },
 };
 
@@ -50,10 +51,10 @@ struct OwnedMember {
     carried_shingles: Vec<u64>,
 }
 
-/// Resolves every member in `members`, extracts its sound [`MemberKeys`], and
-/// drops all intermediate frontiers before returning. When `parallel` is true,
-/// shards across the Step 1 pool; when false, runs inline.
-pub(crate) fn extract_recovery_keys<S: BuildHasher + Sync, L: BuildHasher + Sync>(
+/// Resolves every member in `members`, builds the group summary, extracts its
+/// sound [`MemberKeys`], and drops all intermediate frontiers before returning.
+/// When `parallel` is true, shards across the Step 1 pool; when false, runs inline.
+pub(crate) fn extract_recovery_keys_with_summary<S: BuildHasher + Sync, L: BuildHasher + Sync>(
     members: &[usize],
     fingerprints: &[Fingerprint],
     trees: &dyn TreeSource,
@@ -61,12 +62,47 @@ pub(crate) fn extract_recovery_keys<S: BuildHasher + Sync, L: BuildHasher + Sync
     languages: &HashMap<FileId, &'static str, L>,
     floor: f64,
     parallel: bool,
-) -> Result<Vec<MemberKeys>, crate::CoreError> {
+) -> Result<(GroupSummary, Vec<MemberKeys>), crate::CoreError> {
     let owned = resolve_all_members(members, fingerprints, trees, sources, languages, parallel)?;
     let summaries: Vec<MemberSummary<'_>> =
         owned.iter().map(|item| to_summary(item, sources)).collect();
     let group = GroupSummary::build(&summaries);
-    extract_all_keys(&summaries, &group, floor, parallel)
+    let keys = extract_all_keys(&summaries, &group, floor, parallel)?;
+    Ok((group, keys))
+}
+
+/// Resolves only `unsettled` members against a cached [`GroupSummary`],
+/// returning `None` if any member violates the summary's invariants so the
+/// caller falls back to a full group walk
+/// ([PIPELINE-INCREMENTAL-ANALYSIS-RECOVERY]).
+pub(crate) fn extract_incremental_recovery_keys<S: BuildHasher, L: BuildHasher>(
+    unsettled: &[usize],
+    group: &GroupSummary,
+    fingerprints: &[Fingerprint],
+    trees: &dyn TreeSource,
+    sources: &HashMap<FileId, Vec<u8>, S>,
+    languages: &HashMap<FileId, &'static str, L>,
+    floor: f64,
+) -> Option<Vec<(usize, MemberKeys)>> {
+    let owned: Vec<OwnedMember> = unsettled
+        .iter()
+        .map(|&idx| resolve_owned_member(idx, fingerprints, trees, sources, languages))
+        .collect();
+    let summaries: Vec<MemberSummary<'_>> =
+        owned.iter().map(|item| to_summary(item, sources)).collect();
+    if !summaries
+        .iter()
+        .all(|summary| group.compatible_with(summary))
+    {
+        return None;
+    }
+    let keys = unsettled
+        .iter()
+        .copied()
+        .zip(&summaries)
+        .map(|(fp, summary)| (fp, extract_member_keys_incremental(summary, group, floor)))
+        .collect();
+    Some(keys)
 }
 
 /// Resolves every member in `members`, optionally sharding across the Step 1 pool.

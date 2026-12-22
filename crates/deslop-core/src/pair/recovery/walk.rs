@@ -11,11 +11,27 @@ use crate::{
     pair::{CandidatePair, FusedCluster},
 };
 
-/// The same-hash groups of a family that could still hold a pair.
-pub(super) fn recovery_hash_groups(
+/// The same-hash groups of a family that could still hold a pair, each paired
+/// with its shared 32-byte AST hash.
+pub(super) fn recovery_hash_groups_with_hash(
     family: &FusedCluster,
     fingerprints: &[Fingerprint],
-) -> Vec<Vec<usize>> {
+) -> Vec<([u8; 32], Vec<usize>)> {
+    if let Some((first, rest)) = family.members.split_first() {
+        if let Some(first_fp) = fingerprints.get(*first) {
+            let shared = first_fp.hash;
+            if rest
+                .iter()
+                .all(|&member| fingerprints.get(member).is_some_and(|fp| fp.hash == shared))
+            {
+                return if family.members.len() >= PAIR_ENDPOINTS {
+                    vec![(shared, family.members.clone())]
+                } else {
+                    Vec::new()
+                };
+            }
+        }
+    }
     let mut by_hash: BTreeMap<[u8; 32], Vec<usize>> = BTreeMap::new();
     for &member in &family.members {
         if let Some(fingerprint) = fingerprints.get(member) {
@@ -25,8 +41,8 @@ pub(super) fn recovery_hash_groups(
         }
     }
     by_hash
-        .into_values()
-        .filter(|members| members.len() >= PAIR_ENDPOINTS)
+        .into_iter()
+        .filter(|(_, members)| members.len() >= PAIR_ENDPOINTS)
         .collect()
 }
 
@@ -69,6 +85,124 @@ pub(super) fn connected_hash_pairs(
         join_components(&mut components, &joined, member);
     }
     pairs
+}
+
+/// Incremental twin of [`connected_hash_pairs`] for small groups: seeds
+/// `components` from `settled_pairs` and probes only `unsettled` members
+/// against every component they do not already belong to.
+pub(super) fn connected_hash_pairs_incremental(
+    members: &[usize],
+    mut settled_pairs: Vec<CandidatePair>,
+    unsettled: &[usize],
+    weld: &mut dyn CopyWeld,
+    existing: &[CandidatePair],
+    probed: &Probed,
+) -> Vec<CandidatePair> {
+    if unsettled.is_empty() {
+        return settled_pairs;
+    }
+    let mut components = seed_small_components(members, &settled_pairs, unsettled);
+    for &member in unsettled {
+        let own = components.iter().position(|comp| comp.contains(&member));
+        let mut joined = Vec::new();
+        for (index, component) in components.iter().enumerate() {
+            if Some(index) == own {
+                continue;
+            }
+            if let Some(pair) = first_weld_ordered(component, member, weld, existing, probed) {
+                settled_pairs.push(pair);
+                joined.push(index);
+            }
+        }
+        merge_incremental_components(&mut components, own, &joined, member);
+    }
+    settled_pairs
+}
+
+/// Like [`first_weld`] when `member` may sort before `other`, ordering pair
+/// endpoints as `(min, max)`.
+fn first_weld_ordered(
+    component: &[usize],
+    member: usize,
+    weld: &mut dyn CopyWeld,
+    existing: &[CandidatePair],
+    probed: &Probed,
+) -> Option<CandidatePair> {
+    component.iter().copied().find_map(|other| {
+        let (lo, hi) = (other.min(member), other.max(member));
+        if candidate_exists(existing, lo, hi) {
+            return None;
+        }
+        probed.count();
+        weld.weld(lo, hi)
+    })
+}
+
+/// Builds connected components of `(members, settled_pairs)` for all settled
+/// members (including split-component members) before incremental probing.
+fn seed_small_components(
+    members: &[usize],
+    settled_pairs: &[CandidatePair],
+    unsettled: &[usize],
+) -> Vec<Vec<usize>> {
+    let mut dsu = deslop_index::DisjointSets::new(members.len());
+    let mut has_settled_edge = vec![false; members.len()];
+    for pair in settled_pairs {
+        if let (Ok(left), Ok(right)) = (
+            members.binary_search(&pair.left),
+            members.binary_search(&pair.right),
+        ) {
+            let _merged = dsu.union(left, right);
+            if let Some(slot) = has_settled_edge.get_mut(left) {
+                *slot = true;
+            }
+            if let Some(slot) = has_settled_edge.get_mut(right) {
+                *slot = true;
+            }
+        }
+    }
+    let mut by_root: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for (pos, &member) in members.iter().enumerate() {
+        let in_unsettled = unsettled.binary_search(&member).is_ok();
+        let has_edge = has_settled_edge.get(pos).copied().unwrap_or(false);
+        if !in_unsettled || has_edge {
+            by_root.entry(dsu.find(pos)).or_default().push(member);
+        }
+    }
+    by_root.into_values().collect()
+}
+
+/// Merges `member` (and `own` component if already seeded) with `joined`.
+fn merge_incremental_components(
+    components: &mut Vec<Vec<usize>>,
+    own: Option<usize>,
+    joined: &[usize],
+    member: usize,
+) {
+    let Some(own_idx) = own else {
+        join_components(components, joined, member);
+        return;
+    };
+    if joined.is_empty() {
+        return;
+    }
+    let mut all = Vec::with_capacity(joined.len().saturating_add(1));
+    all.push(own_idx);
+    all.extend_from_slice(joined);
+    all.sort_unstable();
+    let Some((&first, rest)) = all.split_first() else {
+        return;
+    };
+    let mut merged = Vec::new();
+    for &idx in rest.iter().rev() {
+        if idx < components.len() {
+            merged.append(&mut components.remove(idx));
+        }
+    }
+    if let Some(target) = components.get_mut(first) {
+        target.append(&mut merged);
+        target.sort_unstable();
+    }
 }
 
 /// Whether `left` and `right` are already a candidate (`existing` is sorted).
@@ -114,8 +248,8 @@ pub(super) fn recovery_workload(
     families
         .iter()
         .filter(|family| has_missing_pair(family))
-        .flat_map(|family| recovery_hash_groups(family, fingerprints))
-        .fold((0, 0, 0), |(groups, pairs, largest), members| {
+        .flat_map(|family| recovery_hash_groups_with_hash(family, fingerprints))
+        .fold((0, 0, 0), |(groups, pairs, largest), (_, members)| {
             let count = members.len();
             let comparisons = count.saturating_mul(count.saturating_sub(1)) / PAIR_ENDPOINTS;
             (

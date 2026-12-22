@@ -31,7 +31,10 @@ pub(crate) use echo::ExactClones;
 
 /// [FUSED-CANDIDATE-BUCKET-RECOVERY] The copy pairs a bucket's star hides.
 mod recovery;
-pub(crate) use recovery::{recover_copy_pairs_reusing, GatedCopyWeld, Recovery};
+pub(crate) use recovery::{
+    recover_copy_pairs_reusing, CarriedRecoveryGroup, GatedCopyWeld, RecordedHashGroup, Recovery,
+    RecoveryCache, MAX_SESSION_INDEX_BYTES, PARALLEL_GROUP_MEMBERS,
+};
 
 /// Rescue-eligibility, token-carried, and size-coherence predicates.
 mod gates;

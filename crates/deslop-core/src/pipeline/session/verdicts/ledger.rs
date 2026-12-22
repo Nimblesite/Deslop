@@ -3,7 +3,11 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::{cluster::Folded, pair::CandidatePair, state::FileId};
+use crate::{
+    cluster::Folded,
+    pair::{CarriedRecoveryGroup, PARALLEL_GROUP_MEMBERS},
+    state::FileId,
+};
 
 /// Whether each `(file, start, end)` range is a run of whole authored
 /// functions.
@@ -25,8 +29,8 @@ pub(in crate::pipeline::session) struct Verdicts {
     pub(super) recovered: Vec<(usize, usize)>,
     /// Every fused cluster's fold, by side and members.
     pub(super) folds: HashMap<(bool, Vec<usize>), Folded>,
-    /// Each incomplete shape family's recovered pairs, by members.
-    pub(super) recovery: HashMap<Vec<usize>, Vec<CandidatePair>>,
+    /// Each incomplete same-hash group's carried recovery state, keyed by AST hash.
+    pub(super) recovery: HashMap<[u8; 32], Vec<CarriedRecoveryGroup>>,
     /// Shape families the informational split skipped, by members.
     pub(super) skipped: HashSet<Vec<usize>>,
     /// Function-run answers read off each file's tree.
@@ -49,11 +53,7 @@ impl Verdicts {
                 .into_iter()
                 .filter_map(|(key, folded)| remap_fold(key, folded, remap))
                 .collect(),
-            recovery: self
-                .recovery
-                .into_iter()
-                .filter_map(|(members, pairs)| remap_recovery(members, pairs, remap))
-                .collect(),
+            recovery: remap_recovery_map(self.recovery, remap),
             skipped: self
                 .skipped
                 .into_iter()
@@ -119,24 +119,75 @@ fn remap_fold(
     Some(((clones, members), folded))
 }
 
-/// One family's recovered pairs re-indexed by `remap`, or `None` when any
-/// index is rejected.
-fn remap_recovery(
-    members: Vec<usize>,
-    pairs: Vec<CandidatePair>,
+/// Re-indexes every carried hash group by `remap`, retaining surviving members
+/// and pairs, recording settled endpoints incident to removed vertices, and
+/// dropping compact posting indices when a group shrinks below
+/// [`PARALLEL_GROUP_MEMBERS`] ([LIVE-SCHEDULER-HEAP-STEADY]).
+fn remap_recovery_map(
+    recovery: HashMap<[u8; 32], Vec<CarriedRecoveryGroup>>,
     remap: &dyn Fn(usize) -> Option<usize>,
-) -> Option<(Vec<usize>, Vec<CandidatePair>)> {
-    let members = members
+) -> HashMap<[u8; 32], Vec<CarriedRecoveryGroup>> {
+    let mut out = HashMap::with_capacity(recovery.len());
+    for (hash, groups) in recovery {
+        let kept: Vec<CarriedRecoveryGroup> = groups
+            .into_iter()
+            .filter_map(|group| remap_recovery_group(group, remap))
+            .collect();
+        if !kept.is_empty() {
+            let _prev = out.insert(hash, kept);
+        }
+    }
+    out.shrink_to_fit();
+    out
+}
+
+/// Re-indexes one carried hash group by `remap`, returning `None` if fewer than
+/// two members survive.
+fn remap_recovery_group(
+    group: CarriedRecoveryGroup,
+    remap: &dyn Fn(usize) -> Option<usize>,
+) -> Option<CarriedRecoveryGroup> {
+    let prev_len = group.members.len();
+    let mut members: Vec<usize> = group.members.into_iter().filter_map(remap).collect();
+    if members.len() < 2 {
+        return None;
+    }
+    let had_removals = group.had_removals || members.len() < prev_len;
+    members.sort_unstable();
+    members.shrink_to_fit();
+    let mut removed_incident: Vec<usize> = group
+        .removed_incident
         .into_iter()
-        .map(remap)
-        .collect::<Option<Vec<usize>>>()?;
-    let pairs = pairs
-        .into_iter()
-        .map(|mut pair| {
-            pair.left = remap(pair.left)?;
-            pair.right = remap(pair.right)?;
-            Some(pair)
-        })
-        .collect::<Option<Vec<CandidatePair>>>()?;
-    Some((members, pairs))
+        .filter_map(remap)
+        .collect();
+    let mut pairs = Vec::with_capacity(group.pairs.len());
+    for mut pair in group.pairs {
+        match (remap(pair.left), remap(pair.right)) {
+            (Some(left), Some(right)) => {
+                pair.left = left.min(right);
+                pair.right = left.max(right);
+                pairs.push(pair);
+            }
+            (Some(kept), None) | (None, Some(kept)) => removed_incident.push(kept),
+            (None, None) => {}
+        }
+    }
+    pairs.shrink_to_fit();
+    removed_incident.sort_unstable();
+    removed_incident.dedup();
+    removed_incident.shrink_to_fit();
+    let index = if members.len() >= PARALLEL_GROUP_MEMBERS {
+        group
+            .index
+            .and_then(|idx| idx.remapped(remap).map(Box::new))
+    } else {
+        None
+    };
+    Some(CarriedRecoveryGroup {
+        members,
+        had_removals,
+        pairs,
+        removed_incident,
+        index,
+    })
 }

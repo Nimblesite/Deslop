@@ -6,29 +6,38 @@
 //! the content gate drops its edges and the copies fall apart. Recovery
 //! walks each incomplete shape family's same-hash members for connectivity,
 //! indexing large groups (`>= PARALLEL_GROUP_MEMBERS`) under sound witness
-//! keys ([FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND]) while letting the
-//! content gate itself decide every edge.
+//! keys ([FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND]) and reusing settled
+//! edges and compact posting indices across live edits
+//! ([PIPELINE-INCREMENTAL-ANALYSIS-RECOVERY]).
 
 use std::{
     hash::BuildHasher,
     num::NonZeroUsize,
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Mutex,
+    },
 };
 
-use deslop_index::recovery_index::{walk_indexed_group, IndexedWalkOutcome};
+use deslop_index::recovery_index::{walk_indexed_group, CompactRecoveryIndex, IndexedWalkOutcome};
 
 use super::{
     candidates::STRUCTURAL_COPY_EVIDENCE, CandidatePair, CopyProbe, FusedCluster, PairGate,
     EMBEDDING_SUPPORT_FLOOR,
 };
 use crate::{
-    buckets::CONTENT_SUPPORT_FLOOR, content::recovery_keys::extract_recovery_keys,
+    buckets::CONTENT_SUPPORT_FLOOR,
+    content::recovery_keys::{
+        extract_incremental_recovery_keys, extract_recovery_keys_with_summary,
+    },
     fingerprint::Fingerprint,
 };
 
 #[cfg(test)]
 #[path = "recovery/differential_tests.rs"]
 mod differential_tests;
+#[path = "recovery/incremental.rs"]
+mod incremental;
 #[path = "recovery/large.rs"]
 mod large;
 #[cfg(test)]
@@ -37,13 +46,18 @@ mod tests;
 #[path = "recovery/walk.rs"]
 mod walk;
 
-use self::large::walk_large_families;
-
+#[cfg(test)]
+use self::incremental::NoRecoveryCache;
+pub(crate) use self::incremental::{CarriedRecoveryGroup, RecordedHashGroup, RecoveryCache};
 #[cfg(test)]
 use self::walk::recovery_workload;
-use self::walk::{
-    candidate_exists, connected_hash_pairs, has_missing_pair, log_recovery_workload,
-    recovery_hash_groups,
+use self::{
+    incremental::{plan_group, GroupPlan},
+    large::{run_large_group_tasks, PendingGroup},
+    walk::{
+        candidate_exists, connected_hash_pairs, connected_hash_pairs_incremental, has_missing_pair,
+        log_recovery_workload, recovery_hash_groups_with_hash,
+    },
 };
 
 // [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND] Recovery pairs always need
@@ -53,18 +67,23 @@ const _: () = assert!(STRUCTURAL_COPY_EVIDENCE.1 < EMBEDDING_SUPPORT_FLOOR);
 /// A connected pair already has its only edge; larger complete components
 /// likewise have no missing relation for copy recovery to discover.
 const MIN_RECOVERY_MEMBERS: usize = 3;
-/// Fewest incomplete families per worker worth sharding recovery for
+/// Fewest pending small groups per worker worth sharding recovery for
 /// ([`crate::shard::worker_count`]).
-const RECOVERY_SHARD_MIN_FAMILIES: NonZeroUsize = crate::shard::floor(64);
-/// Incomplete families per claimed chunk: one family of thousands of
-/// same-hash members must not hold the stage open on one worker.
-const RECOVERY_CHUNK_FAMILIES: usize = 8;
+const RECOVERY_SHARD_MIN_GROUPS: NonZeroUsize = crate::shard::floor(64);
+/// Pending small groups per claimed chunk.
+const RECOVERY_CHUNK_GROUPS: usize = 8;
 /// A pair connects two distinct member indices.
 const PAIR_ENDPOINTS: usize = 2;
 /// Members of one hash group from which recovery builds the witness-tied
 /// index in parallel on the persistent pool before walking candidates
 /// ([FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND]).
-const PARALLEL_GROUP_MEMBERS: usize = 256;
+pub(crate) const PARALLEL_GROUP_MEMBERS: usize = 256;
+/// Maximum heap bytes one cached [`CompactRecoveryIndex`] may occupy
+/// ([LIVE-SCHEDULER-HEAP-STEADY]).
+const MAX_GROUP_INDEX_BYTES: usize = 4 * 1024 * 1024;
+/// Maximum total heap bytes all cached [`CompactRecoveryIndex`] entries may
+/// retain across a live session ([LIVE-SCHEDULER-HEAP-STEADY]).
+pub(crate) const MAX_SESSION_INDEX_BYTES: usize = 32 * 1024 * 1024;
 
 /// Counts the welds asked for, across every worker.
 #[derive(Default)]
@@ -87,6 +106,13 @@ impl Probed {
     }
 }
 
+/// Output of [`CopyWeld::walk_indexed`]: emitted pairs, probe count, and
+/// optional compact posting index for live-session reuse.
+pub(crate) type IndexedWalkResult = (
+    IndexedWalkOutcome<CandidatePair>,
+    Option<Box<CompactRecoveryIndex>>,
+);
+
 /// Decides whether two Merkle-equal members weld, and builds the
 /// candidate they weld through when they do.
 pub(crate) trait CopyWeld {
@@ -94,15 +120,27 @@ pub(crate) trait CopyWeld {
     fn weld(&mut self, left: usize, right: usize) -> Option<CandidatePair>;
 
     /// Walks one large hash group through [`walk_indexed_group`] with sound
-    /// witness keys ([FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND]). Required
-    /// for every `CopyWeld` so large groups never fall back to pairwise probing
-    /// ([DECISION-PAIRWISE-BOUND]).
+    /// witness keys ([FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND]).
     fn walk_indexed(
         &mut self,
         members: &[usize],
         parallel_extract: bool,
         existing: &[CandidatePair],
-    ) -> Result<IndexedWalkOutcome<CandidatePair>, crate::CoreError>;
+        keep_index: bool,
+    ) -> Result<IndexedWalkResult, crate::CoreError>;
+
+    /// Probes only `unsettled` members against a cached [`CompactRecoveryIndex`],
+    /// returning `None` when any unsettled member invalidates the cached summary.
+    fn walk_incremental(
+        &mut self,
+        _members: &[usize],
+        _settled_pairs: &[CandidatePair],
+        _unsettled: &[usize],
+        _index: &mut CompactRecoveryIndex,
+        _existing: &[CandidatePair],
+    ) -> Option<IndexedWalkOutcome<CandidatePair>> {
+        None
+    }
 }
 
 /// The scan's weld: the pair is built through the discovery guards and
@@ -143,9 +181,10 @@ impl<S: BuildHasher, L: BuildHasher + Sync> CopyWeld for GatedCopyWeld<'_, S, L>
         members: &[usize],
         parallel_extract: bool,
         existing: &[CandidatePair],
-    ) -> Result<IndexedWalkOutcome<CandidatePair>, crate::CoreError> {
+        keep_index: bool,
+    ) -> Result<IndexedWalkResult, crate::CoreError> {
         let shared = self.gate.shared();
-        let keys = extract_recovery_keys(
+        let (summary, keys) = extract_recovery_keys_with_summary(
             members,
             self.fingerprints,
             shared.tree_index(),
@@ -154,15 +193,67 @@ impl<S: BuildHasher, L: BuildHasher + Sync> CopyWeld for GatedCopyWeld<'_, S, L>
             CONTENT_SUPPORT_FLOOR,
             parallel_extract,
         )?;
-        Ok(walk_indexed_group(
+        let outcome = walk_indexed_group(
             &keys,
             |left_pos, right_pos| group_edge_exists(members, left_pos, right_pos, existing),
             |left_pos, right_pos| {
                 let (&left, &right) = members.get(left_pos).zip(members.get(right_pos))?;
                 self.weld(left, right)
             },
+        );
+        let compact = keep_index
+            .then(|| {
+                CompactRecoveryIndex::from_group(members, summary, &keys, MAX_GROUP_INDEX_BYTES)
+                    .map(Box::new)
+            })
+            .flatten();
+        Ok((outcome, compact))
+    }
+
+    fn walk_incremental(
+        &mut self,
+        members: &[usize],
+        settled_pairs: &[CandidatePair],
+        unsettled: &[usize],
+        index: &mut CompactRecoveryIndex,
+        existing: &[CandidatePair],
+    ) -> Option<IndexedWalkOutcome<CandidatePair>> {
+        let shared = self.gate.shared();
+        let unsettled_keys = extract_incremental_recovery_keys(
+            unsettled,
+            index.summary(),
+            self.fingerprints,
+            shared.tree_index(),
+            shared.sources(),
+            shared.languages(),
+            CONTENT_SUPPORT_FLOOR,
+        )?;
+        let settled_edges: Vec<(usize, usize)> = settled_pairs
+            .iter()
+            .map(|pair| (pair.left, pair.right))
+            .collect();
+        Some(index.probe_and_insert(
+            members,
+            &settled_edges,
+            &unsettled_keys,
+            |left, right| candidate_exists(existing, left, right),
+            |left, right| self.weld(left, right),
         ))
     }
+}
+
+/// Test helper walking one large hash group through `CopyWeld::walk_indexed`.
+#[cfg(test)]
+pub(super) fn indexed_group_pairs<W: CopyWeld>(
+    members: &[usize],
+    weld: &mut W,
+    parallel_extract: bool,
+    existing: &[CandidatePair],
+    probed: &Probed,
+) -> Result<Vec<CandidatePair>, crate::CoreError> {
+    let (outcome, _index) = weld.walk_indexed(members, parallel_extract, existing, false)?;
+    probed.add(outcome.probed);
+    Ok(outcome.pairs)
 }
 
 /// Checks whether `(members[left_pos], members[right_pos])` is already in `existing`.
@@ -178,206 +269,220 @@ pub(super) fn group_edge_exists(
         .is_some_and(|(&left, &right)| candidate_exists(existing, left, right))
 }
 
-/// [PIPELINE-INCREMENTAL-ANALYSIS-RECOVERY] A family's recovered pairs
-/// from an earlier render, when they still hold.
-pub(crate) type RecoveryReuse<'a> =
-    &'a (dyn Fn(&FusedCluster) -> Option<Vec<CandidatePair>> + Sync);
-
-/// What one recovery pass did: each incomplete family's recovered pairs,
-/// by family index, in the order they joined `pairs`, and how many
-/// families it walked rather than reused.
+/// What one recovery pass did: every incomplete hash group's recorded outcome
+/// for the next live pass, and how many families needed probing.
 pub(crate) struct Recovery {
-    /// Recovered pairs per incomplete family.
-    pub(crate) by_family: Vec<(usize, Vec<CandidatePair>)>,
-    /// Families walked in this pass.
+    /// Recovered pairs and optional compact index per incomplete hash group.
+    pub(crate) by_hash_group: Vec<RecordedHashGroup>,
+    /// Families walked (at least one hash group not reused verbatim) in this pass.
     pub(crate) walked: usize,
 }
 
-/// Adds to `pairs` every same-hash pair the weld joins inside an
-/// incomplete shape family; `open` yields one weld per worker.
+/// Adds to `pairs` every same-hash pair the weld joins inside an incomplete
+/// shape family, reusing settled hash groups and compact indices from `cache`.
 pub(crate) fn recover_copy_pairs_reusing<W: CopyWeld + Send>(
     pairs: &mut Vec<CandidatePair>,
     families: &[FusedCluster],
     fingerprints: &[Fingerprint],
     open: &(impl Fn() -> W + Sync),
-    reuse: RecoveryReuse<'_>,
+    cache: &mut dyn RecoveryCache,
 ) -> Result<Recovery, crate::CoreError> {
-    log_recovery_workload(families, fingerprints);
+    if !cache.has_carried() {
+        log_recovery_workload(families, fingerprints);
+    }
     pairs.sort_unstable_by_key(|pair| (pair.left, pair.right));
     let probed = Probed::default();
-    let walks = recovered_pairs(families, fingerprints, open, pairs, &probed, reuse)?;
-    let walked = walks.iter().filter(|walk| walk.walked).count();
-    let by_family: Vec<(usize, Vec<CandidatePair>)> = walks
-        .into_iter()
-        .map(|walk| (walk.family, walk.pairs))
-        .collect();
-    let recovered: usize = by_family.iter().map(|(_, pairs)| pairs.len()).sum();
+    let keep_indexes = cache.keep_indexes();
+    let planned = plan_all_groups(families, fingerprints, cache);
+    let mut results = planned.reused;
+    for (slot, group) in run_small_group_tasks(planned.small, open, pairs, &probed)? {
+        store_slot(&mut results, slot, group);
+    }
+    for (slot, group) in run_large_group_tasks(planned.large, open, pairs, &probed, keep_indexes)? {
+        store_slot(&mut results, slot, group);
+    }
+    let by_hash_group: Vec<RecordedHashGroup> = results.into_iter().flatten().collect();
+    let recovered: usize = by_hash_group.iter().map(|group| group.pairs.len()).sum();
+    let index_bytes: usize = by_hash_group
+        .iter()
+        .filter_map(|group| group.index.as_deref().map(CompactRecoveryIndex::heap_bytes))
+        .sum();
+    let walked = planned.walked_families;
     tracing::info!(
         recovered,
         walked,
         probed = probed.total(),
+        index_kib = index_bytes / 1024,
         "copy edges recovered"
     );
     // Exact room: doubling the carried pair list here would borrow it twice
     // over at the pass's peak ([LIVE-SCHEDULER-HEAP-PASS-PEAK]).
     pairs.reserve_exact(recovered);
     pairs.extend(
-        by_family
+        by_hash_group
             .iter()
-            .flat_map(|(_, pairs)| pairs.iter().copied()),
+            .flat_map(|group| group.pairs.iter().copied()),
     );
-    Ok(Recovery { by_family, walked })
+    Ok(Recovery {
+        by_hash_group,
+        walked,
+    })
 }
 
-/// A shape family with its index.
-pub(super) type IndexedFamily<'a> = (usize, &'a FusedCluster);
-
-/// One incomplete family's recovered pairs, and whether they were walked.
-pub(super) struct FamilyWalk {
-    /// Index of the family.
-    pub(super) family: usize,
-    /// Its recovered pairs.
-    pub(super) pairs: Vec<CandidatePair>,
-    /// Whether this pass walked it rather than reusing its pairs.
-    pub(super) walked: bool,
+/// Output of the single-threaded planning pass over all incomplete families.
+struct PlannedGroups {
+    /// Output slots pre-populated with exact-reused hash groups.
+    reused: Vec<Option<RecordedHashGroup>>,
+    /// Pending small-group tasks (`< PARALLEL_GROUP_MEMBERS`).
+    small: Vec<PendingGroup>,
+    /// Pending large-group tasks (`>= PARALLEL_GROUP_MEMBERS`).
+    large: Vec<PendingGroup>,
+    /// Families with at least one non-reused hash group.
+    walked_families: usize,
 }
 
-/// The welded pairs of every incomplete family. Small-group families shard on
-/// the persistent pool; families holding a large group (`>= PARALLEL_GROUP_MEMBERS`)
-/// shard independent large groups in parallel on the pool when `>= 2` exist, or
-/// parallelize key extraction inside a single large group ([PIPELINE-DETERMINISM]).
-fn recovered_pairs<W: CopyWeld + Send>(
+/// Plans every hash group across all incomplete families on the main thread so
+/// carried indices move into workers with zero cloning.
+fn plan_all_groups(
     families: &[FusedCluster],
     fingerprints: &[Fingerprint],
-    open: &(impl Fn() -> W + Sync),
-    existing: &[CandidatePair],
-    probed: &Probed,
-    reuse: RecoveryReuse<'_>,
-) -> Result<Vec<FamilyWalk>, crate::CoreError> {
-    let (large, small): (Vec<IndexedFamily<'_>>, Vec<IndexedFamily<'_>>) = families
-        .iter()
-        .enumerate()
-        .filter(|(_, family)| has_missing_pair(family))
-        .partition(|(_, family)| has_large_group(family, fingerprints));
-    let small_walks = walk_small_families(&small, fingerprints, open, existing, probed, reuse)?;
-    let large_walks = walk_large_families(&large, fingerprints, open, existing, probed, reuse)?;
-    Ok(small_walks.into_iter().chain(large_walks).collect())
-}
-
-/// Deals families whose groups are all `< PARALLEL_GROUP_MEMBERS` across the pool.
-fn walk_small_families<W: CopyWeld + Send>(
-    small: &[IndexedFamily<'_>],
-    fingerprints: &[Fingerprint],
-    open: &(impl Fn() -> W + Sync),
-    existing: &[CandidatePair],
-    probed: &Probed,
-    reuse: RecoveryReuse<'_>,
-) -> Result<Vec<FamilyWalk>, crate::CoreError> {
-    let workers = crate::shard::worker_count(small.len(), RECOVERY_SHARD_MIN_FAMILIES);
-    let (chunks, _welds) = crate::shard::map_chunks(
-        small.chunks(RECOVERY_CHUNK_FAMILIES),
-        workers,
-        open,
-        |weld, chunk: &[IndexedFamily<'_>]| {
-            chunk
-                .iter()
-                .map(|&(index, family)| {
-                    walk_or_reuse(index, family, reuse, || {
-                        Ok(family_pairs(family, fingerprints, weld, existing, probed))
-                    })
-                })
-                .collect::<Result<Vec<FamilyWalk>, crate::CoreError>>()
-        },
-    )?;
-    chunks
-        .into_iter()
-        .collect::<Result<Vec<_>, _>>()
-        .map(|lists| lists.into_iter().flatten().collect())
-}
-
-/// `family`'s reused pairs, or its pairs walked by `walk`.
-fn walk_or_reuse(
-    family: usize,
-    members: &FusedCluster,
-    reuse: RecoveryReuse<'_>,
-    walk: impl FnOnce() -> Result<Vec<CandidatePair>, crate::CoreError>,
-) -> Result<FamilyWalk, crate::CoreError> {
-    match reuse(members) {
-        Some(pairs) => Ok(FamilyWalk {
-            family,
-            pairs,
-            walked: false,
-        }),
-        None => Ok(FamilyWalk {
-            family,
-            pairs: walk()?,
-            walked: true,
-        }),
+    cache: &mut dyn RecoveryCache,
+) -> PlannedGroups {
+    let mut reused = Vec::new();
+    let mut small = Vec::new();
+    let mut large = Vec::new();
+    let mut walked_families = 0_usize;
+    for family in families.iter().filter(|family| has_missing_pair(family)) {
+        let mut family_walked = false;
+        for (hash, members) in recovery_hash_groups_with_hash(family, fingerprints) {
+            let slot = reused.len();
+            reused.push(None);
+            let is_large = members.len() >= PARALLEL_GROUP_MEMBERS;
+            let carried = cache.take_group(hash, &members);
+            let plan = plan_group(&members, carried, is_large, &|idx| cache.is_settled(idx));
+            match plan {
+                GroupPlan::ExactReuse { pairs, index } => {
+                    store_slot(
+                        &mut reused,
+                        slot,
+                        RecordedHashGroup {
+                            hash,
+                            members,
+                            pairs,
+                            index,
+                        },
+                    );
+                }
+                GroupPlan::Incremental(inc) if inc.unsettled.is_empty() => {
+                    store_slot(
+                        &mut reused,
+                        slot,
+                        RecordedHashGroup {
+                            hash,
+                            members,
+                            pairs: inc.settled_pairs,
+                            index: inc.index,
+                        },
+                    );
+                }
+                other => {
+                    family_walked = true;
+                    let task = PendingGroup {
+                        slot,
+                        hash,
+                        members,
+                        plan: other,
+                    };
+                    if is_large {
+                        large.push(task);
+                    } else {
+                        small.push(task);
+                    }
+                }
+            }
+        }
+        if family_walked {
+            walked_families = walked_families.saturating_add(1);
+        }
+    }
+    PlannedGroups {
+        reused,
+        small,
+        large,
+        walked_families,
     }
 }
 
-/// Whether any hash group of `family` uses the indexed recovery path.
-fn has_large_group(family: &FusedCluster, fingerprints: &[Fingerprint]) -> bool {
-    recovery_hash_groups(family, fingerprints)
-        .iter()
-        .any(|members| members.len() >= PARALLEL_GROUP_MEMBERS)
+/// Stores `group` into `results[slot]`.
+fn store_slot(results: &mut [Option<RecordedHashGroup>], slot: usize, group: RecordedHashGroup) {
+    if let Some(entry) = results.get_mut(slot) {
+        *entry = Some(group);
+    }
 }
 
-/// Walks one large hash group via witness-tied index keys (`walk_indexed_group`)
-/// with no quadratic fallback ([DECISION-PAIRWISE-BOUND]).
-pub(super) fn indexed_group_pairs<W: CopyWeld>(
-    members: &[usize],
-    weld: &mut W,
-    parallel_extract: bool,
-    existing: &[CandidatePair],
-    probed: &Probed,
-) -> Result<Vec<CandidatePair>, crate::CoreError> {
-    let outcome = weld.walk_indexed(members, parallel_extract, existing)?;
-    probed.add(outcome.probed);
-    tracing::debug!(
-        members = members.len(),
-        probed = outcome.probed,
-        recovered = outcome.pairs.len(),
-        "indexed copy group walked"
-    );
-    Ok(outcome.pairs)
-}
-
-/// The welded pairs of each small hash group, dealt to workers on the Step 1 pool.
-pub(super) fn small_group_pairs<W: CopyWeld + Send>(
-    groups: &[(usize, &[usize])],
+/// Runs all pending small-group tasks across the Step 1 worker pool.
+fn run_small_group_tasks<W: CopyWeld + Send>(
+    tasks: Vec<PendingGroup>,
     open: &(impl Fn() -> W + Sync),
     existing: &[CandidatePair],
     probed: &Probed,
-) -> Result<Vec<(usize, Vec<CandidatePair>)>, crate::CoreError> {
-    let workers = crate::shard::worker_count(groups.len(), RECOVERY_SHARD_MIN_FAMILIES);
+) -> Result<Vec<(usize, RecordedHashGroup)>, crate::CoreError> {
+    if tasks.is_empty() {
+        return Ok(Vec::new());
+    }
+    let workers = crate::shard::worker_count(tasks.len(), RECOVERY_SHARD_MIN_GROUPS);
+    let cells: Vec<Mutex<Option<PendingGroup>>> = tasks
+        .into_iter()
+        .map(|task| Mutex::new(Some(task)))
+        .collect();
     let (chunks, _welds) = crate::shard::map_chunks(
-        groups.chunks(RECOVERY_CHUNK_FAMILIES),
+        cells.chunks(RECOVERY_CHUNK_GROUPS),
         workers,
         open,
-        |weld, chunk: &[(usize, &[usize])]| {
+        |weld, chunk: &[Mutex<Option<PendingGroup>>]| {
             chunk
                 .iter()
-                .map(|&(index, members)| {
-                    (index, connected_hash_pairs(members, weld, existing, probed))
-                })
-                .collect::<Vec<(usize, Vec<CandidatePair>)>>()
+                .filter_map(|cell| cell.lock().ok().and_then(|mut guard| guard.take()))
+                .map(|task| run_one_small_task(task, weld, existing, probed))
+                .collect::<Vec<_>>()
         },
     )?;
     Ok(chunks.into_iter().flatten().collect())
 }
 
-/// Only equal hashes can add structural edges, so a family is walked one
-/// hash group at a time.
-fn family_pairs(
-    family: &FusedCluster,
-    fingerprints: &[Fingerprint],
-    weld: &mut dyn CopyWeld,
+/// Executes one small-group task (incremental or full sequential walk).
+fn run_one_small_task<W: CopyWeld>(
+    task: PendingGroup,
+    weld: &mut W,
     existing: &[CandidatePair],
     probed: &Probed,
-) -> Vec<CandidatePair> {
-    recovery_hash_groups(family, fingerprints)
-        .iter()
-        .flat_map(|members| connected_hash_pairs(members, weld, existing, probed))
-        .collect()
+) -> (usize, RecordedHashGroup) {
+    let PendingGroup {
+        slot,
+        hash,
+        members,
+        plan,
+    } = task;
+    let pairs = match plan {
+        GroupPlan::Incremental(inc) => connected_hash_pairs_incremental(
+            &members,
+            inc.settled_pairs,
+            &inc.unsettled,
+            weld,
+            existing,
+            probed,
+        ),
+        GroupPlan::FullWalk | GroupPlan::ExactReuse { .. } => {
+            connected_hash_pairs(&members, weld, existing, probed)
+        }
+    };
+    (
+        slot,
+        RecordedHashGroup {
+            hash,
+            members,
+            pairs,
+            index: None,
+        },
+    )
 }

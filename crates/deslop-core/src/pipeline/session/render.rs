@@ -266,7 +266,7 @@ impl PipelineSession {
     fn partition_and_split(
         &self,
         mut pairs: Vec<crate::pair::CandidatePair>,
-        trees: &dyn crate::ast::TreeSource,
+        trees: &LazyTrees<'_>,
         parse_cache: &ParseCache,
         ledger: &mut StageLedger,
         verdicts: &mut VerdictPass,
@@ -287,8 +287,9 @@ impl PipelineSession {
             parse_cache,
             verdicts,
         )?;
+        tracing::info!(trees_parsed = trees.parsed(), "copy recovery trees parsed");
         let walked = recovery.walked;
-        verdicts.families_recovered(&shape_families, recovery);
+        verdicts.families_recovered(recovery);
         verdicts.recovered(
             pairs.get(recovery_input..).unwrap_or_default(),
             fingerprints,

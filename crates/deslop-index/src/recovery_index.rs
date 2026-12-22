@@ -25,6 +25,7 @@ use crate::{
 #[cfg(test)]
 mod class_split_tests;
 mod id_classes;
+pub mod incremental;
 pub mod keys;
 #[cfg(kani)]
 mod proofs;
@@ -32,9 +33,10 @@ mod summary;
 #[cfg(test)]
 mod tests;
 
+pub use incremental::CompactRecoveryIndex;
 pub use keys::{
-    extract_member_keys, GroupSummary, LeafKind, LeafSummary, MemberKeys, MemberSummary,
-    RecoveryKey,
+    extract_member_keys, extract_member_keys_incremental, GroupSummary, LeafKind, LeafSummary,
+    MemberKeys, MemberSummary, RecoveryKey,
 };
 
 /// Merges the components `member` welded into, with `member` appended,

@@ -24,7 +24,10 @@ use crate::{
     cluster_filters::ParseCache,
     fingerprint::Fingerprint,
     overlap::{apply_shared_subtree_rescue_in, RescueContext},
-    pair::{apply_pair_content_gate, fingerprints_at, CandidatePair, FusedCluster, Recovery},
+    pair::{
+        apply_pair_content_gate, fingerprints_at, CandidatePair, CarriedRecoveryGroup,
+        FusedCluster, RecordedHashGroup, Recovery, RecoveryCache, MAX_SESSION_INDEX_BYTES,
+    },
     state::FileId,
 };
 
@@ -169,22 +172,45 @@ impl CarriedVerdicts {
             .cloned()
     }
 
-    /// The previous recovered pairs of `family`, when every member is
-    /// settled under the rescue's rule: recovery reads the pairs before
-    /// the gate and the exact clones they hold.
-    fn recovery(
-        &self,
-        family: &FusedCluster,
-        fingerprints: &[Fingerprint],
-    ) -> Option<Vec<CandidatePair>> {
-        if !Self::all_settled(
-            &self.rescue_unsettled,
-            family.members.iter().copied(),
-            fingerprints,
-        ) {
-            return None;
+    /// Takes the carried state for a hash group with `hash` matching `members`,
+    /// preferring an exact member match and otherwise the carried group sharing
+    /// the most surviving members with `members`.
+    fn take_recovery_group(
+        &mut self,
+        hash: [u8; 32],
+        members: &[usize],
+    ) -> Option<CarriedRecoveryGroup> {
+        let bucket = self.verdicts.recovery.get_mut(&hash)?;
+        let pos = bucket
+            .iter()
+            .position(|group| !group.had_removals && group.members == members)
+            .or_else(|| {
+                bucket
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(idx, group)| {
+                        let shared = group
+                            .members
+                            .iter()
+                            .filter(|member| members.binary_search(member).is_ok())
+                            .count();
+                        (shared > 0).then_some((idx, shared))
+                    })
+                    .max_by_key(|&(_, shared)| shared)
+                    .map(|(idx, _)| idx)
+            })?;
+        let group = bucket.swap_remove(pos);
+        if bucket.is_empty() {
+            let _removed = self.verdicts.recovery.remove(&hash);
         }
-        self.verdicts.recovery.get(&family.members).cloned()
+        Some(group)
+    }
+
+    /// Whether fingerprint `index` is settled under the rescue's unsettled set.
+    fn is_rescue_settled(&self, index: usize, fingerprints: &[Fingerprint]) -> bool {
+        fingerprints
+            .get(index)
+            .is_some_and(|record| self.rescue_unsettled.settles(record))
     }
 
     /// The previous gate verdict of `pair`, when it still holds.
@@ -329,25 +355,49 @@ impl VerdictPass {
         self.carried.as_ref()?.fold(clones, fused, fingerprints)
     }
 
-    /// [PIPELINE-INCREMENTAL-ANALYSIS-RECOVERY] The previous recovered
-    /// pairs of `family`, when they still hold.
-    pub(super) fn recovery(
-        &self,
-        family: &FusedCluster,
-        fingerprints: &[Fingerprint],
-    ) -> Option<Vec<CandidatePair>> {
-        self.carried.as_ref()?.recovery(family, fingerprints)
+    /// [PIPELINE-INCREMENTAL-ANALYSIS-RECOVERY] Mutable recovery cache handle
+    /// moving carried hash groups and compact indices into the recovery pass
+    /// without cloning.
+    pub(super) fn recovery_cache<'a>(
+        &'a mut self,
+        fingerprints: &'a [Fingerprint],
+    ) -> PassRecoveryCache<'a> {
+        PassRecoveryCache {
+            pass: self,
+            fingerprints,
+        }
     }
 
-    /// Records each incomplete family's recovered pairs.
-    pub(super) fn families_recovered(&mut self, families: &[FusedCluster], recovery: Recovery) {
-        if let Some(record) = self.record.as_mut() {
-            let rows = recovery.by_family.into_iter().filter_map(|(index, pairs)| {
-                families
-                    .get(index)
-                    .map(|family| (family.members.clone(), pairs))
-            });
-            record.recovery.extend(rows);
+    /// Records each incomplete hash group's recovered pairs and compact index,
+    /// retaining compact indices only up to [`MAX_SESSION_INDEX_BYTES`] (largest
+    /// groups first) so resting LSP memory stays strictly bounded
+    /// ([LIVE-SCHEDULER-HEAP-STEADY]).
+    pub(super) fn families_recovered(&mut self, recovery: Recovery) {
+        let Some(record) = self.record.as_mut() else {
+            return;
+        };
+        let mut groups = recovery.by_hash_group;
+        enforce_index_budget(&mut groups, MAX_SESSION_INDEX_BYTES);
+        for RecordedHashGroup {
+            hash,
+            mut members,
+            mut pairs,
+            index,
+        } in groups
+        {
+            members.shrink_to_fit();
+            pairs.shrink_to_fit();
+            record
+                .recovery
+                .entry(hash)
+                .or_default()
+                .push(CarriedRecoveryGroup {
+                    members,
+                    had_removals: false,
+                    pairs,
+                    removed_incident: Vec::new(),
+                    index,
+                });
         }
     }
 
@@ -393,6 +443,76 @@ impl VerdictPass {
             verdicts.sort();
             verdicts
         })
+    }
+}
+
+/// Drops compact posting indices from smaller groups whenever total cached
+/// index heap exceeds `budget_bytes`.
+fn enforce_index_budget(groups: &mut [RecordedHashGroup], budget_bytes: usize) {
+    let mut indexed: Vec<(usize, usize, usize)> = groups
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, group)| {
+            let bytes = group.index.as_deref()?.heap_bytes();
+            Some((idx, group.members.len(), bytes))
+        })
+        .collect();
+    let total: usize = indexed.iter().map(|&(_, _, bytes)| bytes).sum();
+    if total <= budget_bytes {
+        return;
+    }
+    // Prioritize groups with highest work saved per cached byte (`members^2 / bytes`),
+    // cross-multiplied in u128 so compact huge groups are never evicted by bloated ones.
+    indexed.sort_unstable_by(|left, right| {
+        let lhs = u128::try_from(left.1)
+            .unwrap_or(u128::MAX)
+            .saturating_pow(2)
+            .saturating_mul(u128::try_from(right.2.max(1)).unwrap_or(1));
+        let rhs = u128::try_from(right.1)
+            .unwrap_or(u128::MAX)
+            .saturating_pow(2)
+            .saturating_mul(u128::try_from(left.2.max(1)).unwrap_or(1));
+        rhs.cmp(&lhs).then_with(|| left.0.cmp(&right.0))
+    });
+    let mut used = 0_usize;
+    for (idx, _, bytes) in indexed {
+        if used.saturating_add(bytes) <= budget_bytes {
+            used = used.saturating_add(bytes);
+        } else if let Some(group) = groups.get_mut(idx) {
+            group.index = None;
+        }
+    }
+}
+
+/// [`RecoveryCache`] adapter backed by a mutable [`VerdictPass`].
+pub(super) struct PassRecoveryCache<'a> {
+    /// Active verdict pass holding carried state and record mode.
+    pass: &'a mut VerdictPass,
+    /// Current pass's fingerprint corpus.
+    fingerprints: &'a [Fingerprint],
+}
+
+impl RecoveryCache for PassRecoveryCache<'_> {
+    fn keep_indexes(&self) -> bool {
+        self.pass.record.is_some()
+    }
+
+    fn has_carried(&self) -> bool {
+        self.pass.carried.is_some()
+    }
+
+    fn is_settled(&self, index: usize) -> bool {
+        self.pass
+            .carried
+            .as_ref()
+            .is_some_and(|carried| carried.is_rescue_settled(index, self.fingerprints))
+    }
+
+    fn take_group(&mut self, hash: [u8; 32], members: &[usize]) -> Option<CarriedRecoveryGroup> {
+        self.pass
+            .carried
+            .as_mut()?
+            .take_recovery_group(hash, members)
     }
 }
 
