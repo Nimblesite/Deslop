@@ -109,6 +109,23 @@ test("[CI-LINUX-TOOLS] every build folder the container mounts is handed to its 
   assert.deepEqual(owned.slice(owned.indexOf("vscode:") + 1), folders);
 });
 
+test("[CI-LINUX-STARTUP] the container starts ready for work and runs no check", () => {
+  const hooks = Object.keys(CONTAINER).filter((key) => key.endsWith("Command"));
+  assert.deepEqual(hooks, ["postCreateCommand"], "only creating the container runs a command");
+  const [chown, ...rest] = CONTAINER.postCreateCommand.split(" && ");
+  assert.ok(chown.startsWith("sudo chown vscode: "), "the first command hands over the build folders");
+  assert.deepEqual(rest, ["git config --global --add safe.directory ${containerWorkspaceFolder}", "make setup"]);
+  const lines = read("Makefile").split("\n");
+  const recipe = lines.slice(lines.indexOf("setup:") + 1);
+  assert.deepEqual(recipe.slice(0, recipe.indexOf("")).map((line) => line.trim()), [
+    '@echo "==> Setting up development environment..."',
+    "rustup component add llvm-tools-preview clippy rustfmt",
+    `bash ${INSTALLER} all`,
+    '@echo "==> Setup complete."',
+  ], "make setup installs tools and does nothing else");
+  assert.equal(CONTAINER.customizations.vscode.settings["rust-analyzer.checkOnSave"], false, "opening the project runs no Clippy");
+});
+
 test("[CI-LINUX-LOCAL] every job of ci.yml is read with its dependencies ahead of it", () => {
   const jobs = inDependencyOrder(workflowJobs(CI));
   const order = jobs.map(({ id }) => id);

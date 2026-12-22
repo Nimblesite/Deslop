@@ -58,6 +58,7 @@
         "usernamehw.errorlens"
       ],
       "settings": {
+        "rust-analyzer.checkOnSave": false,
         "rust-analyzer.check.command": "clippy",
         "rust-analyzer.check.extraArgs": [
           "--",

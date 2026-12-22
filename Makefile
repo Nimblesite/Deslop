@@ -319,7 +319,7 @@ setup:
 	@echo "==> Setting up development environment..."
 	rustup component add llvm-tools-preview clippy rustfmt
 	bash scripts/ci/install-tools.sh all
-	@echo "==> Setup complete. Run 'make ci' to validate."
+	@echo "==> Setup complete."
 
 ## ci-linux: [CI-LINUX-LOCAL] Run every Linux job of ci.yml, step for step, on
 ##           this machine: a dev container or any Ubuntu host. JOBS="lint site"
