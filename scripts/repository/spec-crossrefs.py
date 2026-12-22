@@ -28,8 +28,6 @@ from spec_ids import (  # noqa: E402
 EXAMPLES = frozenset(("BRACKETED-ID", "SPEC-ID", "SKIP-BREAKING-CI"))
 TEST_BUILD_RULES = frozenset(("TEST-ONE-BINARY",))
 TEST_SUMMARY_STATUSES = frozenset(("passed", "passing", "failed", "failing", "pending", "skipped"))
-DEFAULT_ATTRIBUTION = "docs/reports/regression-attribution-2026-09-07.md"
-DEFAULT_OUTPUT = "docs/reports/spec-crossrefs-2026-09-07.md"
 TOP_CLUSTER_FIELDS = ("id", "kind", "mass", "occurrence_count", "occurrences_total", "rank", "rank_band")
 CANONICAL = {
     "AUTOFIX-CONSOLIDATE-CODE-ACTION": ("AUTOFIX-CONSOLIDATE-SURFACE",),
@@ -213,8 +211,8 @@ def scan_section(scan: Path | None, baseline: Path | None) -> str:
 def arguments():
     """Read the report inputs without hard-coding additional workstream IDs."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--attribution", type=Path, default=Path(DEFAULT_ATTRIBUTION))
-    parser.add_argument("--output", type=Path, default=Path(DEFAULT_OUTPUT))
+    parser.add_argument("--attribution", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--extra-id", action="append", default=[])
     parser.add_argument("--validation", type=Path)
     parser.add_argument("--scan", type=Path)

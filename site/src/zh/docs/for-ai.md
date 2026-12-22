@@ -18,7 +18,7 @@ lang: zh
 
 先阅读仓库指令和 `.deslop.toml`，确认绝对根目录。调用一次 `session {}` 并核实 `root`，再从 `duplicates {"detail":"summary","limit":5}` 开始。省略 `kinds` 时继承 `[total] include`，默认是 `identical` 和 `nearly_identical`；响应的 `filters.kinds` 给出实际选择。使用 `kinds:["identical"]` 只看完全相同的副本，显式数组只覆盖本次调用，`[]` 不选择任何簇。无效种类会报错。先检查已安装工具的版本和 `tools/list`，旧版本可能没有这些参数。
 
-用 `path` 或 `path_contains` 缩小范围：启用 `path_contains` 时，概览里的 `first_occurrence` 优先返回匹配该路径的第一个成员，且 `clusters_hidden` 只统计符合当前过滤与范围条件的隐藏克隆簇。再用 `cluster-by-id` 读取全部成员并检查源码。添加代码前调用 `find-similar`，同时检查 `clusters` 和 `existing`；后者是没有簇种类的单次出现，不受 `kinds` 过滤。修改后运行项目测试并重新查询路径。实时索引会自动刷新，`rescan` 仅用于怀疑监听器落后时恢复。`merge-plan` 是可选的，不支持该语言或返回 `ai_or_human` 时依据源码和测试重构，不要反复重试。
+用 `path` 或 `path_contains` 缩小范围：启用 `path_contains` 时，概览里的 `first_occurrence` 优先返回匹配该路径的第一个成员，且 `clusters_hidden` 只统计符合当前过滤与范围条件的隐藏克隆簇。再用 `cluster-by-id` 读取全部成员并检查源码。添加代码前调用 `find-similar`，先看 `existing`，再看 `clusters`；`existing` 没有簇种类，不受 `kinds` 过滤。修改后运行项目测试并重新查询路径。实时索引会自动刷新，`rescan` 仅用于怀疑监听器落后时恢复。`merge-plan` 是可选的，不支持该语言或返回 `ai_or_human` 时依据源码和测试重构，不要反复重试。
 
 **MCP 不正常时先读已有 JSON。** 检查 `.deslop/deslop-report.json`、项目自定义 `--output` 路径，以及 `.deslop/cache/live-report.json`。直接用 JSON 解析器读取，不必重新渲染。记下文件位置和 `tool_version`，修改前核实当前源码路径和字节范围。磁盘快照可能早于编辑，重新渲染不会刷新分析；空结果或失败工具不能证明没有重复。
 
@@ -99,7 +99,7 @@ MCP 的每个回答都来自编辑器的实时分析，并随文件变化而更�
 
 | 工具 | 用途 |
 | --- | --- |
-| `find-similar` | **写代码之前**询问是否已有等价代码。传入 `snippet` 和 `language`，或 `path` 加 `start_byte` 和 `end_byte`。同时读取 `clusters` 与 `existing`：后者列出片段代码已在簇之外出现过一次的位置。`clusters` 为空而 `existing` 非空，意味着你正要制造一个重复。 |
+| `find-similar` | **写代码之前**询问是否已有等价代码。传入 `snippet` 和 `language`，或 `path` 加 `start_byte` 和 `end_byte`。先读 `existing`：已包含该片段代码的每个位置，最接近的排在最前。`text_identity` 说明接近程度：`byte_identical` 和 `indentation_only` 表示可直接复用，`different` 表示代码相同但名称、字面量或排版不同。再读 `clusters`：共享该片段代码的重复组。 |
 | `duplicates` | 按影响从高到低列出簇。用 `path`（及 `start_byte`/`end_byte`）限定范围；用 `kinds`、`languages`、`path_contains`、`severities` 或 `min_size` 过滤。先用较小的 `detail: "summary"` 页面，再用 `offset` 翻页，直到读完所有匹配簇。 |
 | `cluster-by-id` | 修改某个簇之前获取它的全部出现位置。每页 100 个，用 `offset` 翻页。 |
 | `merge-plan` | 手动编辑前，获取合并某个簇的只读计划，其中包含 `WorkspaceEdit`。 |

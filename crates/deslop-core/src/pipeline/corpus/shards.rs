@@ -22,14 +22,15 @@ use crate::{
     fingerprint::Fingerprint,
     fpcache::{FingerprintCache, LiveBlobs},
     lang::LanguageParser,
+    lsh::{SegmentBuilder, Signature, SignatureSegment, SlotCodes},
     pipeline::config::PipelineConfig,
     report::CacheStats,
-    report_metrics::count_analysed_lines,
+    source_facts::SourceFacts,
     state::FileId,
 };
 
 /// The serial (incremental) path: cache reads and writes share mutable
-/// state, so one file at a time.
+/// state, so one file at a time, each folded in before the next is read.
 pub(super) fn serial_file_work(
     ordered: &[&DiscoveredFile],
     parsers: &[Box<dyn LanguageParser>],
@@ -37,10 +38,10 @@ pub(super) fn serial_file_work(
     config: &PipelineConfig<'_>,
     min_nodes_usize: usize,
     state: &mut PassState,
-) -> Result<Vec<Option<FileWork>>, CoreError> {
-    let mut work: Vec<Option<FileWork>> = Vec::with_capacity(ordered.len());
-    for discovered in ordered {
-        work.push(process_or_skip(
+    target: &mut AbsorbTarget<'_>,
+) -> Result<(), CoreError> {
+    for (position, discovered) in ordered.iter().enumerate() {
+        let work = process_or_skip(
             discovered,
             parsers,
             cache_base,
@@ -48,9 +49,15 @@ pub(super) fn serial_file_work(
             config.min_nodes,
             min_nodes_usize,
             state,
-        )?);
+        )?;
+        if let Some((one, signatures)) = work {
+            target.absorb(position, one);
+            let codes = &mut target.corpus.slot_codes;
+            let segment = SignatureSegment::from_signatures(codes, &signatures);
+            target.corpus.signatures.push(segment);
+        }
     }
-    Ok(work)
+    Ok(())
 }
 
 /// Everything the ordered merge folds each shard's records into.
@@ -63,12 +70,6 @@ pub(super) struct AbsorbTarget<'a> {
     pub(super) files_total: usize,
     /// Pass start, for progress records.
     pub(super) started: Instant,
-    /// Whether the corpus's last signature segment is still open for
-    /// the current shard — one segment per shard, extended in place,
-    /// keeps the segment count (and so every `SignatureIndex` lookup's
-    /// search) tiny without any merge copy
-    /// ([PERF-FLUTTER-TODO-MEMORY]).
-    pub(super) segment_open: bool,
 }
 
 impl AbsorbTarget<'_> {
@@ -77,7 +78,7 @@ impl AbsorbTarget<'_> {
         self.fingerprints_running = self
             .fingerprints_running
             .saturating_add(work.fingerprints.len());
-        let _previous_lines = self.corpus.analysed_lines.insert(work.file_id, work.lines);
+        let _previous = self.corpus.analysed.insert(work.file_id, work.facts);
         self.corpus
             .per_file
             .push((work.file_id, work.fingerprints.len()));
@@ -89,33 +90,41 @@ impl AbsorbTarget<'_> {
             self.fingerprints_running,
             self.started,
         );
-        // Fingerprints extend the flat vector; the file's signatures
-        // extend the shard's open segment — moved, never copied.
-        let FileWork {
-            fingerprints,
-            signatures,
-            ..
-        } = work;
-        self.corpus.fingerprints.extend(fingerprints);
-        if self.segment_open {
-            if let Some(segment) = self.corpus.signatures.last_mut() {
-                segment.extend(signatures);
-                return;
-            }
-        }
-        self.corpus
-            .signatures
-            .push(crate::lsh::SignatureSegment::from_signatures(signatures));
-        self.segment_open = true;
+        self.corpus.fingerprints.extend(work.fingerprints);
     }
 
-    /// Closes the open segment: the next absorbed file opens a fresh
-    /// one. Called once per shard boundary.
-    fn close_segment(&mut self) {
-        if let Some(segment) = self.corpus.signatures.last_mut() {
-            segment.shrink_to_fit();
-        }
-        self.segment_open = false;
+    /// Appends a shard's signatures — moved, never copied — in the corpus's
+    /// own slot codes. One segment per shard keeps every `SignatureIndex`
+    /// lookup's search tiny ([PERF-FLUTTER-TODO-MEMORY]), and merging the
+    /// dictionaries in shard order gives the codes one serial pass would
+    /// ([LSH-SIGNATURE-SLOT-CODES]).
+    fn absorb_signatures(&mut self, mut segment: SignatureSegment, codes: &SlotCodes) {
+        segment.recode(&self.corpus.slot_codes.absorb(codes));
+        self.corpus.signatures.push(segment);
+    }
+}
+
+/// One shard's products, in file order.
+#[derive(Default)]
+pub(super) struct ShardWork {
+    /// Per-file records; `None` for a file that was not analysed.
+    files: Vec<Option<FileWork>>,
+    /// The shard's signatures, each distinct one once from the moment its
+    /// file is parsed: a raw copy per record until the merge was the
+    /// largest single spend of a corpus-scale build
+    /// ([PERF-FLUTTER-TODO-MEMORY], [LSH-SIGNATURE-INTERN]).
+    pub(super) signatures: SegmentBuilder,
+    /// The dictionary this shard's signatures are coded by.
+    pub(super) slot_codes: SlotCodes,
+}
+
+impl ShardWork {
+    /// Adds the next file's products.
+    pub(super) fn push(&mut self, work: Option<(FileWork, Vec<Signature>)>) {
+        self.files.push(work.map(|(one, signatures)| {
+            self.signatures.extend(&mut self.slot_codes, &signatures);
+            one
+        }));
     }
 }
 
@@ -147,7 +156,7 @@ pub(super) fn parallel_file_work(
         workers,
         || (),
         |(), chunk| {
-            let mut shard_files: Vec<Option<FileWork>> = Vec::with_capacity(chunk.len());
+            let mut shard = ShardWork::default();
             // The cold path has no cache and no live-blob
             // retention, so this shard state stays empty.
             let mut state = PassState::default();
@@ -173,38 +182,38 @@ pub(super) fn parallel_file_work(
                         });
                     }
                 };
-                shard_files.push(work);
+                shard.push(work);
             }
-            Ok((shard_files, state))
+            Ok((shard, state))
         },
     )?;
-    let mut shards: Vec<Vec<Option<FileWork>>> = Vec::with_capacity(results.len());
+    let mut shards: Vec<ShardWork> = Vec::with_capacity(results.len());
     for result in results {
-        let (shard_files, state) = result?;
-        shards.push(shard_files);
+        let (shard, state) = result?;
+        shards.push(shard);
         state_out.build.absorb(&state.build);
         state_out.skipped.extend(state.skipped);
         add_cache_stats(&mut state_out.cache_stats, &state.cache_stats);
     }
     // Exact capacity for the flat fingerprint vector from the counted
-    // records; signatures are per-file segments and need no reserve.
+    // records; signatures are per-shard segments and need no reserve.
     // The ordered merge moves each file's products in, one shard at a
     // time, freeing as it goes.
     let fingerprint_total: usize = shards
         .iter()
-        .flatten()
+        .flat_map(|shard| &shard.files)
         .map(|work| work.as_ref().map_or(0, |one| one.fingerprints.len()))
         .sum();
     target.corpus.fingerprints.reserve_exact(fingerprint_total);
     let mut position = 0_usize;
     for shard in shards {
-        for work in shard {
+        for work in shard.files {
             if let Some(one) = work {
                 target.absorb(position, one);
             }
             position = position.saturating_add(1);
         }
-        target.close_segment();
+        target.absorb_signatures(shard.signatures.finish(), &shard.slot_codes);
     }
     Ok(())
 }
@@ -213,18 +222,14 @@ pub(super) fn parallel_file_work(
 pub(super) struct FileWork {
     /// The file's id.
     file_id: FileId,
-    /// Its language id.
-    language: &'static str,
     /// Its source bytes (moved into `sources` on absorb).
     source: Vec<u8>,
     /// Boilerplate-filtered fingerprints.
     fingerprints: Vec<Fingerprint>,
-    /// One signature per fingerprint.
-    signatures: Vec<crate::lsh::Signature>,
     /// Import/prologue boilerplate ranges.
     boilerplate: Vec<crate::boilerplate::BoilerplateRange>,
-    /// Physical line count.
-    lines: u64,
+    /// Code lines and the generator banner.
+    facts: SourceFacts,
 }
 
 /// The mutable state a file-processing pass accumulates: build
@@ -276,7 +281,7 @@ fn process_or_skip(
     min_nodes_config: u32,
     min_nodes: usize,
     state: &mut PassState,
-) -> Result<Option<FileWork>, CoreError> {
+) -> Result<Option<(FileWork, Vec<Signature>)>, CoreError> {
     process_one_file(
         discovered,
         parsers,
@@ -294,7 +299,8 @@ fn process_or_skip(
     })
 }
 
-/// Reads, parses, and folds one file, returning its products or `None`
+/// Reads, parses, and folds one file, returning its products and one
+/// signature per fingerprint, or `None`
 /// when it has no parser registered. The incremental cache participates
 /// only on incremental builds (the cold path passes `None`).
 fn process_one_file(
@@ -305,7 +311,7 @@ fn process_one_file(
     min_nodes_config: u32,
     min_nodes: usize,
     state: &mut PassState,
-) -> Result<Option<FileWork>, CoreError> {
+) -> Result<Option<(FileWork, Vec<Signature>)>, CoreError> {
     let Some(parser) = parser_for_language(parsers, discovered.language) else {
         return Ok(None);
     };
@@ -336,45 +342,21 @@ fn process_one_file(
         &mut state.build,
     )?;
     let boilerplate = collect_import_boilerplate_ranges(&processed.tree, discovered.language);
-    let lines = count_analysed_lines(&source);
     let crate::fpcache::CachedFile {
         tree: _tree,
         fingerprints,
         signatures,
+        facts,
     } = processed;
-    Ok(Some(FileWork {
+    let work = FileWork {
         file_id: discovered.file_id,
-        language: discovered.language,
         source,
         fingerprints,
-        signatures,
         boilerplate,
-        lines,
-    }))
+        facts,
+    };
+    Ok(Some((work, signatures)))
 }
 
-/// Folds one file's products into the corpus and logs progress.
-pub(super) fn absorb_file_work(
-    corpus: &mut FingerprintCorpus,
-    fingerprints_running: &mut usize,
-    position: usize,
-    files_total: usize,
-    work: FileWork,
-    started: Instant,
-) {
-    *fingerprints_running = fingerprints_running.saturating_add(work.fingerprints.len());
-    let _previous_lines = corpus.analysed_lines.insert(work.file_id, work.lines);
-    corpus
-        .per_file
-        .push((work.file_id, work.fingerprints.len()));
-    corpus.fingerprints.extend(work.fingerprints);
-    corpus
-        .signatures
-        .push(crate::lsh::SignatureSegment::from_signatures(
-            work.signatures,
-        ));
-    corpus.boilerplate_ranges.extend(work.boilerplate);
-    let _previous_source = corpus.sources.insert(work.file_id, work.source);
-    let _ = work.language;
-    log_corpus_progress(position, files_total, *fingerprints_running, started);
-}
+#[cfg(test)]
+mod tests;

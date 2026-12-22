@@ -19,3 +19,7 @@ export const test = base.extend({
     await use(page);
   },
 });
+
+/** Fetches the rendered page's issue report JSON over its active route handler. */
+export const fetchIssuesReport = (page) =>
+  page.evaluate(async () => (await fetch("/assets/data/issues.json")).json());

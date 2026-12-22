@@ -53,13 +53,14 @@ function report(clusters: ReportCluster[] = [cluster()]): Report {
 }
 
 suite("cluster document", () => {
-  test("renders authority-style cluster URIs", () => {
-    const body = clusterDocumentContent(
-      vscode.Uri.parse("deslop://cluster/cluster-for-test"),
-      report(),
-    );
-
+  function renderClusterDoc(uri: string, targetReport: Report = report()): string {
+    const body = clusterDocumentContent(vscode.Uri.parse(uri), targetReport);
     assert.ok(body.includes("# Deslop cluster cluster-for-test"));
+    return body;
+  }
+
+  test("renders authority-style cluster URIs", () => {
+    const body = renderClusterDoc("deslop://cluster/cluster-for-test");
     assert.ok(
       body.split("\n").includes(KIND_LINE),
       `the document must carry the line "${KIND_LINE}":\n${body}`,
@@ -82,12 +83,7 @@ suite("cluster document", () => {
   });
 
   test("renders path-style cluster URIs", () => {
-    const body = clusterDocumentContent(
-      vscode.Uri.parse("deslop:/cluster/cluster-for-test"),
-      report(),
-    );
-
-    assert.ok(body.includes("# Deslop cluster cluster-for-test"));
+    const body = renderClusterDoc("deslop:/cluster/cluster-for-test");
     // [FUSED-PAIR-SIGNALS] The cluster document is a cluster surface and
     // renders no pair evidence — no pair line, no signal values.
     for (const gone of ["Elected pair:", "Measured pair:", "Pair signals:", "structural", "jaccard", "embedding", "pair_agreement"]) {

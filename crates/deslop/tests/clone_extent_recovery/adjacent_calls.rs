@@ -65,13 +65,6 @@ fn write_fixture(root: &Path) -> Result<()> {
     Ok(())
 }
 
-fn has_full_side(cluster: &Value, file: &str) -> bool {
-    occurrences(cluster).iter().any(|occurrence| {
-        occurrence_path(occurrence).is_ok_and(|path| path.ends_with(file))
-            && occurrence_line_span(occurrence) == (SHARED_START, SHARED_END)
-    })
-}
-
 #[test]
 fn identical_adjacent_calls_keep_their_full_extent() -> Result<()> {
     let (_tmp, root) = temp_scan_dir("src")?;
@@ -83,7 +76,7 @@ fn identical_adjacent_calls_keep_their_full_extent() -> Result<()> {
             cluster_kind(cluster) == IDENTICAL_KIND
                 && [LEFT_FILE, RIGHT_FILE]
                     .iter()
-                    .all(|file| has_full_side(cluster, file))
+                    .all(|file| has_occurrence_spanning(cluster, file, (SHARED_START, SHARED_END)))
         })
         .collect();
     assert_eq!(

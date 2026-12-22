@@ -29,9 +29,8 @@ use anyhow::{anyhow, Result};
 use serde_json::Value;
 
 use crate::common::{
-    call, notification,
-    session::{spawn_handshaken_lsp_on_fixture, HandshakenLsp},
-    wait_for_exit, write_frame, POLL_INTERVAL,
+    call, notification, session::spawn_handshaken_lsp_on_fixture, wait_for_exit, write_frame,
+    POLL_INTERVAL,
 };
 
 /// Fixture every case boots against — small enough that the first analysis
@@ -89,23 +88,17 @@ const OUTPUT_CLOSE_CEILING: Duration = Duration::from_secs(120);
 /// notification it is required to send next going nowhere.
 #[test]
 fn shutdown_answers_without_ending_the_process() -> Result<()> {
-    let HandshakenLsp {
-        workspace: _workspace,
-        mut child,
-        mut stdin,
-        mut stdout,
-        stderr: _stderr,
-    } = spawn_handshaken_lsp_on_fixture(FIXTURE)?;
+    let mut lsp = spawn_handshaken_lsp_on_fixture(FIXTURE)?;
 
-    let response = call(&mut stdin, &mut stdout, SHUTDOWN, &Value::Null)?;
+    let response = call(&mut lsp.stdin, &mut lsp.stdout, SHUTDOWN, &Value::Null)?;
     assert!(
         response.get("result").is_some(),
         "shutdown must answer in band before the process ends: {response}"
     );
 
-    still_running_throughout(&mut child, STILL_ALIVE_WINDOW)?;
+    still_running_throughout(&mut lsp.child, STILL_ALIVE_WINDOW)?;
 
-    let _status = deslop_test_support::reap::reap_with_stdin(&mut child, stdin);
+    let _status = deslop_test_support::reap::reap_with_stdin(&mut lsp.child, lsp.stdin);
     Ok(())
 }
 
@@ -115,19 +108,13 @@ fn shutdown_answers_without_ending_the_process() -> Result<()> {
 /// after the window is gone.
 #[test]
 fn exit_after_shutdown_ends_the_process_successfully() -> Result<()> {
-    let HandshakenLsp {
-        workspace: _workspace,
-        mut child,
-        mut stdin,
-        mut stdout,
-        stderr: _stderr,
-    } = spawn_handshaken_lsp_on_fixture(FIXTURE)?;
-    let _shutdown = call(&mut stdin, &mut stdout, SHUTDOWN, &Value::Null)?;
+    let mut lsp = spawn_handshaken_lsp_on_fixture(FIXTURE)?;
+    let _shutdown = call(&mut lsp.stdin, &mut lsp.stdout, SHUTDOWN, &Value::Null)?;
 
-    send_exit(&mut stdin)?;
+    send_exit(&mut lsp.stdin)?;
 
     assert_eq!(
-        exit_code_within(&mut child, stdout)?,
+        exit_code_within(&mut lsp.child, lsp.stdout)?,
         Some(EXIT_CODE_AFTER_SHUTDOWN),
         "`exit` after `shutdown` is a clean end: the base protocol fixes the code at \
          {EXIT_CODE_AFTER_SHUTDOWN}"
@@ -140,18 +127,12 @@ fn exit_after_shutdown_ends_the_process_successfully() -> Result<()> {
 /// crash handling can tell the two apart.
 #[test]
 fn exit_without_shutdown_ends_the_process_with_a_failure_code() -> Result<()> {
-    let HandshakenLsp {
-        workspace: _workspace,
-        mut child,
-        mut stdin,
-        stdout,
-        stderr: _stderr,
-    } = spawn_handshaken_lsp_on_fixture(FIXTURE)?;
+    let mut lsp = spawn_handshaken_lsp_on_fixture(FIXTURE)?;
 
-    send_exit(&mut stdin)?;
+    send_exit(&mut lsp.stdin)?;
 
     assert_eq!(
-        exit_code_within(&mut child, stdout)?,
+        exit_code_within(&mut lsp.child, lsp.stdout)?,
         Some(EXIT_CODE_WITHOUT_SHUTDOWN),
         "`exit` with no preceding `shutdown` must end with {EXIT_CODE_WITHOUT_SHUTDOWN}"
     );
@@ -163,18 +144,12 @@ fn exit_without_shutdown_ends_the_process_with_a_failure_code() -> Result<()> {
 /// coverage-preserving test reaper can rely on.
 #[test]
 fn closing_stdin_ends_the_process_successfully() -> Result<()> {
-    let HandshakenLsp {
-        workspace: _workspace,
-        mut child,
-        stdin,
-        stdout,
-        stderr: _stderr,
-    } = spawn_handshaken_lsp_on_fixture(FIXTURE)?;
+    let mut lsp = spawn_handshaken_lsp_on_fixture(FIXTURE)?;
 
-    drop(stdin);
+    drop(lsp.stdin);
 
     assert_eq!(
-        exit_code_within(&mut child, stdout)?,
+        exit_code_within(&mut lsp.child, lsp.stdout)?,
         Some(EXIT_CODE_AFTER_SHUTDOWN),
         "a client that vanished is not a server fault — stdin EOF must end the process cleanly"
     );

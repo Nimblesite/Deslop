@@ -27,34 +27,22 @@ pub struct LineIndex {
 /// Line indexes keyed by source file identity.
 pub type LineIndices = HashMap<FileId, LineIndex>;
 
-/// Source bytes and indexes built from those exact bytes.
-pub(crate) struct ReportSources<'a> {
-    /// Source bytes keyed by file id.
-    sources: &'a HashMap<FileId, Vec<u8>>,
-    /// Line index built from the same bytes.
+/// What one render reads off every source: its line index and its path.
+pub(crate) struct ReportSources {
+    /// Line index per source file.
     line_indices: LineIndices,
     /// Precomputed scan-root-relative paths keyed by file id (#700).
     relative_paths: HashMap<FileId, PathBuf>,
 }
 
-/// One source and its matching line index.
-#[derive(Clone, Copy)]
-struct ReportSource<'a> {
-    /// Source bytes for one file.
-    bytes: &'a [u8],
-    /// Line index corresponding to `bytes`.
-    line_index: &'a LineIndex,
-}
-
-impl<'a> ReportSources<'a> {
+impl ReportSources {
     /// Indexes every source once for the whole render.
-    pub(crate) fn new(sources: &'a HashMap<FileId, Vec<u8>>) -> Self {
+    pub(crate) fn new(sources: &HashMap<FileId, Vec<u8>>) -> Self {
         let line_indices = sources
             .iter()
             .map(|(file_id, source)| (*file_id, LineIndex::new(source)))
             .collect();
         Self {
-            sources,
             line_indices,
             relative_paths: HashMap::new(),
         }
@@ -62,7 +50,7 @@ impl<'a> ReportSources<'a> {
 
     /// Indexes every source and precomputes scan-root-relative paths once per file.
     pub(crate) fn with_paths(
-        sources: &'a HashMap<FileId, Vec<u8>>,
+        sources: &HashMap<FileId, Vec<u8>>,
         registry: &FileRegistry,
         scan_root: &Path,
     ) -> Self {
@@ -86,14 +74,6 @@ impl<'a> ReportSources<'a> {
     /// Returns the indexes used by the metrics pass.
     pub(crate) const fn line_indices(&self) -> &LineIndices {
         &self.line_indices
-    }
-
-    /// Returns one source with its corresponding line index.
-    fn source(&self, file_id: FileId) -> Option<ReportSource<'_>> {
-        Some(ReportSource {
-            bytes: self.sources.get(&file_id)?.as_slice(),
-            line_index: self.line_indices.get(&file_id)?,
-        })
     }
 }
 
@@ -143,7 +123,7 @@ pub(crate) fn cluster_to_report<S: BuildHasher>(
     file_languages: &HashMap<FileId, &'static str, S>,
     scan_root: &Path,
     hide: &ReportHide<'_>,
-    sources: &ReportSources<'_>,
+    sources: &ReportSources,
 ) -> ReportCluster {
     let canonical_node_count = cluster
         .members
@@ -184,21 +164,20 @@ fn occurrence<S: BuildHasher>(
     file_languages: &HashMap<FileId, &'static str, S>,
     scan_root: &Path,
     hide: &ReportHide<'_>,
-    sources: &ReportSources<'_>,
+    sources: &ReportSources,
 ) -> ReportOccurrence {
     let file_id = member.file_id;
     let absolute = registry.path(file_id);
     let language = file_languages.get(&file_id).copied().unwrap_or("");
-    let source = sources.source(file_id);
+    let line_index = sources.line_indices.get(&file_id);
     let hidden = hide.hides(&MemberFile {
         id: file_id,
         path: absolute,
         language,
-        source: source.map(|item| item.bytes),
     });
     if let Some(rel) = sources.relative_path(file_id) {
-        let (start_line, end_line) = source.map_or((0, 0), |item| {
-            byte_range_to_line_range(item.line_index, member.byte_range)
+        let (start_line, end_line) = line_index.map_or((0, 0), |index| {
+            byte_range_to_line_range(index, member.byte_range)
         });
         return ReportOccurrence {
             path: rel.to_path_buf(),
@@ -215,7 +194,7 @@ fn occurrence<S: BuildHasher>(
         &Located {
             absolute,
             range: member.byte_range,
-            line_index: source.map(|item| item.line_index),
+            line_index,
             hidden,
             language,
         },

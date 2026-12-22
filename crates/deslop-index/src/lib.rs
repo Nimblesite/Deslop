@@ -14,6 +14,10 @@ pub mod live_invariants;
 pub mod posting_bucket;
 pub mod recovery_index;
 pub mod shard_order;
+pub mod signature_segment;
+pub mod slot_codes;
 
 pub use disjoint_sets::DisjointSets;
 pub use posting_bucket::PostingBucket;
+pub use signature_segment::{SegmentBuilder, SignatureSegment, SlotRow};
+pub use slot_codes::{Recoding, SlotCodes};

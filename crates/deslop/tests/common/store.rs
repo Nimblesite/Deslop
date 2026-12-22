@@ -104,7 +104,7 @@ pub(crate) fn read_single_log(out_dir: &Path) -> Result<String> {
 }
 
 /// True for the CLI's `deslop-<unix-seconds>.log` file names.
-fn is_timestamped_log(path: &Path) -> bool {
+pub(crate) fn is_timestamped_log(path: &Path) -> bool {
     path.file_name()
         .and_then(|name| name.to_str())
         .is_some_and(|name| name.starts_with("deslop-"))

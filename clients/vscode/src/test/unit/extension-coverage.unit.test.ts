@@ -16,6 +16,7 @@ import { AnalysisState, Report } from "../../types/report";
 import { emptyReport, repoMetrics } from "./report.helpers";
 import { notifyingClient, rejectingClient, setEmbeddingConfig, throwingClient } from "./client.helpers";
 import { storeWith } from "./report-store.helpers";
+import { runningAnalysisState } from "./scan-state.helpers";
 
 const OLLAMA_PROVIDER_ID = "ollama";
 const DEFAULT_EMBEDDING_MODEL = "nomic-embed-text";
@@ -98,24 +99,17 @@ suite("extension coverage branches", () => {
 
     wireNotifications(client, store);
     // [VSIX-SCAN-STATE] [LIVE-PASS-KIND] The LSP sends the tagged AnalysisState
-    // object with `pass` and `changed_files` on every running state. Each
-    // transition is captured into its own const so assertions don't collapse
-    // the shared discriminant to `never`.
-    notifyState({ state: "running", started_at_ms: 1, pass: "full_scan", changed_files: undefined });
-    const fullScan: LifecyclePhase = store.current.lifecycle;
-    assert.deepEqual(fullScan, { kind: "fullScan" });
-
-    notifyState({ state: "running", started_at_ms: 2, pass: "update", changed_files: 3 });
-    const updating: LifecyclePhase = store.current.lifecycle;
-    assert.deepEqual(updating, { kind: "updating", changedFiles: 3 });
-
-    notifyState({ state: "running", started_at_ms: 3, pass: "update", changed_files: undefined });
-    const updatingBare: LifecyclePhase = store.current.lifecycle;
-    assert.deepEqual(updatingBare, { kind: "updating", changedFiles: null });
-
-    notifyState({ state: "idle" });
-    const idle: LifecyclePhase = store.current.lifecycle;
-    assert.deepEqual(idle, { kind: "ready" });
+    // object with `pass` and `changed_files` on every running state.
+    const transitions: ReadonlyArray<readonly [AnalysisState, LifecyclePhase]> = [
+      [runningAnalysisState(1, "full_scan"), { kind: "fullScan" }],
+      [runningAnalysisState(2, "update", 3), { kind: "updating", changedFiles: 3 }],
+      [runningAnalysisState(3, "update"), { kind: "updating", changedFiles: null }],
+      [{ state: "idle" }, { kind: "ready" }],
+    ];
+    for (const [state, expected] of transitions) {
+      notifyState(state);
+      assert.deepEqual(store.current.lifecycle, expected);
+    }
 
     notifyState({ state: "errored", message: "Analysis failed: bad fixture" });
     const failed: LifecyclePhase = store.current.lifecycle;

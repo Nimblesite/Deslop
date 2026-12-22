@@ -38,10 +38,36 @@ const SOCIAL_IMAGE_MIME_TYPES = {
 
 const socialCardExtension = (imageUrl) => new URL(imageUrl).pathname.split(".").pop().toLowerCase();
 
+async function fetchOkText(page, route) {
+  const response = await page.request.get(route);
+  expect(response.ok(), route).toBeTruthy();
+  return response.text();
+}
+
+async function fetchSitemapRoutes(page) {
+  const xml = await fetchOkText(page, "/sitemap.xml");
+  return page.evaluate((source) => {
+    const doc = new DOMParser().parseFromString(source, "application/xml");
+    if (doc.querySelector("parsererror")) throw new Error("Invalid sitemap XML");
+    return [...doc.querySelectorAll("loc")].map((node) => new URL(node.textContent).pathname);
+  }, xml);
+}
+
+async function readSocialImageMeta(page) {
+  return {
+    socialImage: await page.locator('meta[property="og:image"]').getAttribute("content"),
+    socialImageType: await page.locator('meta[property="og:image:type"]').getAttribute("content"),
+  };
+}
+
+function expectLengthInRange(text, min, max, label) {
+  expect(text.length, label).toBeGreaterThanOrEqual(min);
+  expect(text.length, label).toBeLessThanOrEqual(max);
+}
+
 test("declares the social image with its actual MIME type", async ({ page }) => {
   await page.goto("/blog/towards-100-percent-accuracy/");
-  const socialImage = await page.locator('meta[property="og:image"]').getAttribute("content");
-  const socialImageType = await page.locator('meta[property="og:image:type"]').getAttribute("content");
+  const { socialImage, socialImageType } = await readSocialImageMeta(page);
   expect(socialImage).toMatch(/towards-100-percent-accuracy-og\.png$/);
   expect(socialImageType).toBe("image/png");
 
@@ -58,13 +84,7 @@ test("declares the social image with its actual MIME type", async ({ page }) => 
 });
 
 test("every page's declared social-image type matches the file it points at", async ({ page }) => {
-  const sitemapResponse = await page.request.get("/sitemap.xml");
-  expect(sitemapResponse.ok()).toBeTruthy();
-  const routes = await page.evaluate((xml) => {
-    const doc = new DOMParser().parseFromString(xml, "application/xml");
-    if (doc.querySelector("parsererror")) throw new Error("Invalid sitemap XML");
-    return [...doc.querySelectorAll("loc")].map((node) => new URL(node.textContent).pathname);
-  }, await sitemapResponse.text());
+  const routes = await fetchSitemapRoutes(page);
 
   const inScope = routes.filter(isInScope);
   expect(inScope.length, "the sitemap must list pages to audit").toBeGreaterThan(0);
@@ -73,10 +93,7 @@ test("every page's declared social-image type matches the file it points at", as
   for (const route of inScope) {
     const response = await page.goto(route);
     expect(response?.ok(), route).toBeTruthy();
-    const socialImage = await page.locator('meta[property="og:image"]').getAttribute("content");
-    const socialImageType = await page
-      .locator('meta[property="og:image:type"]')
-      .getAttribute("content");
+    const { socialImage, socialImageType } = await readSocialImageMeta(page);
     expect(socialImage, `${route}: declares no og:image`).toBeTruthy();
     const extension = socialCardExtension(socialImage);
     expect(SOCIAL_IMAGE_MIME_TYPES[extension], `${route}: unmapped card extension .${extension}`).toBeTruthy();
@@ -96,14 +113,7 @@ test("every page's declared social-image type matches the file it points at", as
 });
 
 test("publishes complete, parseable metadata on every ordinary page", async ({ page }) => {
-  const sitemapResponse = await page.request.get("/sitemap.xml");
-  expect(sitemapResponse.ok()).toBeTruthy();
-  const sitemap = await sitemapResponse.text();
-  const routes = await page.evaluate((xml) => {
-    const doc = new DOMParser().parseFromString(xml, "application/xml");
-    if (doc.querySelector("parsererror")) throw new Error("Invalid sitemap XML");
-    return [...doc.querySelectorAll("loc")].map((node) => new URL(node.textContent).pathname);
-  }, sitemap);
+  const routes = await fetchSitemapRoutes(page);
 
   expect(routes.some((route) => route.includes("/tags/"))).toBeFalsy();
   expect(routes.some((route) => route.includes("/categories/"))).toBeFalsy();
@@ -168,9 +178,7 @@ test("publishes complete, parseable metadata on every ordinary page", async ({ p
 });
 
 test("keeps feed, robots, and archive cleanup crawler-safe", async ({ page }) => {
-  const feedResponse = await page.request.get("/feed.xml");
-  expect(feedResponse.ok()).toBeTruthy();
-  const feed = await feedResponse.text();
+  const feed = await fetchOkText(page, "/feed.xml");
   const parsedFeed = await page.evaluate((xml) => {
     const doc = new DOMParser().parseFromString(xml, "application/xml");
     return {
@@ -388,9 +396,7 @@ test("every blog post publishes freshness, authorship, its own card alt and real
     if (route.startsWith("/zh/")) continue;
     expect(article.words, route).toBeGreaterThanOrEqual(MIN_ENGLISH_POST_WORDS);
     expect(article.ogImageAlt.length, route).toBeGreaterThanOrEqual(MIN_IMAGE_ALT_LENGTH);
-    expect(article.title.length, route).toBeGreaterThanOrEqual(MIN_TITLE_LENGTH);
-    expect(article.title.length, route).toBeLessThanOrEqual(MAX_TITLE_LENGTH);
-    expect(article.description.length, route).toBeGreaterThanOrEqual(MIN_DESCRIPTION_LENGTH);
-    expect(article.description.length, route).toBeLessThanOrEqual(MAX_DESCRIPTION_LENGTH);
+    expectLengthInRange(article.title, MIN_TITLE_LENGTH, MAX_TITLE_LENGTH, route);
+    expectLengthInRange(article.description, MIN_DESCRIPTION_LENGTH, MAX_DESCRIPTION_LENGTH, route);
   }
 });

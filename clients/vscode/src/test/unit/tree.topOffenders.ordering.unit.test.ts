@@ -24,14 +24,16 @@ suite("TopOffendersProvider ordering", () => {
     const provider = topOffenders(store);
 
     await withGroupBy("cluster", async () => {
-      const impact = provider.getChildren();
-      assert.match(labelText(impact[0] as vscode.TreeItem), /z\.cs/, "impact: heaviest cluster first");
-      assert.match(labelText(impact[1] as vscode.TreeItem), /a\.cs/);
+      const assertHeaviestFirst = (reason: string): vscode.TreeItem[] => {
+        const rows = provider.getChildren();
+        assert.match(labelText(rows[0] as vscode.TreeItem), /z\.cs/, reason);
+        assert.match(labelText(rows[1] as vscode.TreeItem), /a\.cs/);
+        return rows;
+      };
+      assertHeaviestFirst("impact: heaviest cluster first");
 
       await withSavedSetting(SORT_BY_SETTING, PATH_SORT_MODE, () => {
-        const byPath = provider.getChildren();
-        assert.match(labelText(byPath[0] as vscode.TreeItem), /z\.cs/, "the heaviest cluster always leads");
-        assert.match(labelText(byPath[1] as vscode.TreeItem), /a\.cs/);
+        const byPath = assertHeaviestFirst("the heaviest cluster always leads");
         const aRow = byPath.find((node) => /a\.cs/.test(labelText(node)));
         assert.match(
           String(aRow?.description ?? ""),

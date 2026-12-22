@@ -154,6 +154,14 @@ function recordedLines(log) {
   return existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : [];
 }
 
+function assertCleanSandbox(sandbox, pageName, context, checkCwd = true) {
+  assert.deepEqual(readdirSync(join(sandbox, "tmp")), [], `${pageName}: work directory leaked ${context}`);
+  if (checkCwd) {
+    assert.deepEqual(readdirSync(join(sandbox, "cwd")), [], `${pageName}: files were written to the caller's directory`);
+  }
+  rmSync(sandbox, { recursive: true, force: true });
+}
+
 function assertFailsClosed(page, target = DEFAULT_TARGET) {
   const { result, sandbox, platform, log } = setupAndRun(page, false, target);
   const archive = `deslop-${VERSION}-${platform}.tar.gz`;
@@ -161,10 +169,8 @@ function assertFailsClosed(page, target = DEFAULT_TARGET) {
   assert.notEqual(result.status, 0, `${page.name}: snippet exited 0 despite a bad checksum`);
   assert.ok(output.includes(`${archive}: FAILED`), `${page.name}: checksum verification never reported the mismatch:\n${output}`);
   assert.deepEqual(recordedLines(log), [], `${page.name}: tar/sudo/deslop ran after a failed checksum`);
-  assert.deepEqual(readdirSync(join(sandbox, "tmp")), [], `${page.name}: work directory leaked after failure`);
-  assert.deepEqual(readdirSync(join(sandbox, "cwd")), [], `${page.name}: files were written to the caller's directory`);
   assert.ok(!output.includes(`deslop ${VERSION}`), `${page.name}: deslop --version ran despite a failed checksum`);
-  rmSync(sandbox, { recursive: true, force: true });
+  assertCleanSandbox(sandbox, page.name, "after failure");
 }
 
 function assertInstalls(page, target = DEFAULT_TARGET) {
@@ -179,8 +185,7 @@ function assertInstalls(page, target = DEFAULT_TARGET) {
   assertSudoInstallsAllBinaries(page, sudoLine, platform);
   assert.ok(lines.includes("deslop --version"), `${page.name}: deslop --version did not run after install`);
   assert.ok(result.stdout.includes(`deslop ${VERSION}`), `${page.name}: installed version was not printed`);
-  assert.deepEqual(readdirSync(join(sandbox, "tmp")), [], `${page.name}: work directory leaked after success`);
-  rmSync(sandbox, { recursive: true, force: true });
+  assertCleanSandbox(sandbox, page.name, "after success", false);
 }
 
 function assertSudoInstallsAllBinaries(page, sudoLine, platform) {
@@ -236,8 +241,6 @@ test("an unsupported platform aborts before anything is downloaded or installed"
       `${page.name}: the refusal must name the platform it could not serve:\n${output}`,
     );
     assert.deepEqual(recordedLines(log), [], `${page.name}: tar/sudo/deslop ran on ${named}`);
-    assert.deepEqual(readdirSync(join(sandbox, "tmp")), [], `${page.name}: work directory leaked on ${named}`);
-    assert.deepEqual(readdirSync(join(sandbox, "cwd")), [], `${page.name}: files were written to the caller's directory`);
-    rmSync(sandbox, { recursive: true, force: true });
+    assertCleanSandbox(sandbox, page.name, `on ${named}`);
   }
 });

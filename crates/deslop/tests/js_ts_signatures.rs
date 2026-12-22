@@ -22,24 +22,16 @@ use crate::common::{
 };
 
 #[test]
-fn javascript_type2_rename_clone_is_reported_byte_distinct() -> Result<()> {
+fn a_renamed_copy_is_reported_byte_distinct_in_every_grammar() -> Result<()> {
     // `summarizeOrders` → `collectInvoices` is a maximal rename with all
     // four numeric anchors (`0`, `100`, `0.9`, `0`) preserved in position.
-    assert_type2_clone("javascript-small", 10, "alpha.js", "beta.js")
-}
-
-#[test]
-fn typescript_type2_rename_clone_is_reported_byte_distinct() -> Result<()> {
-    assert_type2_clone("typescript-small", 12, "alpha.ts", "beta.ts")
-}
-
-#[test]
-fn tsx_type2_rename_clone_is_reported_byte_distinct() -> Result<()> {
+    assert_type2_clone("javascript-small", 10, "alpha.js", "beta.js")?;
+    assert_type2_clone("typescript-small", 12, "alpha.ts", "beta.ts")?;
     assert_type2_clone("tsx-small", 10, "Card.tsx", "Tile.tsx")
 }
 
 #[test]
-fn javascript_near_miss_produces_cross_file_structural_cluster() -> Result<()> {
+fn a_near_miss_is_reported_as_the_enclosing_function_in_every_grammar() -> Result<()> {
     // GH #427, closed. JavaScript used to publish the nested
     // `let running = 0; for (…)` run rather than the enclosing function
     // pair TypeScript reports off the same source shape, and that
@@ -52,11 +44,7 @@ fn javascript_near_miss_produces_cross_file_structural_cluster() -> Result<()> {
     // enclosing view, which is what #427 asked for. The byte-level pin
     // below keeps it honest: a byte-identical fragment selected in place
     // of the enclosing near-miss would slice to identical bytes and fail.
-    assert_type3_clone("javascript-type3", 8, "delta.js", "epsilon.js")
-}
-
-#[test]
-fn typescript_near_miss_produces_cross_file_structural_cluster() -> Result<()> {
+    assert_type3_clone("javascript-type3", 8, "delta.js", "epsilon.js")?;
     assert_type3_clone("typescript-type3", 8, "delta.ts", "epsilon.ts")
 }
 

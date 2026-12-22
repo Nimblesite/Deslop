@@ -143,19 +143,22 @@ suite("register command implementations", () => {
         { path: file(FILE_C_NAME), start_byte: 0, end_byte: CYCLE_OCCURRENCE_END_BYTE },
       ]));
 
+      const assertJumpedTo = (name: string, bodyPattern: RegExp, checkStart = false): void => {
+        const editor = vscode.window.activeTextEditor;
+        assert.equal(editor?.document.uri.fsPath, file(name));
+        assert.match(editor?.document.getText() ?? "", bodyPattern);
+        if (checkStart) {
+          assert.equal(editor?.selection.start.line, 0);
+          assert.equal(editor?.selection.start.character, 0);
+        }
+        assert.equal(editor?.selection.end.character, CYCLE_OCCURRENCE_END_BYTE);
+      };
+
       await jumpToNextOccurrence(store, CYCLE_CLUSTER_ID, 0);
-      let editor = vscode.window.activeTextEditor;
-      assert.equal(editor?.document.uri.fsPath, file(FILE_B_NAME));
-      assert.match(editor?.document.getText() ?? "", /public class B/);
-      assert.equal(editor?.selection.start.line, 0);
-      assert.equal(editor?.selection.start.character, 0);
-      assert.equal(editor?.selection.end.character, CYCLE_OCCURRENCE_END_BYTE);
+      assertJumpedTo(FILE_B_NAME, /public class B/, true);
 
       await jumpToNextOccurrence(store, CYCLE_CLUSTER_ID, THIRD_OCCURRENCE_INDEX);
-      editor = vscode.window.activeTextEditor;
-      assert.equal(editor?.document.uri.fsPath, file(FILE_A_NAME));
-      assert.match(editor?.document.getText() ?? "", /public class A/);
-      assert.equal(editor?.selection.end.character, CYCLE_OCCURRENCE_END_BYTE);
+      assertJumpedTo(FILE_A_NAME, /public class A/);
     });
   });
 
@@ -267,19 +270,9 @@ suite("register command implementations", () => {
     assertCompareUnloadableDiagnostic(doc.getText(), "selected-pair");
   });
 
-  test("openSchemaDoc prefers packaged docs over a stale snapshot", async () => {
+  test("openSchemaDoc shows the packaged reference", async () => {
     const expected = fs.readFileSync(packagedSchemaDocPath(), UTF8_ENCODING);
-    const store = storeWith(report([]));
-    await openSchemaDoc(fakeCtx(), store);
-    const active = activeEditor("schema doc editor should be active");
-    assert.equal(active.document.languageId, MARKDOWN_LANGUAGE);
-    assert.equal(active.document.getText(), expected);
-    assert.doesNotMatch(active.document.getText(), /# docs/);
-  });
-
-  test("openSchemaDoc reads the packaged fallback when schema_doc is absent", async () => {
-    const expected = fs.readFileSync(packagedSchemaDocPath(), UTF8_ENCODING);
-    await openSchemaDoc(fakeCtx(), new ReportStore());
+    await openSchemaDoc(fakeCtx());
     const active = activeEditor("packaged schema doc editor should be active");
     assert.equal(active.document.languageId, MARKDOWN_LANGUAGE);
     assert.equal(active.document.getText(), expected);

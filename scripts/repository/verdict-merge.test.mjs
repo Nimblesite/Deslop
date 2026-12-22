@@ -41,11 +41,13 @@ import {
   fixtureRoot,
   judgingFolder,
   noted,
+  occurrencesOf,
   registerOf,
   run,
   runAgreedPass,
   runPasses,
   scored,
+  stageJudges,
   write,
 } from "./verdict-merge-fixture.mjs";
 
@@ -76,14 +78,13 @@ const VERDICTS_BY_JUDGE = {
 
 /// Builds a fixture whose judges disagree, and runs the merge over it.
 const runDisputed = (extra = []) => {
-  const root = mkdtempSync(join(tmpdir(), "verdict-merge-"));
-  fixtureRoot(root);
-  const folders = [FIRST_JUDGE, SECOND_JUDGE].map((judge) =>
-    judgingFolder(root, judge, {
-      [REPO]: VERDICTS_BY_JUDGE[judge],
-      [JUDGED]: VERDICTS_BY_JUDGE[judge],
-    }),
+  const perJudge = Object.fromEntries(
+    [FIRST_JUDGE, SECOND_JUDGE].map((judge) => [
+      judge,
+      { [REPO]: VERDICTS_BY_JUDGE[judge], [JUDGED]: VERDICTS_BY_JUDGE[judge] },
+    ]),
   );
+  const { root, folders } = stageJudges("verdict-merge-", perJudge);
   return run(root, folders, extra);
 };
 
@@ -261,8 +262,8 @@ test("a register with no agreed CLEARLY IN is filed and stays queued", () => {
   assert.equal(status, 0, "agreeing on no clone is an outcome, not an error");
   const register = json(join(REGISTER_DIR, REGISTER));
   assert.deepEqual(register.clearly_in, [], "the split CLEARLY IN stays out");
-  assert.deepEqual(register.clearly_out.map((entry) => entry.occurrences), [at(3)], "the agreed CLEARLY OUT is in");
-  assert.deepEqual(register.not_clear.map((entry) => entry.occurrences), [at(2)], "the agreed NOT CLEAR is in");
+  assert.deepEqual(occurrencesOf(register.clearly_out), [at(3)], "the agreed CLEARLY OUT is in");
+  assert.deepEqual(occurrencesOf(register.not_clear), [at(2)], "the agreed NOT CLEAR is in");
   assert.deepEqual(
     json(QUEUE).repositories.map((repository) => repository.name),
     [REPO],
@@ -281,11 +282,10 @@ test("--dry-run merges nothing even when every judge agrees", () => {
 });
 
 test("judges shown different candidate lists are refused outright", () => {
-  const root = mkdtempSync(join(tmpdir(), "verdict-merge-split-"));
-  fixtureRoot(root);
-  const folders = [FIRST_JUDGE, SECOND_JUDGE].map((judge) =>
-    judgingFolder(root, judge, { [REPO]: VERDICTS_BY_JUDGE[judge] }),
+  const perJudge = Object.fromEntries(
+    [FIRST_JUDGE, SECOND_JUDGE].map((judge) => [judge, { [REPO]: VERDICTS_BY_JUDGE[judge] }]),
   );
+  const { root, folders } = stageJudges("verdict-merge-split-", perJudge);
   write(join(folders[1], REPO, "candidates", "pairs.json"), {
     pairs: [{ number: 1, occurrences: ["src/other.rs:1-9", "src/another.rs:1-9"] }],
   });

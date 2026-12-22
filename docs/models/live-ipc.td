@@ -45,13 +45,20 @@ type FindSimilarRequest {
   max_results: Option<Int>
 }
 
-# [MCP-TOOL-FINDSIMILAR-EXISTING] `existing` lists the corpus locations
-# whose normalised code equals part of a snippet and that no returned
-# cluster already lists — how a copy of code that exists once is found.
-# Always empty for a range query.
+# [MCP-TOOL-FINDSIMILAR-EXISTING] One place that already holds a snippet's
+# code, and how far its text is the snippet's text.
+type ExistingCopy {
+  occurrence: ReportOccurrence
+  text_identity: PairTextIdentity
+}
+
+# [MCP-TOOL-FINDSIMILAR-EXISTING] `existing` lists every place that holds
+# the whole snippet, clustered or not, and the places that hold part of it
+# and that no returned cluster lists; the closest text comes first. Always
+# empty for a range query.
 type FindSimilarResult {
   clusters: List<ReportCluster>
-  existing: List<ReportOccurrence>
+  existing: List<ExistingCopy>
   below_min_nodes: Bool
   total_occurrences: Int
 }
@@ -646,8 +653,7 @@ type SetEmbeddingModelResponse {
 
 # ---------------------------------------------------------------------------
 # MCP `session` tool payload. Distinct from the LSP `SessionConfig`
-# above (richer, MCP-specific keys: `root` (not `workspace_root`),
-# `cache_stats`, `generation`).
+# above (MCP-specific keys: `root` (not `workspace_root`), `generation`).
 # ---------------------------------------------------------------------------
 
 type McpSessionConfig {
@@ -656,7 +662,6 @@ type McpSessionConfig {
   languages: List<String>
   incremental: Bool
   embedding_provenance: Option<EmbeddingProvenance>
-  cache_stats: CacheStats
   generation: Int
 }
 

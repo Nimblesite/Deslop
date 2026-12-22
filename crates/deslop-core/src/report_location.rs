@@ -10,14 +10,3 @@
 pub fn diff_badge(in_diff: Option<bool>) -> Option<&'static str> {
     in_diff.map(|added| if added { "[in diff]" } else { "[existing]" })
 }
-
-/// Counts newline bytes in `bytes`.
-pub(crate) fn count_newlines(bytes: &[u8]) -> u64 {
-    let mut count = 0_u64;
-    for byte in bytes {
-        if *byte == b'\n' {
-            count = count.saturating_add(1);
-        }
-    }
-    count
-}

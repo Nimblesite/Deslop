@@ -1,8 +1,7 @@
 """Shared rule-identifier index over documents and source ASTs ([SPEC-ID-GATE]).
 
-`spec-crossrefs.py` audits a named list of identifiers; `spec-id-gate.py`
-refuses any identifier the documents do not define. Both read the same two
-indexes, so a rule that resolves for one resolves for the other.
+`spec-crossrefs.py` audits a named list of identifiers against these two
+indexes; `crates/deslop/tests/spec_id_traceability.rs` is the gate.
 
 Source identifiers come from parsed comment and string nodes only — never from
 a text scan of code. Document identifiers come from headings and bold

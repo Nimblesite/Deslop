@@ -100,6 +100,19 @@ where
     Ok((order_chunk_results(claimed), states))
 }
 
+/// Stores each claimed `(position, value)` at its slot; a position past
+/// the end of `slots` is dropped rather than misaligning the rest.
+pub(crate) fn fill_slots<T>(
+    slots: &mut [Option<T>],
+    claimed: impl IntoIterator<Item = (usize, T)>,
+) {
+    for (position, value) in claimed {
+        if let Some(slot) = slots.get_mut(position) {
+            *slot = Some(value);
+        }
+    }
+}
+
 /// Dispatches `workers` drains over `queue` on the persistent pool
 /// ([PIPELINE-SHARD-PERSISTENT-POOL]) and collects every worker's
 /// positioned chunk results and final state in spawn order. When

@@ -26,8 +26,9 @@ use crate::{
     fpcache::{sweep_store, CachedFile, FingerprintCache},
     lang::LanguageParser,
     report::CacheStats,
-    report_metrics::{count_analysed_lines, AnalysedLines},
+    report_metrics::AnalysedSources,
     sibling::{collect_tree_fingerprints, TreeFingerprints},
+    source_facts::parse_with_facts,
     state::FileId,
 };
 
@@ -48,7 +49,7 @@ pub use registry::{
     watched_source_extensions,
 };
 pub use shards::skip_reason;
-use shards::{absorb_file_work, parallel_file_work, serial_file_work, AbsorbTarget, PassState};
+use shards::{parallel_file_work, serial_file_work, AbsorbTarget, PassState};
 use stats::add_cache_stats;
 pub use stats::{CorpusBuildState, CorpusBuildStats};
 
@@ -75,12 +76,14 @@ pub struct FingerprintCorpus {
     /// corpus-scale run peaked multi-GB above the resident set.
     pub fingerprints: Vec<Fingerprint>,
     /// One signature per fingerprint, positionally 1:1, stored as one
-    /// contiguous segment **per file** in absorb order — no merge, no
-    /// second copy, whatever the parallelism
+    /// contiguous segment per shard (per file on the serial path) in absorb
+    /// order — no merge, no second copy, whatever the parallelism
     /// ([PERF-FLUTTER-TODO-MEMORY]). The normalised trees are
     /// deliberately **not** retained: their only later consumers
     /// parse them from `sources` on demand ([PIPELINE-INCREMENTAL-ANALYSIS-TREES]).
     pub signatures: Vec<crate::lsh::SignatureSegment>,
+    /// The dictionary `signatures` are coded by ([LSH-SIGNATURE-SLOT-CODES]).
+    pub slot_codes: crate::lsh::SlotCodes,
     /// `(file id, fingerprint count)` per **processed** file, in the
     /// same ascending `(path, file id)` order — the store's entry list,
     /// which the session zips with the sorted discovery list.
@@ -88,9 +91,9 @@ pub struct FingerprintCorpus {
     /// Per-run incremental-cache hit/miss counters
     /// ([PIPELINE-INCREMENTAL]).
     pub cache_stats: CacheStats,
-    /// Per-file physical line counts, accumulated at file-read time
-    /// so [METRICS-REPO] adds no extra I/O pass.
-    pub analysed_lines: AnalysedLines,
+    /// What each file's parse learned beside its tree, so [METRICS-REPO]
+    /// adds no extra pass.
+    pub analysed: AnalysedSources,
     /// Import/prologue byte ranges suppressed from clone fingerprints.
     pub boilerplate_ranges: Vec<BoilerplateRange>,
     /// [LANG-CAND-OSPREY-UNPARSED] Files left out because they cannot be
@@ -128,10 +131,8 @@ fn fingerprint_corpus_with_workers(
 ) -> Result<FingerprintCorpus, CoreError> {
     let min_nodes_usize = usize::try_from(config.min_nodes).unwrap_or(usize::MAX);
     let mut corpus = FingerprintCorpus::default();
-    let build = CorpusBuildState::default();
     let cache_base = crate::paths::cache_dir(&config.root);
     let started = Instant::now();
-    let mut fingerprints_running: usize = 0;
     // [PERF-FLUTTER-TODO-MEMORY] Ascending `(path, file id)` — the
     // store's canonical order ([PIPELINE-DETERMINISM]) — computed
     // *before* parsing so each file's records append directly onto the
@@ -145,9 +146,12 @@ fn fingerprint_corpus_with_workers(
     // is the sorted order either way, and every per-file product is a
     // pure function of the file's bytes. Incremental builds stay
     // serial because their cache reads and writes share mutable state.
-    let mut pass_state = PassState {
-        build,
-        ..PassState::default()
+    let mut pass_state = PassState::default();
+    let mut target = AbsorbTarget {
+        corpus: &mut corpus,
+        fingerprints_running: 0,
+        files_total: files.len(),
+        started,
     };
     if config.incremental {
         tracing::debug!(
@@ -155,49 +159,28 @@ fn fingerprint_corpus_with_workers(
             files = ordered.len(),
             "fingerprint_workers"
         );
-        let ordered_work = serial_file_work(
+        serial_file_work(
             &ordered,
             parsers,
             &cache_base,
             config,
             min_nodes_usize,
             &mut pass_state,
+            &mut target,
         )?;
-        for (position, work) in ordered_work.into_iter().enumerate() {
-            if let Some(file_work) = work {
-                absorb_file_work(
-                    &mut corpus,
-                    &mut fingerprints_running,
-                    position,
-                    files.len(),
-                    file_work,
-                    started,
-                );
-            }
-        }
     } else {
-        let mut shard_state = PassState::default();
-        let mut target = AbsorbTarget {
-            corpus: &mut corpus,
-            fingerprints_running,
-            files_total: files.len(),
-            started,
-            segment_open: false,
-        };
         parallel_file_work(
             &ordered,
             parsers,
             &cache_base,
             config,
-            &mut shard_state,
+            &mut pass_state,
             &mut target,
             workers,
         )?;
-        pass_state.build.absorb(&shard_state.build);
-        pass_state.skipped = std::mem::take(&mut shard_state.skipped);
-        add_cache_stats(&mut pass_state.cache_stats, &shard_state.cache_stats);
-        fingerprints_running = target.fingerprints_running;
     }
+    let fingerprints_running = target.fingerprints_running;
+    corpus.slot_codes.settle();
     corpus.skipped = std::mem::take(&mut pass_state.skipped);
     add_cache_stats(&mut corpus.cache_stats, &pass_state.cache_stats);
     log_corpus_built(
@@ -261,10 +244,10 @@ fn log_corpus_built(
         signature_mib = corpus
             .signatures
             .iter()
-            .map(crate::lsh::SignatureSegment::distinct)
+            .map(crate::lsh::SignatureSegment::row_bytes)
             .sum::<usize>()
-            .saturating_mul(std::mem::size_of::<crate::lsh::Signature>())
             / (1024 * 1024),
+        slot_codes = corpus.slot_codes.len(),
         source_mib = corpus
             .sources
             .values()
@@ -298,7 +281,7 @@ pub fn parse_one_file(
     stats: &mut CacheStats,
     build: &mut CorpusBuildState,
     buffers: &OpenBuffers,
-) -> Result<(CachedFile, Vec<u8>, u64), CoreError> {
+) -> Result<(CachedFile, Vec<u8>), CoreError> {
     let SourceBytes {
         bytes: source,
         unsaved,
@@ -312,8 +295,7 @@ pub fn parse_one_file(
     };
     let min_nodes = usize::try_from(config.min_nodes).unwrap_or(usize::MAX);
     let processed = load_or_parse_file(cache, parser, &source, file_id, min_nodes, stats, build)?;
-    let lines = count_analysed_lines(&source);
-    Ok((processed, source, lines))
+    Ok((processed, source))
 }
 
 /// Returns (lazily-opened) [`FingerprintCache`] for `language`,
@@ -412,7 +394,7 @@ fn build_cached_file(
     build: &mut CorpusBuildState,
 ) -> Result<CachedFile, CoreError> {
     let parse_started = Instant::now();
-    let tree = parser.parse_and_normalize(source, file_id)?;
+    let (tree, facts) = parse_with_facts(parser, source, file_id)?;
     build.stats.add_parse(parse_started.elapsed());
     let fingerprint_started = Instant::now();
     let fingerprints = fingerprints_for(&tree, min_nodes, parser.id(), Some(&mut build.stats));
@@ -427,6 +409,7 @@ fn build_cached_file(
         tree,
         fingerprints,
         signatures,
+        facts,
     })
 }
 

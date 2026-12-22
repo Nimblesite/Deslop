@@ -263,12 +263,11 @@ pub fn record(
     accept_failures: bool,
 ) -> Ledger {
     let mut pairs = still_judged(ledger, outcomes);
-    let written: Vec<RecordedPair> = outcomes
-        .iter()
-        .filter(|pair| goes_on_record(pair, pairs.contains_key(&pair.key), accept_failures))
-        .map(|pair| recorded(pair, stamp))
-        .collect();
-    pairs.extend(written.into_iter().map(|pair| (pair.key.clone(), pair)));
+    for pair in outcomes {
+        if goes_on_record(pair, pairs.contains_key(&pair.key), accept_failures) {
+            let _replaced = pairs.insert(pair.key.clone(), recorded(pair, stamp));
+        }
+    }
     Ledger {
         spec: OUTCOMES_SPEC.to_owned(),
         pairs: pairs.into_values().collect(),

@@ -11,6 +11,7 @@ import { compareTitle, measurePair } from "../compare/title";
 import { logWarn } from "../logging";
 import { ReportStore } from "../reportStore";
 import type { PairEvidence, ReportCluster, ReportOccurrence } from "../types/report";
+import { compareEndpointFromPayload } from "../webview/panels";
 import { ClientFactory, isObject, isString, occurrenceFromCommandTarget } from "./deps";
 
 const CANONICAL_OCCURRENCE_INDEX = 0;
@@ -68,20 +69,11 @@ function owningCluster(
 // [VSIX-PAIR-COMPARE] Both comparison routes share the occurrence-range diff,
 // titled with the engine's verdict on exactly these two endpoints.
 export async function comparePairEndpoints(clientOf: ClientFactory, left: unknown, right: unknown): Promise<void> {
-  const leftEndpoint = compareEndpoint(left);
-  const rightEndpoint = compareEndpoint(right);
+  const leftEndpoint = compareEndpointFromPayload(left, true);
+  const rightEndpoint = compareEndpointFromPayload(right, true);
   if (!leftEndpoint || !rightEndpoint) return tell(MISSING_SIDE);
   if (sameEndpoint(leftEndpoint, rightEndpoint)) return tell(sameLocation(leftEndpoint));
   await openCompareDiff(clientOf, leftEndpoint, rightEndpoint);
-}
-
-function compareEndpoint(value: unknown): CompareEndpointRef | undefined {
-  if (!isObject(value)) return undefined;
-  const candidate = value as Partial<CompareEndpointRef>;
-  if (typeof candidate.path !== "string" || candidate.path.length === 0) return undefined;
-  if (typeof candidate.start_byte !== "number" || !Number.isInteger(candidate.start_byte)) return undefined;
-  if (typeof candidate.end_byte !== "number" || !Number.isInteger(candidate.end_byte)) return undefined;
-  return { path: candidate.path, start_byte: candidate.start_byte, end_byte: candidate.end_byte };
 }
 
 function sameEndpoint(left: CompareEndpointRef, right: CompareEndpointRef): boolean {

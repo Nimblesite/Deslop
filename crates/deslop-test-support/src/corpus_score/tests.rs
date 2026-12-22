@@ -275,24 +275,24 @@ fn the_two_verdicts_read_one_predicate_in_opposite_directions() -> Result<()> {
     let ranges = [FIRST_RANGE, SECOND_RANGE];
     let paired = report(&the_pair());
     let silent = report(&[occurrence(PATH, 10, 20, false)]);
-
-    let matched_in = score_ranges(CLEARLY_IN, &ranges, &paired)?;
-    let matched_out = score_ranges(CLEARLY_OUT, &ranges, &paired)?;
-    assert_eq!(matched_in.correct, 1, "a matched CLEARLY IN is correct");
-    assert_eq!(
-        matched_out.false_positives, 1,
-        "a matched CLEARLY OUT is a false positive"
-    );
-    assert_eq!(rendered_score(&matched_out), "0.0");
-
-    let missed_in = score_ranges(CLEARLY_IN, &ranges, &silent)?;
-    let missed_out = score_ranges(CLEARLY_OUT, &ranges, &silent)?;
-    assert_eq!(
-        missed_in.false_negatives, 1,
-        "an unmatched CLEARLY IN is a false negative"
-    );
-    assert_eq!(missed_out.correct, 1, "an unmatched CLEARLY OUT is correct");
-    assert_eq!(rendered_score(&missed_out), "100.0");
+    for (verdict, report, (correct, false_positives, false_negatives), rendered) in [
+        (CLEARLY_IN, &paired, (1, 0, 0), "100.0"),
+        (CLEARLY_OUT, &paired, (0, 1, 0), "0.0"),
+        (CLEARLY_IN, &silent, (0, 0, 1), "0.0"),
+        (CLEARLY_OUT, &silent, (1, 0, 0), "100.0"),
+    ] {
+        let score = score_ranges(verdict, &ranges, report)?;
+        assert_eq!(score.correct, correct, "{verdict}: correct");
+        assert_eq!(
+            score.false_positives, false_positives,
+            "{verdict}: false positives"
+        );
+        assert_eq!(
+            score.false_negatives, false_negatives,
+            "{verdict}: false negatives"
+        );
+        assert_eq!(rendered_score(&score), rendered, "{verdict}: score");
+    }
     Ok(())
 }
 

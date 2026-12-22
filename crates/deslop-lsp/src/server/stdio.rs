@@ -83,8 +83,11 @@ where
 }
 
 /// Writes every queued frame; stops for good once the editor's pipe fails.
-async fn pump<W>(mut frames: mpsc::Receiver<Outbound>, client: Client, writer: MessageWriter<W>)
-where
+async fn pump<W>(
+    mut frames: mpsc::Receiver<Box<Outbound>>,
+    client: Client,
+    writer: MessageWriter<W>,
+) where
     W: AsyncWrite + Unpin + Send,
 {
     while let Some(frame) = frames.recv().await {

@@ -87,8 +87,8 @@ A generator missing from the table is added here first, together with a test tha
 - **Opening comments** are the root node's leading children for which `LanguageParser::is_comment_kind` holds, after any leading children for which `LanguageParser::is_prologue_kind` holds (PHP's `php_tag`). The walk stops at the first other node.
 - **A comment line** is one line of a comment node's text with its own marker removed: leading whitespace, then one unbroken run of marker punctuation (`/`, `*`, `#`, `!`, `(`), one trailing block terminator (`*/` or `*)`), then whitespace runs collapsed and ASCII lower-cased. A second marker after the first (`//     // AUTO GENERATED FILE…`) is left in place, so a quoted banner matches nothing. A multi-line block comment contributes one comment line per line.
 - **Matching** is against `GENERATED_BANNERS` in `crates/deslop-core/src/config/generated_banner.rs`: a `Line` entry equals the comment line; a `Framed` entry is a prefix and a suffix that must both fit without overlapping, with anything between them.
-- **The decision** is made by `ReportHide::hides` (`crates/deslop-core/src/report/hide.rs`), memoised per file for one render, and is `report_hide` path match **or** banner. `render_report` hands the resulting hidden-file set to `compute_repo_metrics`; metrics never re-derive it.
-- The tree comes from the render-stage `ParseCache` when it holds one ([CLONE-NOISE-REPARSE-CACHE]), otherwise from one parse with the plugin's own grammar. A parse failure means "not generated".
+- **The decision** is made by `ReportHide::hides` (`crates/deslop-core/src/report_hide.rs`), memoised per file for one render, and is `report_hide` path match **or** banner. `render_report` hands the resulting hidden-file set to `compute_repo_metrics`; metrics never re-derive it.
+- The banner is read in the one parse each file gets and cached with its fingerprints (`source_facts.rs`), so a change to `GENERATED_BANNERS` must bump `SEMANTIC_EPOCH`. A file with no parse is "not generated".
 
 ### [CONFIG-TUNING-CACHE] Representation keys are cache-keyed
 

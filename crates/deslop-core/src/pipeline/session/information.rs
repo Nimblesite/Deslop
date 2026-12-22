@@ -9,7 +9,8 @@ use super::{
 use crate::{
     buckets::ClusterKind,
     cluster::{build_ranked_fused_clusters_reusing, Cluster, ClusterBuildInputs, ClusterKindJudge},
-    content::ContentMeasurer,
+    config::RoutingTuning,
+    content::same_hash_group_may_be_structural_only,
     fingerprint::Fingerprint,
     overlap::endpoint_count_bound,
     pair::FusedCluster,
@@ -36,23 +37,14 @@ fn eligible_information(
     trees: &dyn crate::ast::TreeSource,
     sources: &HashMap<FileId, Vec<u8>>,
     languages: &HashMap<FileId, &'static str>,
-    shape_floor: f64,
+    routing: RoutingTuning,
     carried: &dyn Fn(&FusedCluster) -> Option<bool>,
 ) -> Vec<FusedCluster> {
-    let mut content = ContentMeasurer::default();
     let eligible: Vec<_> = families
         .iter()
         .filter(|family| {
             carried(family).unwrap_or_else(|| {
-                may_have_information_pair(
-                    family,
-                    fingerprints,
-                    trees,
-                    &mut content,
-                    sources,
-                    languages,
-                    shape_floor,
-                )
+                may_have_information_pair(family, fingerprints, trees, sources, languages, routing)
             })
         })
         .cloned()
@@ -66,16 +58,15 @@ fn eligible_information(
     eligible
 }
 
-/// Every classified shape-only pair must clear the configured overlap floor.
-/// In sorted counts, any eligible pair has an eligible adjacent pair.
+/// Every classified shape-only pair must clear the configured overlap floor
+/// and stay at or below `routing.shape_only_max_content`.
 fn may_have_information_pair(
     family: &FusedCluster,
     fingerprints: &[Fingerprint],
     trees: &dyn crate::ast::TreeSource,
-    content: &mut ContentMeasurer,
     sources: &HashMap<FileId, Vec<u8>>,
     languages: &HashMap<FileId, &'static str>,
-    shape_floor: f64,
+    routing: RoutingTuning,
 ) -> bool {
     let Some(mut members) = family
         .members
@@ -85,47 +76,56 @@ fn may_have_information_pair(
     else {
         return true;
     };
-    if same_shape_may_be_information(&members, trees, content, sources, languages) {
+    if same_shape_may_be_information(
+        &members,
+        trees,
+        sources,
+        languages,
+        routing.shape_only_max_content,
+    ) {
         return true;
     }
     members.sort_unstable_by_key(|found| found.node_count);
     members.windows(PAIR_ENDPOINTS).any(|pair| {
-        matches!(pair, [left, right] if left.hash != right.hash && endpoint_count_bound(left, right) >= shape_floor)
+        matches!(pair, [left, right] if left.hash != right.hash && endpoint_count_bound(left, right) >= routing.nearly_identical_min_shape)
     })
 }
 
-/// Equal shape remains eligible unless each same-hash pair proves matching
-/// authored frontiers and no semantic contradiction.
+/// Equal shape remains eligible only when some same-hash subgroup can still
+/// have a pair with positional agreement `<= shape_only_max_content` (#566).
 fn same_shape_may_be_information(
     members: &[&Fingerprint],
     trees: &dyn crate::ast::TreeSource,
-    content: &mut ContentMeasurer,
     sources: &HashMap<FileId, Vec<u8>>,
     languages: &HashMap<FileId, &'static str>,
+    shape_only_max_content: f64,
 ) -> bool {
-    let mut first_by_hash = HashMap::new();
-    members.iter().any(|member| {
-        first_by_hash
-            .insert(member.hash, *member)
-            .is_some_and(|first| {
-                !same_shape_pair_is_exact(first, member, trees, content, sources, languages)
-            })
+    let Some((first, rest)) = members.split_first() else {
+        return false;
+    };
+    if rest.iter().all(|member| member.hash == first.hash) {
+        return same_hash_group_may_be_structural_only(
+            members,
+            trees,
+            sources,
+            languages,
+            shape_only_max_content,
+        );
+    }
+    let mut by_hash: HashMap<[u8; 32], Vec<&Fingerprint>> = HashMap::new();
+    for &member in members {
+        by_hash.entry(member.hash).or_default().push(member);
+    }
+    by_hash.into_values().any(|group| {
+        group.len() >= PAIR_ENDPOINTS
+            && same_hash_group_may_be_structural_only(
+                &group,
+                trees,
+                sources,
+                languages,
+                shape_only_max_content,
+            )
     })
-}
-
-/// A skipped pair must clear both raw identity and canonical frontier checks.
-fn same_shape_pair_is_exact(
-    left: &Fingerprint,
-    right: &Fingerprint,
-    trees: &dyn crate::ast::TreeSource,
-    content: &mut ContentMeasurer,
-    sources: &HashMap<FileId, Vec<u8>>,
-    languages: &HashMap<FileId, &'static str>,
-) -> bool {
-    super::super::pair_compare::same_source_bytes_and_language(left, right, sources, languages)
-        && content
-            .pair((left, right), trees, sources, languages)
-            .exact_frontier_match(sources)
 }
 
 impl KindFilter<'_> {
@@ -203,7 +203,7 @@ impl PipelineSession {
             trees,
             &self.sources,
             &self.file_languages,
-            self.exclusion.routing().nearly_identical_min_shape,
+            self.exclusion.routing(),
             &|family| verdicts.information(family, fingerprints),
         );
         verdicts.information_split(information, &eligible);

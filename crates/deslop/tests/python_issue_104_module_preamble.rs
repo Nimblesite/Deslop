@@ -13,29 +13,9 @@
 //! directions: the differently-bodied preamble is hidden, and the
 //! verbatim-copied helper module stays visible.
 
-use std::path::Path;
-
 use anyhow::Result;
-use serde_json::Value;
 
 use crate::common::*;
-
-fn clone_spans_both_files(
-    report: &Value,
-    scan_root: &Path,
-    needle: &str,
-    left_path: &str,
-    right_path: &str,
-) -> Result<bool> {
-    clusters(report).iter().try_fold(false, |found, cluster| {
-        let paths = occurrence_paths(cluster);
-        let texts = occurrence_texts(scan_root, cluster)?;
-        let touches = texts.iter().any(|text| text.contains(needle));
-        let left = paths.iter().any(|path| path.contains(left_path));
-        let right = paths.iter().any(|path| path.contains(right_path));
-        Ok::<bool, anyhow::Error>(found || (touches && left && right))
-    })
-}
 
 // GH #104 acceptance: a module preamble of differently-bodied helpers
 // from two unrelated test files must NOT surface as duplicate logic.

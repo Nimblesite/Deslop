@@ -121,16 +121,21 @@ where
         members: &[usize],
         _parallel_extract: bool,
         existing: &[CandidatePair],
-    ) -> Result<deslop_index::recovery_index::IndexedWalkOutcome<CandidatePair>, crate::CoreError>
-    {
+        _keep_index: bool,
+    ) -> Result<super::IndexedWalkResult, crate::CoreError> {
         let keys = (self.keys_fn)(members);
-        Ok(deslop_index::recovery_index::walk_indexed_group(
-            &keys,
-            |left_pos, right_pos| super::group_edge_exists(members, left_pos, right_pos, existing),
-            |left_pos, right_pos| {
-                let (&left, &right) = members.get(left_pos).zip(members.get(right_pos))?;
-                (self.weld_fn)(left, right)
-            },
+        Ok((
+            deslop_index::recovery_index::walk_indexed_group(
+                &keys,
+                |left_pos, right_pos| {
+                    super::group_edge_exists(members, left_pos, right_pos, existing)
+                },
+                |left_pos, right_pos| {
+                    let (&left, &right) = members.get(left_pos).zip(members.get(right_pos))?;
+                    (self.weld_fn)(left, right)
+                },
+            ),
+            None,
         ))
     }
 }
@@ -213,17 +218,19 @@ fn recovered<W: CopyWeld + Send>(
     open: &(impl Fn() -> W + Sync),
     existing: &[CandidatePair],
 ) -> Result<Vec<CandidatePair>, crate::CoreError> {
-    Ok(recovered_pairs(
+    let mut pairs = existing.to_vec();
+    let recovery = recover_copy_pairs_reusing(
+        &mut pairs,
         families,
         fingerprints,
         open,
-        existing,
-        &Probed::default(),
-        &|_| None,
-    )?
-    .into_iter()
-    .flat_map(|walk| walk.pairs)
-    .collect())
+        &mut NoRecoveryCache,
+    )?;
+    Ok(recovery
+        .by_hash_group
+        .into_iter()
+        .flat_map(|group| group.pairs)
+        .collect())
 }
 
 // A complete shape family cannot contain a missing copy edge, while a

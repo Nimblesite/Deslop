@@ -16,6 +16,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:f
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
+import { isCommitId } from "../lib/commit-id.mjs";
+
 const manifestDir = resolve("corpus");
 const cacheDir = resolve(".corpus");
 const force = process.argv.includes("--force");
@@ -38,12 +40,6 @@ const NON_MANIFEST = new Set(
   JSON.parse(readFileSync(join(manifestDir, NOT_A_REPOSITORY), "utf8")).files,
 );
 
-/// [CORPUS-PIN] The only pin a manifest may carry: a full git object name.
-const COMMIT_ID_LENGTH = 40;
-const COMMIT_ID_ALPHABET = "0123456789abcdef";
-const isCommitId = (value) =>
-  value.length === COMMIT_ID_LENGTH &&
-  [...value].every((character) => COMMIT_ID_ALPHABET.includes(character));
 /// How much of a commit id names a clone directory and reads in a log line.
 const SHORT_SHA_LENGTH = 12;
 /// Ceiling on any one git invocation; a hung fetch must not hang the corpus.

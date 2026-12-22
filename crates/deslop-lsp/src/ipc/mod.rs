@@ -13,7 +13,8 @@
 //!   `report/hiddenCount`, `cluster/byId`, `session/config`
 //!
 //! Single-shot compute:
-//! - `duplicates/findSimilar`, `embedding/listModels`,
+//! - `duplicates/findSimilar`, `pair/compare`, `merge/plan`,
+//!   `embedding/listModels`, `embedding/setModel`,
 //!   `deslop.lsp.refreshReport`
 //!
 //! Long-lived subscription:

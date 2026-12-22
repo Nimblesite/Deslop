@@ -13,7 +13,6 @@ import {
   Severity,
   applyFacetFilter,
   clusterSeverity,
-  clusterMass,
   clusterSlug,
   occurrenceCount,
   sanitizeFacetFilter,
@@ -160,14 +159,6 @@ suite("report schema helpers", () => {
     }
   });
 
-  // [RANK-MASS-SUM] The duplicated mass is the worst-first ranking
-  // metric; the client carries the engine's value verbatim.
-  test("clusterMass carries the engine's mass verbatim", () => {
-    assert.equal(clusterMass(clusterWith()), FIXTURE_FORTY);
-    assert.equal(clusterMass(clusterWith({ mass: 1 })), 1);
-  });
-
-  
   // [SEVERITY-MODEL] Empty or unknown levels cannot imply a diagnostic.
   test("clusterSeverity resolves the engine's severity, defaulting to no diagnostic", () => {
     assert.equal(clusterSeverity(clusterWith({ severity: "error" })), "error");

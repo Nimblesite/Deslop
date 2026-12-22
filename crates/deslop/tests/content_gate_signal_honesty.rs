@@ -341,15 +341,22 @@ fn the_content_gate_publishes_no_token_jaccard_it_did_not_measure() -> Result<()
         evidence.token_jaccard < EXACT_SCORE,
         "pair comparison must publish measured Jaccard, never a fabricated saturation: {comparison:#?}"
     );
-    assert!(
-        evidence.content_required,
-        "near-saturated shape must require pair content: {comparison:#?}"
-    );
-    assert!(
-        evidence.content_ok,
-        "the renamed ledger pair must clear pair content: {comparison:#?}"
-    );
-    assert!(evidence.admitted, "the reported near-identical ledger must also be admitted by explicit comparison: {comparison:#?}");
+    for (held, rule) in [
+        (
+            evidence.content_required,
+            "near-saturated shape must require pair content",
+        ),
+        (
+            evidence.content_ok,
+            "the renamed ledger pair must clear pair content",
+        ),
+        (
+            evidence.admitted,
+            "explicit comparison must admit the reported near-identical ledger",
+        ),
+    ] {
+        assert!(held, "{rule}: {comparison:#?}");
+    }
     assert_eq!(
         evidence.classification,
         Some(PairClassification::NearlyIdentical)

@@ -6,12 +6,12 @@ use super::*;
 use crate::{
     ast::ByteRange,
     buckets::{ClusterKind, TotalInclude},
-    cluster_filters::ParseCache,
     config::ExclusionConfig,
     fingerprint::Fingerprint,
     report_hide::ReportHide,
     report_render::{cluster_to_report, ReportSources},
     report_weight::rank_by_mass,
+    source_facts::CodeLines,
 };
 
 /// Three two-line files, all retained in the denominator.
@@ -22,7 +22,7 @@ const SOURCE: &[u8] = b"first\nsecond\n";
 const COPIED_END: usize = 6;
 /// The copied pair's canonical AST size.
 const NODES: usize = 12;
-/// Physical lines across the complete fixture.
+/// Code lines across the complete fixture.
 const ANALYSED: u64 = 6;
 /// Two occurrences establish the fixture's clone.
 const COPIES: usize = 2;
@@ -59,21 +59,29 @@ impl Corpus {
     /// Computes all metric projections from a chosen set of findings.
     fn metrics(&self, clusters: &[&Cluster]) -> RepoMetrics {
         let indexed = ReportSources::new(&self.sources);
-        let analysed_lines = self
+        let analysed = self
             .sources
             .iter()
-            .map(|(id, source)| (*id, count_analysed_lines(source)))
+            .map(|(id, source)| (*id, facts(source)))
             .collect();
         compute_repo_metrics(&MetricsInputs {
             clusters,
             line_indices: indexed.line_indices(),
             registry: &self.registry,
             hidden_files: &HashSet::new(),
-            analysed_lines: &analysed_lines,
+            analysed: &analysed,
             scan_root: Path::new("."),
             diff: None,
             total_include: &TotalInclude::default(),
         })
+    }
+}
+
+/// Every non-blank line of `source` is code.
+fn facts(source: &[u8]) -> SourceFacts {
+    SourceFacts {
+        code_lines: CodeLines::outside(&[], source),
+        generated: false,
     }
 }
 
@@ -151,8 +159,8 @@ fn information_visibility_cannot_hide_or_inflate_overlapping_clones() -> anyhow:
 fn shape_only_has_zero_weight_and_no_clone_rank() -> Result<()> {
     let corpus = Corpus::new();
     let sources = ReportSources::new(&corpus.sources);
-    let (exclusion, parse_cache) = (ExclusionConfig::empty(), ParseCache::new());
-    let hide = ReportHide::new(&exclusion, &[], &parse_cache);
+    let (exclusion, analysed) = (ExclusionConfig::empty(), AnalysedSources::new());
+    let hide = ReportHide::new(&exclusion, &analysed);
     let mut clusters: Vec<_> = corpus
         .clusters
         .iter()

@@ -10,11 +10,19 @@ export const READABLE_CONTRAST = 4.5;
 /** The contrast ratio of `locator`'s text against its effective background. */
 export async function contrastRatio(locator) {
   return locator.evaluate((element) => {
-    const luminance = (color) => {
-      const values = color.match(/[\d.]+/g).slice(0, 3).map((value) => Number(value) / 255);
-      const linear = values.map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
-      return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
-    };
+    const LINEAR_CUTOFF = 0.04045;
+    const LINEAR_DIVISOR = 12.92;
+    const GAMMA_OFFSET = 0.055;
+    const GAMMA_DIVISOR = 1.055;
+    const GAMMA_EXPONENT = 2.4;
+    const WEIGHTS = [0.2126, 0.7152, 0.0722];
+    const toLinear = (channel) =>
+      channel <= LINEAR_CUTOFF ? channel / LINEAR_DIVISOR : ((channel + GAMMA_OFFSET) / GAMMA_DIVISOR) ** GAMMA_EXPONENT;
+    const luminance = (color) =>
+      color
+        .match(/[\d.]+/g)
+        .slice(0, 3)
+        .reduce((sum, raw, index) => sum + WEIGHTS[index] * toLinear(Number(raw) / 255), 0);
     const style = getComputedStyle(element);
     const foreground = luminance(style.color);
     const backgroundColor = style.backgroundColor === "rgba(0, 0, 0, 0)" ? getComputedStyle(element.parentElement).backgroundColor : style.backgroundColor;

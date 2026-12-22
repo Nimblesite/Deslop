@@ -22,6 +22,7 @@ import {
   WHY,
   at,
   noted,
+  occurrencesOf,
   registerOf,
   runAgreedPass,
   runPasses,
@@ -51,11 +52,20 @@ const typeStandingEntry = (type) => (root) => {
   write(path, register);
 };
 
+const mergeAgreedRegister = (repo, pass, registerName, options) => {
+  const merged = runAgreedPass(repo, pass, options);
+  assert.equal(merged.status, 0);
+  return { merged, register: registerOf(merged, registerName) };
+};
+
+const assertUntypedBucket = (entries, expectedOccurrences, reason) => {
+  assert.deepEqual(occurrencesOf(entries), expectedOccurrences);
+  assert.equal(entries[0].type, undefined, reason);
+};
+
 test("judges who agree on a clone type file it with the pair", () => {
   const pass = { ...EMPTY_VERDICTS, clearly_in: [typed(scored(1), TYPE_TWO), scored(5)] };
-  const merged = runAgreedPass(REPO, pass);
-  assert.equal(merged.status, 0);
-  const register = registerOf(merged, REGISTER);
+  const { merged, register } = mergeAgreedRegister(REPO, pass, REGISTER);
   assert.equal(register.clearly_in.length, 2, "both agreed pairs are imported");
   assert.deepEqual(register.clearly_in[0].occurrences, at(1));
   assert.equal(register.clearly_in[0].type, TYPE_TWO, "the agreed type travels with the pair");
@@ -80,11 +90,7 @@ test("judges who split on clone type still file the pair, without a type", () =>
   });
   assert.equal(merged.status, 0);
   const register = registerOf(merged, REGISTER);
-  assert.deepEqual(
-    register.clearly_in.map((entry) => entry.occurrences),
-    [at(1), at(5)],
-    "the verdict was agreed, so both pairs are imported",
-  );
+  assert.deepEqual(occurrencesOf(register.clearly_in), [at(1), at(5)], "the verdict was agreed, so both pairs are imported");
   assert.deepEqual(
     register.clearly_in.map((entry) => entry.type),
     [undefined, undefined],
@@ -105,27 +111,19 @@ test("a malformed type is never filed, and other verdicts never carry one", () =
     clearly_out: [typed(scored(3), TYPE_ONE)],
     not_clear: [typed(noted(2), TYPE_ONE)],
   };
-  const merged = runAgreedPass(REPO, pass);
-  assert.equal(merged.status, 0);
-  const register = registerOf(merged, REGISTER);
-  assert.deepEqual(register.clearly_in.map((entry) => entry.occurrences), [at(1)]);
-  assert.equal(register.clearly_in[0].type, undefined, "an unknown label is not a type");
-  assert.deepEqual(register.clearly_out.map((entry) => entry.occurrences), [at(3)]);
-  assert.equal(register.clearly_out[0].type, undefined, "a pair that is not a clone has no type");
-  assert.deepEqual(register.not_clear.map((entry) => entry.occurrences), [at(2)]);
-  assert.equal(register.not_clear[0].type, undefined);
+  const { merged, register } = mergeAgreedRegister(REPO, pass, REGISTER);
+  assertUntypedBucket(register.clearly_in, [at(1)], "an unknown label is not a type");
+  assertUntypedBucket(register.clearly_out, [at(3)], "a pair that is not a clone has no type");
+  assertUntypedBucket(register.not_clear, [at(2)]);
   const rows = unspecifiedRows(merged.read(REPORT));
   assert.ok(rows.includes(`${FIRST_JUDGE}=${MALFORMED_TYPE}<br>${SECOND_JUDGE}=${MALFORMED_TYPE}`), rows);
 });
 
 test("a typed pass over an untyped standing entry leaves it untyped", () => {
   const pass = { ...EMPTY_VERDICTS, clearly_in: [typed(scored(6), TYPE_ONE)] };
-  const merged = runAgreedPass(JUDGED, pass);
-  assert.equal(merged.status, 0);
-  const standing = registerOf(merged, JUDGED_REGISTER);
+  const { merged, register: standing } = mergeAgreedRegister(JUDGED, pass, JUDGED_REGISTER);
   assert.equal(standing.clearly_in.length, 1, "nothing is added beside the standing entry");
-  assert.deepEqual(standing.clearly_in[0].occurrences, STANDING);
-  assert.equal(standing.clearly_in[0].type, undefined, "the register's blank disagrees, so no type");
+  assertUntypedBucket(standing.clearly_in, [STANDING], "the register's blank disagrees, so no type");
   const report = merged.read(REPORT);
   assert.ok(!report.includes("register_conflict"), "the verdicts agree; only the type differs");
   assert.ok(report.includes("| types_unspecified | 1 |"), report);
@@ -134,10 +132,8 @@ test("a typed pass over an untyped standing entry leaves it untyped", () => {
 
 test("a standing type the judges contradict is no longer specified", () => {
   const pass = { ...EMPTY_VERDICTS, clearly_in: [typed(scored(6), TYPE_TWO), typed(scored(1), TYPE_ONE)] };
-  const merged = runAgreedPass(JUDGED, pass, { prepare: typeStandingEntry(TYPE_ONE) });
-  assert.equal(merged.status, 0);
-  const register = registerOf(merged, JUDGED_REGISTER);
-  assert.deepEqual(register.clearly_in.map((entry) => entry.occurrences), [STANDING, at(1)]);
+  const { merged, register } = mergeAgreedRegister(JUDGED, pass, JUDGED_REGISTER, { prepare: typeStandingEntry(TYPE_ONE) });
+  assert.deepEqual(occurrencesOf(register.clearly_in), [STANDING, at(1)]);
   assert.equal(register.clearly_in[0].type, undefined, "Type I against Type II: not specified");
   assert.equal(register.clearly_in[0].why, WHY, "the standing entry is otherwise untouched");
   assert.equal(register.clearly_in[1].type, TYPE_ONE, "the new pair the judges agree on keeps its type");

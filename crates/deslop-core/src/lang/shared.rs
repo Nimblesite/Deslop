@@ -99,7 +99,7 @@ pub(super) fn file_root(
     children: Vec<NormalizedNode>,
     file_id: FileId,
 ) -> NormalizedNode {
-    let span = retained_span(&children).unwrap_or(ByteRange {
+    let span = retained_span(&children).unwrap_or_else(|| ByteRange {
         start: root.start_byte(),
         end: root.end_byte(),
     });

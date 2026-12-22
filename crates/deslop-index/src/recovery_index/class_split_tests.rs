@@ -2,7 +2,7 @@
 //! ([FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-CLASS-SPLIT]).
 
 use super::{
-    tests::{keys_intersect as meet, keys_of, members_meet as meets},
+    tests::{keys_of, members_meet as meets},
     walk_indexed_group, LeafKind, LeafSummary, MemberKeys, MemberSummary, RecoveryKey,
 };
 /// Rows that call the dominant constructor at every identifier position.
@@ -177,7 +177,7 @@ fn opposite_postings_match_exactly_the_other_classes_across_bit_widths() -> Resu
                 );
                 for (right, other) in keys.iter().enumerate() {
                     assert_eq!(
-                        meet(one, other),
+                        one.intersects(other),
                         left != right,
                         "{classes} classes, {columns} identifiers, ranks {left}/{right}"
                     );

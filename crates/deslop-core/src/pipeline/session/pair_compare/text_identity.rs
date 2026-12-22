@@ -48,18 +48,22 @@ impl SourceIdentity {
 
     /// Measures both forms from the same source slices.
     pub(super) fn measure(left: &str, right: &str) -> Self {
-        let raw = if left == right {
-            PairTextIdentity::ByteIdentical
-        } else if same_lines_ignoring_indentation(left, right) {
-            PairTextIdentity::IndentationOnly
-        } else {
-            PairTextIdentity::Different
-        };
         let fold = crate::report_render::canonicalise_whitespace;
         Self {
-            raw,
+            raw: raw_text_identity(left, right),
             identical: left == right || fold(left.as_bytes()) == fold(right.as_bytes()),
         }
+    }
+}
+
+/// How far two source texts are the same text ([FUSED-PAIR-SIGNALS]).
+pub(crate) fn raw_text_identity(left: &str, right: &str) -> PairTextIdentity {
+    if left == right {
+        PairTextIdentity::ByteIdentical
+    } else if same_lines_ignoring_indentation(left, right) {
+        PairTextIdentity::IndentationOnly
+    } else {
+        PairTextIdentity::Different
     }
 }
 

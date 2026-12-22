@@ -32,6 +32,18 @@ use serde_json::{json, Value};
 
 use crate::common;
 
+/// The report's first page and its cluster total, which must not be zero:
+/// the LSP serves live clusters measured from source.
+fn populated_report(mcp: &mut common::McpHandle) -> Result<(Value, u64)> {
+    let page = call_report_get(mcp, /* offset */ 0, /* limit */ 64)?;
+    let total = u64_field(&page, "total_clusters")?;
+    ensure!(
+        total > 0,
+        "the fixture must serve at least one visible cluster: {page}",
+    );
+    Ok((page, total))
+}
+
 /// [MCP-IPC-CLIENT] Repurposes `issue_90_report_get_reloads_state_file_between_plain_calls`.
 ///
 /// Original invariant: a second plain `report_get` must not return a
@@ -49,12 +61,7 @@ fn issue_90_report_get_reflects_lsp_state_between_plain_calls() -> Result<()> {
 
     let mut mcp = initialized_mcp(workspace.path())?;
 
-    let before = call_report_get(&mut mcp, /* offset */ 0, /* limit */ 64)?;
-    let before_total = u64_field(&before, "total_clusters")?;
-    ensure!(
-        before_total > 0,
-        "fixture must produce at least one visible cluster before mutation: {before}",
-    );
+    let (before, before_total) = populated_report(&mut mcp)?;
 
     // Mutate Beta.cs so a re-analysis would produce a different
     // cluster set, then force the LSP to re-run.
@@ -141,12 +148,8 @@ fn issue_118_incompatible_seed_cache_cannot_brick_lsp_startup() -> Result<()> {
     let _lsp_guard = spawn_lsp_and_wait_for_socket(workspace.path())?;
 
     let mut mcp = initialized_mcp(workspace.path())?;
-    let response = call_report_get(&mut mcp, 0, 64)?;
-    let total = u64_field(&response, "total_clusters")?;
-    ensure!(
-        total > 0,
-        "incompatible seed cache must not block the cold pass; LSP must produce live clusters from source: {response}",
-    );
+    // The incompatible seed must not block the cold pass.
+    let _live = populated_report(&mut mcp)?;
 
     // Verify the seed cache was rewritten with current-shape JSON
     // (i.e. parses as a Report).

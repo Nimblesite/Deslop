@@ -118,12 +118,13 @@ fn judged(
     let (trees, fingerprints, sources, languages) = corpus;
     let pair = candidate(left, right, fingerprints)?;
     let verdict = verdict_for(&pair, fingerprints, trees, sources, languages)?;
-    let canonical = crate::content::measure_pair_content(
+    let canonical = crate::content::measure_pair_content_indexed(
         fingerprints.get(left).ok_or(MISSING_ENDPOINT)?,
         fingerprints.get(right).ok_or(MISSING_ENDPOINT)?,
-        trees,
+        &crate::ast::tree_index_of(trees),
         sources,
         languages,
+        false,
     );
     Ok((verdict, canonical))
 }

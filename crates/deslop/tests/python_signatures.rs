@@ -82,26 +82,5 @@ fn python_multi_file_corpus_produces_cross_file_cluster_with_positive_token_jacc
 // signatures), so checking token_jaccard is the direct proof.
 #[test]
 fn python_report_is_deterministic_across_runs() -> Result<()> {
-    let run1 = run_fixture_report("python-small", 10)?;
-    let run2 = run_fixture_report("python-small", 10)?;
-    let ids1 = ids_and_sizes(&run1);
-    let ids2 = ids_and_sizes(&run2);
-    assert!(
-        !ids1.is_empty(),
-        "python-small must produce at least one cluster"
-    );
-    assert_eq!(
-        ids1, ids2,
-        "cluster ids and occurrence counts must be identical across runs on the \
-         same corpus — the fingerprint and render paths must be deterministic",
-    );
-    Ok(())
-}
-
-/// Every visible cluster's `(id, occurrence count)`, in report order.
-fn ids_and_sizes(report: &serde_json::Value) -> Vec<(String, u64)> {
-    clusters(report)
-        .iter()
-        .map(|cluster| (cluster_id(cluster).to_owned(), cluster_size(cluster)))
-        .collect()
+    assert_same_clusters_across_runs("python-small", 10)
 }

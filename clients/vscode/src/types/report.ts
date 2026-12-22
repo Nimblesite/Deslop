@@ -152,12 +152,6 @@ export function projectDiagnosticSeverity(report: Report | null, overrides: Seve
   };
 }
 
-/** The duplicated mass — the worst-first ranking metric. One formula
- * lives in Rust ([RANK-MASS-SUM]); clients carry the value. */
-export function clusterMass(cluster: ReportCluster): number {
-  return cluster.mass;
-}
-
 // [CLONE-KIND-LABELS] The clone kind is the engine's fold of the pair
 // classifications inside the cluster ([CLONE-KIND-FOLD]); it rides the
 // wire on every cluster and every surface titles the cluster by it. The

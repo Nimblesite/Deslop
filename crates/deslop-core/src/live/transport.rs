@@ -92,6 +92,7 @@ pub fn port_file_path(root: &Path) -> PathBuf {
 /// rather than picking one of the two, so it cannot end up waiting for
 /// an artefact this platform never writes.
 #[must_use]
+#[cfg(any(test, feature = "test-support"))]
 pub fn endpoint_path(root: &Path) -> PathBuf {
     #[cfg(unix)]
     if unix_socket_supported(root) {

@@ -18,11 +18,9 @@ import {
   UnsupportedPlatformError,
   ResolvedBinary,
   loadDeploymentManifest,
-  resolveBinary,
   resolveHostBinaries,
   BinaryVerificationError,
   BinaryMissingError,
-  DeploymentManifest,
   BinarySettings,
 } from "./binary";
 import { log, logError, initOutputChannel } from "./logging";
@@ -415,20 +413,6 @@ export async function seedInitialReport(
     store.setSnapshot(snapshot, 0);
   } catch (err) {
     logError(err, "seed initial report");
-  }
-}
-
-export function tryResolveOptional(
-  extensionPath: string,
-  kind: "mcp",
-  manifest: DeploymentManifest,
-  settings: BinarySettings = {},
-): ResolvedBinary | undefined {
-  try {
-    return resolveBinary(extensionPath, kind, manifest, settings);
-  } catch (err) {
-    logError(err, `resolve ${kind} (optional)`);
-    return undefined;
   }
 }
 

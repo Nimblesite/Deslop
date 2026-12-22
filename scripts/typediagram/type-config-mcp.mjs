@@ -1,3 +1,18 @@
+import { DERIVES_COPY_SERDE } from "./field-overrides.mjs";
+
+const ERROR_CODE_SPECS = [
+  ["ParseError", "-32_700", "Invalid JSON received by the server."],
+  ["InvalidRequest", "-32_600", "The JSON sent is not a valid Request object."],
+  ["MethodNotFound", "-32_601", "The method does not exist / is not available."],
+  ["InvalidParams", "-32_602", "Invalid method parameter(s)."],
+  ["InternalError", "-32_603", "Internal JSON-RPC error."],
+  ["UnparseableInput", "-32_001", "`find-similar` received a snippet tree-sitter could not parse ([MCP-TOOL-FINDSIMILAR])."],
+  ["UnsupportedLanguage", "-32_002", "`find-similar` received a language id the session does not know ([MCP-TOOL-FINDSIMILAR])."],
+  ["PathOutsideRoot", "-32_003", "Path argument resolved outside the workspace root ([MCP-SAFETY])."],
+  ["BackendError", "-32_004", "Tool call failed at the `LiveApi` / session layer."],
+  ["AnalysisInProgress", "-32_005", "The LSP is running its first analysis and has no completed report yet."],
+];
+
 export const MCP_TYPE_CONFIG = {
   JsonRpcRequest: {
     // TODO(typeDiagram#27, #28): drop `skipTs` and the `String`
@@ -50,30 +65,8 @@ export const MCP_TYPE_CONFIG = {
     docs: "Canonical JSON-RPC / MCP error codes ([MCP-JSONRPC]). `-32700..=-32600` are JSON-RPC 2.0 reserved; `-32000..=-32099` are reserved for server-defined errors and host MCP-specific codes.",
     derives: ["Debug", "Clone", "Copy"],
     skipTs: true,
-    variantDiscriminants: {
-      ParseError: "-32_700",
-      InvalidRequest: "-32_600",
-      MethodNotFound: "-32_601",
-      InvalidParams: "-32_602",
-      InternalError: "-32_603",
-      UnparseableInput: "-32_001",
-      UnsupportedLanguage: "-32_002",
-      PathOutsideRoot: "-32_003",
-      BackendError: "-32_004",
-      AnalysisInProgress: "-32_005",
-    },
-    variantDocs: {
-      ParseError: "Invalid JSON received by the server.",
-      InvalidRequest: "The JSON sent is not a valid Request object.",
-      MethodNotFound: "The method does not exist / is not available.",
-      InvalidParams: "Invalid method parameter(s).",
-      InternalError: "Internal JSON-RPC error.",
-      UnparseableInput: "`find-similar` received a snippet tree-sitter could not parse ([MCP-TOOL-FINDSIMILAR]).",
-      UnsupportedLanguage: "`find-similar` received a language id the session does not know ([MCP-TOOL-FINDSIMILAR]).",
-      PathOutsideRoot: "Path argument resolved outside the workspace root ([MCP-SAFETY]).",
-      BackendError: "Tool call failed at the `LiveApi` / session layer.",
-      AnalysisInProgress: "The LSP is running its first analysis and has no completed report yet.",
-    },
+    variantDiscriminants: Object.fromEntries(ERROR_CODE_SPECS.map(([name, code]) => [name, code])),
+    variantDocs: Object.fromEntries(ERROR_CODE_SPECS.map(([name, , doc]) => [name, doc])),
   },
   SchemaDocPayload: {
     docs: "Wire payload for the LSP `deslop/reportSchemaDoc` and MCP `report-schema-doc` lookups. Carries the markdown schema explanation that used to ride every `report-get` response (kept off the live wire by [LSP-WIRE-BUDGET]).",
@@ -104,13 +97,9 @@ export const MCP_TYPE_CONFIG = {
   },
   HiddenCountResult: {
     docs: "IPC result for `report/hiddenCount` ([MCP-TOOL-DUPLICATES]).",
-    derives: ["Debug", "Clone", "Copy", "Serialize", "Deserialize"],
+    derives: DERIVES_COPY_SERDE,
     skipTs: true,
-    fieldOverrides: {
-      clusters_hidden: "usize",
-    },
-    fieldDocs: {
-      clusters_hidden: "Hidden clone clusters matching the requested filters and scope.",
-    },
+    fieldOverrides: { clusters_hidden: "usize" },
+    fieldDocs: { clusters_hidden: "Hidden clone clusters matching the requested filters and scope." },
   },
 };

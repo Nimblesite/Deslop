@@ -93,10 +93,10 @@ The duplication percentage measures how much code the reported duplicates cover.
 duplication_percent = clamp(100 × duplicated_loc / analysed_loc, 0, 100)
 ```
 
-- `analysed_loc` counts every physical line in analysed source files, including blank and comment lines.
+- `analysed_loc` counts the code lines of every analysed file. Blank and comment-only lines count nowhere, so adding comments never changes the percentage.
 - `duplicated_loc` counts the lines covered by reported copies in each file. Overlapping ranges count once.
 - **Same shape, different content** findings are informational and add nothing to duplicated lines, files, mass or the CI gate.
-- Copies hidden by `report_hide` or a generated-file banner add nothing to duplicated lines, but their files stay in `analysed_loc`. Use `exclude` to remove a file entirely.
+- Files hidden by `report_hide` or a generated-file banner are left out of both numbers. Use `exclude` to stop Deslop reading a file at all.
 - Folder percentages divide summed duplicated lines by summed analysed lines; they are not averages of file percentages.
 
 Rust computes every percentage, in [`report_metrics.rs`](https://github.com/Nimblesite/Deslop/blob/main/crates/deslop-core/src/report_metrics.rs); editors only display it. A false positive inflates the percentage and a missed copy lowers it.

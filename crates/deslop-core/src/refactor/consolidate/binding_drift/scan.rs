@@ -157,12 +157,7 @@ pub(super) fn nested_definition_exists(file: &ParsedFile<'_>, name: &str) -> boo
         stack.extend(named_children(top));
     }
     while let Some(node) = stack.pop() {
-        let named = is_definition_kind(node.kind())
-            && node
-                .child_by_field_name("name")
-                .and_then(|child| node_text(child, file.source))
-                .as_deref()
-                == Some(name);
+        let named = is_definition_kind(node.kind()) && is_named(node, file.source, name);
         if named {
             return true;
         }
@@ -197,15 +192,20 @@ pub(super) fn impl_defines(name: &str, files: &[ParsedFile<'_>]) -> bool {
     })
 }
 
+/// Whether `node`'s `name` field spells `name`.
+fn is_named(node: Node<'_>, source: &[u8], name: &str) -> bool {
+    node.child_by_field_name("name")
+        .and_then(|child| node_text(child, source))
+        .as_deref()
+        == Some(name)
+}
+
 /// True when `body` has a direct child whose `name` field equals
 /// `name`.
 fn associated_item_named(body: Node<'_>, source: &[u8], name: &str) -> bool {
-    named_children(body).into_iter().any(|item| {
-        item.child_by_field_name("name")
-            .and_then(|child| node_text(child, source))
-            .as_deref()
-            == Some(name)
-    })
+    named_children(body)
+        .into_iter()
+        .any(|item| is_named(item, source, name))
 }
 
 /// True when the file has any top-level glob `use …::*;`.
@@ -244,12 +244,7 @@ pub(super) fn occurrence_files(groups: &[Vec<DefinitionSite>]) -> Vec<&PathBuf> 
 pub(super) fn top_level_definitions(file: &ParsedFile<'_>, name: &str) -> Vec<ByteRange> {
     named_children(file.tree.root_node())
         .into_iter()
-        .filter(|node| {
-            node.child_by_field_name("name")
-                .and_then(|child| node_text(child, file.source))
-                .as_deref()
-                == Some(name)
-        })
+        .filter(|node| is_named(*node, file.source, name))
         .map(|node| ByteRange {
             start: node.start_byte(),
             end: node.end_byte(),

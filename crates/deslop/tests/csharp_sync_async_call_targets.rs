@@ -17,9 +17,9 @@ const FIRST_RANK: u64 = 1;
 const CANONICAL_NODES: u64 = 197;
 /// [METRICS-TOTAL-INCLUDE] Per-file duplicated LOC counts only included kinds (identical: 14 lines).
 const DUPLICATED_LOC_PER_FILE: u64 = 14;
-/// [METRICS-TOTAL-INCLUDE] The repo total counts only included kinds (identical pairs: 28/64 = 43.75%).
-const REPO_DUPLICATION_PERCENT: f64 = 43.75;
-/// The loosely-similar copy covers both complete files (64/64 = 100.0%).
+/// [METRICS-TOTAL-INCLUDE] The repo total counts only included kinds (identical pairs: 28/60 = 46.67%).
+const REPO_DUPLICATION_PERCENT: f64 = 100.0 * 28.0 / 60.0;
+/// The loosely-similar copy covers both complete files (60/60 = 100.0%).
 const LOOSELY_SIMILAR_DUPLICATION_PERCENT: f64 = 100.0;
 const FAMILY_FIXTURE: &str = "csharp-call-target-families";
 const FAMILY_SIDES: [&str; 2] = ["Sync.cs", "Async.cs"];
@@ -37,7 +37,7 @@ fn copied_method_family_keeps_both_complete_classes() -> Result<()> {
         .find(|cluster| {
             FAMILY_SIDES
                 .iter()
-                .all(|side| has_complete_family(cluster, side))
+                .all(|side| has_occurrence_spanning(cluster, side, (FAMILY_START, FAMILY_END)))
         })
         .context("one clone contains both complete eight-method classes")?;
     assert_eq!(
@@ -49,13 +49,6 @@ fn copied_method_family_keeps_both_complete_classes() -> Result<()> {
     assert_eq!(cluster_kind(cluster), NEARLY_IDENTICAL_KIND, "{report:#}");
     assert_eq!(field(cluster, "mass").as_u64(), Some(FAMILY_MASS));
     Ok(())
-}
-
-fn has_complete_family(cluster: &Value, side: &str) -> bool {
-    occurrences(cluster).iter().any(|occurrence| {
-        occurrence_path(occurrence).is_ok_and(|path| path.ends_with(side))
-            && occurrence_line_span(occurrence) == (FAMILY_START, FAMILY_END)
-    })
 }
 
 #[test]

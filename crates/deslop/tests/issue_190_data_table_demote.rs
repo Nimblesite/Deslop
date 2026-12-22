@@ -99,34 +99,16 @@ fn default_mode_ranks_logic_clone_first_and_publishes_no_data_table() -> Result<
 /// section is gone, so no reader mistakes an ignored key for a working one.
 #[test]
 fn the_retired_ranking_section_is_refused_whatever_it_holds() -> Result<()> {
-    const RANKING_RETIRED: &str = "unknown field `ranking`";
-    let (tmp, src) = temp_scan_dir("src")?;
-    fs::write(src.join("a.dart"), "class A { int x = 1; }\n")?;
-
-    for body in [
-        "[ranking]\ndata_clone_weight = 0.5\n",
-        "[ranking]\ndata_clone_weight = 2.5\n",
-        "[ranking]\ndata_clone_weight = 0.0\n",
-        "[ranking]\ndata_clone_weight = nan\n",
-        "[ranking]\ndata_clones = \"ignore\"\n",
-    ] {
-        write_ranking_config(&src, body)?;
-        let mut cmd = deslop_cmd(&src, &tmp.path().join("r"))?;
-        let _assertion = cmd
-            .args([
-                "--min-nodes",
-                "30",
-                "--embeddings",
-                "off",
-                "--notext",
-                "--nohtml",
-            ])
-            .assert()
-            .failure()
-            .stderr(predicates::str::contains(RANKING_RETIRED))
-            .stderr(predicates::str::contains(".deslop.toml"));
-    }
-    Ok(())
+    assert_sections_refused(
+        "unknown field `ranking`",
+        &[
+            "[ranking]\ndata_clone_weight = 0.5\n",
+            "[ranking]\ndata_clone_weight = 2.5\n",
+            "[ranking]\ndata_clone_weight = 0.0\n",
+            "[ranking]\ndata_clone_weight = nan\n",
+            "[ranking]\ndata_clones = \"ignore\"\n",
+        ],
+    )
 }
 
 /// [EXCLUSION-CONFIG] The `[visibility]` section is retired: nothing proves a
@@ -134,22 +116,22 @@ fn the_retired_ranking_section_is_refused_whatever_it_holds() -> Result<()> {
 /// load naming the section.
 #[test]
 fn the_retired_visibility_section_is_refused_whatever_it_holds() -> Result<()> {
+    assert_sections_refused(
+        "unknown field `visibility`",
+        &[
+            "[visibility]\ndata_clones = \"demote\"\n",
+            "[visibility]\ndata_clones = \"ignore\"\n",
+            "[visibility]\ndata_clone_weight = 0.5\n",
+        ],
+    )
+}
+
+/// Scans under each of `bodies` and asserts the load fails, naming the
+/// retired field and the file that holds it.
+fn assert_sections_refused(refusal: &str, bodies: &[&str]) -> Result<()> {
     let (tmp, src) = temp_scan_dir("src")?;
     fs::write(src.join("a.dart"), "class A { int x = 1; }\n")?;
-    for (body, needle) in [
-        (
-            "[visibility]\ndata_clones = \"demote\"\n",
-            "unknown field `visibility`",
-        ),
-        (
-            "[visibility]\ndata_clones = \"ignore\"\n",
-            "unknown field `visibility`",
-        ),
-        (
-            "[visibility]\ndata_clone_weight = 0.5\n",
-            "unknown field `visibility`",
-        ),
-    ] {
+    for body in bodies {
         write_ranking_config(&src, body)?;
         let mut cmd = deslop_cmd(&src, &tmp.path().join("r"))?;
         let _assertion = cmd
@@ -163,7 +145,8 @@ fn the_retired_visibility_section_is_refused_whatever_it_holds() -> Result<()> {
             ])
             .assert()
             .failure()
-            .stderr(predicates::str::contains(needle));
+            .stderr(predicates::str::contains(refusal))
+            .stderr(predicates::str::contains(".deslop.toml"));
     }
     Ok(())
 }

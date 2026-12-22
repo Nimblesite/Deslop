@@ -117,12 +117,63 @@ pub struct MemberKeys {
     pub full: Vec<RecoveryKey>,
 }
 
+#[cfg(any(test, kani))]
+impl MemberKeys {
+    /// True when the two members intersect across `symmetric`,
+    /// `prefix -> full`, or `full -> prefix`.
+    pub(super) fn intersects(&self, other: &Self) -> bool {
+        let overlaps = |lhs: &[RecoveryKey], rhs: &[RecoveryKey]| {
+            lhs.iter().any(|key| rhs.binary_search(key).is_ok())
+        };
+        overlaps(&self.symmetric, &other.symmetric)
+            || overlaps(&self.prefix, &other.full)
+            || overlaps(&self.full, &other.prefix)
+    }
+}
+
 /// Extracts all sound witness keys for `member` against `group` at `floor`.
 #[must_use]
 pub fn extract_member_keys(
     member: &MemberSummary<'_>,
     group: &GroupSummary,
     floor: f64,
+) -> MemberKeys {
+    extract_member_keys_with(member, group, floor, false)
+}
+
+/// Like [`extract_member_keys`] for an arriving member scored against a cached
+/// [`GroupSummary`] ([PIPELINE-INCREMENTAL-ANALYSIS-RECOVERY]).
+#[must_use]
+pub fn extract_member_keys_incremental(
+    member: &MemberSummary<'_>,
+    group: &GroupSummary,
+    floor: f64,
+) -> MemberKeys {
+    extract_member_keys_with(member, group, floor, true)
+}
+
+/// Shared context for one member's key extraction.
+struct ExtractCtx<'a> {
+    /// Member being indexed.
+    member: &'a MemberSummary<'a>,
+    /// Resolved leaf frontier of `member`.
+    leaves: &'a [LeafSummary<'a>],
+    /// Group summary for this hash group.
+    group: &'a GroupSummary,
+    /// Per-length stats for `leaves.len()`.
+    stats: &'a LengthStats,
+    /// Content-support floor.
+    floor: f64,
+    /// Whether novel identifier vectors use incremental class-split filing.
+    incremental: bool,
+}
+
+/// Shared key-extraction driver parameterized by incremental class-split mode.
+fn extract_member_keys_with(
+    member: &MemberSummary<'_>,
+    group: &GroupSummary,
+    floor: f64,
+    incremental: bool,
 ) -> MemberKeys {
     let Some(leaves) = &member.leaves else {
         return MemberKeys {
@@ -137,8 +188,16 @@ pub fn extract_member_keys(
         emit_cross_length_keys(leaves, floor, &mut out.symmetric);
     }
     if let Some(stats) = group.stats_for(leaves.len()) {
+        let ctx = ExtractCtx {
+            member,
+            leaves,
+            group,
+            stats,
+            floor,
+            incremental,
+        };
         emit_agreement_keys(member, leaves, group, stats, floor, &mut out);
-        emit_rename_keys(member, leaves, group, stats, floor, &mut out);
+        emit_rename_keys(&ctx, &mut out);
     }
     dedup_member_keys(&mut out);
     out
@@ -207,67 +266,74 @@ fn emit_agreement_keys(
 }
 
 /// Emits sound rename-consistency and consistent-rename keys.
-fn emit_rename_keys(
-    member: &MemberSummary<'_>,
-    leaves: &[LeafSummary<'_>],
-    group: &GroupSummary,
-    stats: &LengthStats,
-    floor: f64,
-    out: &mut MemberKeys,
-) {
-    let min_anchors = min_anchor_count_for_floor(floor);
+fn emit_rename_keys(ctx: &ExtractCtx<'_>, out: &mut MemberKeys) {
+    let min_anchors = min_anchor_count_for_floor(ctx.floor);
     if let Some(min_anchors) = min_anchors {
-        if stats.const_authored >= min_anchors {
-            emit_majority_keys(member, leaves.len(), group, floor, out);
+        if ctx.stats.const_authored >= min_anchors {
+            emit_majority_keys(ctx.member, ctx.leaves.len(), ctx.group, ctx.floor, out);
             return;
         }
-        if stats.max_authored >= min_anchors {
-            let take = stats
+        if ctx.stats.max_authored >= min_anchors {
+            let take = ctx
+                .stats
                 .max_authored
                 .saturating_sub(min_anchors)
                 .saturating_add(1);
-            if stats.needs_varying_literal_for_rename() {
-                emit_pos_keys_only(&stats.varying_by_rarity, take, leaves, &mut out.symmetric);
-                emit_varying_literal_affirm_keys(leaves, stats, &mut out.symmetric);
+            if ctx.stats.needs_varying_literal_for_rename() {
+                emit_pos_keys_only(
+                    &ctx.stats.varying_by_rarity,
+                    take,
+                    ctx.leaves,
+                    &mut out.symmetric,
+                );
+                emit_varying_literal_affirm_keys(ctx.leaves, ctx.stats, &mut out.symmetric);
             } else {
-                for &pos in stats.varying_by_rarity.iter().take(take) {
-                    emit_position_anchor_keys(pos, leaves, stats, &mut out.symmetric);
+                for &pos in ctx.stats.varying_by_rarity.iter().take(take) {
+                    emit_position_anchor_keys(pos, ctx.leaves, ctx.stats, &mut out.symmetric);
                 }
             }
         }
     }
-    emit_consistent_rename_keys(member, leaves, group, stats, min_anchors, floor, out);
+    emit_consistent_rename_keys(ctx, min_anchors, out);
 }
 
 /// Emits sound `consistent_rename` keys (half-identity pigeonhole when
 /// `v_id > const_identifiers` with uniform identifier populations; otherwise
 /// corroboration keys over `varying_ids_by_rarity`).
 fn emit_consistent_rename_keys(
-    member: &MemberSummary<'_>,
-    leaves: &[LeafSummary<'_>],
-    group: &GroupSummary,
-    stats: &LengthStats,
+    ctx: &ExtractCtx<'_>,
     min_anchors: Option<usize>,
-    floor: f64,
     out: &mut MemberKeys,
 ) {
-    let v_id = stats.varying_ids_by_rarity.len();
+    let v_id = ctx.stats.varying_ids_by_rarity.len();
     if v_id == 0 {
         return;
     }
-    if !stats.has_mixed_pop_at_id && v_id > stats.const_identifiers {
+    if !ctx.stats.has_mixed_pop_at_id && v_id > ctx.stats.const_identifiers {
         let mut anchors = Vec::new();
-        emit_half_identity_keys(leaves, stats, v_id, &mut anchors);
-        stats
-            .id_classes
-            .file_anchors(leaves, &stats.varying_ids_by_rarity, anchors, out);
+        emit_half_identity_keys(ctx.leaves, ctx.stats, v_id, &mut anchors);
+        if ctx.incremental {
+            ctx.stats.id_classes.file_anchors_incremental(
+                ctx.leaves,
+                &ctx.stats.varying_ids_by_rarity,
+                anchors,
+                out,
+            );
+        } else {
+            ctx.stats.id_classes.file_anchors(
+                ctx.leaves,
+                &ctx.stats.varying_ids_by_rarity,
+                anchors,
+                out,
+            );
+        }
         return;
     }
     let small_cap = min_anchors.map_or(MAX_PAIRWISE_FALLBACK_IDS, |n| n.saturating_sub(1));
     if v_id <= small_cap {
-        emit_small_rename_corroboration_keys(leaves, stats, &mut out.symmetric);
+        emit_small_rename_corroboration_keys(ctx.leaves, ctx.stats, &mut out.symmetric);
     } else {
-        emit_majority_keys(member, leaves.len(), group, floor, out);
+        emit_majority_keys(ctx.member, ctx.leaves.len(), ctx.group, ctx.floor, out);
     }
 }
 
@@ -310,10 +376,7 @@ fn emit_half_identity_keys(
                 out,
             );
         } else {
-            out.push(RecoveryKey::PosKey {
-                pos: pos_u32(pos),
-                digest: leaf.content_digest(),
-            });
+            out.push(pos_key(pos, leaf));
         }
     }
 }
@@ -364,45 +427,28 @@ fn emit_half_id_corroborated(
 
 /// Wraps one corroboration [`RecoveryKey`] into [`RecoveryKey::HalfIdCorroborated`].
 const fn wrap_half_id_witness(pos: u32, digest: u64, witness: RecoveryKey) -> Option<RecoveryKey> {
-    match witness {
-        RecoveryKey::RepeatId { first, second } => Some(RecoveryKey::HalfIdCorroborated {
-            pos,
-            digest,
-            kind: 0,
-            first,
-            second,
-            len_diff: 0,
-            side: 0,
-            byte: 0,
-        }),
-        RecoveryKey::EchoPair { id_pos, lit_pos } => Some(RecoveryKey::HalfIdCorroborated {
-            pos,
-            digest,
-            kind: 1,
-            first: id_pos,
-            second: lit_pos,
-            len_diff: 0,
-            side: 0,
-            byte: 0,
-        }),
+    let (kind, first, second, len_diff, side, byte) = match witness {
+        RecoveryKey::RepeatId { first, second } => (0, first, second, 0, 0, 0),
+        RecoveryKey::EchoPair { id_pos, lit_pos } => (1, id_pos, lit_pos, 0, 0, 0),
         RecoveryKey::SiblingBoundary {
             first,
             second,
             len_diff,
             side,
             byte,
-        } => Some(RecoveryKey::HalfIdCorroborated {
-            pos,
-            digest,
-            kind: 2,
-            first,
-            second,
-            len_diff,
-            side,
-            byte,
-        }),
-        _ => None,
-    }
+        } => (2, first, second, len_diff, side, byte),
+        _ => return None,
+    };
+    Some(RecoveryKey::HalfIdCorroborated {
+        pos,
+        digest,
+        kind,
+        first,
+        second,
+        len_diff,
+        side,
+        byte,
+    })
 }
 
 /// Emits exact `PosKey` entries for the first `take` positions of `positions`.
@@ -414,10 +460,7 @@ fn emit_pos_keys_only(
 ) {
     for &pos in positions.iter().take(take) {
         if let Some(leaf) = leaves.get(pos) {
-            out.push(RecoveryKey::PosKey {
-                pos: pos_u32(pos),
-                digest: leaf.content_digest(),
-            });
+            out.push(pos_key(pos, leaf));
         }
     }
 }
@@ -438,10 +481,7 @@ fn emit_varying_literal_affirm_keys(
             continue;
         };
         let slot = pos_u32(lit_pos);
-        out.push(RecoveryKey::PosKey {
-            pos: slot,
-            digest: leaf.content_digest(),
-        });
+        out.push(pos_key(lit_pos, leaf));
         emit_literal_echo_keys(slot, leaf, leaves, stats, out);
     }
 }
@@ -483,14 +523,9 @@ fn emit_position_match_keys(
     floor: f64,
     out: &mut Vec<RecoveryKey>,
 ) {
-    let Some(leaf) = leaves.get(pos) else {
+    let Some((slot, leaf)) = push_position_key(pos, leaves, out) else {
         return;
     };
-    let slot = pos_u32(pos);
-    out.push(RecoveryKey::PosKey {
-        pos: slot,
-        digest: leaf.content_digest(),
-    });
     if leaf.kind == LeafKind::Literal && !leaf.shingles.is_empty() {
         let prefix = rarest_shingle_prefix(leaf.shingles, stats.shingle_freq_for(pos), floor);
         out.extend(
@@ -508,14 +543,9 @@ fn emit_position_anchor_keys(
     stats: &LengthStats,
     out: &mut Vec<RecoveryKey>,
 ) {
-    let Some(leaf) = leaves.get(pos) else {
+    let Some((slot, leaf)) = push_position_key(pos, leaves, out) else {
         return;
     };
-    let slot = pos_u32(pos);
-    out.push(RecoveryKey::PosKey {
-        pos: slot,
-        digest: leaf.content_digest(),
-    });
     if leaf.kind == LeafKind::Identifier {
         emit_id_repeat_keys(pos, leaf, leaves, stats, out);
         emit_id_echo_keys(slot, leaf, leaves, stats, out);
@@ -648,6 +678,27 @@ fn emit_id_pair_corroboration(
 /// Saturating `usize -> u32` conversion for frontier position tags.
 fn pos_u32(pos: usize) -> u32 {
     u32::try_from(pos).unwrap_or(u32::MAX)
+}
+
+/// The [`RecoveryKey::PosKey`] of the leaf at frontier position `pos`.
+fn pos_key(pos: usize, leaf: &LeafSummary<'_>) -> RecoveryKey {
+    RecoveryKey::PosKey {
+        pos: pos_u32(pos),
+        digest: leaf.content_digest(),
+    }
+}
+
+/// Pushes `pos`'s [`RecoveryKey::PosKey`] and yields the leaf there with
+/// its slot; `None` when `pos` lies past the frontier.
+fn push_position_key<'leaves, 'leaf>(
+    pos: usize,
+    leaves: &'leaves [LeafSummary<'leaf>],
+    out: &mut Vec<RecoveryKey>,
+) -> Option<(u32, &'leaves LeafSummary<'leaf>)> {
+    let leaf = leaves.get(pos)?;
+    let slot = pos_u32(pos);
+    out.push(pos_key(pos, leaf));
+    Some((slot, leaf))
 }
 
 /// Sorts and deduplicates all three key lists so no bucket is probed twice.

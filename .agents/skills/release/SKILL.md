@@ -6,14 +6,22 @@ description: Drives the current branch to a live Deslop release — CI prep, PR,
 # Release
 
 ```
-ci-prep → submit-pr → watch CI, fix root causes → squash merge on green
+ci-prep → submit-pr → watch CI, fix root causes → all agents sign off (≥2) → squash merge on green
    → release-review → regressions? → fix on a new branch → back to ci-prep
-                    → clean?      → tag → verify-release
+                    → clean?      → all agents sign off (≥2) → tag → verify-release
 ```
 
 🛑 **Don't stop until the release is live and verified.** Red CI, a failed review or a broken publish is the next fix, not a stopping point. Only an accuracy-quarantine STOP (AGENTS.md) halts you.
 
 🛑 **ILLEGAL release:** one that ships a known regression, or one whose `/release-review` against the previous tag was skipped, partial, or run on any commit other than the one tagged.
+
+🛑 **NO RELEASE WITHOUT SIGN-OFF.** The release cannot proceed, neither the squash merge (step 4) nor the tag (step 6), until **every** current agent has officially signed off, and **never with fewer than 2 sign-offs**:
+
+- **Who:** every active Deslop agent on Too Many Cooks (`status`), you included. Fewer than 2 agents → at least one pi MUST review the diff and sign off too.
+- **How:** each agent reviews the diff, then sends the captain on TMC: `SIGN-OFF <name> <full commit SHA>`. Only that message counts: ❌ silence, ❌ "looks good", ❌ signing for another agent, ❌ your own sign-off counted twice.
+- **What:** the exact commit being merged or tagged. Any new commit voids every sign-off; collect them again.
+- **Refused or missing:** `REFUSE <name> <reason>` blocks the release until it is fixed and that agent signs off. A silent agent blocks it too: message it again, then tell the user. ❌ releasing around it.
+- **Record:** list every sign-off (name, SHA) in the PR body before merging and in the final report.
 
 ### 1. `/ci-prep`
 
@@ -34,6 +42,8 @@ Update the body if the PR exists. ❌ closing keywords (`fixes #n`): issues clos
 
 ### 4. Squash merge on green
 
+🛑 First collect every sign-off on the PR's HEAD (at least 2).
+
 `gh pr merge <pr> --squash --delete-branch`, then `git checkout main && git pull`. ❌ merging red, pending or skipped checks; ❌ admin overrides.
 
 ### 5. `/release-review`
@@ -43,7 +53,7 @@ A full review of `main` HEAD against the last tag, with the corpus comparison. E
 ### 6. Loop or tag
 
 - **Regressions:** branch off `main`, fix each by root cause with a pinning test (accuracy defects go through the quarantine), and go back to step 1.
-- **Clean on the exact HEAD:** bump from `gh release view --json tagName -q .tagName` (minor for features, patch for fixes only), then `git tag vX.Y.Z && git push origin vX.Y.Z`. Watch `release.yml` as in step 3.
+- **Clean on the exact HEAD:** 🛑 collect every sign-off on that HEAD (at least 2), then bump from `gh release view --json tagName -q .tagName` (minor for features, patch for fixes only), then `git tag vX.Y.Z && git push origin vX.Y.Z`. Watch `release.yml` as in step 3.
 
 ### 7. `verify-release`
 
@@ -68,4 +78,4 @@ Offload bounded legwork. **You own every line.**
 
 - One branch, one worktree. Commit and push every step; only the captain pushes.
 - Never kill a VS Code process.
-- Report: PR, merge commit, review verdict, tag, release URL, issues verified.
+- Report: PR, merge commit, review verdict, sign-offs, tag, release URL, issues verified.

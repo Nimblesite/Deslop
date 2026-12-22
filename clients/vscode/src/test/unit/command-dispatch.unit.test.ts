@@ -23,7 +23,6 @@ import { respondingClient } from "./client.helpers";
 import { extensionRoot, fakeExtensionContext as fakeCtx } from "./package.helpers";
 import {
   DEFAULT_OCCURRENCE_END_BYTE,
-  FILE_A_NAME,
   NO_CLIENT,
   SHORT_OCCURRENCE_END_BYTE,
   TEST_SOURCE_PATH,
@@ -31,7 +30,6 @@ import {
   TEST_THREE,
   UTF8_ENCODING,
   closeAllDiffs,
-  cluster,
   clusterWithRanges,
 } from "./command-impls.helpers";
 
@@ -190,15 +188,15 @@ suite("command target resolution", () => {
   test("openSchemaDoc consults the RPC fallback and survives a failing client", async () => {
     const accepting = (): LanguageClient | undefined =>
       ({ sendRequest: () => Promise.resolve("rpc-doc") }) as unknown as LanguageClient;
-    await openSchemaDoc(fakeCtx(), seededStore([cluster(FILE_A_NAME, [FILE_A_NAME])]), accepting);
+    await openSchemaDoc(fakeCtx(), accepting);
 
     const rejecting = (): LanguageClient | undefined =>
       ({ sendRequest: () => Promise.reject(new Error("lsp gone")) }) as unknown as LanguageClient;
-    await openSchemaDoc(fakeCtx(), seededStore([]), rejecting);
+    await openSchemaDoc(fakeCtx(), rejecting);
 
     const nonString = (): LanguageClient | undefined =>
       ({ sendRequest: () => Promise.resolve(42) }) as unknown as LanguageClient;
-    await openSchemaDoc(fakeCtx(), seededStore([]), nonString);
+    await openSchemaDoc(fakeCtx(), nonString);
   });
 
   test("openCpuReport without a client informs instead of throwing", async () => {

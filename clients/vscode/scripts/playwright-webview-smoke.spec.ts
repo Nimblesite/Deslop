@@ -345,6 +345,10 @@ test.describe("VSIX webview bundles", () => {
     }
   });
 
+async function expectExactTextsVisible(page: Page, texts: readonly string[]): Promise<void> {
+  for (const text of texts) await expect(page.getByText(text, { exact: true })).toBeVisible();
+}
+
   test("shape-only findings show information without duplication claims", async ({ page }) => {
     const viewport = DESKTOP_VIEWPORT;
     await loadView(page, "report", viewport);
@@ -355,8 +359,7 @@ test.describe("VSIX webview bundles", () => {
     await expect(shapeRow).not.toContainText("mass");
     await expect(shapeRow).not.toContainText("×");
     await openCluster(page, SHAPE_CLUSTER_INDEX, viewport);
-    await expect(page.getByText(INFORMATIONAL_FINDING, { exact: true })).toBeVisible();
-    await expect(page.getByText(SHAPE_CHIP, { exact: true })).toBeVisible();
+    await expectExactTextsVisible(page, [INFORMATIONAL_FINDING, SHAPE_CHIP]);
     for (const claim of ["mass", "×", "Rank"]) {
       await expect(page.locator("header"), `the header never claims ${claim}`).not.toContainText(claim);
     }
@@ -419,8 +422,7 @@ test.describe("VSIX webview bundles", () => {
       await expect(page.getByText("CLUSTER").first()).toBeVisible();
       await expect(page.getByRole("heading", { name: IDENTICAL_TITLE })).toBeVisible();
       // [VSIX-CLONE-TYPE-CHIP] The compact chip follows the selected cluster.
-      await expect(page.getByText(TYPE_I_CHIP, { exact: true })).toBeVisible();
-      await expect(page.getByText(MASS_LABEL, { exact: true })).toBeVisible();
+      await expectExactTextsVisible(page, [TYPE_I_CHIP, MASS_LABEL]);
       await expectNeverShown(page, WEIGHT_LABEL, "mass, never weight");
       await expectNeverShown(page, RETIRED_NEUTRAL_TITLE, "the retired neutral title stays retired");
       // [FUSED-PAIR-SIGNALS] The admission signals are pair measurements and

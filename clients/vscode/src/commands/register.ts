@@ -61,27 +61,45 @@ const SHOW_GROUPING_COMMANDS: ReadonlyArray<readonly [GroupBy, string]> = [
   ["language", "deslop.topOffenders.showByLanguage"],
 ];
 
+const nodeCommand = <T>(id: string, fn: (node: T) => unknown): CommandBinding => ({
+  id,
+  run: (_deps, node) => fn(node as T),
+});
+
+const clientCommand = (id: string, fn: (clientOf: ClientFactory) => unknown): CommandBinding => ({
+  id,
+  run: ({ clientOf }) => fn(clientOf),
+});
+
+const panelCommand = (
+  id: string,
+  fn: (context: vscode.ExtensionContext, store: ReportStore) => unknown,
+): CommandBinding => ({
+  id,
+  run: ({ context, store }) => fn(context, store),
+});
+
 // [VSIX-COMMANDS] Single source of truth for every command-palette entry.
 // Exported read-only so tests can pin the palette contract without
 // colliding with the real extension's registrations in a shared host.
 export const COMMAND_BINDINGS: readonly CommandBinding[] = [
-  { id: "deslop.openReport", run: ({ context, store }) => openReportPanel(context, store) },
-  { id: "deslop.openWorstCluster", run: ({ context, store }) => openWorstCluster(context, store) },
+  panelCommand("deslop.openReport", openReportPanel),
+  panelCommand("deslop.openWorstCluster", openWorstCluster),
   { id: "deslop.openCluster", run: ({ context, store }, id) => openClusterPanel(context, store, id as string) },
-  { id: "deslop.openOccurrence", run: (_deps, target) => openOccurrenceTarget(target) },
+  nodeCommand<unknown>("deslop.openOccurrence", openOccurrenceTarget),
   { id: "deslop.pickEmbeddingModel", run: ({ store, clientOf }) => pickEmbeddingModel(store, clientOf) },
-  { id: "deslop.refreshReport", run: ({ clientOf }) => refreshReport(clientOf) },
+  clientCommand("deslop.refreshReport", refreshReport),
   { id: "deslop.toggleShowAllLenses", run: toggleShowAllLenses },
-  { id: "deslop.showSchemaDoc", run: ({ context, store, clientOf }) => openSchemaDoc(context, store, clientOf) },
-  { id: "deslop.revealCpuReport", run: ({ clientOf }) => openCpuReport(clientOf) },
+  { id: "deslop.showSchemaDoc", run: ({ context, clientOf }) => openSchemaDoc(context, clientOf) },
+  clientCommand("deslop.revealCpuReport", openCpuReport),
   // [VSIX-CODE-LENS] The lens "Jump" action cycles occurrences without
   // routing through textDocument/definition ([LSP-NON-INTERFERENCE]).
   { id: "deslop.jumpToNextOccurrence", run: ({ store }, clusterId, occurrenceIndex) => jumpToNextOccurrence(store, clusterId, occurrenceIndex) },
   { id: "deslop.comparePair", run: ({ clientOf }, left, right) => comparePairEndpoints(clientOf, left, right) },
   { id: "deslop.compareWithCanonical", run: ({ store, clientOf }, target, occurrence) => compareWithCanonicalTarget(store, clientOf, target, occurrence) },
   { id: "deslop.compareOccurrenceWithCanonical", run: ({ store, clientOf }, target) => compareWithCanonicalTarget(store, clientOf, target) },
-  { id: "deslop.openAllOccurrences", run: (_deps, node) => openAllOccurrences(node as ClusterNode) },
-  { id: "deslop.openCanonicalFile", run: (_deps, node) => openCanonicalOccurrence(node as ClusterNode) },
+  nodeCommand<ClusterNode>("deslop.openAllOccurrences", openAllOccurrences),
+  nodeCommand<ClusterNode>("deslop.openCanonicalFile", openCanonicalOccurrence),
   { id: "deslop.openClusterDetails", run: ({ context, store }, node) => openClusterDetails(context, store, node as ClusterNode | OccurrenceNode) },
   ...SHOW_GROUPING_COMMANDS.map(([mode, id]) => ({ id, run: () => setTopOffendersGroupBy(mode) })),
   { id: "deslop.topOffenders.chooseGrouping", run: chooseTopOffendersGrouping },
@@ -90,14 +108,14 @@ export const COMMAND_BINDINGS: readonly CommandBinding[] = [
   // the active-filter icon via the deslop.topOffendersFiltered context key.
   { id: "deslop.topOffenders.chooseFilterActive", run: ({ store }) => chooseTopOffendersFilter(store) },
   { id: "deslop.topOffenders.clearFilter", run: () => clearTopOffendersFilter() },
-  { id: "deslop.openDuplicationReport", run: ({ context, store }) => openDuplicationReportPanel(context, store) },
-  { id: "deslop.openHtmlReport", run: ({ clientOf }) => openHtmlReport(clientOf) },
+  panelCommand("deslop.openDuplicationReport", openDuplicationReportPanel),
+  clientCommand("deslop.openHtmlReport", openHtmlReport),
   { id: "deslop.copyContextForAI", run: ({ store }, node) => copyContextForAI(node as ClusterNode | OccurrenceNode, store) },
   { id: "deslop.copyClusterContextById", run: ({ store }, id) => copyClusterContextById(store, id) },
-  { id: "deslop.copyHumanLocation", run: (_deps, node) => copyHumanLocation(node as OccurrenceNode) },
-  { id: "deslop.copyClusterLocations", run: (_deps, node) => copyClusterLocations(node as ClusterNode) },
-  { id: "deslop.copySourceSnippet", run: (_deps, node) => copySourceSnippet(node as OccurrenceNode) },
-  { id: "deslop.revealOccurrenceInExplorer", run: (_deps, node) => revealOccurrenceInExplorer(node as OccurrenceNode) },
+  nodeCommand<OccurrenceNode>("deslop.copyHumanLocation", copyHumanLocation),
+  nodeCommand<ClusterNode>("deslop.copyClusterLocations", copyClusterLocations),
+  nodeCommand<OccurrenceNode>("deslop.copySourceSnippet", copySourceSnippet),
+  nodeCommand<OccurrenceNode>("deslop.revealOccurrenceInExplorer", revealOccurrenceInExplorer),
 ];
 
 export function registerCommands(
@@ -268,18 +286,13 @@ function occurrenceAfterCommandIndex(
 
 export async function openSchemaDoc(
   ctx: vscode.ExtensionContext,
-  store: ReportStore,
   clientOf?: ClientFactory,
 ): Promise<void> {
   // The packaged markdown is the current extension-facing reference.
-  // RPC/snapshot fallbacks are only for unusual packaging failures;
-  // persisted reports may be discarded and recreated when their shape
-  // no longer matches.
+  // The RPC fallback is only for unusual packaging failures.
   const packaged = await readPackagedSchemaDoc(ctx);
   const remote = await fetchSchemaDocViaRpc(clientOf);
-  const fallback = store.current.report?.schema_doc;
-  const content =
-    firstNonEmpty(packaged, remote, fallback) ?? "Schema doc unavailable.";
+  const content = firstNonEmpty(packaged, remote) ?? "Schema doc unavailable.";
   const doc = await vscode.workspace.openTextDocument({
     language: MARKDOWN_LANGUAGE,
     content,

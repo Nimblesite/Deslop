@@ -31,13 +31,4 @@ impl KindThresholds {
             ClusterKind::StructuralOnly => None,
         }
     }
-
-    /// True when no kind carries a limit.
-    #[must_use]
-    pub const fn is_empty(&self) -> bool {
-        self.identical.is_none()
-            && self.nearly_identical.is_none()
-            && self.loosely_similar.is_none()
-            && self.same_behavior.is_none()
-    }
 }

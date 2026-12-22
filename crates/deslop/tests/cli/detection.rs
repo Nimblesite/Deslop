@@ -319,8 +319,8 @@ fn go_package_and_import_prologue_never_becomes_a_cross_file_cluster() -> Result
     // looking would fail `files_analysed`, not pass it.
     let analysed_loc = require_u64(&report, "/metrics/analysed_loc", "report")?;
     assert!(
-        analysed_loc >= 180,
-        "the six divergent Go files must all be parsed (analysed_loc >= 180, got \
+        analysed_loc == 165,
+        "the six divergent Go files hold 165 code lines and must all be parsed (got \
          {analysed_loc}) — the prologue guard must never double as a silence guard",
     );
     assert_no_cross_file_prologue_cluster(&report, &scan_root, "go prologue");

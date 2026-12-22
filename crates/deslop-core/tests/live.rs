@@ -761,7 +761,7 @@ async fn live_service_round_trip_covers_the_query_surface() -> Result<()> {
 }
 
 /// Covers the transport-facing helpers on [`LiveService`] — the shared
-/// session lock, mass aggregation used by LSP rank-band presentation,
+/// session lock, report masses used by LSP rank-band presentation,
 /// and the snapshot cache that feeds delta replies.
 async fn exercise_transport_hooks(service: &LiveService) -> Result<()> {
     let session_handle = service.session();
@@ -769,7 +769,8 @@ async fn exercise_transport_hooks(service: &LiveService) -> Result<()> {
         let guard = session_handle.lock().await;
         guard.generation()
     };
-    let masses = service.all_cluster_masses().await;
+    let snapshot = service.report_get().await;
+    let masses: Vec<u64> = snapshot.clusters.iter().map(|row| row.mass).collect();
     assert!(
         !masses.is_empty(),
         "fixture must produce at least one cluster mass"
@@ -778,7 +779,6 @@ async fn exercise_transport_hooks(service: &LiveService) -> Result<()> {
         masses.iter().all(|mass| *mass > 0),
         "rendered duplicate clusters have positive mass: {masses:?}"
     );
-    let snapshot = service.report_get().await;
     service
         .remember_snapshot(generation, Arc::clone(&snapshot))
         .await;

@@ -294,3 +294,53 @@ pub(crate) fn assert_renamed_pairs(table: &[ClonedPair]) -> Result<()> {
     }
     Ok(())
 }
+
+/// [PIPELINE-DETERMINISM] Two CLI runs over one corpus publish the same
+/// clusters: `(id, occurrence count, mass)` in report order, the identity a
+/// consumer holds across sessions.
+pub(crate) fn assert_same_clusters_across_runs(fixture_name: &str, min_nodes: u32) -> Result<()> {
+    let identities = || -> Result<Vec<(String, u64, u64)>> {
+        let report = run_fixture_report(fixture_name, min_nodes)?;
+        Ok(clusters(&report)
+            .iter()
+            .map(|cluster| {
+                let mass = field(cluster, "mass").as_u64().unwrap_or(0);
+                (cluster_id(cluster).to_owned(), cluster_size(cluster), mass)
+            })
+            .collect())
+    };
+    let first = identities()?;
+    assert!(!first.is_empty(), "{fixture_name} must report a cluster");
+    assert_eq!(first, identities()?, "{fixture_name} changed between runs");
+    Ok(())
+}
+
+/// Scans `fixture_name` and asserts it publishes nothing; `why` says what
+/// makes its shape scaffolding.
+pub(crate) fn assert_publishes_nothing(
+    fixture_name: &str,
+    min_nodes: u32,
+    why: &str,
+) -> Result<()> {
+    let report = run_report(&fixture(fixture_name), min_nodes)?;
+    assert_eq!(cluster_count(&report), 0, "{why}: {report:#}");
+    Ok(())
+}
+
+/// Whether some visible cluster touches `needle` and spans both paths.
+pub(crate) fn clone_spans_both_files(
+    report: &Value,
+    scan_root: &Path,
+    needle: &str,
+    left_path: &str,
+    right_path: &str,
+) -> Result<bool> {
+    clusters(report).iter().try_fold(false, |found, cluster| {
+        let paths = occurrence_paths(cluster);
+        let texts = occurrence_texts(scan_root, cluster)?;
+        let touches = texts.iter().any(|text| text.contains(needle));
+        let left = paths.iter().any(|path| path.contains(left_path));
+        let right = paths.iter().any(|path| path.contains(right_path));
+        Ok::<bool, anyhow::Error>(found || (touches && left && right))
+    })
+}

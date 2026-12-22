@@ -158,9 +158,10 @@ pub(crate) use contract_index::contract_languages_changed;
 pub(crate) use declaration_family::is_single_file_declaration_family;
 pub(crate) use helpers::enclosing_kind;
 use helpers::{
-    contains_bytes, is_multi_member_language_cluster, language_cluster_shapes,
-    node_contains_identifier, node_contains_kind, node_intersects_range, raw_snippet_texts_differ,
-    snippet_range_text, source_head, spans_multiple_files, trim_ascii_start, trimmed_snippet_range,
+    contains_bytes, covering_node_satisfies, is_multi_member_language_cluster,
+    language_cluster_shapes, node_contains_identifier, node_contains_kind, node_intersects_range,
+    raw_snippet_texts_differ, snippet_range_text, source_head, spans_multiple_files,
+    trim_ascii_start, trimmed_snippet_range,
 };
 pub(crate) use signature_only::function_kinds;
 use signature_only::{declaration_shell_kinds, is_signature_only_cluster};

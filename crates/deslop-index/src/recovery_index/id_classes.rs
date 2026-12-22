@@ -12,7 +12,7 @@
 
 use super::{
     keys::{MemberKeys, RecoveryKey},
-    summary::{mix_u64, LeafSummary, MemberSummary, FNV_OFFSET},
+    summary::{frontier_at, mix_u64, LeafSummary, MemberSummary, FNV_OFFSET},
 };
 use crate::fnv::{sort_small_or_std, SmallMap};
 
@@ -51,8 +51,10 @@ impl IdClasses {
         let bits = usize::BITS.saturating_sub(scored.len().saturating_sub(1).leading_zeros());
         let splits = split_pays(&scored);
         let mut rank = SmallMap::default();
-        for (index, (vector, _)) in scored.into_iter().enumerate() {
-            rank.insert(vector, index);
+        if splits {
+            for (index, (vector, _)) in scored.into_iter().enumerate() {
+                rank.insert(vector, index);
+            }
         }
         Self { rank, bits, splits }
     }
@@ -74,6 +76,43 @@ impl IdClasses {
             out.symmetric.extend(anchors);
             return;
         };
+        self.push_split_bits(rank, &anchors, out);
+    }
+
+    /// Like [`Self::file_anchors`] for an incremental arriving member: a novel
+    /// identifier vector under an active multi-bit split files on bit `0` in
+    /// both `prefix` and `full`, meeting every settled member sharing `anchor`.
+    pub(super) fn file_anchors_incremental(
+        &self,
+        leaves: &[LeafSummary<'_>],
+        id_cols: &[usize],
+        anchors: Vec<RecoveryKey>,
+        out: &mut MemberKeys,
+    ) {
+        if !self.splits {
+            out.symmetric.extend(anchors);
+            return;
+        }
+        if let Some(&rank) = self.rank.get(&id_vector(leaves, id_cols)) {
+            self.push_split_bits(rank, &anchors, out);
+            return;
+        }
+        for anchor in anchors.iter().filter_map(anchor_digest) {
+            let key = RecoveryKey::ClassSplit { bit: 0, anchor };
+            out.prefix.push(key);
+            out.full.push(key);
+        }
+    }
+
+    /// True unless `self` split with `bits == 0` (one universal class, so
+    /// settled members filed zero `ClassSplit` keys) and `leaves` introduces a
+    /// distinct identifier vector.
+    pub(super) fn compatible_with(&self, leaves: &[LeafSummary<'_>], id_cols: &[usize]) -> bool {
+        !self.splits || self.bits > 0 || self.rank.get(&id_vector(leaves, id_cols)).is_some()
+    }
+
+    /// Files every `ClassSplit` bit of `rank` for each anchor in `anchors`.
+    fn push_split_bits(&self, rank: usize, anchors: &[RecoveryKey], out: &mut MemberKeys) {
         for anchor in anchors.iter().filter_map(anchor_digest) {
             for bit in 0..self.bits {
                 let key = RecoveryKey::ClassSplit { bit, anchor };
@@ -104,7 +143,7 @@ fn class_populations(
 ) -> Vec<(Vec<u64>, usize)> {
     let mut vectors: Vec<Vec<u64>> = indices
         .iter()
-        .filter_map(|&idx| members.get(idx)?.leaves.as_ref())
+        .filter_map(|&idx| frontier_at(members, idx))
         .map(|leaves| id_vector(leaves, id_cols))
         .collect();
     vectors.sort_unstable();

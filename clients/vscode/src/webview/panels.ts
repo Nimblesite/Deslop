@@ -36,12 +36,16 @@ const DUPLICATION_PANEL_KIND: PanelKind = "duplication";
 // from what the engine actually sends.
 export type PairEndpointPayload = PairEndpoint;
 
-export function compareEndpointFromPayload(value: unknown): PairEndpointPayload | undefined {
+export function compareEndpointFromPayload(
+  value: unknown,
+  requireInteger = false,
+): PairEndpointPayload | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const candidate = value as Partial<PairEndpointPayload>;
+  const validOffset = requireInteger ? Number.isInteger : Number.isFinite;
   if (typeof candidate.path !== "string" || candidate.path.length === 0) return undefined;
-  if (typeof candidate.start_byte !== "number" || !Number.isFinite(candidate.start_byte)) return undefined;
-  if (typeof candidate.end_byte !== "number" || !Number.isFinite(candidate.end_byte)) return undefined;
+  if (typeof candidate.start_byte !== "number" || !validOffset(candidate.start_byte)) return undefined;
+  if (typeof candidate.end_byte !== "number" || !validOffset(candidate.end_byte)) return undefined;
   return { path: candidate.path, start_byte: candidate.start_byte, end_byte: candidate.end_byte };
 }
 

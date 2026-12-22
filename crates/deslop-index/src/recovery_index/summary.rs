@@ -143,6 +143,14 @@ pub(super) struct LengthStats {
     pub(super) has_mixed_pop_at_id: bool,
     /// Per-varying-literal-position shingle frequency map (rarest-first prefix order).
     lit_shingle_freq: Vec<(usize, SmallMap<u64, usize>)>,
+    /// Constant columns `(pos, kind, content_digest)` verified on incremental members.
+    const_columns: Vec<(usize, LeafKind, u64)>,
+    /// Non-authored columns verified on incremental members so `max_authored` holds.
+    non_authored_columns: Vec<usize>,
+    /// Positions where every settled member carried a literal leaf.
+    guaranteed_literal_columns: Vec<usize>,
+    /// Adjacent column pairs sharing a `varying_id_class` equivalence class.
+    id_equiv_pairs: Vec<(usize, usize)>,
 }
 
 impl LengthStats {
@@ -155,10 +163,7 @@ impl LengthStats {
 
     /// Returns the shingle frequency map for varying literal position `pos`, if populated.
     pub(super) fn shingle_freq_for(&self, pos: usize) -> Option<&SmallMap<u64, usize>> {
-        self.lit_shingle_freq
-            .iter()
-            .find(|(stored, _)| *stored == pos)
-            .map(|(_, freq)| freq)
+        slotted(&self.lit_shingle_freq, pos)
     }
 }
 
@@ -187,11 +192,86 @@ impl GroupSummary {
 
     /// Looks up length statistics for frontier length `len`.
     pub(super) fn stats_for(&self, len: usize) -> Option<&LengthStats> {
-        self.per_length
-            .iter()
-            .find(|(stored, _)| *stored == len)
-            .map(|(_, stats)| stats)
+        slotted(&self.per_length, len)
     }
+
+    /// True when `member` preserves every group-wide invariant this summary
+    /// relied on when indexing settled members, so incremental key extraction
+    /// against `self` is sound without rebuilding the group summary
+    /// ([PIPELINE-INCREMENTAL-ANALYSIS-RECOVERY]).
+    #[must_use]
+    pub fn compatible_with(&self, member: &MemberSummary<'_>) -> bool {
+        let Some(leaves) = &member.leaves else {
+            return true;
+        };
+        let Some(stats) = self.stats_for(leaves.len()) else {
+            return false;
+        };
+        stats.compatible_with(leaves)
+    }
+}
+
+impl LengthStats {
+    /// Checks every column and class invariant against an arriving frontier.
+    fn compatible_with(&self, leaves: &[LeafSummary<'_>]) -> bool {
+        let const_ok = self.const_columns.iter().all(|&(pos, kind, digest)| {
+            leaves
+                .get(pos)
+                .is_some_and(|leaf| leaf.kind == kind && leaf.content_digest() == digest)
+        });
+        let non_auth_ok = self
+            .non_authored_columns
+            .iter()
+            .all(|&pos| leaves.get(pos).is_some_and(|leaf| !leaf.kind.is_authored()));
+        let lit_ok = self.guaranteed_literal_columns.iter().all(|&pos| {
+            leaves
+                .get(pos)
+                .is_some_and(|leaf| leaf.kind == LeafKind::Literal)
+        });
+        let multiline_ok = self.has_any_multiline_varying
+            || self.varying_by_rarity.iter().all(|&pos| {
+                leaves
+                    .get(pos)
+                    .is_some_and(|leaf| !leaf.is_multiline_literal)
+            });
+        let pop_ok = self.has_mixed_pop_at_id
+            || self.varying_ids_by_rarity.iter().all(|&pos| {
+                leaves
+                    .get(pos)
+                    .is_some_and(|leaf| leaf.kind == LeafKind::Identifier)
+            });
+        let equiv_ok = self.id_equiv_pairs.iter().all(|&(left, right)| {
+            leaves
+                .get(left)
+                .zip(leaves.get(right))
+                .is_some_and(|(a, b)| a.key == b.key)
+        });
+        const_ok
+            && non_auth_ok
+            && lit_ok
+            && multiline_ok
+            && pop_ok
+            && equiv_ok
+            && self
+                .id_classes
+                .compatible_with(leaves, &self.varying_ids_by_rarity)
+    }
+}
+
+/// The value a `(position, value)` table stores under `position`.
+fn slotted<T>(table: &[(usize, T)], position: usize) -> Option<&T> {
+    table
+        .iter()
+        .find(|(stored, _)| *stored == position)
+        .map(|(_, value)| value)
+}
+
+/// The resolved frontier of member `idx`, when it has one.
+pub(super) fn frontier_at<'members, 'leaf>(
+    members: &'members [MemberSummary<'leaf>],
+    idx: usize,
+) -> Option<&'members [LeafSummary<'leaf>]> {
+    members.get(idx)?.leaves.as_deref()
 }
 
 /// Groups resolved member indices by frontier length, keeping first-seen order.
@@ -287,11 +367,7 @@ impl ColumnAcc {
 fn summarize_column(pos: usize, indices: &[usize], members: &[MemberSummary<'_>]) -> ColumnAcc {
     let mut acc = ColumnAcc::new();
     for &member_idx in indices {
-        if let Some(leaf) = members
-            .get(member_idx)
-            .and_then(|member| member.leaves.as_ref())
-            .and_then(|leaves| leaves.get(pos))
-        {
+        if let Some(leaf) = frontier_at(members, member_idx).and_then(|leaves| leaves.get(pos)) {
             acc.observe(leaf);
         }
     }
@@ -321,6 +397,12 @@ struct LengthAcc {
     has_any_multiline_varying: bool,
     /// Any varying identifier column has non-identifier members.
     has_mixed_pop_at_id: bool,
+    /// Constant columns recorded for incremental compatibility checks.
+    const_columns: Vec<(usize, LeafKind, u64)>,
+    /// Non-authored columns recorded for incremental compatibility checks.
+    non_authored_columns: Vec<usize>,
+    /// Guaranteed-aligned-literal columns recorded for compatibility checks.
+    guaranteed_literal_columns: Vec<usize>,
 }
 
 impl LengthAcc {
@@ -328,12 +410,16 @@ impl LengthAcc {
     fn record(&mut self, pos: usize, col: &ColumnAcc) {
         if col.has(COL_ANY_AUTHORED) {
             self.max_authored = self.max_authored.saturating_add(1);
+        } else {
+            self.non_authored_columns.push(pos);
         }
         if col.has(COL_ANY_LITERAL) && !col.has(COL_ANY_NON_LITERAL) {
             self.guaranteed_aligned_literals = self.guaranteed_aligned_literals.saturating_add(1);
+            self.guaranteed_literal_columns.push(pos);
         }
         if !col.has(COL_DIFFERS) {
-            if let Some((kind, _)) = col.first {
+            if let Some((kind, digest)) = col.first {
+                self.const_columns.push((pos, kind, digest));
                 self.const_authored = self
                     .const_authored
                     .saturating_add(usize::from(kind.is_authored()));
@@ -385,6 +471,7 @@ impl LengthAcc {
             members,
             self.has_mixed_pop_at_id,
         );
+        let id_equiv_pairs = id_equiv_pairs(&varying_ids_by_rarity, &varying_id_class);
         let lit_shingle_freq = count_position_shingles(&self.varying_lits, indices, members);
         let id_classes = IdClasses::build(&varying_ids_by_rarity, indices, members);
         LengthStats {
@@ -406,8 +493,26 @@ impl LengthAcc {
             has_any_multiline_varying: self.has_any_multiline_varying,
             has_mixed_pop_at_id: self.has_mixed_pop_at_id,
             lit_shingle_freq,
+            const_columns: self.const_columns,
+            non_authored_columns: self.non_authored_columns,
+            guaranteed_literal_columns: self.guaranteed_literal_columns,
+            id_equiv_pairs,
         }
     }
+}
+
+/// Representative-to-member pairs encoding every multi-column equivalence class.
+fn id_equiv_pairs(id_cols: &[usize], classes: &[usize]) -> Vec<(usize, usize)> {
+    let mut first_of: SmallMap<usize, usize> = SmallMap::default();
+    let mut pairs = Vec::new();
+    for (&col, &class_id) in id_cols.iter().zip(classes) {
+        if let Some(&rep) = first_of.get(&class_id) {
+            pairs.push((rep, col));
+        } else {
+            first_of.insert(class_id, col);
+        }
+    }
+    pairs
 }
 
 /// Counts carried-endpoint shingle frequencies across all carried members.
@@ -415,14 +520,17 @@ fn count_carried_shingles(members: &[MemberSummary<'_>]) -> SmallMap<u64, usize>
     let mut freq = SmallMap::default();
     for member in members {
         if member.carries_endpoint {
-            for &shingle in member.carried_shingles {
-                freq.update_or_default(shingle, |count: &mut usize| {
-                    *count = count.saturating_add(1);
-                });
-            }
+            count_shingles(member.carried_shingles, &mut freq);
         }
     }
     freq
+}
+
+/// Adds one count per `shingle` to `freq`.
+fn count_shingles(shingles: &[u64], freq: &mut SmallMap<u64, usize>) {
+    for &shingle in shingles {
+        freq.update_or_default(shingle, |count| *count = count.saturating_add(1));
+    }
 }
 
 /// Counts per-varying-literal-position shingle frequencies across `indices`.
@@ -435,16 +543,8 @@ fn count_position_shingles(
     for &pos in varying_lits {
         let mut freq = SmallMap::default();
         for &idx in indices {
-            if let Some(leaf) = members
-                .get(idx)
-                .and_then(|member| member.leaves.as_ref())
-                .and_then(|leaves| leaves.get(pos))
-            {
-                for &shingle in leaf.shingles {
-                    freq.update_or_default(shingle, |count: &mut usize| {
-                        *count = count.saturating_add(1);
-                    });
-                }
+            if let Some(leaf) = frontier_at(members, idx).and_then(|leaves| leaves.get(pos)) {
+                count_shingles(leaf.shingles, &mut freq);
             }
         }
         if !freq.is_empty() {
@@ -517,9 +617,7 @@ fn columns_always_equal(
     members: &[MemberSummary<'_>],
 ) -> bool {
     indices.iter().all(|&idx| {
-        members
-            .get(idx)
-            .and_then(|member| member.leaves.as_ref())
+        frontier_at(members, idx)
             .and_then(|leaves| leaves.get(col_a).zip(leaves.get(col_b)))
             .is_some_and(|(left, right)| left.key == right.key)
     })

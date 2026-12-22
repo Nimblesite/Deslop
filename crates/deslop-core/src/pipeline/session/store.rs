@@ -24,7 +24,7 @@ use super::{
 };
 use crate::{
     fingerprint::Fingerprint,
-    lsh::{Signature, SignatureSegment},
+    lsh::{Signature, SignatureSegment, SlotCodes},
     state::FileId,
 };
 
@@ -78,6 +78,8 @@ pub(super) struct CorpusStore {
     /// population into one vector
     /// ([PERF-FLUTTER-TODO-MEMORY]).
     signatures: Vec<SignatureSegment>,
+    /// The dictionary every segment is coded by ([LSH-SIGNATURE-SLOT-CODES]).
+    slot_codes: SlotCodes,
     /// Discovery's exact-copy anchors over these fingerprints.
     anchors: ComparisonAnchors,
     /// [PIPELINE-INCREMENTAL-ANALYSIS-PAIRS] What changed since the last
@@ -93,12 +95,13 @@ impl CorpusStore {
     pub(super) fn from_flat_parts(
         entries: Vec<StoreEntry>,
         fingerprints: Vec<Fingerprint>,
-        signatures: impl IntoIterator<Item = impl Into<SignatureSegment>>,
+        (signatures, slot_codes): (Vec<SignatureSegment>, SlotCodes),
     ) -> Self {
         Self {
             entries,
             fingerprints,
-            signatures: signatures.into_iter().map(Into::into).collect(),
+            signatures,
+            slot_codes,
             anchors: ComparisonAnchors::default(),
             changes: StoreChanges::default(),
         }
@@ -153,6 +156,7 @@ impl CorpusStore {
         cached: crate::fpcache::CachedFile,
     ) {
         self.anchors.forget();
+        self.sweep_slot_codes();
         let _replaced = self.remove(file_id);
         let _new = self.changes.touched.insert(file_id);
         let position = self
@@ -166,6 +170,7 @@ impl CorpusStore {
             tree: _tree,
             fingerprints,
             signatures,
+            facts: _facts,
         } = cached;
         let entry = StoreEntry {
             file_id,
@@ -177,7 +182,7 @@ impl CorpusStore {
         reclaim_vec_slack(&mut self.fingerprints);
         // An incremental upsert splices into the segment its offset
         // touches; only an empty store opens a fresh one.
-        self.splice_signatures(offset, signatures);
+        self.splice_signatures(offset, &signatures);
         self.entries.insert(position, entry);
     }
 
@@ -283,16 +288,37 @@ impl CorpusStore {
     /// on file boundaries), so the owning segment reserves exact room
     /// and splices in place — never doubling a multi-hundred-MiB shard
     /// on a small edit ([LIVE-SCHEDULER-HEAP-STEADY]).
-    fn splice_signatures(&mut self, offset: usize, incoming: Vec<Signature>) {
+    fn splice_signatures(&mut self, offset: usize, incoming: &[Signature]) {
         if incoming.is_empty() {
             return;
         }
+        let mut codes = std::mem::take(&mut self.slot_codes);
         match self.segment_mut_taking(offset) {
-            Some((segment, within)) => segment.splice(within, incoming),
+            Some((segment, within)) => segment.splice(within, &mut codes, incoming),
             None => self
                 .signatures
-                .push(SignatureSegment::from_signatures(incoming)),
+                .push(SignatureSegment::from_signatures(&mut codes, incoming)),
         }
+        codes.shrink_to_fit();
+        self.slot_codes = codes;
+    }
+
+    /// Forgets the slot codes no live signature uses, once edits have added
+    /// enough of them ([LSH-SIGNATURE-SLOT-CODES]). Never while a change
+    /// waits for its render: the retired band keys it holds are in the
+    /// codes of now.
+    fn sweep_slot_codes(&mut self) {
+        if self.has_pending_changes() || !self.slot_codes.has_outgrown() {
+            return;
+        }
+        let mut live = self.slot_codes.unmarked();
+        self.signatures
+            .iter()
+            .for_each(|segment| segment.mark(&mut live));
+        let recoding = self.slot_codes.sweep(&live);
+        self.signatures
+            .iter_mut()
+            .for_each(|segment| segment.recode(&recoding));
     }
 
     /// The segment an insertion at flat `offset` joins, and the offset

@@ -296,6 +296,24 @@ fn rerun_remove_drops_clone_and_reports_cluster_removed() -> Result<()> {
     Ok(())
 }
 
+/// Asserts generation 1 moved the Alpha/Beta clone under `moved`
+/// (`clusters_added` or `clusters_removed`) and names Beta.cs only when
+/// `reported`.
+fn assert_beta_moved(tmp: &Path, delta: &Value, moved: &str, reported: bool) -> Result<()> {
+    assert_first_generation_span(delta);
+    assert!(
+        array_len(delta, moved) > 0,
+        "changing Beta.cs's exclusion must list its cluster under {moved}: {delta:#}"
+    );
+    let text = rerun_report_text(tmp)?;
+    assert_eq!(
+        text.contains("Beta.cs"),
+        reported,
+        "generation 1 must mention Beta.cs only while it is included:\n{text}"
+    );
+    Ok(())
+}
+
 // Implements [LIVE-CONFIG-LIVE] (#189): replaying the watched
 // `<root>/.deslop.toml` through the rerun harness must re-evaluate the
 // existing corpus against the reloaded `exclude` patterns. A pattern
@@ -314,17 +332,7 @@ fn issue_189_new_exclude_pattern_drops_existing_corpus_files() -> Result<()> {
         )?;
         Ok(vec![add(spec)])
     })?;
-    assert_first_generation_span(&delta);
-    assert!(
-        array_len(&delta, "clusters_removed") > 0,
-        "excluding Beta.cs must remove the Alpha/Beta clone cluster: {delta:#}"
-    );
-    assert_not_contains(
-        &rerun_report_text(tmp.path())?,
-        "Beta.cs",
-        "generation 1 report must not mention the excluded file",
-    );
-    Ok(())
+    assert_beta_moved(tmp.path(), &delta, "clusters_removed", false)
 }
 
 // Implements [LIVE-CONFIG-LIVE] (#189): the reverse direction — a
@@ -344,17 +352,7 @@ fn issue_189_removed_exclude_pattern_rediscovers_files() -> Result<()> {
             add(spec),
         ])
     })?;
-    assert_first_generation_span(&delta);
-    assert!(
-        array_len(&delta, "clusters_added") > 0,
-        "dropping the exclude must re-discover Beta.cs and surface its cluster: {delta:#}"
-    );
-    assert_contains(
-        &rerun_report_text(tmp.path())?,
-        "Beta.cs",
-        "generation 1 report must include the re-included file",
-    );
-    Ok(())
+    assert_beta_moved(tmp.path(), &delta, "clusters_added", true)
 }
 
 // Implements [LIVE-DELTA] (#199): the delta must carry the authoritative

@@ -12,7 +12,7 @@ Default `--min-nodes` = **30**. Subtrees below this threshold are excluded from 
    - **Noise** — boilerplate (single-statement clones, trivial getters, default `ToString` overrides, test-only assertions repeated across many tests).
 3. The best default maximises **signal-in-top-20 / 20** across the three corpora. Break ties by picking the lower `--min-nodes` (better Type-3 recall).
 4. Also check `clusters.len()` and the `cache_stats.misses` runtime — a default that produces >10 000 clusters or >3x the runtime of the next tier is hostile to the CLI workflow regardless of precision.
-5. If the chosen default changes, bump the default in `crates/deslop/src/main.rs`, note the corpus and date in this decision, and re-run `tests/cli.rs` — several fixture-driven tests hard-code `--min-nodes` in their arg strings and will need their values revisited.
+5. If the chosen default changes, bump the default in `crates/deslop/src/main.rs`, note the corpus and date in this decision, and re-run `tests/cli/` — several fixture-driven tests hard-code `--min-nodes` in their arg strings and will need their values revisited.
 
 **Guardrails** (apply to any ship, with or without a tuning run):
 
@@ -115,6 +115,10 @@ Two rules follow from mistakes made during this fix:
 
 - **A proof domain must contain failures.** The first harnesses used 5 strings, where every pair of 4-string rows is a copy, so nothing was ever rejected and the proofs said nothing. A harness or exhaustive test asserts that its domain holds both outcomes.
 - **Production code is not changed to make a proof cheaper.** A constant or algorithm changes only with a production measurement recorded in the plan. A harness that is too expensive gets a smaller domain under a new name, or its own model; it never gets a different production program.
+
+### [LINT-DENY-ALLOCATION-WASTE] Wasted memory is a compile error
+
+**Decided 2026-12-22.** `Cargo.toml` denies the lints that catch a collection nobody reads, a clone nobody needs, an allocation that could be avoided and a result silently dropped. `clippy.toml` lowers the size limits for stack arrays, stack frames, futures, enum variants and values passed by copy. Code is fixed, never exempted.
 
 ### [DECISION-FIX-SCOPE] A fix changes only what its measured causes require
 

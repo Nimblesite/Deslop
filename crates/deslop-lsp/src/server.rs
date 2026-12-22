@@ -91,7 +91,7 @@ pub struct Session {
 #[derive(Debug)]
 pub struct ClientSocket {
     /// Frames the server queued for the editor.
-    frames: mpsc::Receiver<Outbound>,
+    frames: mpsc::Receiver<Box<Outbound>>,
     /// Routes the editor's answers back to the waiting requests.
     client: Client,
 }
@@ -219,7 +219,7 @@ impl Session {
         id: RequestId,
         method: &str,
         params: Option<Value>,
-    ) -> LspResult<impl Future<Output = HandlerResult> + Send + 'static> {
+    ) -> LspResult<impl Future<Output = HandlerResult> + Send + 'static + use<>> {
         let params = params.unwrap_or_else(|| missing_params(method));
         self.dispatcher
             .prepare(id, method, params)

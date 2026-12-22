@@ -7,7 +7,7 @@ import { INFORMATIONAL_FINDING, kindTitle, ReportOccurrence } from "../../types/
 import { cluster, iconColorId, labelText, report, storeWith, tooltipText, topOffenders, twoRowsOf, useClusterGrouping } from "./tree.helpers";
 import { FIXTURE_KIND } from "../cluster.helpers";
 import { KIND_COLOR, KIND_ICON, KIND_THEME_COLOR } from "../../design";
-import { DEFAULT_OCCURRENCE_END_BYTE, FIXTURE_KIND_TITLE, IDENTICAL_KIND, STRUCTURAL_ONLY_KIND, HIGHEST_CLUSTER_MASS, HIGH_CLUSTER_MASS, MEDIUM_CLUSTER_MASS, MISSING_LABEL, ALPHA_FILE_PATH, BETA_FILE_PATH, FIRST_FIXTURE_PATH, CLUSTER_ROOT_REQUIRED, CANONICAL_OCCURRENCE_CONTEXT, THIRD_ITEM_INDEX, FOURTH_ITEM_INDEX, PAIR_COUNT, ZERO_BASED_FOURTH_LINE, LOW_CLUSTER_WEIGHT, reportOccurrence, withOccurrences } from "./tree.topOffenders.fixtures";
+import { DEFAULT_OCCURRENCE_END_BYTE, FIXTURE_KIND_TITLE, IDENTICAL_KIND, STRUCTURAL_ONLY_KIND, HIGHEST_CLUSTER_MASS, HIGH_CLUSTER_MASS, MEDIUM_CLUSTER_MASS, MISSING_LABEL, ALPHA_FILE_PATH, BETA_FILE_PATH, FIRST_FIXTURE_PATH, CLUSTER_ROOT_REQUIRED, CANONICAL_OCCURRENCE_CONTEXT, PAIR_COUNT, ZERO_BASED_FOURTH_LINE, LOW_CLUSTER_WEIGHT, reportOccurrence, withOccurrences } from "./tree.topOffenders.fixtures";
 
 const TYPE_I_TAG = "[Type I]";
 const TYPE_II_III_TAG = "[Type II / III]";
@@ -34,18 +34,17 @@ suite("TopOffendersProvider", () => {
     const descriptions = nodes.map((node) => String(node.description ?? ""));
 
     assert.equal(nodes.length, 4, "one top-level row must render per cluster");
-    assert.ok(labels[0]?.startsWith("1111aaa "), `worst row leads with its slug, got: ${labels[0] ?? MISSING_LABEL}`);
-    assert.ok(labels[1]?.startsWith("2222aaa "), `row 2 leads with its slug, got: ${labels[1] ?? MISSING_LABEL}`);
-    assert.ok(labels[THIRD_ITEM_INDEX]?.startsWith("3333aaa "), `row 3 leads with its slug, got: ${labels[THIRD_ITEM_INDEX] ?? MISSING_LABEL}`);
-    assert.ok(labels[FOURTH_ITEM_INDEX]?.startsWith("4444aaa "), `row 4 leads with its slug, got: ${labels[FOURTH_ITEM_INDEX] ?? MISSING_LABEL}`);
-    assert.match(labels[0] ?? "", /Beta\.cs/, "row label must show the file");
-    assert.match(labels[1] ?? "", /Alpha\.cs/);
-    assert.match(labels[THIRD_ITEM_INDEX] ?? "", /Alpha\.cs/);
-    assert.match(labels[FOURTH_ITEM_INDEX] ?? "", /Gamma\.cs/);
-    assert.match(descriptions[0] ?? "", /\brank\s+#1\b/, "row 1 carries rank #1 in its description");
-    assert.match(descriptions[1] ?? "", /\brank\s+#2\b/, "row 2 carries rank #2 in its description");
-    assert.match(descriptions[THIRD_ITEM_INDEX] ?? "", /\brank\s+#3\b/, "row 3 carries rank #3 in its description");
-    assert.match(descriptions[FOURTH_ITEM_INDEX] ?? "", /\brank\s+#4\b/, "row 4 carries rank #4 in its description");
+    const expectedRows = [
+      ["1111aaa ", /Beta\.cs/, /\brank\s+#1\b/],
+      ["2222aaa ", /Alpha\.cs/, /\brank\s+#2\b/],
+      ["3333aaa ", /Alpha\.cs/, /\brank\s+#3\b/],
+      ["4444aaa ", /Gamma\.cs/, /\brank\s+#4\b/],
+    ] as const;
+    expectedRows.forEach(([slugPrefix, filePattern, rankPattern], index) => {
+      assert.ok(labels[index]?.startsWith(slugPrefix), `row ${index + 1} leads with its slug, got: ${labels[index] ?? MISSING_LABEL}`);
+      assert.match(labels[index] ?? "", filePattern, `row ${index + 1} label must show the file`);
+      assert.match(descriptions[index] ?? "", rankPattern, `row ${index + 1} carries rank #${index + 1} in its description`);
+    });
     assert.ok(
       descriptions.every((d) => /\b\d+ copies\b/.test(d)),
       `cluster descriptions must keep the copy count; got: ${JSON.stringify(descriptions)}`,

@@ -1,4 +1,9 @@
-import { BYTE_RANGE_FIELD_OVERRIDES } from "./field-overrides.mjs";
+import {
+  BYTE_RANGE_FIELD_OVERRIDES,
+  DERIVES_SERDE,
+  byteRangeType,
+  optionalWireField,
+} from "./field-overrides.mjs";
 
 export const CORE_TYPE_CONFIG = {
   IpcEndpointFile: {
@@ -63,6 +68,14 @@ export const CORE_TYPE_CONFIG = {
       max_results: "Optional cap on returned clusters; `None` means no cap.",
     },
   },
+  ExistingCopy: {
+    docs: "One place that already holds a snippet's code ([MCP-TOOL-FINDSIMILAR-EXISTING]). See `docs/models/live-ipc.td`.",
+    derives: ["Debug", "Clone", "Serialize", "Deserialize"],
+    fieldDocs: {
+      occurrence: "Where the code lives.",
+      text_identity: "How far that place's text is the snippet's text.",
+    },
+  },
   FindSimilarResult: {
     docs: "Result of `duplicates/findSimilar`. See `docs/models/live-ipc.td`.",
     derives: ["Debug", "Clone", "Serialize", "Deserialize"],
@@ -70,7 +83,7 @@ export const CORE_TYPE_CONFIG = {
     fieldDocs: {
       clusters: "Top-N clusters covering the input, worst-first, post-budget.",
       existing:
-        "Places whose normalised code equals part of a snippet and that no returned cluster lists; empty for a range query ([MCP-TOOL-FINDSIMILAR-EXISTING]).",
+        "Every place that holds the whole snippet, and the places holding part of it that no returned cluster lists, closest text first; empty for a range query ([MCP-TOOL-FINDSIMILAR-EXISTING]).",
       below_min_nodes:
         "True when every subtree fell below the session's `min_nodes` floor.",
       total_occurrences:
@@ -222,9 +235,8 @@ export const CORE_TYPE_CONFIG = {
   },
   FileMetric: {
     docs: "One duplication-breakdown row, carried on `RepoMetrics.per_file` (one per analysed file; clean files appear with `duplicated_loc == 0` so percentage denominators stay exact) and on `RepoMetrics.folders` (one per folder prefix with duplicated lines). Every figure — file, folder, repo — is computed by the engine's single `percent` function ([METRICS-REPO]); consumers only read these rows, never recompute.",
-    derives: ["Debug", "Clone", "Serialize", "Deserialize"],
-    fieldSerdeAttrs: { language: ["default", 'skip_serializing_if = "Option::is_none"'] },
-    tsOptional: ["language"],
+    derives: DERIVES_SERDE,
+    ...optionalWireField("language"),
     fieldOverrides: {
       path: "PathBuf",
       analysed_loc: "u64",
@@ -233,7 +245,7 @@ export const CORE_TYPE_CONFIG = {
     fieldDocs: {
       path: "Source path, relative to the scan root when possible.",
       language: "Engine-selected parser identity ([LANG-CAND-OSPREY]); absent for folders.",
-      analysed_loc: "Physical lines in this file.",
+      analysed_loc: "Code lines in this file; blank and comment-only lines are not counted.",
       duplicated_loc: "Lines in this file covered by `>= 2` non-hidden clone occurrences.",
       duplication_percent: "Clamped `100.0 * duplicated_loc / analysed_loc` for this file.",
     },
@@ -268,19 +280,16 @@ export const CORE_TYPE_CONFIG = {
   },
   RepoMetrics: {
     docs: "Repo-wide duplication metrics, embedded at `Report.metrics`.",
-    derives: ["Debug", "Clone", "Serialize", "Deserialize"],
+    derives: DERIVES_SERDE,
     fieldOverrides: {
       analysed_loc: "u64",
       duplicated_loc: "u64",
       clusters_total: "usize",
       duplicated_files: "usize",
     },
-    fieldSerdeAttrs: {
-      diff: ["default", 'skip_serializing_if = "Option::is_none"'],
-    },
-    tsOptional: ["diff"],
+    ...optionalWireField("diff"),
     fieldDocs: {
-      analysed_loc: "Physical lines across every analysed file.",
+      analysed_loc: "Code lines across every analysed file the report does not hide.",
       duplicated_loc: "Lines covered by `>= 2` non-hidden clone occurrences of the kinds `total_includes` names ([METRICS-TOTAL-INCLUDE]).",
       duplication_percent: "Clamped `100.0 * duplicated_loc / analysed_loc`.",
       clusters_total:
@@ -297,16 +306,14 @@ export const CORE_TYPE_CONFIG = {
       diff: "Added-line metrics for the ingested diff ([METRICS-DIFF-SCOPE]). Absent unless the run carried `--diff`.",
     },
   },
-  ReportBoilerplateOccurrence: {
-    docs: "One suppressed import/prologue range surfaced in the report.",
-    derives: ["Debug", "Clone", "Serialize", "Deserialize"],
-    fieldOverrides: BYTE_RANGE_FIELD_OVERRIDES,
-    fieldDocs: {
+  ReportBoilerplateOccurrence: byteRangeType(
+    "One suppressed import/prologue range surfaced in the report.",
+    {
       path: "Source path, relative to the scan root when possible.",
       start_byte: "Inclusive start byte of the suppressed range.",
       end_byte: "Exclusive end byte of the suppressed range.",
     },
-  },
+  ),
   ReportBoilerplateHint: {
     docs: "Low-severity hygiene hint for import/prologue boilerplate.",
     derives: ["Debug", "Clone", "Serialize", "Deserialize"],
@@ -320,9 +327,8 @@ export const CORE_TYPE_CONFIG = {
   },
   ReportDelta: {
     docs: "Diff between two report generations.",
-    derives: ["Debug", "Clone", "Serialize", "Deserialize"],
-    fieldSerdeAttrs: { analysed_buffers: ["default", 'skip_serializing_if = "Option::is_none"'] },
-    tsOptional: ["analysed_buffers"],
+    derives: DERIVES_SERDE,
+    ...optionalWireField("analysed_buffers"),
     fieldOverrides: {
       from_generation: "u64",
       to_generation: "u64",

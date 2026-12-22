@@ -247,8 +247,7 @@ suite("ollama semantic clone detection (real Ollama)", () => {
     await clearSeededConfig();
   });
 
-  test("cross-file Type-4 cluster surfaces with Ollama provenance", async function () {
-    this.timeout(90_000);
+  async function waitForCrossFileCluster(): Promise<{ report: Report; cluster: Report["clusters"][number] }> {
     const report = await waitForReport(
       client,
       60_000,
@@ -259,6 +258,12 @@ suite("ollama semantic clone detection (real Ollama)", () => {
       cluster,
       `no cross-file cluster spans Iterative.cs <-> Recursive.cs; report had ${report.clusters.length} clusters`,
     );
+    return { report, cluster };
+  }
+
+  test("cross-file Type-4 cluster surfaces with Ollama provenance", async function () {
+    this.timeout(90_000);
+    const { report, cluster } = await waitForCrossFileCluster();
     assert.ok(
       cluster.mass > 0,
       `a reported cluster must carry positive duplicated mass, got ${cluster.mass}`,
@@ -326,13 +331,7 @@ suite("ollama semantic clone detection (real Ollama)", () => {
     this.timeout(120_000);
 
     // Snapshot the Ollama-era cluster so we can prove it was there.
-    const beforeReport = await waitForReport(
-      client,
-      60_000,
-      (r) => crossFileType4Cluster(r) !== undefined,
-    );
-    const beforeCluster = crossFileType4Cluster(beforeReport);
-    assert.ok(beforeCluster, "pre-swap cluster must exist with Ollama");
+    const { cluster: beforeCluster } = await waitForCrossFileCluster();
     assert.ok(
       beforeCluster.mass > 0,
       `pre-swap cluster must carry positive mass, got ${beforeCluster.mass}`,

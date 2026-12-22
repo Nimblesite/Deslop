@@ -41,7 +41,7 @@ use tracing::debug;
 
 use super::{
     ipc::ipc_call, wire, BackendError, FindSimilarInput, FindSimilarOutput, McpBackend,
-    RescanProgress, SessionBackendConfig, SessionConfigSnapshot,
+    RescanProgress, SessionConfigSnapshot,
 };
 use crate::{notify::push_report_changed, NotificationSender};
 
@@ -96,20 +96,17 @@ impl std::fmt::Debug for LiveBackend {
 }
 
 impl LiveBackend {
-    /// Constructs the backend from `config`. Lightweight — no IPC traffic.
-    ///
-    /// # Errors
-    ///
-    /// Currently infallible; returns `Result` for symmetry with the
-    /// previous backend signature so callers do not have to branch.
-    pub fn initialise(config: SessionBackendConfig) -> Result<Self, BackendError> {
-        let ipc_socket = deslop_core::live::transport::socket_path(&config.root);
-        Ok(Self {
-            root: config.root,
+    /// Constructs the backend for the workspace at `root`. Lightweight —
+    /// no IPC traffic.
+    #[must_use]
+    pub fn new(root: PathBuf) -> Self {
+        let ipc_socket = deslop_core::live::transport::socket_path(&root);
+        Self {
+            root,
             ipc_socket,
             generation: Arc::new(AtomicU64::new(0)),
             sender: Arc::new(Mutex::new(None)),
-        })
+        }
     }
 
     /// Issues an IPC `report/get` and decodes the result into `Report`.
@@ -345,7 +342,6 @@ impl McpBackend for LiveBackend {
             languages: config.languages,
             embedding_provenance: config.embedding_provenance,
             incremental: config.incremental,
-            cumulative_cache_stats: deslop_core::report::CacheStats::default(),
         })
     }
 

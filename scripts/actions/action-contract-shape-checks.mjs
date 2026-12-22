@@ -412,22 +412,22 @@ check("the gate re-raises the CLI status rather than swallowing it", () => {
   );
 });
 
+function assertActionFragments(present, absent) {
+  for (const [needle, message] of present) assert.ok(action.includes(needle), message);
+  for (const [needle, message] of absent) assert.ok(!action.includes(needle), message);
+}
+
 // GitHub injects `-e` into composite `shell: bash` steps, so a bare `deslop`
 // invocation would abort the run step on a breach before the status reaches
 // GITHUB_OUTPUT — leaving every output empty and skipping the report, upload,
 // and gate steps. [ACTION-GATE]
 check("a breach cannot abort the run step before the status is captured", () => {
-  assert.ok(
-    action.includes('deslop "${args[@]}" || status=$?'),
-    "the run step must capture the CLI status with an errexit-proof || guard",
-  );
-  assert.ok(
-    action.includes('echo "exit-code=${status}" >> "${GITHUB_OUTPUT}"'),
-    "the captured status must be written to GITHUB_OUTPUT",
-  );
-  assert.ok(
-    !action.includes('echo "exit-code=$?"'),
-    "the status must come from the guard variable, not $? after a guarded call",
+  assertActionFragments(
+    [
+      ['deslop "${args[@]}" || status=$?', "the run step must capture the CLI status with an errexit-proof || guard"],
+      ['echo "exit-code=${status}" >> "${GITHUB_OUTPUT}"', "the captured status must be written to GITHUB_OUTPUT"],
+    ],
+    [['echo "exit-code=$?"', "the status must come from the guard variable, not $? after a guarded call"]],
   );
 });
 
@@ -436,16 +436,14 @@ check("a breach cannot abort the run step before the status is captured", () => 
 // `.zip` at all — extraction must cd into the staging directory and use the
 // runner's System32 bsdtar on Windows. [ACTION-VERIFY]
 check("extraction survives Git Bash tar on Windows", () => {
-  assert.ok(
-    action.includes('cd "${RUNNER_TEMP}/deslop"'),
-    "the install step must extract from inside the staging directory",
-  );
-  assert.ok(
-    action.includes('"$(cygpath -u "${SYSTEMROOT}")/System32/tar.exe" -xf "${ARCHIVE}"'),
-    "Windows must extract with the System32 bsdtar, by relative archive name",
-  );
-  assert.ok(
-    !action.includes('tar -xf "${RUNNER_TEMP}'),
-    "no tar invocation may pass an absolute drive-letter archive path",
+  assertActionFragments(
+    [
+      ['cd "${RUNNER_TEMP}/deslop"', "the install step must extract from inside the staging directory"],
+      [
+        '"$(cygpath -u "${SYSTEMROOT}")/System32/tar.exe" -xf "${ARCHIVE}"',
+        "Windows must extract with the System32 bsdtar, by relative archive name",
+      ],
+    ],
+    [['tar -xf "${RUNNER_TEMP}', "no tar invocation may pass an absolute drive-letter archive path"]],
   );
 });

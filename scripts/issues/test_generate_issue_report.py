@@ -271,10 +271,14 @@ class IssueReportTests(unittest.TestCase):
             report["relationships"],
         )
 
-    def test_planner_orders_blockers_before_blocked_work_without_discarding_priority(self) -> None:
+    def _blocked_pair(self, blocked_title: str) -> tuple[RawIssue, RawIssue]:
         blocker = issue(10, "Prerequisite task", issue_type=TYPE_TASK, priority=NORMAL)
         blocker["blocking_numbers"] = [20]
-        blocked = issue(20, "Release verification", (LABEL_FIXED_ON_MAIN,), priority=CRITICAL)
+        blocked = issue(20, blocked_title, (LABEL_FIXED_ON_MAIN,), priority=CRITICAL)
+        return blocker, blocked
+
+    def test_planner_orders_blockers_before_blocked_work_without_discarding_priority(self) -> None:
+        blocker, blocked = self._blocked_pair("Release verification")
         unrelated = issue(30, "Independent regression", priority=SHOWSTOPPER)
 
         report = build_report([blocked, blocker, unrelated], REPO, PUBLISHED_AT)
@@ -286,9 +290,7 @@ class IssueReportTests(unittest.TestCase):
         )
 
     def test_runway_starts_blocked_work_after_its_blocker_finishes(self) -> None:
-        blocker = issue(10, "Prerequisite task", issue_type=TYPE_TASK, priority=NORMAL)
-        blocker["blocking_numbers"] = [20]
-        blocked = issue(20, "Dependent release verification", (LABEL_FIXED_ON_MAIN,), priority=CRITICAL)
+        blocker, blocked = self._blocked_pair("Dependent release verification")
 
         report = build_report([blocked, blocker], REPO, PUBLISHED_AT)
         plans = {item["number"]: item.get("plan", {}) for item in report["issues"]}

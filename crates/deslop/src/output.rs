@@ -123,7 +123,9 @@ impl OutputPaths {
 
     /// Directory that the report files sit in.
     pub(crate) fn directory(&self) -> &std::path::Path {
-        self.base.parent().unwrap_or(std::path::Path::new("."))
+        self.base
+            .parent()
+            .unwrap_or_else(|| std::path::Path::new("."))
     }
 
     /// Directory that timestamped log files sit in — a `logs/`

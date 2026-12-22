@@ -10,6 +10,7 @@
 //! measure wall time and peak memory, which are runner-dependent. The reason
 //! is stated at each test rather than filtered away in the Makefile, so it is
 //! printed on every run and `skip_policy_contract` holds it to the policy.
+//! The release gate compiles this target and never runs it.
 //! `make test-corpus` runs them via `-- --ignored`, single-threaded, because a
 //! scan can hold gigabytes and parallel scans would evict each other.
 //!
@@ -69,124 +70,103 @@ use deslop_test_support::{
 };
 use serde_json::Value;
 
+/// [CORPUS-PIN] [CORPUS-PRECISION] Clones flutter/flutter at its pinned commit
+/// and scans the whole Dart tree: the largest in the corpus, measured at 295 s
+/// wall / 7947 MB peak RSS (gh #166 fixed; ceilings live in
+/// corpus/flutter.json).
 #[test]
-#[ignore = "[SKIP-TOO-LARGE-FOR-CI] GH #422 [CORPUS-PIN] [CORPUS-PRECISION] \
-            docs/plans/corpus.md — clones flutter/flutter at its pinned commit and \
-            scans the whole Dart tree: the largest in the corpus, measured at 295 s wall / \
-            7947 MB peak RSS (gh #166 fixed; ceilings live in corpus/flutter.json). The \
-            release gate compiles this target and never runs it. `make test-corpus` runs it, \
-            single-threaded, via `-- --ignored`."]
+#[ignore = "[SKIP-TOO-LARGE-FOR-CI] GH #422 [CORPUS-PIN] docs/plans/corpus.md `-- --ignored`"]
 fn corpus_flutter_dart() -> Result<()> {
     gate("flutter")
 }
 
+/// [CORPUS-PIN] [CORPUS-RECALL] Clones jellyfin/jellyfin at its pinned commit
+/// and scans the whole C# tree: several thousand files, minutes per scan.
 #[test]
-#[ignore = "[SKIP-TOO-LARGE-FOR-CI] GH #422 [CORPUS-PIN] [CORPUS-RECALL] \
-            docs/plans/corpus.md — clones jellyfin/jellyfin at its pinned commit \
-            and scans the whole C# tree: several thousand files, minutes per scan. The \
-            release gate compiles this target and never runs it. `make test-corpus` runs it, \
-            single-threaded, via `-- --ignored`."]
+#[ignore = "[SKIP-TOO-LARGE-FOR-CI] GH #422 [CORPUS-PIN] docs/plans/corpus.md `-- --ignored`"]
 fn corpus_jellyfin_csharp() -> Result<()> {
     gate("jellyfin")
 }
 
+/// [CORPUS-PIN] [CORPUS-RECALL] Clones tokio-rs/tokio at its pinned commit and
+/// scans the whole Rust tree: the cheapest in the corpus, and still a clone the
+/// release gate must not make.
 #[test]
-#[ignore = "[SKIP-TOO-LARGE-FOR-CI] GH #422 [CORPUS-PIN] [CORPUS-RECALL] \
-            docs/plans/corpus.md — clones tokio-rs/tokio at its pinned commit and \
-            scans the whole Rust tree: the cheapest in the corpus, and still a clone the \
-            release gate must not make. The release gate compiles this target and never runs \
-            it. `make test-corpus` runs it, single-threaded, via `-- --ignored`."]
+#[ignore = "[SKIP-TOO-LARGE-FOR-CI] GH #422 [CORPUS-PIN] docs/plans/corpus.md `-- --ignored`"]
 fn corpus_tokio_rust() -> Result<()> {
     gate("tokio")
 }
 
+/// [CORPUS-PIN] [CORPUS-SCOPE] Clones django/django at its pinned commit and
+/// scans the whole Python tree: a clone plus a whole-repository scan.
 #[test]
-#[ignore = "[SKIP-TOO-LARGE-FOR-CI] GH #422 [CORPUS-PIN] [CORPUS-SCOPE] \
-            docs/plans/corpus.md — clones django/django at its pinned commit and \
-            scans the whole Python tree: a clone plus a whole-repository scan. The release \
-            gate compiles this target and never runs it. `make test-corpus` runs it, \
-            single-threaded, via `-- --ignored`."]
+#[ignore = "[SKIP-TOO-LARGE-FOR-CI] GH #422 [CORPUS-PIN] docs/plans/corpus.md `-- --ignored`"]
 fn corpus_django_python() -> Result<()> {
     gate("django")
 }
 
+/// [CORPUS-PIN] [CORPUS-SCOPE] Clones facebook/react at its pinned commit and
+/// scans the whole JavaScript tree: a clone plus a whole-repository scan.
 #[test]
-#[ignore = "[SKIP-TOO-LARGE-FOR-CI] GH #422 [CORPUS-PIN] [CORPUS-SCOPE] \
-            docs/plans/corpus.md — clones facebook/react at its pinned commit and \
-            scans the whole JavaScript tree: a clone plus a whole-repository scan. The \
-            release gate compiles this target and never runs it. `make test-corpus` runs it, \
-            single-threaded, via `-- --ignored`."]
+#[ignore = "[SKIP-TOO-LARGE-FOR-CI] GH #422 [CORPUS-PIN] docs/plans/corpus.md `-- --ignored`"]
 fn corpus_react_javascript() -> Result<()> {
     gate("react")
 }
 
+/// [CORPUS-PIN] [CORPUS-RECALL] Clones nestjs/nest at its pinned commit and
+/// scans the whole TypeScript tree: a clone plus a whole-repository scan.
 #[test]
-#[ignore = "[SKIP-TOO-LARGE-FOR-CI] GH #422 [CORPUS-PIN] [CORPUS-RECALL] \
-            docs/plans/corpus.md — clones nestjs/nest at its pinned commit and \
-            scans the whole TypeScript tree: a clone plus a whole-repository scan. The \
-            release gate compiles this target and never runs it. `make test-corpus` runs it, \
-            single-threaded, via `-- --ignored`."]
+#[ignore = "[SKIP-TOO-LARGE-FOR-CI] GH #422 [CORPUS-PIN] docs/plans/corpus.md `-- --ignored`"]
 fn corpus_nest_typescript() -> Result<()> {
     gate("nest")
 }
 
+/// [CORPUS-PIN] [CORPUS-SCOPE] Clones laravel/framework at its pinned commit
+/// and scans the whole PHP tree: a clone plus a whole-repository scan.
 #[test]
-#[ignore = "[SKIP-TOO-LARGE-FOR-CI] GH #422 [CORPUS-PIN] [CORPUS-SCOPE] \
-            docs/plans/corpus.md — clones laravel/framework at its pinned commit \
-            and scans the whole PHP tree: a clone plus a whole-repository scan. The release \
-            gate compiles this target and never runs it. `make test-corpus` runs it, \
-            single-threaded, via `-- --ignored`."]
+#[ignore = "[SKIP-TOO-LARGE-FOR-CI] GH #422 [CORPUS-PIN] docs/plans/corpus.md `-- --ignored`"]
 fn corpus_laravel_php() -> Result<()> {
     gate("laravel")
 }
 
+/// [CORPUS-PIN] [CORPUS-SCOPE] Clones gohugoio/hugo at its pinned commit and
+/// scans the whole Go tree: a clone plus a whole-repository scan.
 #[test]
-#[ignore = "[SKIP-TOO-LARGE-FOR-CI] GH #422 [CORPUS-PIN] [CORPUS-SCOPE] \
-            docs/plans/corpus.md — clones gohugoio/hugo at its pinned commit and \
-            scans the whole Go tree: a clone plus a whole-repository scan. The release gate \
-            compiles this target and never runs it. `make test-corpus` runs it, \
-            single-threaded, via `-- --ignored`."]
+#[ignore = "[SKIP-TOO-LARGE-FOR-CI] GH #422 [CORPUS-PIN] docs/plans/corpus.md `-- --ignored`"]
 fn corpus_hugo_go() -> Result<()> {
     gate("hugo")
 }
 
+/// [CORPUS-PIN] [CORPUS-PRECISION] Clones dotnet/fsharp at its pinned commit
+/// and scans the whole F# tree: peaks above 13 GB, past every hosted-runner
+/// tier.
 #[test]
-#[ignore = "[SKIP-TOO-LARGE-FOR-CI] GH #422 [CORPUS-PIN] [CORPUS-PRECISION] \
-            docs/plans/corpus.md — clones dotnet/fsharp at its pinned commit and \
-            scans the whole F# tree: peaks above 13 GB, past every hosted-runner tier. The \
-            release gate compiles this target and never runs it. `make test-corpus` runs it, \
-            single-threaded, via `-- --ignored`."]
+#[ignore = "[SKIP-TOO-LARGE-FOR-CI] GH #422 [CORPUS-PIN] docs/plans/corpus.md `-- --ignored`"]
 fn corpus_fsharp() -> Result<()> {
     gate("fsharp")
 }
 
+/// [CORPUS-PIN] [CORPUS-RECALL] Clones tornadoweb/tornado at its pinned commit
+/// and scans the Python tree: the cheapest curated recall in the corpus, with
+/// six hand-verified cross-file pairs — one byte-identical, five Type-2.
 #[test]
-#[ignore = "[SKIP-TOO-LARGE-FOR-CI] GH #422 [CORPUS-PIN] [CORPUS-RECALL] \
-            docs/plans/corpus.md — clones tornadoweb/tornado at its pinned commit \
-            and scans the Python tree: the cheapest curated recall in the corpus, with six \
-            hand-verified cross-file pairs — one byte-identical, five Type-2. The release \
-            gate compiles this target and never runs it. `make test-corpus` runs it, \
-            single-threaded, via `-- --ignored`."]
+#[ignore = "[SKIP-TOO-LARGE-FOR-CI] GH #422 [CORPUS-PIN] docs/plans/corpus.md `-- --ignored`"]
 fn corpus_tornado_python() -> Result<()> {
     gate("tornado")
 }
 
+/// [CORPUS-PIN] [PIPELINE-DETERMINISM] Scans nestjs/nest twice over, so it
+/// costs a clone plus two whole-repository TypeScript scans.
 #[test]
-#[ignore = "[SKIP-TOO-LARGE-FOR-CI] GH #422 [CORPUS-PIN] [PIPELINE-DETERMINISM] \
-            docs/plans/corpus.md — scans nestjs/nest twice over, so it costs a \
-            clone plus two whole-repository TypeScript scans. The release gate compiles this \
-            target and never runs it. `make test-corpus` runs it, single-threaded, via `-- \
-            --ignored`."]
+#[ignore = "[SKIP-TOO-LARGE-FOR-CI] GH #422 [CORPUS-PIN] docs/plans/corpus.md `-- --ignored`"]
 fn corpus_determinism_nest_typescript() -> Result<()> {
     determinism_gate("nest")
 }
 
+/// [CORPUS-PIN] [PIPELINE-DETERMINISM] Scans jellyfin/jellyfin twice over, so
+/// it costs a clone plus two whole-repository C# scans.
 #[test]
-#[ignore = "[SKIP-TOO-LARGE-FOR-CI] GH #422 [CORPUS-PIN] [PIPELINE-DETERMINISM] \
-            docs/plans/corpus.md — scans jellyfin/jellyfin twice over, so it costs \
-            a clone plus two whole-repository C# scans. The release gate compiles this \
-            target and never runs it. `make test-corpus` runs it, single-threaded, via `-- \
-            --ignored`."]
+#[ignore = "[SKIP-TOO-LARGE-FOR-CI] GH #422 [CORPUS-PIN] docs/plans/corpus.md `-- --ignored`"]
 fn corpus_determinism_jellyfin_csharp() -> Result<()> {
     determinism_gate("jellyfin")
 }

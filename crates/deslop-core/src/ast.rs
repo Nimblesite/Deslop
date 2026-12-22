@@ -262,7 +262,6 @@ pub(crate) fn named_children_touching(node: Node<'_>, range: ByteRange) -> Vec<N
 }
 
 #[cfg(test)]
-#[allow(clippy::missing_docs_in_private_items)]
 mod tests {
     use super::*;
 

@@ -242,18 +242,10 @@ fn byte_range_to_lsp_spans_newlines_and_utf16() {
     assert_eq!(range.start.character, 1);
     assert_eq!(range.end.line, 2);
     assert_eq!(range.end.character, 1);
-    let also = byte_range(1, 9, source);
-    assert_eq!(
-        also, range,
-        "public byte_range helper delegates to the same implementation"
-    );
-    let at = position_at(source, 4);
+    let at = position_for_byte(source, 4);
     assert_eq!(at.line, 1);
     assert_eq!(at.character, 0);
 }
-
-// occurrence_label removed — diagnostics now show a single "Canonical"
-// link rather than an indexed list of all occurrences.
 
 #[test]
 fn diagnostic_data_stores_cluster_id_and_mass_for_machine_readers() -> Result<()> {

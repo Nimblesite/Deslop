@@ -9,8 +9,8 @@ use std::collections::BTreeSet;
 use tree_sitter::Node;
 
 use super::{
-    data_rows::some_pair_copied, node_intersects_range, node_search::KindSearch, parse_for,
-    raw_snippet_texts_differ, trimmed_snippet_range, Snippet,
+    covering_node_satisfies, data_rows::some_pair_copied, node_intersects_range,
+    node_search::KindSearch, parse_for, raw_snippet_texts_differ, trimmed_snippet_range, Snippet,
 };
 use crate::ast::named_children;
 
@@ -53,31 +53,22 @@ fn property_names<'src>(snippet: &Snippet<'src>) -> BTreeSet<&'src [u8]> {
 /// merely *contains* a type alongside a real function is never mistaken for a
 /// pure data shape — only a logic-free declaration is suppressed.
 fn covers_only_property_signatures(snippet: &Snippet<'_>) -> bool {
-    let Some(tree) = parse_for(snippet) else {
-        return false;
-    };
-    let range = trimmed_snippet_range(snippet).unwrap_or(snippet.range);
-    let end_inclusive = range.end.saturating_sub(1).max(range.start);
-    let Some(node) = tree
-        .root_node()
-        .descendant_for_byte_range(range.start, end_inclusive)
-    else {
-        return false;
-    };
-    let Some(body) = resolve_data_body(node) else {
-        return false;
-    };
-    let mut covered = 0_usize;
-    for member in named_children(body) {
-        if !node_intersects_range(member, range) {
-            continue;
-        }
-        if member.kind() != "property_signature" {
+    covering_node_satisfies(snippet, |node, range| {
+        let Some(body) = resolve_data_body(node) else {
             return false;
+        };
+        let mut covered = 0_usize;
+        for member in named_children(body) {
+            if !node_intersects_range(member, range) {
+                continue;
+            }
+            if member.kind() != "property_signature" {
+                return false;
+            }
+            covered = covered.saturating_add(1);
         }
-        covered = covered.saturating_add(1);
-    }
-    covered >= 1
+        covered >= 1
+    })
 }
 
 /// Resolves a covering CST node to the `interface_body` / `object_type` it

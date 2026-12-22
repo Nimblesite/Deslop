@@ -154,6 +154,21 @@ pub(crate) fn assert_pair_metric(actual: f64, expected: f64, label: &str) {
     );
 }
 
+/// Scans `fixture_name` and holds every visible cluster to the mass-only
+/// wire contract; returns the report.
+pub(crate) fn scan_with_clean_clusters(
+    fixture_name: &str,
+    min_nodes: &str,
+    label: &str,
+) -> Result<Value> {
+    let report = super::scan_dir::run_report_min_nodes(&super::fixture(fixture_name), min_nodes)?;
+    for cluster in clusters(&report) {
+        assert_no_pair_surface_on_cluster(cluster, label);
+        assert_structural_only_contract(cluster, label);
+    }
+    Ok(report)
+}
+
 /// [RANK-MASS-SUM] [PIPELINE-CLUSTER-CLOSURE] Every finding has visible occurrences.
 /// Clone mass counts canonical nodes across additional copies; informational findings
 /// have zero mass and rank. Stronger similarity checks use explicit pair comparisons.

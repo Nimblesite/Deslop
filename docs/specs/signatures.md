@@ -24,4 +24,13 @@ Vendored and generated sources repeat the same code many times, and repeated cod
 
 Edits keep that promise. Inserting or replacing records interns the new signatures; removing records compacts the pool once it holds values no record points at, so a segment never stores more signatures than a plain list of its records would.
 
-`SignatureSegment` in `crates/deslop-core/src/lsh/segment.rs` implements this; the corpus (`pipeline/corpus.rs`) and the session store (`pipeline/session/store.rs`) hold their signatures in it. `a_segment_reads_back_every_record_and_stores_each_distinct_signature_once` and `inserts_and_removals_match_a_plain_list_and_never_store_more_than_it_would` in `lsh/segment_tests.rs` assert the read-back values and the stored count, never memory or time.
+`SignatureSegment` in `crates/deslop-index/src/signature_segment.rs` implements this; the corpus (`pipeline/corpus.rs`) and the session store (`pipeline/session/store.rs`) hold their signatures in it. The tests in `signature_segment/tests.rs` assert the read-back rows and the stored count, never memory or time.
+
+## [LSH-SIGNATURE-SLOT-CODES] A stored slot is a short code for its value
+
+A slot holds the smallest hash of the k-grams under a subtree, and a corpus has few different k-grams, so one slot position takes few different values: at most 7,227 on osprey, across 749,680 stored signatures. Each of the 128 positions therefore numbers its values in the order they first appear, and a stored signature holds the number in two bytes instead of the value in four. Two codes at one position are equal exactly when the values are, and equality is all that band keys, Jaccard estimates and copy recovery ask of a slot. The coding is lossless, so every report is byte-identical.
+
+- **Codes past two bytes.** A segment that needs a code above 65,535 stores all its rows in four bytes. Rows of either width compare correctly with each other.
+- **Edits do not grow the numbering for good.** Once it holds more than twice the codes in use at the last sweep, plus 16 per position, codes no signature uses are dropped and the rest renumbered.
+
+`SlotCodes` in `crates/deslop-index/src/slot_codes.rs` implements this. Its Kani harnesses prove, over arbitrary values, that codes are equal exactly when values are, that a sweep keeps codes distinct and dense, and that the sweep limit bounds the numbering. The `memory_live` target's `resting.rs` holds a session's resting heap to a fixed number of bytes per function.

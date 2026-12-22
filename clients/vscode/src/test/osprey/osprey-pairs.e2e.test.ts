@@ -94,8 +94,7 @@ async function assertIdenticalFilesCompare(
   assert.equal(evidence.text_identity, BYTE_IDENTICAL_TEXT, "the engine sees the same bytes");
   assert.equal(evidence.classification, IDENTICAL_KIND);
   assert.equal(evidence.admitted, true, "a verbatim copy is an admitted pair");
-  assert.equal(evidence.structural, FULL_SCORE, "verbatim copies share their whole structure");
-  assert.equal(evidence.token_jaccard, FULL_SCORE, "verbatim copies share every token");
+  assert.deepEqual([evidence.structural, evidence.token_jaccard], [FULL_SCORE, FULL_SCORE], "verbatim copies share structure and every token");
   assert.ok(diff.label.endsWith(IDENTICAL_BYTES_VERDICT), `title says identical bytes: ${diff.label}`);
   const shown = await diffDocuments(diff.input);
   assert.equal(shown.original, shown.modified, "the diff shows no difference");
@@ -174,8 +173,11 @@ suite("Osprey pair comparison", () => {
     assert.equal(shown.original, sourceOf(DRAFTS_WHOLE), "the left side is drafts' whole retained extent");
     assert.equal(shown.modified, sourceOf(NOTES_WHOLE), "the right side is notes' whole retained extent");
     assert.notDeepEqual(linesWithoutIndentation(shown.original), linesWithoutIndentation(shown.modified));
-    for (const text of DRAFTS_ONLY_TEXT) assert.ok(shown.original.includes(text) && !shown.modified.includes(text), `only drafts shows ${text}`);
-    for (const text of NOTES_ONLY_TEXT) assert.ok(shown.modified.includes(text) && !shown.original.includes(text), `only notes shows ${text}`);
+    const assertExclusive = (present: string, absent: string, tokens: readonly string[], side: string): void => {
+      for (const text of tokens) assert.ok(present.includes(text) && !absent.includes(text), `only ${side} shows ${text}`);
+    };
+    assertExclusive(shown.original, shown.modified, DRAFTS_ONLY_TEXT, "drafts");
+    assertExclusive(shown.modified, shown.original, NOTES_ONLY_TEXT, "notes");
   });
 
   test("one whole handler file against the other's effect and function is refused in both orders", async () => {

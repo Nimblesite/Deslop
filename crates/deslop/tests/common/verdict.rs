@@ -17,7 +17,8 @@ use serde_json::Value;
 
 use super::{
     assert_occurrence_extents, cluster_size, clusters, clusters_hidden, expect_cluster_spanning,
-    field, line_count, metric_field, occurrence_files, occurrence_texts, per_file_metrics, signals,
+    field, line_count, metric_field, occurrence_files, occurrence_texts, per_file_metrics,
+    per_file_row, signals,
     signals::{assert_no_pair_surface_on_cluster, has_verbatim_pair},
     visible_duplicated_lines, Result,
 };
@@ -60,9 +61,8 @@ pub(crate) fn duplication_percent(report: &Value) -> f64 {
 /// Reads a file's duplicated-line count, requiring its metric row and
 /// count to be present so an omitted file cannot masquerade as rejected.
 pub(crate) fn duplicated_loc_for_path(report: &Value, path: &str) -> Result<u64> {
-    per_file_metrics(report)
-        .iter()
-        .find(|metric| field(metric, "path").as_str() == Some(path))
+    per_file_row(report, path)
+        .ok()
         .and_then(|metric| field(metric, "duplicated_loc").as_u64())
         .ok_or_else(|| anyhow::anyhow!("missing duplicated_loc for {path}: {report:#}"))
 }

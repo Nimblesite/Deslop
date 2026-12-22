@@ -4,12 +4,12 @@ import * as assert from "node:assert/strict";
 import * as ts from "typescript";
 import * as vscode from "vscode";
 import { notifyingClient, recordingClient, rejectingClient, respondingClient, setEmbeddingConfig } from "./client.helpers";
+import { runningAnalysisState } from "./scan-state.helpers";
 import { descendants, extensionPath, parseTypeScriptSource } from "./webview-source.helpers";
 import {
   surfaceStartupFailure,
   currentExtensionVersion,
   revealActiveBinary,
-  tryResolveOptional,
   seedInitialReport,
   buildServerArgs,
   syncEmbeddingSettingsToLsp,
@@ -114,18 +114,6 @@ suite("extension internals", () => {
 
   test("revealActiveBinary handles a missing lsp binary", () => {
     revealActiveBinary(undefined, undefined);
-  });
-
-  test("tryResolveOptional swallows failure and returns undefined", () => {
-    const saved = { ...process.env };
-    delete process.env["DESLOP_BINARY_DIR"];
-    process.env["PATH"] = "/nope";
-    try {
-      const result = tryResolveOptional("/nonexistent/extension", "mcp", optionalManifest());
-      assert.equal(result, undefined);
-    } finally {
-      process.env = saved;
-    }
   });
 
   test("buildServerArgs keeps issue #83 legacy flags out of fresh VSIX sessions", async () => {
@@ -252,20 +240,14 @@ suite("extension internals", () => {
     wireNotifications(client, store);
     notify("deslop/analysisState", "running");
     assert.deepEqual(store.current.lifecycle, { kind: "starting" });
-    notify("deslop/analysisState", {
-      state: "running",
-      started_at_ms: 1,
-      pass: "full_scan",
-      changed_files: undefined,
-    });
-    assert.deepEqual(store.current.lifecycle, { kind: "fullScan" });
-    notify("deslop/analysisState", {
-      state: "running",
-      started_at_ms: 2,
-      pass: "update",
-      changed_files: 1,
-    });
-    assert.deepEqual(store.current.lifecycle, { kind: "updating", changedFiles: 1 });
+    const transitions = [
+      [runningAnalysisState(1, "full_scan"), { kind: "fullScan" }],
+      [runningAnalysisState(2, "update", 1), { kind: "updating", changedFiles: 1 }],
+    ] as const;
+    for (const [payload, expected] of transitions) {
+      notify("deslop/analysisState", payload);
+      assert.deepEqual(store.current.lifecycle, expected);
+    }
   });
 
   test("extension registers notification handlers before client.start() ([VSIX-SCAN-STATE-UPDATING])", () => {
@@ -326,25 +308,6 @@ suite("extension internals", () => {
     assert.equal(resolveWorkspaceRoot(), first.uri.fsPath);
   });
 });
-
-function optionalManifest() {
-  return {
-    manifestVersion: 1,
-    product: { id: DESLOP_CONFIGURATION_NAMESPACE, version: "0.1.0" },
-    components: [
-      {
-        id: MCP_COMPONENT_ID,
-        kind: "mcp",
-        language: "rust",
-        binaryName: MCP_COMPONENT_ID,
-        expectedVersion: "0.1.0",
-        bundled: { bundlePath: "bin/${platform}/${binaryName}${exe}" },
-        required: true,
-      },
-    ],
-    hosts: {},
-  };
-}
 
 suite("report-ready context key", () => {
   const TYPED_VERSIONS = [2, 3, 4, 5, 6];

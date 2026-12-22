@@ -49,7 +49,11 @@ use std::{
 use super::{
     family::restrict, is_noise_pattern, snippets::ParseCache, spans_multiple_files, NoiseFilter,
 };
-use crate::{fingerprint::Fingerprint, pair::FusedCluster, state::FileId};
+use crate::{
+    fingerprint::Fingerprint,
+    pair::{fingerprints_at, FusedCluster},
+    state::FileId,
+};
 
 mod copy_families;
 /// Edited copies of a data table ([CLONE-NOISE-DATA-ROWS]).
@@ -147,10 +151,7 @@ fn file_locality_order(
     // produces (every member resolves), so the order is total.
     order.sort_by_key(|&index| {
         fused_clusters.get(index).and_then(|fused| {
-            fused
-                .members
-                .iter()
-                .filter_map(|&member| fingerprints.get(member))
+            fingerprints_at(&fused.members, fingerprints)
                 .map(|found| found.file_id)
                 .min()
         })
@@ -198,11 +199,7 @@ fn split_across_workers<S: BuildHasher + Sync>(
         || (),
         |(), chunk| decide_chunk(chunk, inputs, cache, &progress),
     )?;
-    for (position, replacement) in claimed.into_iter().flatten() {
-        if let Some(slot) = slots.get_mut(position) {
-            *slot = Some(replacement);
-        }
-    }
+    crate::shard::fill_slots(slots, claimed.into_iter().flatten());
     Ok(())
 }
 
@@ -364,10 +361,8 @@ fn resolved_members(
     fused: &FusedCluster,
     fingerprints: &[Fingerprint],
 ) -> Option<Vec<Fingerprint>> {
-    let members: Vec<Fingerprint> = fused
-        .members
-        .iter()
-        .filter_map(|index| fingerprints.get(*index).cloned())
+    let members: Vec<Fingerprint> = fingerprints_at(&fused.members, fingerprints)
+        .cloned()
         .collect();
     (members.len() == fused.members.len()).then_some(members)
 }
@@ -398,10 +393,7 @@ fn is_copied_family(family: &[usize], fingerprints: &[Fingerprint], filter: Nois
     distinct_locations(family, fingerprints) >= MIN_FAMILY_OCCURRENCES
         && (!filter.demands_cross_file_copy()
             || spans_multiple_files(
-                family
-                    .iter()
-                    .filter_map(|index| fingerprints.get(*index))
-                    .map(|member| member.file_id),
+                fingerprints_at(family, fingerprints).map(|member| member.file_id),
             ))
 }
 
@@ -419,9 +411,7 @@ fn is_copied_family(family: &[usize], fingerprints: &[Fingerprint], filter: Nois
 /// view by scope and width, and it must still see every view
 /// ([PIPELINE-CLUSTER-EXACT-SCOPE]).
 fn distinct_locations(family: &[usize], fingerprints: &[Fingerprint]) -> usize {
-    family
-        .iter()
-        .filter_map(|index| fingerprints.get(*index))
+    fingerprints_at(family, fingerprints)
         .map(|member| {
             (
                 member.file_id,

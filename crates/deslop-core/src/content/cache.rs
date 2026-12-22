@@ -7,7 +7,7 @@ use std::{
 };
 
 use super::{
-    frontier::{member_content, Population},
+    frontier::{member_content, substituted, Population},
     has_hard_contradiction, measure_core_contents, pair_contradiction, pair_evidence,
     pair_gate_evidence, pair_kind_evidence, ContentEvidence, MemberContent, PairScope,
 };
@@ -306,11 +306,11 @@ impl ContentPair {
     pub(crate) fn has_substituted_identifiers(&self) -> bool {
         self.whole_refs().is_some_and(|(left, right)| {
             left.keys.len() == right.keys.len()
-                && left.keys.iter().zip(right.keys.iter()).any(|(l, r)| {
-                    l.population == Population::Identifier
-                        && r.population == Population::Identifier
-                        && l.key != r.key
-                })
+                && left
+                    .keys
+                    .iter()
+                    .zip(right.keys.iter())
+                    .any(|(l, r)| substituted(l, r, Population::Identifier))
         })
     }
 
@@ -321,7 +321,7 @@ impl ContentPair {
         sources: &HashMap<FileId, Vec<u8>, S>,
         scope: PairScope,
     ) -> ContentEvidence {
-        pair_evidence(self.whole_refs(), sources, scope)
+        self.whole(sources, scope)
     }
 
     /// Measures the whole pair for the gate's verdict at `floor`, stopping

@@ -9,9 +9,9 @@
     "misses": 0
   },
   "metrics": {
-    "analysed_loc": 82,
-    "duplicated_loc": 67,
-    "duplication_percent": 81.70731707317073,
+    "analysed_loc": 62,
+    "duplicated_loc": 62,
+    "duplication_percent": 100.0,
     "clusters_total": 2,
     "duplicated_files": 5,
     "threshold": {
@@ -26,8 +26,8 @@
     "per_kind": [
       {
         "kind": "identical",
-        "duplicated_loc": 67,
-        "duplication_percent": 81.70731707317073,
+        "duplicated_loc": 62,
+        "duplication_percent": 100.0,
         "included_in_total": true,
         "threshold": {
           "percent": 0.0,
@@ -40,37 +40,37 @@
       {
         "path": "alpha.rs",
         "language": "rust",
-        "analysed_loc": 20,
-        "duplicated_loc": 17,
-        "duplication_percent": 85.0
+        "analysed_loc": 16,
+        "duplicated_loc": 16,
+        "duplication_percent": 100.0
       },
       {
         "path": "beta.rs",
         "language": "rust",
-        "analysed_loc": 20,
-        "duplicated_loc": 17,
-        "duplication_percent": 85.0
-      },
-      {
-        "path": "gamma.rs",
-        "language": "rust",
-        "analysed_loc": 20,
-        "duplicated_loc": 17,
-        "duplication_percent": 85.0
+        "analysed_loc": 16,
+        "duplicated_loc": 16,
+        "duplication_percent": 100.0
       },
       {
         "path": "delta.rs",
         "language": "rust",
-        "analysed_loc": 11,
-        "duplicated_loc": 8,
-        "duplication_percent": 72.72727272727273
+        "analysed_loc": 7,
+        "duplicated_loc": 7,
+        "duplication_percent": 100.0
       },
       {
         "path": "epsilon.rs",
         "language": "rust",
-        "analysed_loc": 11,
-        "duplicated_loc": 8,
-        "duplication_percent": 72.72727272727273
+        "analysed_loc": 7,
+        "duplicated_loc": 7,
+        "duplication_percent": 100.0
+      },
+      {
+        "path": "gamma.rs",
+        "language": "rust",
+        "analysed_loc": 16,
+        "duplicated_loc": 16,
+        "duplication_percent": 100.0
       }
     ],
     "folders": []

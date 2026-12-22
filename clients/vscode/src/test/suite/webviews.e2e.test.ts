@@ -6,7 +6,6 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { openSchemaDoc } from "../../commands/register";
-import { ReportStore } from "../../reportStore";
 import { activateExtension, sleep } from "./helpers";
 import { extensionRoot, fakeExtensionContext as fakeCtx } from "../unit/package.helpers";
 import { activeEditor } from "../editor.helpers";
@@ -50,7 +49,7 @@ suite("webviews", () => {
 
   test("showSchemaDoc falls back to the packaged schema doc with no client and no report", async () => {
     const expected = packagedSchemaDoc();
-    await openSchemaDoc(fakeCtx(), new ReportStore());
+    await openSchemaDoc(fakeCtx());
     expectSchemaDocEditor(expected, "packaged schema doc should open in an editor");
   });
 });

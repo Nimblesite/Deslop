@@ -15,7 +15,7 @@ import sys
 import tempfile
 
 from edit_cost import binary_digest, files_analysed
-from idle_churn import ROOT, boot, is_idle, request, start_reader, wait_for
+from idle_churn import ROOT, boot, is_analysis_state, is_idle, request, start_reader, wait_for
 from lsp_footprint import LIVE, drain_messages
 
 CORPUS = "crates/deslop-core/src"
@@ -68,9 +68,26 @@ def change(session, mutate):
     drain_messages(messages, observed)
     observed.clear()
     mutate()
-    wait_for(messages, lambda m: m.get("method") == "deslop/analysisState"
-             and m.get("params", {}).get("state") == "running", observed, DEADLINE)
+    wait_for(messages, is_analysis_state("running"), observed, DEADLINE)
     wait_for(messages, is_idle, observed, DEADLINE)
+
+
+def withdraw_corpus(session, workspace, root, request_id):
+    """Move the archived corpus out of `workspace` and return the fresh report."""
+    child, messages, observed, _ = session
+    change(session, lambda: (workspace / "crates").rename(root / "withdrawn"))
+    return request(child, messages, "deslop/reportGet", request_id, observed, DEADLINE)
+
+
+def parse_darwin_revision_args(description, error_message):
+    """Parse `--binary` and `--revision` for macOS-only memory measurement scripts."""
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument("--binary", required=True, type=Path)
+    parser.add_argument("--revision", default="HEAD")
+    args = parser.parse_args()
+    if sys.platform != "darwin":
+        parser.error(error_message)
+    return args
 
 
 def archive(workspace, revision):
@@ -105,20 +122,14 @@ def loaded_measurements(binary, root, revision, rows):
         for version in range(1, SAVES + 1):
             change(session, lambda: (workspace / PROBE).write_text(probe_text(version)))
         rows[f"After {SAVES} saves"] = snapshot(child.pid)
-        change(session, lambda: (workspace / "crates").rename(root / "withdrawn"))
-        report = request(child, messages, "deslop/reportGet", 3, observed, DEADLINE)
+        report = withdraw_corpus(session, workspace, root, 3)
         if files_analysed(report) != 1:
             raise RuntimeError(f"Expected one remaining file, found {files_analysed(report)}")
         rows["Same server back to one file"] = snapshot(child.pid)
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", required=True, type=Path)
-    parser.add_argument("--revision", default="HEAD")
-    args = parser.parse_args()
-    if sys.platform != "darwin":
-        parser.error("This physical-footprint check uses macOS heap and footprint")
+    args = parse_darwin_revision_args(__doc__, "This physical-footprint check uses macOS heap and footprint")
     rev = subprocess.check_output(["git", "rev-parse", "--verify", args.revision + "^{commit}"],
                                   cwd=ROOT, text=True).strip()
     binary = args.binary.resolve(strict=True)

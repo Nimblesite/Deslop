@@ -305,7 +305,7 @@ fn rust_cross_file_definition_consolidates_and_compiles() -> Result<()> {
             .get(Path::new("pricing_b.rs"))
             .context("pricing_b.rs")?,
     )?;
-    let mut edits = plan.edits.clone();
+    let mut edits = plan.edits;
     edits.sort_unstable_by_key(|edit| std::cmp::Reverse(edit.start_byte));
     let buffer = apply_checked_edits(file_b, &edits, Path::new("pricing_b.rs"))?;
     ensure!(
@@ -461,18 +461,16 @@ fn definition_run_spanning_two_functions_consolidates() -> Result<()> {
     let names = ("mod_a.rs", "mod_b.rs");
     let files = (file_a.as_str(), file_b.as_str());
     let plan = pair_plan("a run of whole definitions", files, names, shared)?;
-    let mut edits = plan.edits.clone();
+    let mut edits = plan.edits;
     edits.sort_unstable_by_key(|edit| std::cmp::Reverse(edit.start_byte));
     let buffer = apply_checked_edits(&file_b, &edits, Path::new(names.1))?;
     compile_two_module_crate(&file_a, &buffer)?;
-    ensure!(
-        !buffer.contains("pub fn scale"),
-        "duplicate no longer defines the consolidated `scale`:\n{buffer}"
-    );
-    ensure!(
-        !buffer.contains("pub fn offset"),
-        "duplicate no longer defines the consolidated `offset`:\n{buffer}"
-    );
+    for name in ["scale", "offset"] {
+        ensure!(
+            !buffer.contains(&format!("pub fn {name}")),
+            "duplicate no longer defines the consolidated `{name}`:\n{buffer}"
+        );
+    }
     Ok(())
 }
 

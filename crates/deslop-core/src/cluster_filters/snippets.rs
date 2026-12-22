@@ -143,6 +143,9 @@ pub(crate) struct CallSequence {
     /// carries a call, or the lone call-free one is an assertion on a
     /// call-bound value ([CLONE-NOISE-LITERAL-VARIATION-CALLS]).
     pub(crate) statements_admissible: bool,
+    /// Whether the range also asserts on what its calls returned, in a
+    /// statement holding no call: logic of its own beside the calls.
+    pub(crate) asserts_result: bool,
     /// Ordered [`CallShape`]s inside the range.
     pub(crate) shapes: Option<Vec<CallShape>>,
 }

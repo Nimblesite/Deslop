@@ -12,7 +12,7 @@ use crate::{
     cluster::run_fingerprint,
     error::CoreError,
     fingerprint::Fingerprint,
-    lsh::{Signature, SignatureLookup},
+    lsh::{SignatureLookup, StoredSignature},
     pipeline::{embedding_batch::snippet_for, PipelineSession},
     report::{PairComparisonParams, PairEndpoint, PairTextIdentity},
     state::FileId,
@@ -130,7 +130,7 @@ impl<'corpus> ResolvedEndpoint<'corpus> {
     }
 
     /// Signature aligned with this endpoint's flat-corpus index.
-    pub(super) fn signature(self, signatures: &dyn SignatureLookup) -> Option<&Signature> {
+    pub(super) fn signature(self, signatures: &dyn SignatureLookup) -> Option<StoredSignature<'_>> {
         signatures.signature(self.index?)
     }
 }

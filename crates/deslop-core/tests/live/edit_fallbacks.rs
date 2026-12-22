@@ -87,12 +87,7 @@ fn last_count(
                 .is_none_or(|(key, value)| event.values.get(key).map(String::as_str) == Some(value))
         })
         .ok_or_else(|| anyhow!("no {message} record"))?;
-    event
-        .values
-        .get(field)
-        .ok_or_else(|| anyhow!("{message} has no {field}"))?
-        .parse()
-        .with_context(|| format!("{field} is not a count"))
+    event.count(field)
 }
 
 /// The records the last pairing stage was fed.

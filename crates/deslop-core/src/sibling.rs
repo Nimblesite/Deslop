@@ -41,6 +41,7 @@ pub const MAX_WINDOW_WIDTH: usize = 8;
 ///
 /// [`collect_fingerprints`]: crate::fingerprint::collect_fingerprints
 #[must_use]
+#[cfg(any(test, feature = "test-support"))]
 pub fn collect_sibling_fingerprints(root: &NormalizedNode, min_nodes: usize) -> Vec<Fingerprint> {
     let mut out = Vec::new();
     let _rederived = collect_windows(root, &MerkleTable::of(root), min_nodes, None, &mut out);
@@ -49,6 +50,7 @@ pub fn collect_sibling_fingerprints(root: &NormalizedNode, min_nodes: usize) -> 
 
 /// Emits sibling-window fingerprints excluding import/prologue boilerplate.
 #[must_use]
+#[cfg(any(test, feature = "test-support"))]
 pub fn collect_non_boilerplate_sibling_fingerprints(
     root: &NormalizedNode,
     min_nodes: usize,

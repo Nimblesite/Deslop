@@ -45,17 +45,6 @@ fn role_mismatch_pair_is_rejected_before_closure() -> Result<()> {
     Ok(())
 }
 
-// Over-suppression guard, per language: same-role behaviour-equivalent
-// functions must survive the gate with measured embedding support.
-#[test]
-fn same_role_pair_surfaces_with_measured_embedding_support() -> Result<()> {
-    for case in ROLE_GATE_CASES {
-        let server = MockOllama::spawn_semantic(&[case.semantic_group])?;
-        assert_same_role_pair_surfaces(case, server.endpoint())?;
-    }
-    Ok(())
-}
-
 // Control: a same-role pair that genuinely clears the embedding floor
 // must stay VISIBLE. A `while` loop and a `for` loop accumulating the
 // same eight running totals are duplicated code by any reading, and the

@@ -18,7 +18,7 @@ import subprocess
 import threading
 import time
 
-from idle_churn import ROOT, append_report, boot, close_transport, request, start_reader, wait_for, is_idle
+from idle_churn import ROOT, add_edit_target_args, append_report, boot, is_idle, lsp_transport, request, wait_for
 from idle_cpu import cpu_seconds
 
 ARTIFACTS = ROOT / "target/edit-cost"
@@ -151,13 +151,13 @@ def write_report(args, rows, report):
 def arguments():
     """Choose the binary, the workspace copy and the file to edit."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/deslop-lsp")
-    parser.add_argument("--workspace", type=Path, required=True)
-    parser.add_argument("--file", required=True)
-    parser.add_argument("--label", required=True)
+    add_edit_target_args(
+        parser,
+        binary_default=ROOT / "target/release/deslop-lsp",
+        report_default=DEFAULT_REPORT,
+        append_default=DEFAULT_APPEND,
+    )
     parser.add_argument("--rounds", type=int, default=DEFAULT_ROUNDS)
-    parser.add_argument("--append", default=DEFAULT_APPEND)
-    parser.add_argument("--report", type=Path, default=DEFAULT_REPORT)
     return parser.parse_args()
 
 
@@ -168,13 +168,9 @@ def main():
     ARTIFACTS.mkdir(parents=True, exist_ok=True)
     log_path = ARTIFACTS / f"{args.label}-stderr.log"
     with log_path.open("wb") as log:
-        child = subprocess.Popen([str(args.binary), str(args.workspace), "--ipc-transport", "tcp"],
-                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log)
-        messages, observed, reader = start_reader(child.stdout)
-        try:
-            rows, report = run_rounds((child, messages, observed), args, log_path)
-        finally:
-            close_transport(child, reader, PASS_TIMEOUT_SECONDS)
+        command = [str(args.binary), str(args.workspace), "--ipc-transport", "tcp"]
+        with lsp_transport(command, log, PASS_TIMEOUT_SECONDS) as session:
+            rows, report = run_rounds(session, args, log_path)
     write_report(args, rows, report)
     print(args.report)
 

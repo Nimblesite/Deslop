@@ -1,9 +1,7 @@
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readdirSync } from "node:fs";
 import { basename, isAbsolute, join, resolve } from "node:path";
-import { spawnSync } from "node:child_process";
 
-import { assertExecutable, firstLine } from "../lib/binary-verify.mjs";
+import { assertPlainVersion, verifyArchivedBinary } from "../lib/binary-verify.mjs";
 import { openArchive } from "../lib/zip.mjs";
 import { currentPlatform, executableName } from "../release/vsix-platforms.mjs";
 
@@ -83,25 +81,13 @@ function defaultPackages() {
 }
 
 function verifyBundledEntry(archive, entry, component) {
-  const temp = mkdtempSync(join(tmpdir(), "deslop-jetbrains-"));
-  try {
-    const binaryPath = archive.extract(entry, temp);
-    assertExecutable(binaryPath, platform);
-    assertVersion(binaryPath, component);
-  } finally {
-    rmSync(temp, { recursive: true, force: true });
-  }
-}
-
-function assertVersion(binaryPath, component) {
-  const result = spawnSync(binaryPath, ["--version"], {
-    encoding: "utf8",
-    timeout: FIRST_EXEC_TIMEOUT_MS,
+  verifyArchivedBinary({
+    archive,
+    entry,
+    prefix: "deslop-jetbrains-",
+    platform,
+    check: (binaryPath) => assertPlainVersion(binaryPath, component, FIRST_EXEC_TIMEOUT_MS),
   });
-  if (result.status !== 0) throw new Error(`${binaryPath} --version failed`);
-  const expected = `${component.id} ${component.expectedVersion}`;
-  const actual = firstLine(String(result.stdout));
-  if (actual !== expected) throw new Error(`${binaryPath} reported ${actual}; expected ${expected}`);
 }
 
 function packageRoot(entries) {

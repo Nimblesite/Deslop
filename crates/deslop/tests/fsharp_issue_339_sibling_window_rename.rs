@@ -233,14 +233,20 @@ fn assert_window_clone(sources: (&str, &str), verbatim: bool) -> Result<()> {
     Ok(())
 }
 
+/// Asserts the shared window pairs `module ParseHelpers` with a module named
+/// `other`; `aligned` says whether the two windows sit at equal byte offsets.
+fn assert_window_clone_beside(other: &str, aligned: bool) -> Result<()> {
+    let source_a = module_with_shared_window("ParseHelpers", TAIL_A);
+    let source_b = module_with_shared_window(other, TAIL_B);
+    assert_window_clone((&source_a, &source_b), aligned)
+}
+
 // [FUSED-SIGNALS-THREE-LAYER] / #339: `module ParseHelpersB` is one character
 // longer than `module ParseHelpers`, so every byte offset in the second file
 // shifts by one. The duplicated two-binding window is unchanged.
 #[test]
 fn issue_339_sibling_window_survives_offset_shifting_rename() -> Result<()> {
-    let source_a = module_with_shared_window("ParseHelpers", TAIL_A);
-    let source_b = module_with_shared_window("ParseHelpersB", TAIL_B);
-    assert_window_clone((&source_a, &source_b), false)
+    assert_window_clone_beside("ParseHelpersB", false)
 }
 
 // The control: identical module names keep the two windows at identical byte
@@ -251,7 +257,5 @@ fn issue_339_sibling_window_survives_offset_shifting_rename() -> Result<()> {
 // *degrades* when only the offsets change is not measuring the code.
 #[test]
 fn issue_339_sibling_window_routing_is_offset_independent() -> Result<()> {
-    let source_a = module_with_shared_window("ParseHelpers", TAIL_A);
-    let source_b = module_with_shared_window("ParseHelpers", TAIL_B);
-    assert_window_clone((&source_a, &source_b), true)
+    assert_window_clone_beside("ParseHelpers", true)
 }

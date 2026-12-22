@@ -10,6 +10,15 @@ use crate::{
     cluster_filters::{node_search::KindSearch, parse_for},
 };
 
+/// What an admissible range holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum CoveredStatements {
+    /// Every statement is or wraps a call.
+    CallsOnly,
+    /// The calls, then an assertion on what they returned.
+    CallsAndAssertion,
+}
+
 /// Whether the statements covered by `snippet` are admissible to the
 /// sequence rule: every complete covered statement contains a call,
 /// except that one lone call-free statement is admitted when it is an
@@ -24,17 +33,21 @@ use crate::{
 /// *block* of call-free assertions is shared verification logic the
 /// members genuinely duplicate, not payload, so only the lone one is
 /// idiom ([CLONE-NOISE-LITERAL-VARIATION-CALLS-COVERED-STATEMENT]).
-pub(super) fn covered_statements_admissible(snippet: &Snippet<'_>) -> bool {
-    let Some(tree) = parse_for(snippet) else {
-        return false;
-    };
+pub(super) fn admissible_statements(snippet: &Snippet<'_>) -> Option<CoveredStatements> {
+    let tree = parse_for(snippet)?;
     let statements =
         KindSearch::enclosed(snippet.range, is_statement_shape).nodes(tree.root_node());
     let kinds = call_kinds(snippet.language);
     let (with_call, without_call): (Vec<&Node<'_>>, Vec<&Node<'_>>) = statements
         .iter()
         .partition(|node| subtree_contains_call(**node, kinds));
-    !statements.is_empty() && call_free_admissible(&without_call, &with_call, &statements, snippet)
+    let admissible = !statements.is_empty()
+        && call_free_admissible(&without_call, &with_call, &statements, snippet);
+    admissible.then_some(if without_call.is_empty() {
+        CoveredStatements::CallsOnly
+    } else {
+        CoveredStatements::CallsAndAssertion
+    })
 }
 
 /// Which call-free statements the covered set may carry: none, the lone
@@ -112,7 +125,7 @@ fn count_call_free(covered: &[Node<'_>], kinds: &[&str]) -> usize {
 /// scans. Rust spells its binding statement `let_declaration`, with no
 /// `_statement` suffix and no `variable_declaration` spelling: leave it
 /// out and a Rust run has no covered statements at all, so
-/// [`covered_statements_admissible`] refuses on an empty set and the
+/// [`admissible_statements`] refuses on an empty set and the
 /// whole scaffolding rule is skipped for the language.
 pub(in crate::cluster_filters) fn is_statement_shape(kind: &str) -> bool {
     kind.ends_with("_statement")

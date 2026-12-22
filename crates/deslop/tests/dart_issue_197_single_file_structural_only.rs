@@ -28,11 +28,7 @@
 
 use anyhow::Result;
 
-use crate::common::{
-    scan_dir::run_report_min_nodes,
-    signals::{assert_no_pair_surface_on_cluster, assert_structural_only_contract},
-    *,
-};
+use crate::common::{signals::scan_with_clean_clusters, *};
 
 const ANALYSED_FILES: u64 = 1;
 const NO_VISIBLE_CLUSTERS: usize = 0;
@@ -45,18 +41,12 @@ const NO_DUPLICATION_PERCENT: f64 = 0.0;
 
 #[test]
 fn single_file_structural_only_method_families_do_not_top_the_report() -> Result<()> {
-    let scan_root = fixture("dart-issue-197-settings-getters");
-    let report = run_report_min_nodes(&scan_root, "30")?;
-
     // [PIPELINE-CLUSTER-CLOSURE] The mass-only wire carries cluster facts
     // only; the `structural_only` bucket, the token floor and the row-4
     // signal triple are gone. Every family the closure forms is a
     // convicted component, so each contributes one hidden-cluster count
     // and none contributes output.
-    for cluster in clusters(&report) {
-        assert_no_pair_surface_on_cluster(cluster, "issue #197");
-        assert_structural_only_contract(cluster, "issue #197");
-    }
+    let report = scan_with_clean_clusters("dart-issue-197-settings-getters", "30", "issue #197")?;
     // [METRICS-REPO] A convicted component must not contribute a visible
     // cluster, duplicated lines, or repository percentage.
     assert_eq!(

@@ -122,18 +122,6 @@ export function resolveHostBinaries(
 
 // [DEPLOY-RESOLVER] Every candidate (setting/env/bundled) must still prove
 // the manifest's component id and version before use; no source is a bypass.
-export function resolveBinary(
-  extensionPath: string,
-  kind: BinaryKind,
-  manifest: DeploymentManifest,
-  settings: BinarySettings = {},
-  env: NodeJS.ProcessEnv = process.env,
-): ResolvedBinary {
-  const component = manifest.components.find((candidate) => candidate.kind === kind);
-  if (!component) throw new Error(`deployment manifest has no ${kind} component`);
-  return resolveComponent(extensionPath, component, settings, env);
-}
-
 function resolveComponent(
   extensionPath: string,
   component: DeploymentComponent,

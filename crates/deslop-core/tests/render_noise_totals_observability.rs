@@ -61,16 +61,16 @@ fn render_stage_noise_convictions_reach_the_emitted_totals() -> Result<()> {
     let cumulative = totals(&both.captured, RUN_CUMULATIVE_STAGE, FIXTURE_FILTER)?;
     assert_eq!(cumulative.target, "deslop_core::cluster_filters::snippets");
     assert!(
-        field(&cumulative, "fired")? >= 1,
+        cumulative.count("fired")? >= 1,
         "the render-stage conviction must reach the run-cumulative totals",
     );
     assert_eq!(
-        field(&cumulative, "members")?,
+        cumulative.count("members")?,
         FIXTURE_MEMBERS.saturating_add(information.members),
         "the emitted totals include the clone family and every informational member examined",
     );
     assert_eq!(
-        field(&cumulative, "fired")?,
+        cumulative.count("fired")?,
         information
             .groups
             .saturating_add(HIDDEN_FIXTURE_CLUSTERS as u64)
@@ -91,12 +91,12 @@ fn render_stage_noise_convictions_reach_the_emitted_totals() -> Result<()> {
     let only = totals(&render_only.captured, RUN_CUMULATIVE_STAGE, FIXTURE_FILTER)?;
     let information = hidden_information(&render_only.captured)?;
     assert_eq!(
-        field(&only, "fired")?,
+        only.count("fired")?,
         (HIDDEN_FIXTURE_CLUSTERS as u64).saturating_add(information.groups),
         "the conviction that hid the cluster must appear in the emitted totals",
     );
     assert_eq!(
-        field(&only, "members")?,
+        only.count("members")?,
         FIXTURE_MEMBERS.saturating_add(information.members),
         "the emitted totals include the clone family and every informational member examined",
     );
@@ -142,7 +142,7 @@ fn hidden_information(captured: &CapturedEvents) -> Result<HiddenPopulation> {
         population.groups = population.groups.saturating_add(SINGLE_FINDING);
         population.members = population
             .members
-            .saturating_add(field(&event, FINDING_MEMBERS)?);
+            .saturating_add(event.count(FINDING_MEMBERS)?);
     }
     assert_eq!(
         clones.groups, HIDDEN_FIXTURE_CLUSTERS as u64,
@@ -209,16 +209,6 @@ fn totals(captured: &CapturedEvents, stage: &str, filter: &str) -> Result<Captur
                 captured.events(NOISE_TOTALS_MESSAGE),
             )
         })
-}
-
-/// Reads one numeric counter off a totals record.
-fn field(event: &CapturedEvent, name: &str) -> Result<u64> {
-    event
-        .values
-        .get(name)
-        .ok_or_else(|| anyhow!("totals record has no {name}: {event:?}"))?
-        .parse()
-        .with_context(|| format!("parse {name}"))
 }
 
 /// One pytest fixture row builder per file — the [CLONE-NOISE-PY-PYTEST-FIXTURE]

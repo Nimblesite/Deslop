@@ -59,6 +59,7 @@ mod report_render;
 mod report_weight;
 mod shard;
 pub mod sibling;
+pub mod source_facts;
 pub mod state;
 pub mod tokens;
 pub mod version_contract;
@@ -73,25 +74,21 @@ pub use config::{BoilerplateImportsMode, ExclusionConfig, DEFAULT_CONFIG_FILENAM
 pub use delta::{DeltaBaseline, ReportDelta};
 pub use diff_scope::{apply_only_changed, parse_unified_diff, DiffScope, ParsedDiff};
 pub use embedding::{
-    list_ollama_models, EmbeddingMode, EmbeddingProvider, EmbeddingSpec, NoopProvider,
-    OllamaModelInfo, OllamaProvider, ParseModeError, ProviderError, ProviderRegistry,
-    RegistryError, DEFAULT_OLLAMA_ENDPOINT, DEFAULT_OLLAMA_MODEL, DEFAULT_PROVIDER_ID,
-    NOOP_PROVIDER_ID,
+    EmbeddingMode, EmbeddingProvider, EmbeddingSpec, NoopProvider, OllamaModelInfo, OllamaProvider,
+    ParseModeError, ProviderError, ProviderRegistry, RegistryError, DEFAULT_OLLAMA_ENDPOINT,
+    DEFAULT_OLLAMA_MODEL, DEFAULT_PROVIDER_ID,
 };
 pub use error::CoreError;
 pub use pipeline::{
-    debug_ast_dump, run, BufferEdit, EmbeddingSettings, OpenBuffers, PipelineConfig,
-    PipelineSession,
+    debug_ast_dump, BufferEdit, EmbeddingSettings, OpenBuffers, PipelineConfig, PipelineSession,
 };
-pub use report::{render_report, EmbeddingProvenance, Report, ReportInputs};
+pub use report::{render_report_with_hidden, EmbeddingProvenance, Report, ReportInputs};
 pub use report_boilerplate::{ReportBoilerplateHint, ReportBoilerplateOccurrence};
 pub use report_metrics::{
-    compute_repo_metrics, count_analysed_lines, validate_threshold_percent, AnalysedLines,
-    MetricsInputs, RepoMetrics, ThresholdSource, ThresholdSummary,
+    compute_repo_metrics, validate_threshold_percent, AnalysedSources, MetricsInputs, RepoMetrics,
+    ThresholdSource, ThresholdSummary,
 };
-pub use version_contract::{
-    json_version_line, plain_version_line, requests_version, version_contract_output, ComponentKind,
-};
+pub use version_contract::{requests_version, version_contract_output, ComponentKind};
 
 /// Semantic version of the `deslop-core` library.
 #[must_use]

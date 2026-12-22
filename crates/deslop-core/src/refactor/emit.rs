@@ -98,25 +98,6 @@ pub struct ExtractMethodPlan {
     pub edits: Vec<PlannedEdit>,
 }
 
-impl ExtractMethodPlan {
-    /// Applies the plan to `source`, returning the rewritten bytes.
-    /// Used by golden tests and preview surfaces; the LSP applies the
-    /// same edits through `workspace/applyEdit` instead.
-    #[must_use]
-    pub fn apply_to(&self, source: &[u8]) -> Vec<u8> {
-        let mut output = source.to_vec();
-        for edit in &self.edits {
-            let Some(tail) = output.get(edit.end_byte..).map(<[u8]>::to_vec) else {
-                continue;
-            };
-            output.truncate(edit.start_byte);
-            output.extend_from_slice(edit.new_text.as_bytes());
-            output.extend_from_slice(&tail);
-        }
-        output
-    }
-}
-
 /// Assembles the final plan from an emitter outcome: one insertion plus
 /// one call-site replacement per occurrence, sorted descending.
 #[must_use]

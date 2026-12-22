@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use deslop_core::{
     buckets::DEFAULT_TOTAL_INCLUDES,
     render::{render_html, render_text},
-    report::{CacheStats, Report, ReportCluster, ReportOccurrence},
+    report::{Report, ReportCluster, ReportOccurrence},
     report_metrics::{DiffMetrics, RepoMetrics, ThresholdSource, ThresholdSummary},
 };
 
@@ -151,22 +151,10 @@ fn report(
         tool_version: "test".to_owned(),
         min_nodes: 3,
         files_analysed: 6,
-        files_skipped: Vec::new(),
-        clusters_hidden: 0,
-        cache_stats: CacheStats::default(),
         metrics: metrics(diff),
-        routing: deslop_core::config::RoutingTuning::default(),
         schema_doc: "schema".to_owned(),
-        boilerplate_hints: Vec::new(),
-        embedding_provenance: None,
-        clusters,
         clusters_outside_diff: outside,
-        literal_findings: Vec::new(),
-        literal_findings_total: 0,
-        literal_findings_hidden: 0,
-        literal_findings_capped: false,
-        literal_max_findings: 0,
-        analysed_buffers: None,
+        ..deslop_core::report_fixtures::fixture_report(clusters)
     }
 }
 

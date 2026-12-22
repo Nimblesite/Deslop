@@ -21,18 +21,10 @@ const LARGE_FILE_BYTES: usize = PARSE_TREE_SOURCE_BUDGET_BYTES / 2;
 /// A file small enough to sit alongside anything.
 const SMALL_FILE_BYTES: usize = 1_024;
 
-/// Registers `count` distinct paths and returns their ids.
-fn files(count: usize) -> Vec<FileId> {
+/// Registers `COUNT` distinct paths and returns their ids.
+fn files<const COUNT: usize>() -> [FileId; COUNT] {
     let mut registry = FileRegistry::new();
-    (0..count)
-        .map(|index| registry.register(PathBuf::from(format!("file{index}.dart"))))
-        .collect()
-}
-
-/// Two registered files, when `files` produced them.
-fn two_files() -> Option<(FileId, FileId)> {
-    let ids = files(2);
-    Some((*ids.first()?, *ids.get(1)?))
+    std::array::from_fn(|index| registry.register(PathBuf::from(format!("file{index}.dart"))))
 }
 
 /// Whether `store` still holds `file`.
@@ -45,10 +37,7 @@ fn holds(store: &mut TreeStore, file: FileId) -> bool {
 /// one nobody has touched is the one that goes.
 #[test]
 fn the_least_recently_asked_for_file_is_the_one_evicted() {
-    let ids = files(3);
-    let (Some(&first), Some(&second), Some(&third)) = (ids.first(), ids.get(1), ids.get(2)) else {
-        return;
-    };
+    let [first, second, third] = files();
     let mut store = TreeStore::default();
     store.insert(first, LARGE_FILE_BYTES, None);
     store.insert(second, LARGE_FILE_BYTES, None);
@@ -84,9 +73,7 @@ fn the_least_recently_asked_for_file_is_the_one_evicted() {
 /// almost nothing.
 #[test]
 fn storing_one_file_twice_does_not_charge_the_budget_twice() {
-    let Some((raced, other)) = two_files() else {
-        return;
-    };
+    let [raced, other] = files();
     let mut store = TreeStore::default();
     store.insert(raced, LARGE_FILE_BYTES, None);
     store.insert(raced, LARGE_FILE_BYTES, None);
@@ -105,9 +92,7 @@ fn storing_one_file_twice_does_not_charge_the_budget_twice() {
 /// cluster it appears in.
 #[test]
 fn a_file_larger_than_the_whole_budget_is_still_kept() {
-    let Some((giant, ordinary)) = two_files() else {
-        return;
-    };
+    let [giant, ordinary] = files();
     let mut store = TreeStore::default();
     store.insert(ordinary, SMALL_FILE_BYTES, None);
     store.insert(
@@ -131,10 +116,7 @@ fn a_file_larger_than_the_whole_budget_is_still_kept() {
 /// exactly what the store exists to avoid.
 #[test]
 fn a_file_with_no_tree_is_remembered_as_a_hit() {
-    let ids = files(1);
-    let Some(&unparseable) = ids.first() else {
-        return;
-    };
+    let [unparseable] = files();
     let mut store = TreeStore::default();
     assert!(
         matches!(store.hit(unparseable), Lookup::Absent),
@@ -161,10 +143,7 @@ const LITERAL_SPAN: ByteRange = ByteRange { start: 4, end: 9 };
 /// whole-file walk for every row.
 #[test]
 fn string_spans_stay_remembered_after_their_tree_is_evicted() {
-    let ids = files(3);
-    let (Some(&first), Some(&second), Some(&third)) = (ids.first(), ids.get(1), ids.get(2)) else {
-        return;
-    };
+    let [first, second, third] = files();
     let mut store = TreeStore::default();
     store.insert(first, LARGE_FILE_BYTES, None);
     store.remember_strings(first, Arc::from(vec![LITERAL_SPAN]));
@@ -193,10 +172,7 @@ fn string_spans_stay_remembered_after_their_tree_is_evicted() {
 /// is what kept a wide table from finishing.
 #[test]
 fn a_file_is_walked_for_its_strings_once_without_a_resident_tree() {
-    let ids = files(1);
-    let Some(&file) = ids.first() else {
-        return;
-    };
+    let [file] = files();
     let cache = ParseCache::new();
     let walks = Cell::new(0_usize);
     let walk = || {

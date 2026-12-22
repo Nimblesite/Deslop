@@ -148,7 +148,7 @@ fn path_of<'paths>(
 ) -> &'paths Path {
     file_paths
         .get(&member.file_id)
-        .map_or(Path::new(""), PathBuf::as_path)
+        .map_or_else(|| Path::new(""), PathBuf::as_path)
 }
 
 /// The first cluster of a source: named by the source alone.

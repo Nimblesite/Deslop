@@ -86,7 +86,7 @@ fn assert_scenario_steady(
     let mut session = seeded_session(root)?;
     let cold = shape(&session)?;
     let grown = heap_growth(&mut session, root, round, rounds)?;
-    assert_steady_shape(&mut session, cold)?;
+    assert_steady_shape(&session, cold)?;
     assert_steady(grown, scenario, rounds.1);
     Ok(())
 }
@@ -100,7 +100,7 @@ fn assert_steady(grown: usize, scenario: &str, rounds: u32) {
 }
 
 /// Requires the session to report the same shape it reported when cold.
-fn assert_steady_shape(session: &mut AnalysisSession, cold: (usize, usize, usize)) -> Result<()> {
+fn assert_steady_shape(session: &AnalysisSession, cold: (usize, usize, usize)) -> Result<()> {
     assert_eq!(
         shape(session)?,
         cold,
@@ -383,7 +383,7 @@ async fn query_report_reads(service: &LiveService) -> Result<()> {
 }
 
 /// The measuring reads an agent issues between edits: an explicit pair
-/// comparison, a snippet lookup and the cluster masses.
+/// comparison and a snippet lookup.
 async fn query_measurements(
     service: &LiveService,
     report: &Report,
@@ -399,7 +399,6 @@ async fn query_measurements(
         max_results: None,
     };
     let _similar = service.find_similar(&request).await;
-    let _masses = service.all_cluster_masses().await;
     let _buffers = service.report_with_buffers().await.1;
     let _schema: String = report.schema_doc.clone();
     Ok(())

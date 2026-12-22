@@ -8,7 +8,7 @@
 
 use std::path::PathBuf;
 
-use super::{CorpusStore, StoreEntry};
+use super::{CorpusStore, SignatureSegment, SlotCodes, StoreEntry};
 use crate::{
     ast::{ByteRange, NormalizedNode},
     fingerprint::Fingerprint,
@@ -77,6 +77,7 @@ fn cached(marker: u8, count: usize, file_id: FileId) -> crate::fpcache::CachedFi
         tree: NormalizedNode::new("file", Vec::new(), ByteRange { start: 0, end: 5 }, file_id),
         fingerprints,
         signatures,
+        facts: crate::source_facts::SourceFacts::default(),
     }
 }
 
@@ -84,11 +85,15 @@ fn three_segment_store() -> (CorpusStore, Vec<FileId>) {
     let (_registry, ids) = registry_files(MARKERS.len().saturating_sub(1));
     let mut fingerprints = Vec::new();
     let mut signatures = Vec::new();
+    let mut codes = SlotCodes::default();
     let mut entries = Vec::new();
     for (index, &file_id) in ids.iter().enumerate() {
         let (file_fingerprints, file_signatures) = records(marker_at(index), 2, file_id);
         fingerprints.extend(file_fingerprints.clone());
-        signatures.push(file_signatures);
+        signatures.push(SignatureSegment::from_signatures(
+            &mut codes,
+            &file_signatures,
+        ));
         entries.push(StoreEntry {
             file_id,
             path_key: PathBuf::from(format!("{}.rs", char::from(marker_at(index)))),
@@ -96,7 +101,7 @@ fn three_segment_store() -> (CorpusStore, Vec<FileId>) {
         });
     }
     (
-        CorpusStore::from_flat_parts(entries, fingerprints, signatures),
+        CorpusStore::from_flat_parts(entries, fingerprints, (signatures, codes)),
         ids,
     )
 }
@@ -107,6 +112,7 @@ fn three_segment_store() -> (CorpusStore, Vec<FileId>) {
 fn assert_aligned(store: &CorpusStore) {
     let fingerprints = store.fingerprints();
     let signatures = store.signatures();
+    let mut codes = store.slot_codes.clone();
     assert_eq!(
         signatures.len(),
         fingerprints.len(),
@@ -127,10 +133,11 @@ fn assert_aligned(store: &CorpusStore) {
             continue;
         };
         let expected_marker = u32::from(fingerprint.hash[0]) << 8;
+        let expected = codes.encode(&[expected_marker; crate::lsh::SIGNATURE_LEN]);
         assert_eq!(
-            signature[0], expected_marker,
-            "index {index}: signature marker {:x} must match fingerprint marker {:x}",
-            signature[0], expected_marker
+            usize::try_from(signature.agreements((&expected).into())),
+            Ok(crate::lsh::SIGNATURE_LEN),
+            "index {index}: every slot must match fingerprint marker {expected_marker:x}",
         );
     }
 }

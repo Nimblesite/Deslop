@@ -25,6 +25,7 @@ use crate::{
 #[cfg(test)]
 mod class_split_tests;
 mod id_classes;
+pub mod incremental;
 pub mod keys;
 #[cfg(kani)]
 mod proofs;
@@ -32,10 +33,30 @@ mod summary;
 #[cfg(test)]
 mod tests;
 
+pub use incremental::CompactRecoveryIndex;
 pub use keys::{
-    extract_member_keys, GroupSummary, LeafKind, LeafSummary, MemberKeys, MemberSummary,
-    RecoveryKey,
+    extract_member_keys, extract_member_keys_incremental, GroupSummary, LeafKind, LeafSummary,
+    MemberKeys, MemberSummary, RecoveryKey,
 };
+
+/// Merges the components `member` welded into, with `member` appended,
+/// into the first of them; a member that welded nothing starts its own.
+pub fn join_components(components: &mut Vec<Vec<usize>>, joined: &[usize], member: usize) {
+    let Some((&first, rest)) = joined.split_first() else {
+        components.push(vec![member]);
+        return;
+    };
+    let mut merged = vec![member];
+    for &index in rest.iter().rev() {
+        if index < components.len() {
+            merged.append(&mut components.remove(index));
+        }
+    }
+    if let Some(target) = components.get_mut(first) {
+        target.append(&mut merged);
+        target.sort_unstable();
+    }
+}
 
 /// Result of [`walk_indexed_group`], reporting exact emitted pairs and probes.
 #[derive(Debug, Clone, PartialEq, Eq)]

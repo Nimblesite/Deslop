@@ -3,7 +3,8 @@
 
 import * as assert from "node:assert/strict";
 import * as vscode from "vscode";
-import { hoverFor, byteRangeToRange } from "../../decorations/manager";
+import { clusterHoverMarkdown } from "../../clusterHover";
+import { byteRangeToRange } from "../../decorations/manager";
 import { kindTitle, ReportCluster, ReportOccurrence } from "../../types/report";
 import { FIXTURE_KIND, occurrence, pairCluster } from "../cluster.helpers";
 import { assertCanonicalComparison } from "./comparison.helpers";
@@ -19,8 +20,8 @@ function cluster(): ReportCluster {
 }
 
 suite("decorations helpers", () => {
-  test("hoverFor renders the shared card design without raw AI data", () => {
-    const md = hoverFor(cluster());
+  test("the cluster hover renders the shared card design without raw AI data", () => {
+    const md = clusterHoverMarkdown(cluster());
     const text = md.value;
     // Clone kind title and count visible. The count is the engine's
     // `occurrence_count` — the fixture carries four copies and ships two
@@ -48,22 +49,18 @@ suite("decorations helpers", () => {
     assert.doesNotMatch(text, /fused/i);
   });
 
+  async function mapPlaintextBytes(content: string, start: number, end: number): Promise<vscode.Range | null> {
+    const doc = await vscode.workspace.openTextDocument({ content, language: "plaintext" });
+    const targetOccurrence: ReportOccurrence = { ...occurrence("/x", start, end), language: "plaintext" };
+    return byteRangeToRange(doc, targetOccurrence);
+  }
+
   test("byteRangeToRange returns null when range exceeds the document", async () => {
-    const doc = await vscode.workspace.openTextDocument({
-      content: "abc\ndef\n",
-      language: "plaintext",
-    });
-    const targetOccurrence: ReportOccurrence = { ...occurrence("/x", 0, 9999), language: "plaintext" };
-    assert.equal(byteRangeToRange(doc, targetOccurrence), null);
+    assert.equal(await mapPlaintextBytes("abc\ndef\n", 0, 9999), null);
   });
 
   test("byteRangeToRange maps bytes to positions inside the document", async () => {
-    const doc = await vscode.workspace.openTextDocument({
-      content: "hello\nworld\n",
-      language: "plaintext",
-    });
-    const targetOccurrence: ReportOccurrence = { ...occurrence("/x", 0, 5), language: "plaintext" };
-    const range = byteRangeToRange(doc, targetOccurrence);
+    const range = await mapPlaintextBytes("hello\nworld\n", 0, 5);
     assert.ok(range);
     assert.equal(range.start.line, 0);
     assert.equal(range.start.character, 0);

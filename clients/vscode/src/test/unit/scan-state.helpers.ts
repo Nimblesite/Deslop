@@ -6,6 +6,7 @@ import * as assert from "node:assert/strict";
 import * as vscode from "vscode";
 import type { ReportStore } from "../../reportStore";
 import type { LifecyclePhase, ScanStatePresentation } from "../../scanState";
+import type { AnalysisState } from "../../types/report";
 
 export const EXPECTED_STARTING_LABEL = "Starting…";
 export const EXPECTED_FULL_SCAN_LABEL = "Scanning workspace…";
@@ -141,4 +142,13 @@ export function assertWaitsForResults(
   const rows = provider.getChildren();
   assert.deepEqual(rows.map((row) => row.label), [EXPECTED_WAITING_LABEL]);
   assert.deepEqual(rows.map((row) => row.contextValue), [INFO_CONTEXT]);
+}
+
+/** Builds a tagged `running` AnalysisState wire payload for notification tests. */
+export function runningAnalysisState(
+  startedAtMs: number,
+  pass: "full_scan" | "update",
+  changedFiles?: number,
+): AnalysisState {
+  return { state: "running", started_at_ms: startedAtMs, pass, changed_files: changedFiles };
 }

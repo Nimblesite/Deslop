@@ -1,5 +1,4 @@
-//! Pipeline configuration types. Shared between the batch entry
-//! point ([`super::run`]) and the incremental session.
+//! Pipeline configuration types.
 
 use std::{path::PathBuf, time::Duration};
 

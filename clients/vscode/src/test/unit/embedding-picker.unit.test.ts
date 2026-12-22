@@ -54,6 +54,16 @@ function assertPersistedModel(modelId: string): void {
   assert.equal(cfg.get<string>(EMBEDDING_MODE_SETTING), EMBEDDINGS_AUTO_MODE);
 }
 
+function itemSearchText(item: { label?: string; description?: string; detail?: string }): string {
+  return `${item.label ?? ""} ${item.description ?? ""} ${item.detail ?? ""}`;
+}
+
+function assertSingleSetModelRpc(calls: ReadonlyArray<{ method: string; params: unknown }>, modelId: string): void {
+  assert.equal(calls.length, 1, `expected one RPC call, got ${JSON.stringify(calls)}`);
+  assert.equal(calls[0]?.method, EMBEDDING_SET_MODEL_METHOD);
+  assert.deepEqual(calls[0]?.params, setModelParams(modelId));
+}
+
 function newStore(embedding?: {
   provider_id: string;
   model_id: string;
@@ -195,14 +205,8 @@ suite("embeddingPicker helpers", () => {
         dimensions: DEFAULT_MODEL_DIMENSIONS,
       }),
     );
-    const text = items.map((item) =>
-      `${item.label ?? ""} ${item.description ?? ""} ${item.detail ?? ""}`,
-    );
-    const offItem = items.find((item) =>
-      /turn embeddings off|disable embeddings/i.test(
-        `${item.label ?? ""} ${item.description ?? ""} ${item.detail ?? ""}`,
-      ),
-    );
+    const text = items.map(itemSearchText);
+    const offItem = items.find((item) => /turn embeddings off|disable embeddings/i.test(itemSearchText(item)));
 
     assert.deepEqual(
       {
@@ -227,9 +231,7 @@ suite("embeddingPicker helpers", () => {
   test("setModel happy path persists the workspace config", async () => {
     const { calls, client } = recordingClient();
     await setModel(client, model(OLLAMA_PROVIDER_ID, CODE_MODEL_ID));
-    assert.equal(calls.length, 1, `expected one RPC call, got ${JSON.stringify(calls)}`);
-    assert.equal(calls[0]?.method, EMBEDDING_SET_MODEL_METHOD);
-    assert.deepEqual(calls[0]?.params, setModelParams(CODE_MODEL_ID));
+    assertSingleSetModelRpc(calls, CODE_MODEL_ID);
     assertPersistedModel(CODE_MODEL_ID);
   });
 
@@ -257,9 +259,7 @@ suite("embeddingPicker helpers", () => {
       return undefined;
     });
     await setModelFromPicker(client, store, model(OLLAMA_PROVIDER_ID, NOMIC_MODEL_ID));
-    assert.equal(calls.length, 1, `expected one RPC call, got ${JSON.stringify(calls)}`);
-    assert.equal(calls[0]?.method, EMBEDDING_SET_MODEL_METHOD);
-    assert.deepEqual(calls[0]?.params, setModelParams(NOMIC_MODEL_ID));
+    assertSingleSetModelRpc(calls, NOMIC_MODEL_ID);
     assert.ok(
       events.includes(`rpc(${NOMIC_MODEL_ID})`),
       `RPC must fire with pending model already set; got ${JSON.stringify(events)}`,
@@ -426,9 +426,7 @@ suite("embeddingPicker helpers", () => {
         dimensions: STUB_MODEL_DIMENSIONS,
       }),
     );
-    const stubRow = items.find((item) =>
-      /\bstub\b/i.test(`${item.label ?? ""} ${item.description ?? ""} ${item.detail ?? ""}`),
-    );
+    const stubRow = items.find((item) => /\bstub\b/i.test(itemSearchText(item)));
     assert.equal(stubRow, undefined, "picker must hide every stub row from end users");
   });
 

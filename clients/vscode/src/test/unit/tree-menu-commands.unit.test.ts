@@ -50,6 +50,18 @@ import {
 const ELECTED_PAIR_LINE_PREFIX = "elected_pair:";
 const PAIR_SIGNALS_LINE_PREFIX = "pair_signals:";
 
+function assertAllMatch(text: string, patterns: readonly RegExp[]): void {
+  for (const pattern of patterns) assert.match(text, pattern);
+}
+
+function singleOccurrenceStore(id: string, startByte: number, endByte: number) {
+  const c = clusterWithRanges(id, [{ path: TEST_SOURCE_PATH, start_byte: startByte, end_byte: endByte }]);
+  const store = storeForCluster(c);
+  const occ = c.occurrences[0];
+  assert.ok(occ);
+  return { store, occ };
+}
+
 suite("tree menu renderers", () => {
   test("clusterLocationsText surfaces bucket + count header with one row per occurrence", async () => {
     await withTempFiles("cdd-menu-", [
@@ -127,25 +139,17 @@ suite("tree menu renderers", () => {
       { path: TEST_SOURCE_PATH, start_byte: 0, end_byte: DEFAULT_OCCURRENCE_END_BYTE },
       { path: SECOND_TEST_SOURCE_PATH, start_byte: 5, end_byte: 80 },
     ]);
-    const clusterText = aiPayloadForCluster(c, 1);
-    for (const prefix of [ELECTED_PAIR_LINE_PREFIX, PAIR_SIGNALS_LINE_PREFIX]) {
-      assert.equal(
-        clusterText.split("\n").some((line) => line.startsWith(prefix)),
-        false,
-        "cluster copy-for-AI must never publish pair evidence",
-      );
-    }
-
     const store = storeForCluster(c);
     const first = c.occurrences[0];
     assert.ok(first);
-    const occurrenceText = aiPayloadForOccurrence(first, store);
-    for (const prefix of [ELECTED_PAIR_LINE_PREFIX, PAIR_SIGNALS_LINE_PREFIX]) {
-      assert.equal(
-        occurrenceText.split("\n").some((line) => line.startsWith(prefix)),
-        false,
-        "occurrence copy-for-AI must never publish parent pair evidence",
-      );
+    for (const text of [aiPayloadForCluster(c, 1), aiPayloadForOccurrence(first, store)]) {
+      for (const prefix of [ELECTED_PAIR_LINE_PREFIX, PAIR_SIGNALS_LINE_PREFIX]) {
+        assert.equal(
+          text.split("\n").some((line) => line.startsWith(prefix)),
+          false,
+          `copy-for-AI must never publish pair evidence: ${text}`,
+        );
+      }
     }
   });
 
@@ -199,13 +203,14 @@ suite("tree menu renderers", () => {
 
     const first = c.occurrences[0];
     assert.ok(first);
-    const text = aiPayloadForOccurrence(first, store);
-    assert.match(text, /occurrence_path: src\/foo\.cs/);
-    assert.match(text, /bytes: 0\.\.50/);
-    assert.match(text, /cluster_id: c-occ/);
-    assert.match(text, /rank: 1/);
-    assert.match(text, /sibling_occurrences: 1/);
-    assert.match(text, /Use these byte ranges as precise edit anchors/);
+    assertAllMatch(aiPayloadForOccurrence(first, store), [
+      /occurrence_path: src\/foo\.cs/,
+      /bytes: 0\.\.50/,
+      /cluster_id: c-occ/,
+      /rank: 1/,
+      /sibling_occurrences: 1/,
+      /Use these byte ranges as precise edit anchors/,
+    ]);
   });
 
   test("aiPayloadForOccurrence omits parent section when store has no cluster for the occurrence", () => {
@@ -272,16 +277,8 @@ suite("tree menu renderers", () => {
   });
 
   test("clusterIdForTreeNode resolves parent cluster id for occurrence nodes", () => {
-    const c = clusterWithRanges("c-parent", [
-      { path: TEST_SOURCE_PATH, start_byte: 100, end_byte: 120 },
-    ]);
-    const store = storeForCluster(c);
-    const occ = c.occurrences[0];
-    assert.ok(occ);
-    assert.equal(
-      clusterIdForTreeNode(occurrenceNodeFor(occ), store),
-      "c-parent",
-    );
+    const { store, occ } = singleOccurrenceStore("c-parent", 100, 120);
+    assert.equal(clusterIdForTreeNode(occurrenceNodeFor(occ), store), "c-parent");
   });
 
   test("clusterIdForTreeNode returns undefined for occurrences with no matching parent", () => {
@@ -334,28 +331,22 @@ suite("tree menu handlers", () => {
     const store = storeForCluster(c);
 
     const clipboard = await clipboardAfter(() => copyContextForAI(clusterNodeFor(c), store));
-    assert.match(clipboard, /cluster_id: c-ctx/);
-    assert.match(clipboard, /rank: 3/);
-    assert.match(clipboard, /0\.\.50/);
+    assertAllMatch(clipboard, [/cluster_id: c-ctx/, /rank: 3/, /0\.\.50/]);
   });
 
   test("copyContextForAI occurrence node writes occurrence + parent fields to the clipboard", async () => {
-    const c = clusterWithRanges("c-occ-ctx", [
-      { path: TEST_SOURCE_PATH, start_byte: 0, end_byte: 9 },
-    ]);
-    const store = storeForCluster(c);
-
-    const occ = c.occurrences[0];
-    assert.ok(occ);
+    const { store, occ } = singleOccurrenceStore("c-occ-ctx", 0, 9);
     const clipboard = await clipboardAfter(() => copyContextForAI(occurrenceNodeFor(occ), store));
-    assert.match(clipboard, /occurrence_path: src\/foo\.cs/);
-    assert.match(clipboard, /cluster_id: c-occ-ctx/);
     // [VSIX-PAIR-COMPARE] The AI payload carries the engine's cluster
     // facts — rank, kind, mass, node count — and no pair evidence.
-    assert.match(clipboard, /rank: 1/);
-    assert.match(clipboard, new RegExp(`kind: ${FIXTURE_KIND} `));
-    assert.match(clipboard, /mass: /);
-    assert.match(clipboard, /canonical_nodes: /);
+    assertAllMatch(clipboard, [
+      /occurrence_path: src\/foo\.cs/,
+      /cluster_id: c-occ-ctx/,
+      /rank: 1/,
+      new RegExp(`kind: ${FIXTURE_KIND} `),
+      /mass: /,
+      /canonical_nodes: /,
+    ]);
     assert.doesNotMatch(clipboard, /bucket:/);
   });
 

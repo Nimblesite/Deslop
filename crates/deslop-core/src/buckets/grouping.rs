@@ -394,4 +394,47 @@ mod tests {
         assert_eq!(info_groups, vec![(members, ClusterKind::StructuralOnly)]);
         Ok(())
     }
+
+    #[test]
+    fn informational_grouping_keeps_full_star_when_siblings_are_clones() {
+        const SMALL_N: usize = 6;
+        const EXPECTED_PAIR_CALLS: usize = SMALL_N * (SMALL_N - 1) / 2;
+        let members: Vec<usize> = (0..SMALL_N).collect();
+        let mut calls = 0_usize;
+        let _groups = group_members_for(&members, GroupSide::InformationOnly, |left, right| {
+            calls = calls.saturating_add(1);
+            Some(if left / 2 == right / 2 {
+                ClusterKind::Identical
+            } else {
+                ClusterKind::StructuralOnly
+            })
+        });
+        assert_eq!(
+            calls, EXPECTED_PAIR_CALLS,
+            "every unordered pair is judged exactly once"
+        );
+
+        // Members 0 and 1 are Identical; 2 and 3 are StructuralOnly with all others.
+        // Star cover closing spoke-to-spoke pair (2, 3) inside star(0) would hide the
+        // full 4-member star [2, 0, 1, 3]; every distinct reference star must stay.
+        let groups = group_members_for(&[0, 1, 2, 3], GroupSide::InformationOnly, |left, right| {
+            Some(if (left, right) == (0, 1) || (left, right) == (1, 0) {
+                ClusterKind::Identical
+            } else {
+                ClusterKind::StructuralOnly
+            })
+        });
+        assert!(
+            groups.contains(&(vec![2, 0, 1, 3], ClusterKind::StructuralOnly)),
+            "full 4-member informational star must not be dropped: {groups:?}"
+        );
+        assert!(
+            groups.contains(&(vec![0, 2, 3], ClusterKind::StructuralOnly)),
+            "reference 0 star must remain: {groups:?}"
+        );
+        assert!(
+            groups.contains(&(vec![1, 2, 3], ClusterKind::StructuralOnly)),
+            "reference 1 star must remain: {groups:?}"
+        );
+    }
 }

@@ -20,7 +20,7 @@ use std::{
 use anyhow::{Context, Result};
 use serde_json::Value;
 
-use crate::common::deslop_cmd;
+use crate::common::{deslop_cmd, occurrence_paths};
 
 const ISSUE_58_TEST_FILES: [&str; 3] = ["embedding_pairs.rs", "report_api.rs", "live.rs"];
 const MINIMUM_FALSE_POSITIVE_MEMBERS: usize = 2;
@@ -40,18 +40,6 @@ fn run_report(tmp: &Path, scan_root: &Path) -> Result<Value> {
     let json_path = tmp.join("report.json");
     let body = fs::read_to_string(&json_path)?;
     Ok(serde_json::from_str(&body)?)
-}
-
-fn cluster_paths(cluster: &Value) -> Vec<String> {
-    cluster
-        .get("occurrences")
-        .and_then(Value::as_array)
-        .map_or_default(|occurrences| {
-            occurrences
-                .iter()
-                .filter_map(|o| o.get("path").and_then(Value::as_str).map(str::to_owned))
-                .collect()
-        })
 }
 
 // Issue #58's documented trio shares test boilerplate but no extractable
@@ -74,7 +62,7 @@ fn issue_58_test_boilerplate_trio_never_closes() -> Result<()> {
     let offenders: Vec<String> = clusters
         .iter()
         .filter(|c| {
-            let matching: BTreeSet<String> = cluster_paths(c)
+            let matching: BTreeSet<String> = occurrence_paths(c)
                 .into_iter()
                 .filter(|path| ISSUE_58_TEST_FILES.contains(&path.as_str()))
                 .collect();
@@ -83,7 +71,7 @@ fn issue_58_test_boilerplate_trio_never_closes() -> Result<()> {
         .map(|c| {
             format!(
                 "issue #58 test boilerplate cluster spans {:?}",
-                cluster_paths(c)
+                occurrence_paths(c)
             )
         })
         .collect();
@@ -121,7 +109,7 @@ fn registry_call_payload_variation_keeps_only_authored_control() -> Result<()> {
     let [control_first_file, _] = CONTROL_FILES;
     let control = clusters
         .iter()
-        .find(|cluster| cluster_paths(cluster).contains(&control_first_file.to_owned()))
+        .find(|cluster| occurrence_paths(cluster).contains(&control_first_file.to_owned()))
         .context("the independently authored positive control must be reported")?;
     assert_authored_control(control)?;
     assert_only_authored_control(clusters);
@@ -140,7 +128,7 @@ fn assert_authored_control(control: &Value) -> Result<()> {
         Some(CONTROL_NODE_COUNT)
     );
     assert_eq!(control["mass"].as_u64(), Some(CONTROL_NODE_COUNT));
-    assert_eq!(cluster_paths(control), CONTROL_FILES);
+    assert_eq!(occurrence_paths(control), CONTROL_FILES);
     assert_control_occurrences(control)
 }
 
@@ -157,7 +145,7 @@ fn assert_control_occurrences(control: &Value) -> Result<()> {
 }
 
 fn assert_only_authored_control(clusters: &[Value]) {
-    let reported_paths: Vec<String> = clusters.iter().flat_map(cluster_paths).collect();
+    let reported_paths: Vec<String> = clusters.iter().flat_map(occurrence_paths).collect();
     assert_eq!(
         reported_paths, CONTROL_FILES,
         "registry setup only varies path payloads; it is call scaffolding, not a clone"

@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { repoRoot } from "../lib/repo-root.mjs";
-import { recipeBlocks } from "../lib/makefile.mjs";
+import { assertRecipeIncludes } from "../lib/makefile.mjs";
 import { REPLACEMENT_ALLOCATORS } from "./allocator-gate.mjs";
 
 /** The gate under test and the target that must run it. */
@@ -52,11 +52,15 @@ const fixtureWorkspace = () => {
   return root;
 };
 
+const assertGateOutcome = (run, status, stream, expected) => {
+  const other = stream === "stdout" ? "stderr" : "stdout";
+  assert.equal(run.status, status, run[other]);
+  assert.ok(run[stream].includes(expected), run[stream]);
+  assert.equal(run[other], "");
+};
+
 test("the workspace resolves no replacement allocator", () => {
-  const run = runGate();
-  assert.equal(run.status, 0, run.stderr);
-  assert.ok(run.stdout.includes(PASS_LINE), run.stdout);
-  assert.equal(run.stderr, "");
+  assertGateOutcome(runGate(), 0, "stdout", PASS_LINE);
 });
 
 test("a workspace resolving replacement allocators fails and names each one", () => {
@@ -64,18 +68,14 @@ test("a workspace resolving replacement allocators fails and names each one", ()
   try {
     PLANTED.forEach((name) => assert.ok(REPLACEMENT_ALLOCATORS.has(name), `${name} must be banned`));
     const run = runGate(root);
-    assert.equal(run.status, 1, run.stdout);
-    assert.ok(run.stderr.includes(FAIL_LINE), run.stderr);
+    assertGateOutcome(run, 1, "stderr", FAIL_LINE);
     assert.ok(run.stderr.includes(PLANTED.join(", ")), run.stderr);
     assert.ok(!run.stderr.includes("app"), `the workspace's own crate is not an allocator: ${run.stderr}`);
-    assert.equal(run.stdout, "");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
 test("make lint runs the gate", () => {
-  const blocks = recipeBlocks(LINT_TARGET);
-  assert.equal(blocks.length, 1, `the Makefile must declare exactly one \`${LINT_TARGET}\` recipe`);
-  assert.ok(blocks[0].body.includes(`node ${GATE}`), `${LINT_TARGET} must run ${GATE}; an unrun gate defends nothing`);
+  assertRecipeIncludes(LINT_TARGET, `node ${GATE}`, `${LINT_TARGET} must run ${GATE}; an unrun gate defends nothing`);
 });

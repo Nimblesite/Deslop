@@ -52,8 +52,10 @@ fn first_function_definition(node: Node<'_>) -> Option<Node<'_>> {
         return Some(node);
     }
     let mut cursor = node.walk();
-    let children: Vec<Node<'_>> = node.children(&mut cursor).collect();
-    children.into_iter().find_map(first_function_definition)
+    let found = node
+        .children(&mut cursor)
+        .find_map(first_function_definition);
+    found
 }
 
 /// Whether the filter recognises the sole `def` in `source` as carrying

@@ -162,6 +162,16 @@ pub fn string_field<'a>(value: &'a Value, name: &str) -> Result<&'a str> {
         .ok_or_else(|| anyhow!("corpus manifest field `{name}` is missing or not a string"))
 }
 
+/// Where the judged registers live, one per target repository.
+pub const REGISTER_DIR: &str = "corpus/register";
+/// [CORPUS-REGISTER-QUEUE] Repositories queued for a first judging pass. They
+/// are scanned like a register but carry no CLEARLY IN verdict yet.
+pub const JUDGING_QUEUE: &str = "corpus/judging-queue.json";
+/// The queue's list of repositories.
+pub const QUEUED_REPOSITORIES: &str = "repositories";
+/// A manifest's or queue entry's repository name.
+pub const NAME: &str = "name";
+
 /// Reads a required unsigned field off a manifest value.
 ///
 /// # Errors

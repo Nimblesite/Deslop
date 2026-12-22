@@ -72,8 +72,12 @@ test("Windows is not held to the Unix socket cap", () => {
 test("POSIX anchors at /tmp rather than the platform temp dir", () => {
   // macOS `os.tmpdir()` is a ~50-byte per-user path that would spend half
   // the budget before the profile name is appended.
-  assert.equal(profileRoot("darwin", "/var/folders/xy/T/"), "/tmp");
-  assert.equal(profileRoot("linux", "/var/tmp"), "/tmp");
+  for (const [platform, tmp] of [
+    ["darwin", "/var/folders/xy/T/"],
+    ["linux", "/var/tmp"],
+  ]) {
+    assert.equal(profileRoot(platform, tmp), "/tmp");
+  }
 });
 
 test("two checkouts never share one profile", () => {

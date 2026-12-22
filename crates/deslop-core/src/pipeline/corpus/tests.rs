@@ -83,6 +83,7 @@ fn store_forged_bundle(cache: &FingerprintCache, honest: &CachedFile) -> Result<
         tree: honest.tree.clone(),
         fingerprints: forged_fingerprints,
         signatures: honest.signatures.clone(),
+        facts: honest.facts.clone(),
     };
     cache
         .store(SOURCE, &forged)
@@ -158,10 +159,15 @@ fn parity_source(index: usize) -> String {
     )
 }
 
-/// The flattened signature population, across however many segments
-/// the sharded merge produced.
-fn flattened_signatures(corpus: &FingerprintCorpus) -> Vec<crate::lsh::Signature> {
-    corpus.signatures.iter().flatten().copied().collect()
+/// The flattened signature population, slot by slot, across however many
+/// segments the sharded merge produced.
+fn flattened_signatures(corpus: &FingerprintCorpus) -> Vec<Vec<u32>> {
+    let index = crate::lsh::SignatureIndex::from_stored(&corpus.signatures);
+    let slots = 0..crate::lsh::SIGNATURE_LEN;
+    index
+        .each()
+        .map(|(_, row)| slots.clone().filter_map(|slot| row.slot(slot)).collect())
+        .collect()
 }
 
 /// Comparable view of the boilerplate ranges.
@@ -267,6 +273,10 @@ fn cold_corpus_is_identical_for_any_worker_count() -> Result<(), String> {
             "{workers} workers: the flattened signature population must match"
         );
         assert_eq!(
+            sharded.slot_codes, serial.slot_codes,
+            "{workers} workers must number every slot value alike"
+        );
+        assert_eq!(
             sharded.per_file, serial.per_file,
             "{workers} workers: per-file entries must match"
         );
@@ -275,7 +285,7 @@ fn cold_corpus_is_identical_for_any_worker_count() -> Result<(), String> {
             "{workers} workers: retained sources must match"
         );
         assert_eq!(
-            sharded.analysed_lines, serial.analysed_lines,
+            sharded.analysed, serial.analysed,
             "{workers} workers: analysed line counts must match"
         );
         assert_eq!(
@@ -287,7 +297,7 @@ fn cold_corpus_is_identical_for_any_worker_count() -> Result<(), String> {
     Ok(())
 }
 
-/// A test-only parser whose `parse_and_normalize` panics on non-empty input,
+/// A test-only parser whose `normalize` panics on non-empty input,
 /// pinning that a panicking sharded parse worker returns `CoreError::ParseFailed`
 /// rather than unwinding through the persistent pool into the LSP host.
 #[derive(Debug)]
@@ -298,12 +308,15 @@ impl crate::lang::LanguageParser for PanickingParser {
         crate::lang::python::PARSER.spec()
     }
 
-    fn parse_and_normalize(
+    fn normalize(
         &self,
-        source: &[u8],
+        tree: &tree_sitter::Tree,
         _file_id: crate::state::FileId,
     ) -> Result<crate::ast::NormalizedNode, crate::CoreError> {
-        assert!(source.is_empty(), "deliberate parse worker panic");
+        assert!(
+            tree.root_node().byte_range().is_empty(),
+            "deliberate parse worker panic"
+        );
         Err(crate::CoreError::ParseFailed { language: "python" })
     }
 }

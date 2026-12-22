@@ -131,9 +131,10 @@ test("the suite is handed staged fixtures, after instrumentation", (t) => {
   t.after(() => rmSync(SANDBOX, { recursive: true, force: true }));
   runSandboxed();
   const calls = callLog().split("\n");
-  const staged = calls.findIndex((line) => line === `npm run ${STAGE_FIXTURES}`);
-  const instrumented = calls.findIndex((line) => line.startsWith("node "));
-  const suite = calls.findIndex((line) => line.startsWith("npx vscode-test"));
+  const firstCallWith = (prefix) => calls.findIndex((line) => line.startsWith(prefix));
+  const staged = calls.indexOf(`npm run ${STAGE_FIXTURES}`);
+  const instrumented = firstCallWith("node ");
+  const suite = firstCallWith("npx vscode-test");
 
   assert.ok(staged >= 0, `the run never staged the fixtures:\n${callLog()}`);
   assert.ok(suite >= 0, `the run never reached the suite:\n${callLog()}`);

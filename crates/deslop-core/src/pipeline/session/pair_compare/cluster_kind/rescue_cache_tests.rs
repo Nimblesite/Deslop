@@ -219,48 +219,44 @@ fn judge_over<'corpus>(
     ClusterKindMeasurer::new(session, fingerprints, trees, &[], pairs, rescue)
 }
 
-/// [FUSED-SHARED-SUBTREE-MEMO] Only exact rescue scores can become
-/// ranked overlap cache hits; the rank pass must not repeat alignment.
-#[test]
-fn ranked_fold_reuses_exact_rescue_alignment() -> Result<(), String> {
-    let Ranked {
-        session,
-        trees,
-        pair,
-        exact,
-        endpoints: [left, right],
-    } = ranked_fixture()?;
-    let judge = judge_over(&session, &trees, &[pair]);
-    let mut axes = judge.lease();
-    assert_eq!(
-        axes.overlap.overlap(&left, &right).to_bits(),
-        exact.to_bits()
-    );
-    assert_eq!(axes.overlap.stats().alignments, NO_ALIGNMENTS);
-    assert_eq!(axes.overlap.stats().exact_hits, ONE_HIT);
-    Ok(())
+/// Measures the pair and pins its score bit for bit, with how many
+/// alignments and exact memo hits answering it took.
+fn assert_measured(
+    overlap: &mut OverlapMeasurer<'_>,
+    [left, right]: [&Fingerprint; 2],
+    score: f64,
+    (alignments, exact_hits): (u64, u64),
+) {
+    assert_eq!(overlap.overlap(left, right).to_bits(), score.to_bits());
+    assert_eq!(overlap.stats().alignments, alignments);
+    assert_eq!(overlap.stats().exact_hits, exact_hits);
 }
 
-/// [FUSED-SHARED-SUBTREE-MEMO] A rescue bound below its floor cannot
-/// answer ranking's exact overlap query.
-#[test]
-fn ranked_fold_does_not_promote_rescue_bound() -> Result<(), String> {
-    let Ranked {
-        session,
-        trees,
-        mut pair,
-        exact,
-        endpoints: [left, right],
-    } = ranked_fixture()?;
-    pair.shared_subtree_overlap = BELOW_FLOOR;
-    let judge = judge_over(&session, &trees, &[pair]);
-    let mut axes = judge.lease();
-    assert_eq!(
-        axes.overlap.overlap(&left, &right).to_bits(),
-        exact.to_bits()
+/// Asks a fold judged over `pair` for the fixture's overlap and pins the
+/// exact score with the alignments and memo hits it cost.
+fn assert_ranked_overlap(ranked: &Ranked, pair: CandidatePair, cost: (u64, u64)) {
+    let judge = judge_over(&ranked.session, &ranked.trees, &[pair]);
+    let [left, right] = &ranked.endpoints;
+    assert_measured(
+        &mut judge.lease().overlap,
+        [left, right],
+        ranked.exact,
+        cost,
     );
-    assert_eq!(axes.overlap.stats().alignments, ONE_ALIGNMENT);
-    assert_eq!(axes.overlap.stats().exact_hits, NO_HITS);
+}
+
+/// [FUSED-SHARED-SUBTREE-MEMO] Only exact rescue scores can become
+/// ranked overlap cache hits; the rank pass must not repeat alignment, and a
+/// rescue bound below its floor cannot answer ranking's exact overlap query.
+#[test]
+fn ranked_fold_reuses_exact_rescue_alignment_and_never_a_bound() -> Result<(), String> {
+    let ranked = ranked_fixture()?;
+    assert_ranked_overlap(&ranked, ranked.pair, (NO_ALIGNMENTS, ONE_HIT));
+    let bound = CandidatePair {
+        shared_subtree_overlap: BELOW_FLOOR,
+        ..ranked.pair
+    };
+    assert_ranked_overlap(&ranked, bound, (ONE_ALIGNMENT, NO_HITS));
     Ok(())
 }
 
@@ -281,12 +277,12 @@ fn seeded_score_does_not_answer_unresolved_endpoint() -> Result<(), String> {
     };
     let mut overlap = OverlapMeasurer::new(&trees);
     overlap.remember_rescued_exact(&left, &right, exact);
-    assert_eq!(
-        overlap.overlap(&left, &right).to_bits(),
-        NO_SIGNAL.to_bits()
+    assert_measured(
+        &mut overlap,
+        [&left, &right],
+        NO_SIGNAL,
+        (NO_ALIGNMENTS, NO_HITS),
     );
-    assert_eq!(overlap.stats().alignments, NO_ALIGNMENTS);
-    assert_eq!(overlap.stats().exact_hits, NO_HITS);
     Ok(())
 }
 
@@ -309,19 +305,28 @@ fn fold_members(
     Ok([pair.left, pair.right, interior])
 }
 
+/// The ranked fixture and the three-member fold over it.
+fn ranked_fold() -> Result<(Ranked, [usize; 3]), String> {
+    let ranked = ranked_fixture()?;
+    let [left, _right] = &ranked.endpoints;
+    let members = fold_members(&ranked.session, &ranked.pair, left)?;
+    Ok((ranked, members))
+}
+
 /// [FUSED-SHARED-SUBTREE-MEMO] A fold reads each member's own facts once,
 /// however many partners the member is measured against.
 #[test]
 fn a_fold_resolves_each_member_once() -> Result<(), String> {
     use crate::cluster::ClusterKindJudge;
-    let Ranked {
-        session,
-        trees,
-        pair,
-        exact: _,
-        endpoints: [left, _right],
-    } = ranked_fixture()?;
-    let members = fold_members(&session, &pair, &left)?;
+    let (
+        Ranked {
+            session,
+            trees,
+            pair,
+            ..
+        },
+        members,
+    ) = ranked_fold()?;
     let judge = judge_over(&session, &trees, &[pair]);
     let groups = judge.groups(&members);
     let axes = judge.lease();
@@ -384,16 +389,13 @@ fn shared_rescued_map_retains_all_entries_past_worker_memo_cap() -> Result<(), S
     );
     let judge = ClusterKindMeasurer::new(&session, &fingerprints, &trees, &[], &pairs, rescue);
     let mut axes = judge.lease();
-    assert_eq!(
-        axes.overlap.overlap(&left, &right).to_bits(),
-        exact.to_bits()
+    // The early rescued pair must survive >16k rescued pairs without re-aligning.
+    assert_measured(
+        &mut axes.overlap,
+        [&left, &right],
+        exact,
+        (NO_ALIGNMENTS, ONE_HIT),
     );
-    assert_eq!(
-        axes.overlap.stats().alignments,
-        NO_ALIGNMENTS,
-        "early rescued pair must survive >16k rescued pairs without re-aligning"
-    );
-    assert_eq!(axes.overlap.stats().exact_hits, ONE_HIT);
     Ok(())
 }
 
@@ -403,14 +405,15 @@ fn shared_rescued_map_retains_all_entries_past_worker_memo_cap() -> Result<(), S
 #[test]
 fn fold_with_shared_exact_memo_matches_unseeded_fold() -> Result<(), String> {
     use crate::cluster::ClusterKindJudge;
-    let Ranked {
-        session,
-        trees,
-        pair,
-        exact: _,
-        endpoints: [left, _right],
-    } = ranked_fixture()?;
-    let members = fold_members(&session, &pair, &left)?;
+    let (
+        Ranked {
+            session,
+            trees,
+            pair,
+            ..
+        },
+        members,
+    ) = ranked_fold()?;
     let seeded_judge = judge_over(&session, &trees, &[pair]);
     let mut unseeded_pair = pair;
     unseeded_pair.shared_subtree_overlap = NO_SIGNAL;

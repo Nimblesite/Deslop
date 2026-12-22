@@ -66,19 +66,19 @@ pub(super) struct KindSearch<IsKind> {
 impl<IsKind: Fn(&str) -> bool> KindSearch<IsKind> {
     /// Searches for nodes lying wholly inside `range`, stopping at each hit.
     pub(super) fn enclosed(range: ByteRange, is_kind: IsKind) -> Self {
-        Self {
-            range,
-            bound: Bound::Enclosed,
-            nested: Nested::Skip,
-            is_kind,
-        }
+        Self::bounded(range, Bound::Enclosed, is_kind)
     }
 
     /// Searches for nodes overlapping `range`, stopping at each hit.
     pub(super) fn intersecting(range: ByteRange, is_kind: IsKind) -> Self {
+        Self::bounded(range, Bound::Intersecting, is_kind)
+    }
+
+    /// A search that stops at each hit.
+    fn bounded(range: ByteRange, bound: Bound, is_kind: IsKind) -> Self {
         Self {
             range,
-            bound: Bound::Intersecting,
+            bound,
             nested: Nested::Skip,
             is_kind,
         }

@@ -10,7 +10,7 @@ use std::{thread, time::Duration};
 
 use clap::Parser;
 use deslop_core::{version_contract_output, ComponentKind};
-use deslop_mcp::{LiveBackend, McpServer, SessionBackendConfig};
+use deslop_mcp::{LiveBackend, McpServer};
 use tracing::error;
 use tracing_subscriber::EnvFilter;
 
@@ -26,10 +26,6 @@ struct Cli {
     /// Workspace root to analyse. Defaults to the current directory.
     #[arg(long, default_value = ".")]
     root: PathBuf,
-
-    /// Optional `.deslop.toml` override path.
-    #[arg(long)]
-    config: Option<PathBuf>,
 }
 
 fn main() {
@@ -73,11 +69,7 @@ fn run(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
             cli.root.display()
         )
     })?;
-    let config = SessionBackendConfig {
-        root: canonical_root,
-        config_path: cli.config,
-    };
-    let backend = Arc::new(LiveBackend::initialise(config)?);
+    let backend = Arc::new(LiveBackend::new(canonical_root));
     let server = McpServer::new(backend);
     let stdin = io::stdin();
     // io::Stdout is Write + Send + 'static; StdoutLock<'_> is not Send,

@@ -84,6 +84,17 @@ async function refreshSettled(reply: ClientReply, store: ReportStore, generation
 }
 
 suite("reportChanged refresh wiring", () => {
+  function assertSettledRpc(
+    calls: ReadonlyArray<{ method: string }>,
+    store: ReportStore,
+    method: string,
+    generation: number,
+    message: string,
+  ): void {
+    assert.ok(calls.some((call) => call.method === method));
+    assert.equal(store.current.generation, generation, message);
+  }
+
   test("wireNotifications reportChanged applies a delta", async () => {
     const store = storeWith(emptyReport({ tool_version: "v0", metrics: repoMetrics() }));
     const calls = await refreshSettled(
@@ -93,8 +104,7 @@ suite("reportChanged refresh wiring", () => {
       store,
       1,
     );
-    assert.ok(calls.some((call) => call.method === REPORT_DELTA_METHOD));
-    assert.equal(store.current.generation, 1, "the queued delta must be applied by settled()");
+    assertSettledRpc(calls, store, REPORT_DELTA_METHOD, 1, "the queued delta must be applied by settled()");
   });
 
   test("wireNotifications reportChanged falls back to reportGet when delta is null", async () => {
@@ -104,8 +114,7 @@ suite("reportChanged refresh wiring", () => {
       store,
       5,
     );
-    assert.ok(calls.some((call) => call.method === REPORT_GET_METHOD));
-    assert.equal(store.current.generation, 5, "the fallback snapshot must be stored by settled()");
+    assertSettledRpc(calls, store, REPORT_GET_METHOD, 5, "the fallback snapshot must be stored by settled()");
   });
 
   // RA-05: refreshes used to run concurrently, so an early notification's

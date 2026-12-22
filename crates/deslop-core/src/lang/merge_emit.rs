@@ -139,6 +139,26 @@ pub(super) struct HelperDialect {
     pub(super) call: fn(&MergeEmitRequest<'_, '_>, &str, usize) -> String,
 }
 
+impl HelperDialect {
+    /// A helper whose brace shares the declaration line and whose call
+    /// passes every argument.
+    pub(super) const fn same_line(
+        name_prefix: &'static str,
+        indent_step: &'static str,
+        parameter: ParameterStyle,
+        declaration_prefix: &'static str,
+    ) -> Self {
+        Self {
+            name_prefix,
+            indent_step,
+            brace: BraceStyle::SameLine,
+            parameter,
+            declaration_prefix,
+            call: plain_call,
+        }
+    }
+}
+
 /// How one typed parameter is spelled in a declaration list.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum ParameterStyle {

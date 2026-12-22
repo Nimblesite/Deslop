@@ -263,12 +263,11 @@ fn add_no_sample_placeholder(profile: &mut Profile, process_handle: ProcessHandl
     let label = profile.intern_string("no pprof samples captured");
     let stack = profile.intern_stack_frames(
         thread,
-        [FrameInfo {
+        std::iter::once(FrameInfo {
             frame: Frame::Label(label),
             category_pair: CategoryHandle::OTHER.into(),
             flags: FrameFlags::empty(),
-        }]
-        .into_iter(),
+        }),
     );
     profile.add_sample(
         thread,

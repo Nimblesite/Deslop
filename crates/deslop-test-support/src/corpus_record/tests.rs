@@ -1,6 +1,6 @@
 //! [CORPUS-REPORT] How a corpus test's scan is filed into its scorecard.
 
-use std::{path::Path, time::Duration};
+use std::path::Path;
 
 use anyhow::Result;
 use serde_json::{json, Value};
@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use super::{check_outcome, run_manifest, Record, CHECKS_FILE, REPORT_FILE, TIMING_FILE};
 use crate::{
     corpus::{Baseline, Failure},
-    corpus_measure::{HostLoad, ProcessCost},
+    corpus_measure::ProcessCost,
     corpus_score::checks::CheckOutcome,
 };
 
@@ -65,16 +65,7 @@ fn a_tracked_failure_is_known_and_an_untracked_one_is_new() {
 /// The run manifest one record renders from.
 fn manifest_for(report_path: Option<&Path>, scored: bool) -> Result<Value> {
     let manifest = json!({ "name": LABEL, "language": LANGUAGE, "sha": SHA });
-    let cost = ProcessCost {
-        wall: Duration::from_secs(1),
-        peak_rss_mb: 1,
-        cpu_seconds: 1.0,
-        peak_cpu_percent: None,
-        load_at_start: HostLoad {
-            one_minute: 0.0,
-            logical_cores: 1,
-        },
-    };
+    let cost = ProcessCost::unit();
     let record = Record {
         run_name: RUN_NAME,
         name: LABEL,

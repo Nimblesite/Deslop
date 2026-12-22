@@ -15,8 +15,8 @@ use tree_sitter::Node;
 use crate::{
     lang::{
         merge_emit::{
-            declared_type_in, declared_type_when, emit_merge_above_line, plain_call, BraceStyle,
-            HelperDialect, ParameterStyle,
+            declared_type_in, declared_type_when, emit_merge_above_line, HelperDialect,
+            ParameterStyle,
         },
         LanguageSpec, MergeSupport, RefactorTables, SpecParser,
     },
@@ -137,14 +137,12 @@ fn emit_merge(request: &MergeEmitRequest<'_, '_>) -> Option<MergeEmitOutcome> {
 
 /// How Rust spells a merged helper: a `snake_case` free function whose
 /// parameters are `name: Type`.
-const MERGE_DIALECT: HelperDialect = HelperDialect {
-    name_prefix: "merged_from_cluster_",
-    indent_step: INDENT_STEP,
-    brace: BraceStyle::SameLine,
-    parameter: ParameterStyle::NameColonType,
-    declaration_prefix: "fn ",
-    call: plain_call,
-};
+const MERGE_DIALECT: HelperDialect = HelperDialect::same_line(
+    "merged_from_cluster_",
+    INDENT_STEP,
+    ParameterStyle::NameColonType,
+    "fn ",
+);
 
 /// Binding-introducing Rust nodes for [AUTOFIX-EXTRACT-FREE-VARS]:
 /// `let` patterns, parameters, loop/`if let`/match patterns, and

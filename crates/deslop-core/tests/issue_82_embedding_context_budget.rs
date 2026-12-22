@@ -180,22 +180,14 @@ fn provenance_of(report: &Report) -> Result<&EmbeddingProvenance> {
 fn write_issue_82_fixture(root: &Path) -> Result<()> {
     fs::write(
         root.join("Huge.cs"),
-        large_csharp_source(PROVIDER_CONTEXT_CHARS.saturating_add(1_000)),
+        deslop_test_support::fixtures::huge_csharp_source(
+            "Issue82",
+            PROVIDER_CONTEXT_CHARS.saturating_add(1_000),
+        ),
     )
     .context("write Huge.cs")?;
     fs::write(root.join("Small.cs"), small_csharp_source()).context("write Small.cs")?;
     Ok(())
-}
-
-/// Builds a valid C# file with a method body longer than `minimum_chars`.
-fn large_csharp_source(minimum_chars: usize) -> String {
-    let mut statements = String::new();
-    while statements.chars().count() < minimum_chars {
-        statements.push_str("            total = total + 1;\n");
-    }
-    format!(
-        "namespace Issue82 {{ public class Huge {{ public int Run(int seed) {{ var total = seed;\n{statements}            return total; }} }} }}\n"
-    )
 }
 
 /// Builds a small C# file that should remain eligible for embedding.

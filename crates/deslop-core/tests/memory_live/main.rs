@@ -24,6 +24,7 @@ use peak_alloc::PeakAlloc;
 
 mod churn;
 mod pass_peak;
+mod resting;
 
 /// Counts every live heap byte.
 #[global_allocator]
@@ -174,6 +175,25 @@ fn shape(session: &AnalysisSession) -> Result<(usize, usize, usize)> {
     ))
 }
 
+/// Asserts `session` reports the `cold` shape again; `when` says after what.
+fn assert_same_shape(
+    session: &AnalysisSession,
+    cold: (usize, usize, usize),
+    when: &str,
+) -> Result<()> {
+    assert_eq!(shape(session)?, cold, "{when}");
+    Ok(())
+}
+
+/// Asserts the heap holds no more than the bound above `warm_heap`.
+fn assert_heap_steady(warm_heap: usize, rounds: &str, leak: &str) {
+    let grown = ALLOCATOR.current_usage().saturating_sub(warm_heap);
+    assert!(
+        grown <= MAX_GROWTH_BYTES,
+        "{rounds} left {grown} more heap bytes held (from {warm_heap}): past the {MAX_GROWTH_BYTES}-byte bound, so {leak}"
+    );
+}
+
 /// A measured workspace with its seeded session and the cold shape every
 /// round must restore.
 struct SeededWorkspace {
@@ -211,23 +231,23 @@ fn edit_delete_and_rename_save_rounds_return_the_heap_to_where_it_was() -> Resul
     );
 
     rounds(&mut session, root, WARM_ROUNDS)?;
-    assert_eq!(
-        shape(&session)?,
+    assert_same_shape(
+        &session,
         cold,
-        "warm: the same workspace gives the same report"
-    );
+        "warm: the same workspace gives the same report",
+    )?;
     let warm_heap = ALLOCATOR.current_usage();
 
     rounds(&mut session, root, MEASURED_ROUNDS)?;
-    assert_eq!(
-        shape(&session)?,
+    assert_same_shape(
+        &session,
         cold,
-        "measured: the same workspace gives the same report"
-    );
-    let grown = ALLOCATOR.current_usage().saturating_sub(warm_heap);
-    assert!(
-        grown <= MAX_GROWTH_BYTES,
-        "{MEASURED_ROUNDS} rounds that each restore the workspace left {grown} more heap bytes held (from {warm_heap}): past the {MAX_GROWTH_BYTES}-byte bound, so a round leaks"
+        "measured: the same workspace gives the same report",
+    )?;
+    assert_heap_steady(
+        warm_heap,
+        "rounds that each restore the workspace",
+        "a round leaks",
     );
     Ok(())
 }
@@ -283,23 +303,19 @@ fn files_that_come_and_go_return_the_heap_to_where_it_was() -> Result<()> {
     } = seeded_workspace()?;
     let root = workspace.root();
     (0..WARM_ROUNDS).try_for_each(|round| transient_round(&mut session, root, round))?;
-    assert_eq!(
-        shape(&session)?,
-        cold,
-        "warm: the same files give the same report"
-    );
+    assert_same_shape(&session, cold, "warm: the same files give the same report")?;
     let warm_heap = ALLOCATOR.current_usage();
     (WARM_ROUNDS..WARM_ROUNDS + MEASURED_ROUNDS)
         .try_for_each(|round| transient_round(&mut session, root, round))?;
-    assert_eq!(
-        shape(&session)?,
+    assert_same_shape(
+        &session,
         cold,
-        "measured: the same files give the same report"
-    );
-    let grown = ALLOCATOR.current_usage().saturating_sub(warm_heap);
-    assert!(
-        grown <= MAX_GROWTH_BYTES,
-        "{MEASURED_ROUNDS} rounds that each add and delete one uniquely named duplicate left {grown} more heap bytes held (from {warm_heap}): past the {MAX_GROWTH_BYTES}-byte bound, so a departed file stays remembered"
+        "measured: the same files give the same report",
+    )?;
+    assert_heap_steady(
+        warm_heap,
+        "rounds that each add and delete one uniquely named duplicate",
+        "a departed file stays remembered",
     );
     Ok(())
 }
@@ -359,24 +375,24 @@ fn mid_corpus_burst_and_shard_growth_return_the_heap_to_where_it_was() -> Result
 
     rounds(&mut session, root, WARM_ROUNDS)?;
     burst_and_restore(&mut session, root)?;
-    assert_eq!(
-        shape(&session)?,
+    assert_same_shape(
+        &session,
         cold,
-        "warm: the same workspace gives the same report"
-    );
+        "warm: the same workspace gives the same report",
+    )?;
     let warm_heap = ALLOCATOR.current_usage();
 
     for burst in 1..=MEASURED_BURSTS {
         burst_and_restore(&mut session, root)?;
-        assert_eq!(
-            shape(&session)?,
+        assert_same_shape(
+            &session,
             cold,
-            "after burst {burst}: the same workspace gives the same report"
-        );
-        let grown = ALLOCATOR.current_usage().saturating_sub(warm_heap);
-        assert!(
-            grown <= MAX_GROWTH_BYTES,
-            "burst {burst}: adding and deleting {LEADING_BURST_FILES} leading files plus growing and restoring {EDITED_FILE} left {grown} more heap bytes held (from {warm_heap}): past the {MAX_GROWTH_BYTES}-byte bound, so CorpusStore, session maps or carried verdicts kept peak capacity"
+            &format!("after burst {burst}: the same workspace gives the same report"),
+        )?;
+        assert_heap_steady(
+            warm_heap,
+            &format!("burst {burst}: adding and deleting {LEADING_BURST_FILES} leading files plus growing and restoring {EDITED_FILE}"),
+            "CorpusStore, session maps or carried verdicts kept peak capacity",
         );
     }
     Ok(())
@@ -415,10 +431,10 @@ fn closing_a_saved_buffer_releases_its_analysed_buffer_copy() -> Result<()> {
     // Restore original content so the workspace returns to its exact baseline.
     fs::write(&target, &original).context("restore original")?;
     apply(&mut session, root, &[EDITED_FILE])?;
-    let grown = ALLOCATOR.current_usage().saturating_sub(warm_heap);
-    assert!(
-        grown <= MAX_GROWTH_BYTES,
-        "opening, saving, closing, and restoring a {LARGE_BUFFER_PADDING_BYTES}B buffer left {grown} more heap bytes held (from {warm_heap}): past the {MAX_GROWTH_BYTES}-byte bound"
+    assert_heap_steady(
+        warm_heap,
+        &format!("opening, saving, closing, and restoring a {LARGE_BUFFER_PADDING_BYTES}B buffer"),
+        "a closed buffer stays held",
     );
     drop(workspace);
     Ok(())

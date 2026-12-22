@@ -136,19 +136,19 @@ impl IgnoreMatcher {
         if self.has_hidden_component(path) {
             return true;
         }
-        let ancestors: Vec<_> = path.ancestors().collect();
-        ancestors
-            .into_iter()
-            .rev()
+        // The nearest directory's last rule file wins, so the walk goes
+        // upwards and stops at the first one that decides.
+        path.ancestors()
             .filter_map(|directory| self.matchers.get(directory))
-            .flatten()
-            .fold(false, |ignored, matcher| {
-                match matcher.matched_path_or_any_parents(path, is_dir) {
-                    Match::Ignore(_) => true,
-                    Match::Whitelist(_) => false,
-                    Match::None => ignored,
-                }
-            })
+            .flat_map(|matchers| matchers.iter().rev())
+            .find_map(
+                |matcher| match matcher.matched_path_or_any_parents(path, is_dir) {
+                    Match::Ignore(_) => Some(true),
+                    Match::Whitelist(_) => Some(false),
+                    Match::None => None,
+                },
+            )
+            .unwrap_or(false)
     }
 
     /// Mirrors the walker's `hidden` filter: any dot-prefixed component

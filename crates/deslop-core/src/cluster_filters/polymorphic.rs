@@ -186,14 +186,19 @@ fn body_digest_for(
 fn is_abstract_declaration(function: Node<'_>, language: &str, source: &[u8]) -> bool {
     if language.as_bytes() == b"python" {
         return python_abstract_method(function, source)
-            || function.child_by_field_name("body").is_some_and(|body| {
-                body.named_child_count() == 1
-                    && body
-                        .named_child(0)
-                        .is_some_and(|child| child.kind() == "ellipsis")
-            });
+            || function
+                .child_by_field_name("body")
+                .is_some_and(|body| sole_named_child_is(body, "ellipsis"));
     }
     false
+}
+
+/// True when `node`'s only named child is a `kind` node.
+fn sole_named_child_is(node: Node<'_>, kind: &str) -> bool {
+    node.named_child_count() == 1
+        && node
+            .named_child(0)
+            .is_some_and(|child| child.kind() == kind)
 }
 
 /// True when the Python function carries an `abstractmethod` decorator
@@ -363,10 +368,7 @@ fn is_inert_declaration_kind(kind: &str) -> bool {
 /// — a docstring. An executable expression statement disqualifies the
 /// scaffolding walk.
 fn is_docstring(node: Node<'_>) -> bool {
-    node.named_child_count() == 1
-        && node
-            .named_child(0)
-            .is_some_and(|child| child.kind() == "string")
+    sole_named_child_is(node, "string")
 }
 
 #[cfg(test)]

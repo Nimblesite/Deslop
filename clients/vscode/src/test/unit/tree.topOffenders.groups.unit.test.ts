@@ -31,10 +31,14 @@ suite("TopOffendersProvider groups", () => {
       const roots = nodes.filter((n): n is FileNode => n instanceof FileNode);
       assert.equal(roots.length, FILE_ROOT_COUNT, "every root in file mode must be a FileNode");
       const filenames = roots.map((root) => labelText(root));
-      assert.match(filenames[0] ?? "", /Beta\.cs/, "Beta's max weight 100 wins");
-      // Alpha aggregates 80+60=140 (sum) but max 80 < Beta's 100.
-      assert.match(filenames[1] ?? "", /Alpha\.cs/);
-      assert.match(filenames[THIRD_ITEM_INDEX] ?? "", /Gamma\.cs/);
+      for (const [index, pattern, reason] of [
+        [0, /Beta\.cs/, "Beta's max weight 100 wins"],
+        // Alpha aggregates 80+60=140 (sum) but max 80 < Beta's 100.
+        [1, /Alpha\.cs/, "Alpha second"],
+        [THIRD_ITEM_INDEX, /Gamma\.cs/, "Gamma third"],
+      ] as const) {
+        assert.match(filenames[index] ?? "", pattern, reason);
+      }
       // Cluster count noun reflects multiplicity.
       assert.match(filenames[0] ?? "", /1 cluster/);
       assert.match(filenames[1] ?? "", /2 clusters/);
@@ -319,9 +323,13 @@ suite("TopOffendersProvider groups", () => {
       assert.ok(srcFolder instanceof FolderNode, "folder mode roots are FolderNodes");
       assert.equal(labelText(srcFolder), "repo/src", "path compression merges repo/src");
       const [folderA, folderB] = provider.getChildren(srcFolder);
-      assert.ok(folderA && folderB, "src expands to folders a and b");
-      assert.equal(labelText(folderA), "a", "folder a (worst weight 100) sorts before b (80)");
-      assert.equal(labelText(folderB), "b");
+      assert.ok(folderA, "src expands to folder a");
+      assert.ok(folderB, "src expands to folder b");
+      assert.deepEqual(
+        [labelText(folderA), labelText(folderB)],
+        ["a", "b"],
+        "folder a (worst weight 100) sorts before b (80)",
+      );
       const [alphaFile] = provider.getChildren(folderA);
       assert.ok(alphaFile instanceof FileNode, "folder leaves are FileNodes");
       assert.match(labelText(alphaFile), /Alpha\.cs/);

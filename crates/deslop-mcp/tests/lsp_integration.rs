@@ -89,11 +89,24 @@ fn find_similar_via_mcp_delegates_to_running_lsp() -> Result<()> {
         structured.get("below_min_nodes") == Some(&Value::Bool(false)),
         "fixture snippet must be large enough to fingerprint: {response}"
     );
-    // [MCP-TOOL-FINDSIMILAR-EXISTING] Every place the snippet matches is
-    // already listed by a returned cluster, so nothing is repeated.
+    // [MCP-TOOL-FINDSIMILAR-EXISTING] #644: the clustered copies are named
+    // too, the file the snippet came from first.
+    let named: Vec<_> = array_field(&structured, EXISTING_FIELD)?
+        .iter()
+        .map(|copy| {
+            (
+                copy.pointer("/occurrence/path").and_then(Value::as_str),
+                copy.get("text_identity").and_then(Value::as_str),
+            )
+        })
+        .collect();
     ensure!(
-        array_field(&structured, EXISTING_FIELD)?.is_empty(),
-        "a clustered snippet's places are answered by the cluster alone: {response}"
+        named
+            == [
+                (Some("Alpha.cs"), Some("byte_identical")),
+                (Some("Beta.cs"), Some("different")),
+            ],
+        "every copy is named, closest text first: {named:?}"
     );
     Ok(())
 }
@@ -130,6 +143,13 @@ fn find_similar_reports_the_only_existing_copy_of_code_found_once() -> Result<()
             "exactly one existing place, outermost only: {response}"
         ));
     };
+    ensure!(
+        found.get("text_identity").is_some_and(Value::is_string),
+        "the match says how close its text is: {response}"
+    );
+    let found = found
+        .get("occurrence")
+        .ok_or_else(|| anyhow!("the match carries its place: {response}"))?;
     ensure!(
         found.get("path").and_then(Value::as_str) == Some(LEDGER),
         "the match names the ledger: {response}"

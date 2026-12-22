@@ -48,6 +48,16 @@ pub struct PairCopyOutcome {
     pub comparisons: usize,
 }
 
+impl PairCopyOutcome {
+    /// The verdict `matched` after `comparisons` set comparisons.
+    pub(crate) const fn new(matched: bool, comparisons: usize) -> Self {
+        Self {
+            matched,
+            comparisons,
+        }
+    }
+}
+
 /// A row proven to hold at least [`MIN_COPY_STRINGS`] sorted strings, making
 /// prefix extraction infallible ([CLONE-NOISE-DATA-ROWS-COPY-SPLIT]).
 #[derive(Clone, Copy)]
@@ -100,7 +110,7 @@ pub fn mostly_shared_sorted<T: Ord>(left: &[T], right: &[T]) -> bool {
 }
 
 /// Two-pointer intersection cardinality over strictly-sorted slices.
-fn sorted_intersection_count<T: Ord>(left: &[T], right: &[T]) -> usize {
+pub(crate) fn sorted_intersection_count<T: Ord>(left: &[T], right: &[T]) -> usize {
     let (mut left_idx, mut right_idx, mut shared) = (0_usize, 0_usize, 0_usize);
     while let (Some(left_item), Some(right_item)) = (left.get(left_idx), right.get(right_idx)) {
         match left_item.cmp(right_item) {
@@ -119,38 +129,24 @@ fn sorted_intersection_count<T: Ord>(left: &[T], right: &[T]) -> usize {
 /// True when every pair of sets satisfies [`mostly_shared_sorted`].
 #[must_use]
 pub fn sets_are_copies_indexed<T: Ord + Hash>(sets: &[BTreeSet<T>]) -> PairCopyOutcome {
-    let slices = btrees_to_sorted(sets);
-    let refs: Vec<&[&T]> = slices.iter().map(Vec::as_slice).collect();
-    sets_are_copies_sorted(&refs)
+    over_sorted(sets, sets_are_copies_sorted)
 }
 
 /// Sorted-slice production core for [`sets_are_copies_indexed`].
 #[must_use]
 pub fn sets_are_copies_sorted<T: Ord + Hash + Copy>(sets: &[&[T]]) -> PairCopyOutcome {
     if sets.len() < MIN_FAMILY_ROWS {
-        return PairCopyOutcome {
-            matched: true,
-            comparisons: 0,
-        };
+        return PairCopyOutcome::new(true, 0);
     }
     if sets.iter().any(|set| set.len() < MIN_COPY_STRINGS) {
-        return PairCopyOutcome {
-            matched: false,
-            comparisons: 0,
-        };
+        return PairCopyOutcome::new(false, 0);
     }
     let unique = deduplicate_slices(sets);
     if unique.len() < MIN_FAMILY_ROWS || common_core_certifies_all(&unique) {
-        return PairCopyOutcome {
-            matched: true,
-            comparisons: 0,
-        };
+        return PairCopyOutcome::new(true, 0);
     }
     if smallest_prefix_cannot_cover_all(&unique) {
-        return PairCopyOutcome {
-            matched: false,
-            comparisons: 0,
-        };
+        return PairCopyOutcome::new(false, 0);
     }
     check_all_pairs(&unique)
 }
@@ -158,9 +154,9 @@ pub fn sets_are_copies_sorted<T: Ord + Hash + Copy>(sets: &[&[T]]) -> PairCopyOu
 /// True when some pair of sets satisfies [`mostly_shared_sorted`].
 #[must_use]
 pub fn some_pair_copied_indexed<T: Ord + Hash>(sets: &[BTreeSet<T>]) -> PairCopyOutcome {
-    let slices = btrees_to_sorted(sets);
-    let refs: Vec<&[&T]> = slices.iter().map(Vec::as_slice).collect();
-    some_pair_copied_sorted(&refs, None::<&dyn Fn(usize) -> usize>)
+    over_sorted(sets, |refs| {
+        some_pair_copied_sorted(refs, None::<&dyn Fn(usize) -> usize>)
+    })
 }
 
 /// True when some pair of sets in different groups (`group_of(i) != group_of(j)`)
@@ -170,21 +166,16 @@ pub fn some_pair_copied_across_groups<T: Ord + Hash, G: Eq>(
     sets: &[&BTreeSet<T>],
     group_of: impl Fn(usize) -> G,
 ) -> PairCopyOutcome {
-    let slices: Vec<Vec<&T>> = sets
-        .iter()
-        .map(|set| set.iter().collect::<Vec<&T>>())
-        .collect();
-    let refs: Vec<&[&T]> = slices.iter().map(Vec::as_slice).collect();
-    some_pair_copied_sorted(&refs, Some(&group_of))
+    over_sorted(sets.iter().copied(), |refs| {
+        some_pair_copied_sorted(refs, Some(&group_of))
+    })
 }
 
 /// Groups member indices into edited-copy families in exact pairwise order
 /// ([CLONE-NOISE-DATA-ROWS-COPY-SPLIT]).
 #[must_use]
 pub fn edited_copy_families_indexed<T: Ord + Hash>(sets: &[BTreeSet<T>]) -> CopyFamiliesOutcome {
-    let slices = btrees_to_sorted(sets);
-    let refs: Vec<&[&T]> = slices.iter().map(Vec::as_slice).collect();
-    edited_copy_families_sorted(&refs)
+    over_sorted(sets, edited_copy_families_sorted)
 }
 
 /// Sorted-slice production core for [`edited_copy_families_indexed`].
@@ -209,17 +200,19 @@ pub fn some_pair_copied_sorted<T: Ord + Hash + Copy, G: Eq>(
 ) -> PairCopyOutcome {
     let frequencies = eligible_frequencies(sets);
     if frequencies.is_empty() {
-        return PairCopyOutcome {
-            matched: false,
-            comparisons: 0,
-        };
+        return PairCopyOutcome::new(false, 0);
     }
     builder::find_any_copied_pair(sets, &frequencies, group_of)
 }
 
-/// Converts `BTreeSet`s into contiguous sorted element vectors.
-fn btrees_to_sorted<T: Ord>(sets: &[BTreeSet<T>]) -> Vec<Vec<&T>> {
-    sets.iter().map(|set| set.iter().collect()).collect()
+/// Runs `check` on `sets` as contiguous sorted slices.
+fn over_sorted<'a, T: Ord + 'a, R>(
+    sets: impl IntoIterator<Item = &'a BTreeSet<T>>,
+    check: impl FnOnce(&[&[&'a T]]) -> R,
+) -> R {
+    let slices: Vec<Vec<&T>> = sets.into_iter().map(|set| set.iter().collect()).collect();
+    let refs: Vec<&[&T]> = slices.iter().map(Vec::as_slice).collect();
+    check(&refs)
 }
 
 /// Deduplicates slices while preserving first-seen order.
@@ -311,17 +304,11 @@ fn check_all_pairs<T: Ord>(unique: &[&[T]]) -> PairCopyOutcome {
         for &right in unique.iter().skip(index.saturating_add(1)) {
             comparisons = comparisons.saturating_add(1);
             if !mostly_shared_sorted(left, right) {
-                return PairCopyOutcome {
-                    matched: false,
-                    comparisons,
-                };
+                return PairCopyOutcome::new(false, comparisons);
             }
         }
     }
-    PairCopyOutcome {
-        matched: true,
-        comparisons,
-    }
+    PairCopyOutcome::new(true, comparisons)
 }
 
 /// Counts element frequencies across eligible (`len >= MIN_COPY_STRINGS`) sets;
@@ -388,13 +375,13 @@ pub(super) fn sorted_from_mask_6(mask: u8) -> ([u8; 6], usize) {
 fn edited_copy_families_pairwise_sorted<T: Ord>(sets: &[&[T]]) -> Vec<Vec<usize>> {
     let mut families: Vec<Vec<usize>> = Vec::new();
     for (position, &payload) in sets.iter().enumerate() {
-        let (mut joined, rest): (Vec<_>, Vec<_>) = families.into_iter().partition(|family| {
+        let (joined, rest): (Vec<_>, Vec<_>) = families.into_iter().partition(|family| {
             family
                 .iter()
                 .filter_map(|member| sets.get(*member))
                 .any(|other| mostly_shared_sorted(payload, other))
         });
-        let mut family: Vec<usize> = joined.drain(..).flatten().collect();
+        let mut family: Vec<usize> = joined.into_iter().flatten().collect();
         family.push(position);
         families = rest;
         families.push(family);

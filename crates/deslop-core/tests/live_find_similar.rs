@@ -11,6 +11,7 @@ use std::{fs, path::Path};
 
 use anyhow::{anyhow, ensure, Result};
 use deslop_core::live::{AnalysisSession, FindSimilarInput, FindSimilarRequest, FindSimilarResult};
+use deslop_core::report::PairTextIdentity;
 use deslop_test_support::find_similar_fixture::{
     COPY_OF_SETTLE, LEDGER_FILE as LEDGER, LEDGER_SOURCE,
 };
@@ -23,6 +24,8 @@ const LANGUAGE: &str = "csharp";
 const OTHER: &str = "Other.cs";
 /// A second ledger, so `Settle` is duplicated and clusters.
 const LEDGER_COPY: &str = "LedgerCopy.cs";
+/// A third ledger whose method has another name, in a file that sorts first.
+const RENAMED_COPY: &str = "ARenamedLedger.cs";
 /// Rows of the `Ledger` class in [`LEDGER_SOURCE`]. The snippet wraps
 /// `Settle` in a one-method class and the ledger is a one-method class, so
 /// the two classes are the same normalised code and the outermost match is
@@ -80,14 +83,17 @@ fn a_verbatim_copy_of_code_that_exists_once_is_found_where_it_lives() -> Result<
         ));
     };
     ensure!(
-        found.path == Path::new(LEDGER),
+        found.occurrence.path == Path::new(LEDGER),
         "found in the ledger: {found:?}"
     );
     ensure!(
-        (found.start_line, found.end_line) == LEDGER_CLASS_ROWS,
+        (found.occurrence.start_line, found.occurrence.end_line) == LEDGER_CLASS_ROWS,
         "the outermost match — the whole class, its own rows: {found:?}"
     );
-    ensure!(!found.hidden, "an ordinary source file is not hidden");
+    ensure!(
+        !found.occurrence.hidden,
+        "an ordinary source file is not hidden"
+    );
     Ok(())
 }
 
@@ -118,29 +124,67 @@ fn an_existing_copy_in_a_report_hidden_file_says_so() -> Result<()> {
         ));
     };
     ensure!(
-        found.hidden,
+        found.occurrence.hidden,
         "a `generated` path is report-hidden, and the match says so: {found:?}"
     );
     Ok(())
 }
 
+/// #644 — code that already exists twice clusters, and every copy is still
+/// named, the closest text first, each with how close it is. The renamed
+/// copy sorts last although its file name sorts first.
 #[test]
-fn a_snippet_of_clustered_code_is_answered_by_its_cluster_alone() -> Result<()> {
+fn every_existing_copy_of_clustered_code_is_named_closest_first() -> Result<()> {
     let tmp = tempfile::tempdir()?;
-    fs::write(tmp.path().join(LEDGER), LEDGER_SOURCE)?;
-    fs::write(tmp.path().join(LEDGER_COPY), LEDGER_SOURCE)?;
+    let class = ledger_class();
+    for (file, source) in [
+        (RENAMED_COPY, class.replace("Settle", "Reconcile")),
+        (LEDGER, class.clone()),
+        (
+            LEDGER_COPY,
+            class
+                .split_inclusive('\n')
+                .flat_map(|line| ["    ", line])
+                .collect(),
+        ),
+    ] {
+        fs::write(tmp.path().join(file), source)?;
+    }
     let session = live_session(tmp.path())?;
-    let answer = ask(&session, COPY_OF_SETTLE)?;
-    ensure!(
-        !answer.clusters.is_empty(),
-        "the two ledgers cluster, and the cluster answers"
-    );
-    ensure!(
-        answer.existing.is_empty(),
-        "a place a returned cluster lists is not repeated in `existing`: {:?}",
-        answer.existing
-    );
+    for snippet in [class.clone(), format!("// Draft.\n\n{class}\n// End.\n")] {
+        let answer = ask(&session, &snippet)?;
+        ensure!(!answer.clusters.is_empty(), "the three ledgers cluster");
+        let found: Vec<_> = answer
+            .existing
+            .iter()
+            .map(|copy| (copy.occurrence.path.as_path(), copy.text_identity))
+            .collect();
+        ensure!(
+            found
+                == [
+                    (Path::new(LEDGER), PairTextIdentity::ByteIdentical),
+                    (Path::new(LEDGER_COPY), PairTextIdentity::IndentationOnly),
+                    (Path::new(RENAMED_COPY), PairTextIdentity::Different),
+                ],
+            "every copy, closest text first, whatever comments surround the snippet: {found:?}"
+        );
+    }
     Ok(())
+}
+
+/// The ledger's class alone, from its first row to its last.
+fn ledger_class() -> String {
+    let rows: Vec<&str> = (1..)
+        .zip(LEDGER_SOURCE.lines())
+        .filter(|(row, _)| (LEDGER_CLASS_ROWS.0..=LEDGER_CLASS_ROWS.1).contains(row))
+        .map(|(_, text)| text)
+        .collect();
+    let indent = rows
+        .first()
+        .map_or(0, |row| row.len().saturating_sub(row.trim_start().len()));
+    rows.iter()
+        .flat_map(|row| [row.get(indent..).unwrap_or_default(), "\n"])
+        .collect()
 }
 
 /// A two-file Rust scaffold duplicated whole — the shape of #264's

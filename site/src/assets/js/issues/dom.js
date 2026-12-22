@@ -27,9 +27,13 @@ function readableLabelInk(color) {
   return 1.05 / (luminance + 0.05) > (luminance + 0.05) / 0.05 ? "#fff" : "#000";
 }
 
+export function normalizeHexColor(raw) {
+  return raw.startsWith("#") ? raw : `#${raw}`;
+}
+
 export function labelChip(label) {
   const chip = element("span", { className: "label-chip", text: label.name });
-  const color = label.color.startsWith("#") ? label.color : `#${label.color}`;
+  const color = normalizeHexColor(label.color);
   chip.style.setProperty("--label-color", color);
   chip.style.setProperty("--label-ink", readableLabelInk(color));
   if (label.description) chip.title = label.description;

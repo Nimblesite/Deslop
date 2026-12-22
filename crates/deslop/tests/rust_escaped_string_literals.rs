@@ -20,9 +20,9 @@ use serde_json::Value;
 use deslop_core::report::PairEndpoint;
 
 use crate::common::{
-    cluster_kind, cluster_spanning, cluster_touches, clusters, field, occurrences, run_report,
-    seeded_fixture_root, signals::compare_endpoints, IDENTICAL_KIND, LOOSELY_SIMILAR_KIND,
-    NEARLY_IDENTICAL_KIND,
+    cluster_kind, cluster_spanning, cluster_touches, clusters, field, occurrence_paths,
+    occurrences, run_report, seeded_fixture_root, signals::compare_endpoints, IDENTICAL_KIND,
+    LOOSELY_SIMILAR_KIND, NEARLY_IDENTICAL_KIND,
 };
 
 const FIXTURE: &str = "rust-escaped-string-literals";
@@ -79,15 +79,7 @@ const FLATTENED_ENUM_RUNS: [TokenRun; 3] = [
 
 /// Every cluster the report holds, named by its files, for failure messages.
 fn cluster_files(report: &Value) -> Vec<Vec<String>> {
-    clusters(report)
-        .iter()
-        .map(|cluster| {
-            occurrences(cluster)
-                .iter()
-                .filter_map(|occurrence| field(occurrence, "path").as_str().map(str::to_owned))
-                .collect()
-        })
-        .collect()
+    clusters(report).iter().map(occurrence_paths).collect()
 }
 
 /// Asserts no cluster pairs any of the unrelated strings with anything.

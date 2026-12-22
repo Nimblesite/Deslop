@@ -19,26 +19,20 @@ use std::fs;
 
 use anyhow::{Context, Result};
 use deslop_test_support::{
-    corpus::{array, file_stem, prose_field, repo_root},
-    corpus_score::clone_type::CloneType,
+    corpus::{
+        array, file_stem, prose_field, repo_root, JUDGING_QUEUE, NAME, QUEUED_REPOSITORIES,
+        REGISTER_DIR,
+    },
+    corpus_score::{clone_type::CloneType, CLEARLY_IN, CLEARLY_OUT},
     read_json,
 };
 use serde_json::Value;
 
-/// Where the judged registers live, one per target repository.
-const REGISTER_DIR: &str = "corpus/register";
-/// [CORPUS-REGISTER-QUEUE] Repositories waiting on a judging pass. A register
-/// with no CLEARLY IN yet must still be listed here.
-const JUDGING_QUEUE: &str = "corpus/judging-queue.json";
-const QUEUED_REPOSITORIES: &str = "repositories";
-const NAME: &str = "name";
 /// [CORPUS-SCORE-OUTCOMES] The judged pair record shares that directory but is
 /// not a register. Naming it here keeps the directory scan from reading a
 /// record of the engine's answers as ground truth.
 const OUTCOMES_STEM: &str = "outcomes";
-/// The two judged verdicts, and the recorded-but-asserting-nothing third.
-const CLEARLY_IN: &str = "clearly_in";
-const CLEARLY_OUT: &str = "clearly_out";
+/// The recorded-but-asserting-nothing third verdict.
 const NOT_CLEAR: &str = "not_clear";
 /// Prose that must stand in for an empty `clearly_out` list, so nobody reads
 /// emptiness as evidence that precision is good.
@@ -298,17 +292,21 @@ fn recorded_pairs(record: &Value) -> Vec<(String, String, Vec<String>, &Value)> 
     array(record, PAIRS)
         .iter()
         .map(|pair| {
-            let occurrences = array(pair, OCCURRENCES)
-                .iter()
-                .map(|range| range.as_str().unwrap_or_default().to_owned())
-                .collect();
             (
                 prose_field(pair, REPO),
                 prose_field(pair, VERDICT),
-                occurrences,
+                occurrence_ranges(pair),
                 pair,
             )
         })
+        .collect()
+}
+
+/// The `occurrences` ranges an entry carries, as owned strings.
+fn occurrence_ranges(entry: &Value) -> Vec<String> {
+    array(entry, OCCURRENCES)
+        .iter()
+        .map(|range| range.as_str().unwrap_or_default().to_owned())
         .collect()
 }
 
@@ -317,14 +315,23 @@ fn judged_pairs(register: &Value, verdict: &str) -> Vec<Vec<String>> {
     array(register, verdict)
         .iter()
         .map(|entry| {
-            let mut ranges: Vec<String> = array(entry, OCCURRENCES)
-                .iter()
-                .map(|range| range.as_str().unwrap_or_default().to_owned())
-                .collect();
+            let mut ranges = occurrence_ranges(entry);
             ranges.sort();
             ranges
         })
         .collect()
+}
+
+/// An object's keys, sorted, so an exact-fields assertion is order-independent.
+fn sorted_fields(object: &Value) -> Vec<&str> {
+    let mut fields: Vec<&str> = object
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(key, _)| key.as_str())
+        .collect();
+    fields.sort_unstable();
+    fields
 }
 
 #[test]
@@ -356,28 +363,16 @@ fn every_recorded_pair_is_a_pair_its_register_judges() -> Result<()> {
 #[test]
 fn the_record_holds_one_outcome_per_pair_in_one_stable_order_and_nothing_else() -> Result<()> {
     let record = record()?;
-    let mut fields: Vec<&str> = record
-        .as_object()
-        .into_iter()
-        .flatten()
-        .map(|(key, _)| key.as_str())
-        .collect();
-    fields.sort_unstable();
     assert_eq!(
-        fields, RECORD_FIELDS,
+        sorted_fields(&record),
+        RECORD_FIELDS,
         "{OUTCOMES} holds its spec and its pairs, nothing else"
     );
     let pairs = recorded_pairs(&record);
     for (repo, verdict, occurrences, pair) in &pairs {
-        let mut fields: Vec<&str> = pair
-            .as_object()
-            .into_iter()
-            .flatten()
-            .map(|(key, _)| key.as_str())
-            .collect();
-        fields.sort_unstable();
         assert_eq!(
-            fields, PAIR_FIELDS,
+            sorted_fields(pair),
+            PAIR_FIELDS,
             "`{repo}` {verdict} {occurrences:?} must carry exactly its identity and its outcome — \
              an allowance, a count or a percentage beside them would tolerate defects nobody named"
         );

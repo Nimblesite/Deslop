@@ -53,8 +53,11 @@ pub struct Client {
 /// State shared by every clone of a [`Client`].
 #[derive(Debug)]
 struct ClientInner {
-    /// Bounded queue of frames waiting to be written to the editor.
-    outbox: mpsc::Sender<Outbound>,
+    /// Bounded queue of boxed frames waiting to be written to the editor.
+    /// Boxing keeps Tokio's 32-slot channel blocks to pointer size instead of
+    /// retaining ~7 KiB of idle `Message` slots per burst
+    /// ([LIVE-SCHEDULER-HEAP-STEADY]).
+    outbox: mpsc::Sender<Box<Outbound>>,
     /// Requests this server sent that the editor has not answered yet.
     replies: PendingReplies,
     /// Lifecycle phase, shared with the session that advances it.
@@ -63,7 +66,7 @@ struct ClientInner {
 
 impl Client {
     /// A client writing to a fresh outbox; returns the outbox's reading end.
-    pub(crate) fn open(phase: Arc<PhaseCell>) -> (Self, mpsc::Receiver<Outbound>) {
+    pub(crate) fn open(phase: Arc<PhaseCell>) -> (Self, mpsc::Receiver<Box<Outbound>>) {
         let (outbox, frames) = mpsc::channel(OUTBOX_CAPACITY);
         let inner = ClientInner {
             outbox,
@@ -90,7 +93,7 @@ impl Client {
 
     /// Queues one outbound frame along with any lifecycle transition it carries.
     pub(crate) async fn send_outbound(&self, outbound: Outbound) -> bool {
-        let queued = self.inner.outbox.send(outbound).await.is_ok();
+        let queued = self.inner.outbox.send(Box::new(outbound)).await.is_ok();
         if !queued {
             tracing::debug!("editor connection closed; outbound frame dropped");
         }

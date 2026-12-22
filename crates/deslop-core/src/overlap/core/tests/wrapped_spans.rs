@@ -14,8 +14,8 @@ use std::collections::HashMap;
 
 use super::{find_kind, parse_python};
 use crate::{
-    ast::NormalizedNode,
-    content::{measure_aligned_core, tree_index_of, PairScope},
+    ast::{tree_index_of, NormalizedNode},
+    content::{measure_aligned_core, PairScope},
     fingerprint::{collect_fingerprints, Fingerprint},
     overlap::{judge_core, OverlapMeasurer},
     registry_fixtures::python_pair_ids,

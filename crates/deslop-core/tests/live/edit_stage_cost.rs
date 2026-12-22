@@ -12,8 +12,8 @@ use crate::common::{
     copy_fixture,
     live_edits::{
         assert_clustered_files, comparable, copies_workspace, inventory_source, lone_file_cost,
-        observed_with, parse_u64_field, save_edit, save_round, stage_input, COPY_FILES,
-        EDITED_FILE, EDIT_ROUNDS,
+        observed_with, parse_u64_field, save_edit, save_round, stage_input, touches_every_file,
+        COPY_FILES, EDITED_FILE, EDIT_ROUNDS,
     },
     live_session, live_session_at, CapturedEvents,
 };
@@ -153,6 +153,19 @@ fn shared_bucket_edited_source(round: u8) -> String {
     )
 }
 
+/// The file the shared bucket's star centres on.
+const STAR_CENTER: &str = "A_StarCenter.cs";
+
+/// A workspace holding only the shared bucket's star centre.
+fn star_center_workspace() -> Result<tempfile::TempDir> {
+    let workspace = tempfile::tempdir().context("tempdir")?;
+    fs::write(
+        workspace.path().join(STAR_CENTER),
+        format!("namespace Root\n{{\n    public class AStarCenter\n    {{\n{SHARED_BUCKET_METHOD}    }}\n}}\n"),
+    )?;
+    Ok(workspace)
+}
+
 /// #616: editing a file that shares a structural/LSH bucket with many untouched
 /// siblings (where an untouched file stays the star centre) must not unsettle
 /// those siblings' independent rescue pairs, copy-recovery families, or folds,
@@ -167,14 +180,9 @@ fn editing_a_file_in_a_shared_bucket_does_not_unsettle_untouched_siblings() -> R
         "F_Sibling.cs",
         "G_Sibling.cs",
     ];
-    const STAR_CENTER: &str = "A_StarCenter.cs";
     const TAIL_FILE: &str = "Z_Edited.cs";
-    let workspace = tempfile::tempdir().context("tempdir")?;
+    let workspace = star_center_workspace()?;
     let root = workspace.path();
-    fs::write(
-        root.join(STAR_CENTER),
-        format!("namespace Root\n{{\n    public class AStarCenter\n    {{\n{SHARED_BUCKET_METHOD}    }}\n}}\n"),
-    )?;
     for (idx, name) in SIBLINGS.iter().enumerate() {
         let stem = name.trim_end_matches(".cs");
         let drift = usize::from(idx >= 3);
@@ -193,13 +201,7 @@ fn editing_a_file_in_a_shared_bucket_does_not_unsettle_untouched_siblings() -> R
     };
     let (mut session, cold) = observed_with(|| live_session(root), read_all)?;
     let has_independent = session.report().clusters.iter().any(|cluster| {
-        cluster.occurrences.len() == SIBLINGS.len()
-            && SIBLINGS.iter().all(|name| {
-                cluster
-                    .occurrences
-                    .iter()
-                    .any(|occ| occ.path.ends_with(name))
-            })
+        cluster.occurrences.len() == SIBLINGS.len() && touches_every_file(cluster, &SIBLINGS)
     });
     assert!(
         has_independent,
@@ -209,12 +211,8 @@ fn editing_a_file_in_a_shared_bucket_does_not_unsettle_untouched_siblings() -> R
     // Baseline workspace: the exact same 8 files WITHOUT the untouched siblings'
     // IndependentLogic method. Editing Z_Edited.cs must do zero extra work for
     // IndependentLogic even though B..G share a dirty bucket with Z_Edited.cs.
-    let base_ws = tempfile::tempdir().context("base tempdir")?;
+    let base_ws = star_center_workspace()?;
     let base_root = base_ws.path();
-    fs::write(
-        base_root.join(STAR_CENTER),
-        format!("namespace Root\n{{\n    public class AStarCenter\n    {{\n{SHARED_BUCKET_METHOD}    }}\n}}\n"),
-    )?;
     for name in SIBLINGS {
         let stem = name.trim_end_matches(".cs");
         fs::write(

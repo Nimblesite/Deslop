@@ -13,6 +13,7 @@ use std::path::PathBuf;
 
 use anyhow::Context as _;
 use assert_cmd::Command;
+use deslop_test_support::corpus::{string_field, u64_field};
 use serde_json::Value;
 
 use super::{clusters, field, fixture, load_json, occurrence_path_set, occurrences, Result};
@@ -46,10 +47,11 @@ pub(crate) const ADDED_SPANS: &[(&str, u64, u64)] = &[
     ("src/fresh_b.rs", 1, 12),
 ];
 
-/// Total added lines inside the scan root: 14 in `caller.rs` plus 12 in
+/// Added code lines inside the scan root: 13 in `caller.rs`, whose first
+/// added line is blank ([METRICS-CODE-LINES]), plus 12 in
 /// each fresh file. The 2 added lines of `docs/notes.md` must never be
 /// counted ([METRICS-DIFF-SCOPE]).
-pub(crate) const ADDED_LOC: u64 = 38;
+pub(crate) const ADDED_LOC: u64 = 37;
 
 /// Builds `deslop repo --output <out> --no-incremental <extra...>` with
 /// the fixture root as the working directory, so diff paths resolve the
@@ -147,19 +149,8 @@ pub(crate) fn rederive_duplicated_added(report: &Value) -> Result<u64> {
             continue;
         }
         for occ in visible {
-            let path = occ
-                .get("path")
-                .and_then(Value::as_str)
-                .context("occurrence path")?;
-            let start = occ
-                .get("start_line")
-                .and_then(Value::as_u64)
-                .context("start_line")?;
-            let end = occ
-                .get("end_line")
-                .and_then(Value::as_u64)
-                .context("end_line")?;
-            for line in start..=end {
+            let path = string_field(occ, "path")?;
+            for line in u64_field(occ, "start_line")?..=u64_field(occ, "end_line")? {
                 if in_added_span(path, line) {
                     let _ = per_file.entry(path).or_default().insert(line);
                 }

@@ -13,6 +13,7 @@ import {
   checkMonotonicUpgrade,
   checkRatchet,
   isPending,
+  kaniArgs,
   loadMergeBaseRatchet,
   parseLeanStatementHashes,
   parsePeakRssMb,
@@ -86,16 +87,26 @@ test("[LIVE-DELTA-HISTORY] removing the memory proof module fails both pinned ob
   }
 });
 
+function appendText(filePath, suffix) {
+  writeFileSync(filePath, `${readFileSync(filePath, "utf8")}${suffix}`);
+}
+
+function assertFailuresContain(failures, fragments) {
+  for (const fragment of fragments) {
+    assert.ok(failures.some((msg) => msg.includes(fragment)), `expected failure matching ${fragment}`);
+  }
+}
+
 test("[FORMAL-VERIFICATION-RATCHET] rejects sorry in Lean proof and missing Kani harness", () => {
   const dir = stageCopy();
   try {
-    const leanPath = join(dir, "proofs/RecoveryIndex.lean");
-    writeFileSync(leanPath, `${readFileSync(leanPath, "utf8")}\ntheorem bad : True := by sorry\n`);
+    appendText(join(dir, "proofs/RecoveryIndex.lean"), "\ntheorem bad : True := by sorry\n");
     const kaniPath = join(dir, "crates/deslop-index/src/shard_order.rs");
     writeFileSync(kaniPath, readFileSync(kaniPath, "utf8").replace("map_chunks_preserves_order", "renamed_away"));
-    const result = checkRatchet(dir, { checkMergeBase: false });
-    assert.ok(result.failures.some((msg) => msg.includes("sorry/admit")));
-    assert.ok(result.failures.some((msg) => msg.includes("map_chunks_preserves_order")));
+    assertFailuresContain(checkRatchet(dir, { checkMergeBase: false }).failures, [
+      "sorry/admit",
+      "map_chunks_preserves_order",
+    ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -116,25 +127,23 @@ test("[FORMAL-VERIFICATION-RATCHET] rejects sorryAx, custom axiom, or statement 
     ["propext", "Classical.choice", "Quot.sound"],
     { good: "0".repeat(64), gutted: hashes.gutted },
   );
-  assert.ok(failures.some((msg) => msg.includes("sorryAx")));
-  assert.ok(failures.some((msg) => msg.includes("statement hash changed")));
+  assertFailuresContain(failures, ["sorryAx", "statement hash changed"]);
 });
 
 test("[FORMAL-VERIFICATION-RATCHET] rejects drifted Lean pin, Makefile Kani pin, unpinned elan pipe, or Kani file hash drift", () => {
   const dir = stageCopy();
   try {
     writeFileSync(join(dir, "proofs/lean-toolchain"), "leanprover/lean4:v4.0.0\n");
-    const ciPath = join(dir, ".github/workflows/ci.yml");
-    writeFileSync(ciPath, `${readFileSync(ciPath, "utf8")}\ncurl https://example/elan-init.sh | sh\n`);
+    appendText(join(dir, ".github/workflows/ci.yml"), "\ncurl https://example/elan-init.sh | sh\n");
     const mkPath = join(dir, "Makefile");
     writeFileSync(mkPath, readFileSync(mkPath, "utf8").replace(/kani-verifier --version [0-9.]+/g, "kani-verifier"));
-    const kaniPath = join(dir, "crates/deslop-index/src/shard_order.rs");
-    writeFileSync(kaniPath, `${readFileSync(kaniPath, "utf8")}\n// tampered harness file\n`);
-    const result = checkRatchet(dir, { checkMergeBase: false });
-    assert.ok(result.failures.some((msg) => msg.includes("lean-toolchain")));
-    assert.ok(result.failures.some((msg) => msg.includes("elan-init.sh")));
-    assert.ok(result.failures.some((msg) => msg.includes("Makefile missing Kani pin")));
-    assert.ok(result.failures.some((msg) => msg.includes("kani_file_hashes")));
+    appendText(join(dir, "crates/deslop-index/src/shard_order.rs"), "\n// tampered harness file\n");
+    assertFailuresContain(checkRatchet(dir, { checkMergeBase: false }).failures, [
+      "lean-toolchain",
+      "elan-init.sh",
+      "Makefile missing Kani pin",
+      "kani_file_hashes",
+    ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -184,9 +193,10 @@ test("[FORMAL-VERIFICATION-RATCHET] rejects string kani entries and runner budge
     data.kani_harnesses[1].max_rss_mb = 7000;
     data.kani_harnesses[2].max_rss_mb = 7000;
     writeFileSync(jsonPath, JSON.stringify(data, null, 2));
-    const result = checkRatchet(dir, { checkMergeBase: false });
-    assert.ok(result.failures.some((msg) => msg.includes("Invalid kani_harnesses entry")));
-    assert.ok(result.failures.some((msg) => msg.includes("runner budget")));
+    assertFailuresContain(checkRatchet(dir, { checkMergeBase: false }).failures, [
+      "Invalid kani_harnesses entry",
+      "runner budget",
+    ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -211,15 +221,16 @@ test("[FORMAL-VERIFICATION-RATCHET] monotonic merge-base check rejects drops, wi
     min_kani_harnesses: 8,
     kani_harnesses: [{ name: "h1", domain: "d1", domain_bound: 32, max_rss_mb: 1024 }],
   };
-  const failures = checkMonotonicUpgrade(base, regressed);
-  assert.ok(failures.some((msg) => msg.includes("min_lean_theorems")));
-  assert.ok(failures.some((msg) => msg.includes("Lean theorem removed")));
-  assert.ok(failures.some((msg) => msg.includes("statement hash changed vs merge-base")));
-  assert.ok(failures.some((msg) => msg.includes("allowed_lean_axioms widened")));
-  assert.ok(failures.some((msg) => msg.includes("Lean pin regressed")));
-  assert.ok(failures.some((msg) => msg.includes("Kani pin regressed")));
-  assert.ok(failures.some((msg) => msg.includes("max_rss_mb")));
-  assert.ok(failures.some((msg) => msg.includes("domain_bound shrank")));
+  assertFailuresContain(checkMonotonicUpgrade(base, regressed), [
+    "min_lean_theorems",
+    "Lean theorem removed",
+    "statement hash changed vs merge-base",
+    "allowed_lean_axioms widened",
+    "Lean pin regressed",
+    "Kani pin regressed",
+    "max_rss_mb",
+    "domain_bound shrank",
+  ]);
 });
 
 test("[FORMAL-VERIFICATION-RATCHET] parses macOS/Linux peak RSS and rejects null/over-cap RSS", () => {
@@ -240,6 +251,13 @@ test("[FORMAL-VERIFICATION-RATCHET] parses macOS/Linux peak RSS and rejects null
   assert.ok(checkHarnessRss(entry, null)?.includes("failed to parse peak RSS"));
   assert.ok(checkHarnessRss(entry, 600)?.includes("exceeded cap"));
   assert.equal(checkHarnessRss(entry, 512), null);
+});
+
+test("[LIVE-SCHEDULER-HEAP-PROVED] every Kani harness runs with the memory-leak check, handed to CBMC", () => {
+  const args = kaniArgs("-l", "some_harness");
+  assert.deepEqual(args.slice(0, 3), ["-l", "cargo", "kani"]);
+  assert.equal(args[args.indexOf("--harness") + 1], "some_harness");
+  assert.deepEqual(args.slice(-4), ["-Z", "unstable-options", "--cbmc-args", "--memory-leak-check"]);
 });
 
 test("[FORMAL-VERIFICATION-RATCHET] a verified harness never returns to pending, and a pending one must link its issue", () => {

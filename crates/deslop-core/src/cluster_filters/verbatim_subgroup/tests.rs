@@ -122,16 +122,14 @@ impl Corpus {
 // with one stranger must not leave with it.
 #[test]
 fn a_suppressed_component_holding_a_copy_is_reduced_to_the_copy() -> Result<(), crate::CoreError> {
-    let corpus = Corpus::new(&[RETRY_DEFAULTS, RETRY_DEFAULTS, THEME_TOKENS]);
-    assert_eq!(
-        corpus.split_lists()?,
-        vec![vec![0, 1]],
+    assert_split(
+        &[RETRY_DEFAULTS, RETRY_DEFAULTS, THEME_TOKENS],
+        &[vec![0, 1]],
         "members 0 and 1 are byte-identical constant tables; member 2 shares \
          only the shape normalisation leaves behind. The copy survives the \
          suppression its cluster-mate earned, and the stranger does not ride \
          out with it",
-    );
-    Ok(())
+    )
 }
 
 // Two distinct copies inside one suppressed component are two distinct
@@ -139,20 +137,28 @@ fn a_suppressed_component_holding_a_copy_is_reduced_to_the_copy() -> Result<(), 
 #[test]
 fn every_verbatim_family_in_a_suppressed_component_survives_separately(
 ) -> Result<(), crate::CoreError> {
-    let corpus = Corpus::new(&[
-        RETRY_DEFAULTS,
-        THEME_TOKENS,
-        RETRY_DEFAULTS,
-        THEME_TOKENS,
-        GRID_METRICS,
-    ]);
-    assert_eq!(
-        corpus.split_lists()?,
-        vec![vec![0, 2], vec![1, 3]],
+    assert_split(
+        &[
+            RETRY_DEFAULTS,
+            THEME_TOKENS,
+            RETRY_DEFAULTS,
+            THEME_TOKENS,
+            GRID_METRICS,
+        ],
+        &[vec![0, 2], vec![1, 3]],
         "both copies are real duplication and are reported apart; the \
          table that was copied nowhere (member 4) is dropped. Families \
-         come out in first-member order so the pass is deterministic"
-    );
+         come out in first-member order so the pass is deterministic",
+    )
+}
+
+/// Asserts how `sources` are split into published member lists, and why.
+fn assert_split(
+    sources: &[&str],
+    expected: &[Vec<usize>],
+    why: &str,
+) -> Result<(), crate::CoreError> {
+    assert_eq!(Corpus::new(sources).split_lists()?, expected, "{why}");
     Ok(())
 }
 
@@ -160,43 +166,37 @@ fn every_verbatim_family_in_a_suppressed_component_survives_separately(
 // suppress is left exactly as it was, copy or no copy.
 #[test]
 fn a_component_the_filters_do_not_suppress_keeps_every_member() -> Result<(), crate::CoreError> {
-    let corpus = Corpus::new(&[SETTLE, SETTLE, RECONCILE]);
-    assert_eq!(
-        corpus.split_lists()?,
-        vec![vec![0, 1, 2]],
+    assert_split(
+        &[SETTLE, SETTLE, RECONCILE],
+        &[vec![0, 1, 2]],
         "two byte-identical function bodies plus a consistent rename of them \
          is a three-way clone, not a noise family with a copy inside it — \
-         splitting it would erase the rename half"
-    );
-    Ok(())
+         splitting it would erase the rename half",
+    )
 }
 
 // A component with nothing to protect is not re-parsed and not changed.
 #[test]
 fn a_suppressed_component_with_no_copy_in_it_is_left_to_be_suppressed(
 ) -> Result<(), crate::CoreError> {
-    let corpus = Corpus::new(&[RETRY_DEFAULTS, THEME_TOKENS, GRID_METRICS]);
-    assert_eq!(
-        corpus.split_lists()?,
-        vec![vec![0, 1, 2]],
+    assert_split(
+        &[RETRY_DEFAULTS, THEME_TOKENS, GRID_METRICS],
+        &[vec![0, 1, 2]],
         "three unrelated tables hold no copy between them, so this pass has \
          nothing to rescue and must hand the component on untouched for the \
-         report to hide"
-    );
-    Ok(())
+         report to hide",
+    )
 }
 
 // A component that is *entirely* one copy is already the family.
 #[test]
 fn a_fully_verbatim_component_is_handed_on_unchanged() -> Result<(), crate::CoreError> {
-    let corpus = Corpus::new(&[RETRY_DEFAULTS, RETRY_DEFAULTS, RETRY_DEFAULTS]);
-    assert_eq!(
-        corpus.split_lists()?,
-        vec![vec![0, 1, 2]],
+    assert_split(
+        &[RETRY_DEFAULTS, RETRY_DEFAULTS, RETRY_DEFAULTS],
+        &[vec![0, 1, 2]],
         "three copies of one table are one three-way duplicate; there is no \
-         stranger to partition off"
-    );
-    Ok(())
+         stranger to partition off",
+    )
 }
 
 // Discovery edges follow their endpoints, so the same-file overlap

@@ -31,7 +31,7 @@ mod cache_blob_integrity;
 mod cache_key_lossy_utf8_collision;
 #[path = "cache_retention.rs"]
 mod cache_retention;
-#[path = "cli.rs"]
+#[path = "cli/mod.rs"]
 mod cli;
 #[path = "clone_extent_recovery.rs"]
 mod clone_extent_recovery;
@@ -183,6 +183,8 @@ mod lsh_only_nearmiss_recall;
 mod metric_excludes_hidden_clusters;
 #[path = "metric_language_agnostic.rs"]
 mod metric_language_agnostic;
+#[path = "metrics_code_lines.rs"]
+mod metrics_code_lines;
 #[path = "metrics_folder_rollup.rs"]
 mod metrics_folder_rollup;
 #[path = "metrics_mechanical_proof.rs"]
@@ -212,6 +214,8 @@ mod python_dict_assert_reach;
 mod python_dict_assert_rhs_logic;
 #[path = "python_dict_false_positive.rs"]
 mod python_dict_false_positive;
+#[path = "python_fixture_classes.rs"]
+mod python_fixture_classes;
 #[path = "python_generated_template_false_positive.rs"]
 mod python_generated_template_false_positive;
 #[path = "python_inherited_contract_boundary.rs"]

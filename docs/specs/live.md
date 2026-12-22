@@ -297,11 +297,23 @@ A live session that is edited and then put back holds the same heap it held befo
 
 A saved edit's pass may allocate a working set beside the session's resident data, but that working set scales with what the session holds, never with corpus size times worker count. The `memory_live` target's `one_edit_pass_borrows_heap_in_proportion_to_the_session` warms a session of near-duplicate classes and holds one edit's peak heap to `MAX_PASS_PEAK_PERCENT` of the heap at rest. The per-worker gate memos were the case this rule names ([FUSED-CONTENT-GATE-MEMO-SPARSE]).
 
+### [LIVE-SCHEDULER-HEAP-LOOKUP-PEAK] One snippet lookup borrows heap in proportion to the snippet
+
+The parts of a snippet nest: a long sum holds a shorter sum, which holds a shorter one again. A lookup compares every part with the workspace ([MCP-TOOL-FINDSIMILAR-EXISTING]), so it reads each part's text from the one snippet and copies none of them; copies would grow with the square of the snippet. The `memory_live` target's `a_nested_snippet_lookup_borrows_heap_in_proportion_to_the_snippet` doubles a nested snippet and holds the borrowed heap to `MAX_DOUBLED_PERCENT` of the shorter one's.
+
 ### [LIVE-SCHEDULER-HEAP-RETURN] Freed pass memory returns to the OS
 
 Every live pass frees its working set when it ends. `deslop-lsp` runs on the system allocator ([DECISION-ALLOCATOR]). On macOS Darwin's default `xzone` allocator otherwise retains freed `MALLOC_SMALL` and `MALLOC_LARGE` segments as dirty pages charged to the process's physical footprint until system memory pressure — stranding 88–150 MiB on medium Rust repos and 285–600+ MiB on Flutter Dart repos even when live heap drops near zero. On macOS stdio startup, `deslop-lsp` therefore opts in to `MallocSpaceEfficient=1` (via in-place `exec` before the runtime starts, unless the caller already set `MallocSpaceEfficient`), enabling aggressive `madvise` reclamation of empty segments while keeping the system allocator and preserving PID, PPID, and stdio descriptors. Both live heap and OS physical footprint must return near baseline after repeated saves and corpus withdrawal. Pinned by `crates/deslop-lsp/tests/live/footprint_return.rs` and `scripts/reports/lsp_heap_return.py`; `scripts/reports/lsp_footprint.py` records steady-state runs in `docs/reports/lsp-footprint.md`.
 
-**Current headroom (not a leak, still optimisable).** The steady-state footprint is flat, not leaking. It still uses more memory than it strictly needs, because `CorpusStore` keeps 1 KiB per fingerprint of `[u64; 128]` MinHash signatures, plus incremental pair-reuse state, in RAM for fast edits. Shrinking the signatures (e.g. to `u32`) and trimming idle pair-reuse caches are tracked as future performance work in [performance.md](../plans/performance.md#memory).
+**Current headroom (not a leak, still optimisable).** The steady-state footprint is flat. Signatures are stored as two-byte slot codes ([LSH-SIGNATURE-SLOT-CODES]); what remains is mostly that pool plus incremental pair-reuse state, kept in RAM for fast edits and tracked in [performance.md](../plans/performance.md#memory).
+
+### [LIVE-SCHEDULER-HEAP-PROVED] Freedom from leaks is proved where the prover reaches, measured elsewhere
+
+Three checks cover leaks, each where the others cannot see:
+
+- **Proved.** Every Kani harness runs with CBMC's `--memory-leak-check`, so a harness also proves that each block it allocates is freed. The segment harnesses in `signature_segment/proofs.rs` cover building, removing and sweeping, on fixed inputs of at most two signatures. They do not cover `splice`, which needs more memory than a CI runner has, nor the language server as a whole.
+- **Counted.** `scripts/reports/lsp_footprint.py` runs macOS `leaks` on a live server and fails on any leaked block of up to 32 KiB. Larger blocks are not counted, because `leaks` reports live hash tables of that size as leaked.
+- **Watched.** A larger leak shows as growth in live malloc bytes across edits, in the same script and in the `memory_live` tests.
 
 ### [LIVE-SCHEDULER-MEMORY-CEILING] A session over its memory ceiling sheds reuse state
 

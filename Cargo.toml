@@ -19,14 +19,14 @@ repository = "https://github.com/Nimblesite/Deslop"
 
 [workspace.dependencies]
 deslop-index = { path = "crates/deslop-index" }
-anyhow = "=1.0.104"
-thiserror = "=2.0.20"
-clap = { version = "=4.6.7", features = ["derive"] }
-tracing = "=0.1.44"
-tracing-subscriber = { version = "=0.3.23", features = ["env-filter"] }
-serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = "=1.0.151"
-toml = "=1.1.6"
+anyhow = "=1.0.105"
+thiserror = "=2.0.21"
+clap = { version = "=4.6.10", features = ["derive"] }
+tracing = "=0.1.45"
+tracing-subscriber = { version = "=0.3.24", features = ["env-filter"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+toml = "=1.2.3"
 assert_cmd = "=2.2.2"
 predicates = "=3.1.4"
 tempfile = "=3.27.0"
@@ -46,16 +46,16 @@ tree-sitter-c = "=0.24.2"
 # [LANG-CAND-OSPREY] Both native grammars share one immutable upstream delivery.
 tree-sitter-osprey = { git = "https://github.com/Nimblesite/osprey", rev = "131deb21ada95321d610df79478af8ba919e62dc" }
 tree-sitter-osprey-ml = { git = "https://github.com/Nimblesite/osprey", rev = "131deb21ada95321d610df79478af8ba919e62dc" }
-ignore = "=0.4.33"
-blake3 = "=1.8.7"
+ignore = "=0.4.35"
+blake3 = "=1.8.9"
 rayon = "=1.12.0"
-sha2 = "=0.11.0"
+sha2 = "=0.11.3"
 sysinfo = { version = "=0.39.6", default-features = false, features = ["system"] }
-getrandom = "=0.4.3"
-ureq = { version = "=3.4.2", default-features = false, features = ["json"] }
+getrandom = "=0.4.4"
+ureq = { version = "=3.6.0", default-features = false, features = ["json"] }
 instant-distance = "=0.6.1"
 notify = "=8.2.0"
-tokio = { version = "=1.54.1", features = ["rt-multi-thread", "macros", "sync", "io-util", "io-std", "time"] }
+tokio = { version = "=1.54.2", features = ["rt-multi-thread", "macros", "sync", "io-util", "io-std", "time"] }
 lspkit-server = "=0.11.0"
 lsp-types = "=0.97.0"
 futures = "=0.3.34"
@@ -146,6 +146,9 @@ missing_docs = "deny"
 missing_debug_implementations = "deny"
 unused_imports = "deny"
 dead_code = "deny"
+unused_allocation = "deny"
+unused_lifetimes = "deny"
+redundant_lifetimes = "deny"
 unused_variables = "deny"
 unused_mut = "deny"
 unused_assignments = "deny"
@@ -153,6 +156,7 @@ unused_results = "deny"
 trivial_casts = "deny"
 trivial_numeric_casts = "deny"
 elided_lifetimes_in_paths = "deny"
+impl_trait_overcaptures = "deny"
 # Redundant-syntax family ([LINT-DENY-REDUNDANT-SYNTAX]): none of these
 # sit in `rust_2018_idioms`, `nonstandard_style`, or the individually
 # denied `unused` lints, so without explicit denies they surface as
@@ -283,6 +287,40 @@ wrong_transmute = "deny"
 zero_ptr = "deny"
 zst_offset = "deny"
 # ── End memory safety ──────────────────────────────────────────────────────────
+
+# Allocation discipline ([LINT-DENY-ALLOCATION-WASTE]): a clone nobody needs,
+# a collection built only to be walked once or never read, a `&mut` that never
+# mutates, and buffers written past or read whole by accident.
+clear_with_drain = "deny"
+collection_is_never_read = "deny"
+debug_assert_with_mut_call = "deny"
+empty_drop = "deny"
+fallible_impl_from = "deny"
+format_collect = "deny"
+format_push_string = "deny"
+get_unwrap = "deny"
+host_endian_bytes = "deny"
+infinite_loop = "deny"
+iter_on_empty_collections = "deny"
+iter_on_single_items = "deny"
+iter_with_drain = "deny"
+mixed_read_write_in_expression = "deny"
+needless_collect = "deny"
+needless_pass_by_ref_mut = "deny"
+or_fun_call = "deny"
+path_buf_push_overwrite = "deny"
+pathbuf_init_then_push = "deny"
+redundant_clone = "deny"
+same_length_and_capacity = "deny"
+set_contains_or_insert = "deny"
+string_add = "deny"
+trailing_empty_array = "deny"
+unnecessary_struct_initialization = "deny"
+unused_peekable = "deny"
+unused_result_ok = "deny"
+unwrap_in_result = "deny"
+verbose_file_reads = "deny"
+with_capacity_zero = "deny"
 
 unwrap_used = "deny"
 expect_used = "deny"

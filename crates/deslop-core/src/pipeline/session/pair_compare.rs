@@ -38,9 +38,9 @@ use endpoints::{ResolvedEndpoint, ResolvedPair};
 mod measurements;
 use measurements::{valid_cosine, CoreCopy, Measurements};
 mod text_identity;
-pub(super) use text_identity::same_source_bytes_and_language;
 #[cfg(test)]
 use text_identity::SourceIdentity;
+pub(super) use text_identity::{raw_text_identity, same_source_bytes_and_language};
 
 impl PipelineSession {
     /// Recomputes evidence for exactly the two requested occurrences.
@@ -257,7 +257,10 @@ impl PipelineSession {
                     .copied(),
             )
         };
-        estimate_jaccard(&signature(pair.left), &signature(pair.right))
+        estimate_jaccard(
+            (&signature(pair.left)).into(),
+            (&signature(pair.right)).into(),
+        )
     }
 
     /// Measures cosine for the two exact source slices when embeddings are active.

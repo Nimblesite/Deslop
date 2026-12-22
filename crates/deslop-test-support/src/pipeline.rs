@@ -4,7 +4,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 use deslop_core::{
-    pipeline::{run, EmbeddingSettings, PipelineConfig},
+    pipeline::{EmbeddingSettings, PipelineSession},
     report::Report,
     EmbeddingMode, EmbeddingProvider,
 };
@@ -21,17 +21,18 @@ pub fn run_pipeline(
     mode: EmbeddingMode,
     provider: Option<&dyn EmbeddingProvider>,
 ) -> Result<Report> {
-    run(&PipelineConfig {
-        root: root.to_path_buf(),
+    PipelineSession::initialise(
+        root.to_path_buf(),
         min_nodes,
-        config_path: None,
-        embedding: EmbeddingSettings {
+        false,
+        None,
+        EmbeddingSettings {
             mode,
             provider,
             batch_yield: None,
             progress: None,
         },
-        incremental: false,
-    })
+    )
+    .map(|(_session, report)| report)
     .context("pipeline run")
 }

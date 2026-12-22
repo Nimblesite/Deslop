@@ -24,7 +24,7 @@ impl PipelineSession {
         fingerprints: &[Fingerprint],
         trees: &dyn crate::ast::TreeSource,
         parse_cache: &ParseCache,
-        verdicts: &VerdictPass,
+        verdicts: &mut VerdictPass,
     ) -> Result<Recovery, crate::CoreError> {
         let shared = GateShared::new(
             pairs,
@@ -48,7 +48,7 @@ impl PipelineSession {
                 fingerprints,
             )
         };
-        let reuse = |family: &FusedCluster| verdicts.recovery(family, fingerprints);
-        recover_copy_pairs_reusing(pairs, families, fingerprints, &open, &reuse)
+        let mut cache = verdicts.recovery_cache(fingerprints);
+        recover_copy_pairs_reusing(pairs, families, fingerprints, &open, &mut cache)
     }
 }

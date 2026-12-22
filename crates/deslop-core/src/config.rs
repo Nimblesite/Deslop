@@ -307,12 +307,6 @@ impl ExclusionConfig {
         &self.total_include
     }
 
-    /// [EXIT-CODES-KINDS] The configured limits, including unset kinds.
-    #[must_use]
-    pub fn kind_thresholds(&self) -> &KindThresholds {
-        &self.kind_thresholds
-    }
-
     /// Resolves the `[threshold.kinds]` limit for `kind` into a verdict
     /// against its measured per-kind percentage ([EXIT-CODES]). The
     /// single place a per-kind config limit becomes a

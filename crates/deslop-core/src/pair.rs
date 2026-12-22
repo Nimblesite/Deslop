@@ -31,12 +31,17 @@ pub(crate) use echo::ExactClones;
 
 /// [FUSED-CANDIDATE-BUCKET-RECOVERY] The copy pairs a bucket's star hides.
 mod recovery;
-pub(crate) use recovery::{recover_copy_pairs_reusing, GatedCopyWeld, Recovery};
+pub(crate) use recovery::{
+    recover_copy_pairs_reusing, CarriedRecoveryGroup, GatedCopyWeld, RecordedHashGroup, Recovery,
+    RecoveryCache, MAX_SESSION_INDEX_BYTES, PARALLEL_GROUP_MEMBERS,
+};
 
 /// Rescue-eligibility, token-carried, and size-coherence predicates.
 mod gates;
 pub(crate) use gates::{alignment_required, crosses_files, rescue_eligible, token_carried};
 use gates::{endpoints_are_size_coherent, shared_subtree_rescued};
+
+use crate::fingerprint::Fingerprint;
 
 /// Transitive-closure clustering over surviving pairs.
 mod closure;
@@ -260,6 +265,15 @@ pub struct FusedEdge {
     pub left: usize,
     /// Higher fingerprint index of the surviving pair.
     pub right: usize,
+}
+
+/// The fingerprints at `indices`, skipping any index that resolves to
+/// nothing, in index order.
+pub(crate) fn fingerprints_at<'a>(
+    indices: &'a [usize],
+    fingerprints: &'a [Fingerprint],
+) -> impl Iterator<Item = &'a Fingerprint> + 'a {
+    indices.iter().filter_map(|index| fingerprints.get(*index))
 }
 
 /// Reason one candidate pair did or did not enter transitive closure.

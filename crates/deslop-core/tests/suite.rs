@@ -21,6 +21,8 @@ mod live_edit_tree_cost;
 mod live_file_handles;
 #[path = "live/memory_ceiling.rs"]
 mod live_memory_ceiling;
+#[path = "live/recovery_edit_cost.rs"]
+mod live_recovery_edit_cost;
 #[path = "live/rescope.rs"]
 mod live_rescope;
 #[path = "live/scope.rs"]

@@ -72,9 +72,11 @@ const MIN_NODES: u32 = 4;
 /// Every file in the fixture is read and measured.
 const FILES_ANALYSED: u64 = 3;
 
-/// Lines in the pair file, and in the two control files together.
-const PAIR_FILE_LOC: u64 = 21;
-const CONTROL_FILES_LOC: u64 = 27;
+/// Code lines in the pair file, and in the two control files together.
+/// Their docstrings, comments and blank lines are not counted
+/// ([METRICS-CODE-LINES]), so the copies are all the code there is.
+const PAIR_FILE_LOC: u64 = 12;
+const CONTROL_FILES_LOC: u64 = 16;
 const ANALYSED_LOC: u64 = PAIR_FILE_LOC + CONTROL_FILES_LOC;
 
 /// The repeated unit: a six-line function, twice.
@@ -368,14 +370,6 @@ fn assert_repo_metrics(report: &Value) -> Result<()> {
         .as_f64()
         .unwrap_or(-1.0);
     assert_percent_re_derives(REPO_SCOPE, reported, EXPECTED_DUPLICATED_LOC, ANALYSED_LOC)
-}
-
-/// The `metrics.per_file` row for `name`.
-fn per_file_row<'a>(report: &'a Value, name: &str) -> Result<&'a Value> {
-    per_file_metrics(report)
-        .iter()
-        .find(|row| field(row, "path").as_str() == Some(name))
-        .ok_or_else(|| anyhow!("no per-file metric row for {name}: {report:#}"))
 }
 
 /// The file-level statement of the defect. The repo total cannot say which

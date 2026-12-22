@@ -9,6 +9,7 @@
 
 use std::{future::pending, sync::Arc};
 
+use deslop_core::live::{transport::IpcMode, LiveError};
 use lspkit_server::{jsonrpc::read_message, Message, MessageWriter, RequestId};
 use serde_json::{json, Value};
 use tokio::{
@@ -20,7 +21,11 @@ use tokio::{
 use super::{
     connect, routes, stdio, ClientSocket, ServeEnd, Session, EXIT_METHOD, SHUTDOWN_METHOD,
 };
-use crate::{backend::LspBackend, client::Phase, jsonrpc::LspResult};
+use crate::{
+    backend::{LspBackend, LspEmbeddingConfig},
+    client::{Client, Phase},
+    jsonrpc::LspResult,
+};
 
 mod cold_start;
 
@@ -57,14 +62,24 @@ struct Editor {
     _workspace: tempfile::TempDir,
 }
 
+/// A default backend over `root`, embeddings off.
+fn default_backend(client: Client, root: std::path::PathBuf) -> Result<LspBackend, LiveError> {
+    LspBackend::new_with_config(
+        client,
+        root,
+        MIN_NODES,
+        &LspEmbeddingConfig::default(),
+        IpcMode::platform_default(),
+    )
+}
+
 /// A session over an empty workspace, already initialised, with one extra
 /// route that never answers. Does NOT wait for the first background scan,
 /// so serve-loop and non-blocking snapshot tests also cover cold startup.
 fn session() -> TestResult<(Session, ClientSocket, tempfile::TempDir)> {
     let workspace = tempfile::tempdir()?;
     let root = workspace.path().to_path_buf();
-    let (session, socket) =
-        connect(move |client| LspBackend::new_with_defaults(client, root, MIN_NODES))?;
+    let (session, socket) = connect(move |client| default_backend(client, root))?;
     session.phase.set(Phase::Initialized);
     session
         .dispatcher

@@ -81,6 +81,7 @@ impl DisjointSets {
     }
 
     /// Returns `true` when `left` and `right` currently share a representative.
+    #[cfg(any(test, kani))]
     pub fn connected(&mut self, left: usize, right: usize) -> bool {
         self.find(left) == self.find(right)
     }

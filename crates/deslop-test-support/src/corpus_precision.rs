@@ -333,14 +333,12 @@ fn names_supertype(
     supertype: &str,
 ) -> bool {
     let mut cursor = declaration.walk();
-    let clauses: Vec<tree_sitter::Node<'_>> = declaration
+    let named = declaration
         .named_children(&mut cursor)
         .filter(|child| heritage.clauses.contains(&child.kind()))
-        .collect();
-    clauses
-        .into_iter()
         .flat_map(|clause| base_type_roots(clause, heritage))
-        .any(|root| names_type(root, source, supertype))
+        .any(|root| names_type(root, source, supertype));
+    named
 }
 
 /// The subtrees of `clause` that name base types, per the language's

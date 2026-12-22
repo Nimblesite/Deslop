@@ -1,9 +1,6 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
-import { spawnSync } from "node:child_process";
+import { dirname, isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { assertExecutable, firstLine } from "../../../scripts/lib/binary-verify.mjs";
+import { assertPlainVersion, verifyArchivedBinary } from "../../../scripts/lib/binary-verify.mjs";
 import { assertNoStubProvider, PACKAGE_ENTRY } from "./stub-gate.mjs";
 import { assertDeclaredEntriesPresent, assertOnlyExpectedEntries } from "./package-contents-gate.mjs";
 import { currentPlatformTarget } from "./platform.mjs";
@@ -80,14 +77,15 @@ function assertPackageIdentity(packageJson) {
 
 function verifyBundledEntry(entry, component) {
   if (!component) throw new Error(`Undeclared executable in VSIX: ${entry}`);
-  const temp = mkdtempSync(join(tmpdir(), "deslop-vsix-"));
-  try {
-    const binaryPath = archive.extract(entry, temp);
-    assertExecutable(binaryPath, targetPlatform);
-    assertVersion(binaryPath, component);
-  } finally {
-    rmSync(temp, { recursive: true, force: true });
-  }
+  verifyArchivedBinary({
+    archive,
+    entry,
+    prefix: "deslop-vsix-",
+    platform: targetPlatform,
+    check: (binaryPath) => {
+      if (targetPlatform === currentPlatformTarget()) assertPlainVersion(binaryPath, component);
+    },
+  });
 }
 
 function componentForEntry(entry, components) {
@@ -95,22 +93,6 @@ function componentForEntry(entry, components) {
   return components.find(
     (component) => executableName(component.binaryName, targetPlatform) === fileName,
   );
-}
-
-function assertVersion(binaryPath, component) {
-  if (targetPlatform !== currentPlatformTarget()) return;
-  // macOS security scanning of freshly compiled binaries can take ~500 ms under load;
-  // 10 s is generous enough to survive a heavy parallel build without false failures.
-  const result = spawnSync(binaryPath, ["--version"], { encoding: "utf8", timeout: 10_000 });
-  if (result.status !== 0 || result.signal != null) {
-    const detail = result.signal != null
-      ? `killed by signal ${result.signal}`
-      : `exit ${result.status}`;
-    throw new Error(`${binaryPath} --version failed (${detail})\nstderr: ${result.stderr}`);
-  }
-  const first = firstLine(String(result.stdout));
-  const expected = `${component.id} ${component.expectedVersion}`;
-  if (first !== expected) throw new Error(`${binaryPath} reported ${first}; expected ${expected}`);
 }
 
 function executableComponents(manifest) {

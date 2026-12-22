@@ -12,82 +12,28 @@
 //! files did not change and whose endpoints overlap none of those records
 //! keeps its previous verdicts; every other pair is measured again.
 
-use std::{
-    collections::{HashMap, HashSet},
-    hash::RandomState,
-};
+use std::{collections::HashSet, hash::RandomState};
 
 use super::PipelineSession;
 use crate::{
-    ast::ByteRange,
     cluster::Folded,
     cluster_filters::ParseCache,
     fingerprint::Fingerprint,
     overlap::{apply_shared_subtree_rescue_in, RescueContext},
-    pair::{apply_pair_content_gate, CandidatePair, FusedCluster, Recovery},
+    pair::{
+        apply_pair_content_gate, fingerprints_at, CandidatePair, CarriedRecoveryGroup,
+        FusedCluster, RecordedHashGroup, MAX_SESSION_INDEX_BYTES,
+    },
     state::FileId,
 };
 
 mod ledger;
 pub(super) use ledger::{FunctionRuns, Verdicts};
-
-/// Records whose measurements an edit may have changed, per file, with
-/// the files the edit changed.
-struct Unsettled {
-    /// Files whose records were replaced, added or removed.
-    changed: HashSet<FileId>,
-    /// Ranges of unsettled records per file, by start, with the furthest
-    /// end reached so far.
-    reach: HashMap<FileId, Vec<(usize, usize)>>,
-}
-
-impl Unsettled {
-    /// The unsettled set of `records` in `changed` files' corpus.
-    fn new<'a>(changed: HashSet<FileId>, records: impl Iterator<Item = &'a Fingerprint>) -> Self {
-        let mut ranges: HashMap<FileId, Vec<ByteRange>> = HashMap::new();
-        for record in records {
-            ranges
-                .entry(record.file_id)
-                .or_default()
-                .push(record.byte_range);
-        }
-        let reach = ranges
-            .into_iter()
-            .map(|(file, ranges)| (file, reach_of(ranges)))
-            .collect();
-        Self { changed, reach }
-    }
-
-    /// Whether `record`'s file is unchanged and no unsettled record of
-    /// it touches `record`'s range.
-    fn settles(&self, record: &Fingerprint) -> bool {
-        if self.changed.contains(&record.file_id) {
-            return false;
-        }
-        let Some(reach) = self.reach.get(&record.file_id) else {
-            return true;
-        };
-        let range = record.byte_range;
-        let before_end = reach.partition_point(|(start, _)| *start <= range.end);
-        before_end
-            .checked_sub(1)
-            .and_then(|last| reach.get(last))
-            .is_none_or(|(_, furthest)| *furthest < range.start)
-    }
-}
-
-/// `ranges` by start, each with the furthest end reached up to it.
-fn reach_of(mut ranges: Vec<ByteRange>) -> Vec<(usize, usize)> {
-    ranges.sort_unstable_by_key(|range| range.start);
-    let mut furthest = 0_usize;
-    ranges
-        .iter()
-        .map(|range| {
-            furthest = furthest.max(range.end);
-            (range.start, furthest)
-        })
-        .collect()
-}
+mod recovery_cache;
+use recovery_cache::enforce_index_budget;
+pub(super) use recovery_cache::PassRecoveryCache;
+mod unsettled;
+use unsettled::Unsettled;
 
 /// What the previous render measured, carried into this one.
 pub(super) struct CarriedVerdicts {
@@ -116,9 +62,7 @@ impl CarriedVerdicts {
         verdicts
             .function_runs
             .retain(|(file, ..), _| !changed.contains(file));
-        let records = re_paired
-            .iter()
-            .filter_map(|index| fingerprints.get(*index));
+        let records = fingerprints_at(&re_paired, fingerprints);
         Self {
             verdicts,
             rescue_unsettled: Unsettled::new(changed.clone(), records),
@@ -128,9 +72,13 @@ impl CarriedVerdicts {
         }
     }
 
-    /// Whether both endpoints of `pair` are settled under `unsettled`.
-    fn settled(unsettled: &Unsettled, pair: &CandidatePair, fingerprints: &[Fingerprint]) -> bool {
-        [pair.left, pair.right].into_iter().all(|index| {
+    /// Whether every fingerprint at `indices` is settled under `unsettled`.
+    fn all_settled(
+        unsettled: &Unsettled,
+        indices: impl IntoIterator<Item = usize>,
+        fingerprints: &[Fingerprint],
+    ) -> bool {
+        indices.into_iter().all(|index| {
             fingerprints
                 .get(index)
                 .is_some_and(|record| unsettled.settles(record))
@@ -139,14 +87,14 @@ impl CarriedVerdicts {
 
     /// The previous rescue outcome of `pair`, when it still holds.
     fn rescue(&self, pair: &CandidatePair, fingerprints: &[Fingerprint]) -> Option<(f64, bool)> {
-        if !Self::settled(&self.rescue_unsettled, pair, fingerprints) {
+        if !Self::all_settled(
+            &self.rescue_unsettled,
+            [pair.left, pair.right],
+            fingerprints,
+        ) {
             return None;
         }
-        let rows = &self.verdicts.rescue;
-        let position = rows
-            .binary_search_by_key(&(pair.left, pair.right), |row| (row.0, row.1))
-            .ok()?;
-        rows.get(position).map(|row| (row.2, row.3))
+        stored_row(&self.verdicts.rescue, pair, |row| (row.0, row.1)).map(|row| (row.2, row.3))
     }
 
     /// The previous fold of `fused` on side `clones`, when every member
@@ -158,12 +106,7 @@ impl CarriedVerdicts {
         fingerprints: &[Fingerprint],
     ) -> Option<Folded> {
         let unsettled = self.gate_unsettled.as_ref()?;
-        let settled = fused.members.iter().all(|index| {
-            fingerprints
-                .get(*index)
-                .is_some_and(|record| unsettled.settles(record))
-        });
-        if !settled {
+        if !Self::all_settled(unsettled, fused.members.iter().copied(), fingerprints) {
             return None;
         }
         self.verdicts
@@ -172,36 +115,54 @@ impl CarriedVerdicts {
             .cloned()
     }
 
-    /// The previous recovered pairs of `family`, when every member is
-    /// settled under the rescue's rule: recovery reads the pairs before
-    /// the gate and the exact clones they hold.
-    fn recovery(
-        &self,
-        family: &FusedCluster,
-        fingerprints: &[Fingerprint],
-    ) -> Option<Vec<CandidatePair>> {
-        let settled = family.members.iter().all(|index| {
-            fingerprints
-                .get(*index)
-                .is_some_and(|record| self.rescue_unsettled.settles(record))
-        });
-        if !settled {
-            return None;
+    /// Takes the carried state for a hash group with `hash` matching `members`,
+    /// preferring an exact member match and otherwise the carried group sharing
+    /// the most surviving members with `members`.
+    fn take_recovery_group(
+        &mut self,
+        hash: [u8; 32],
+        members: &[usize],
+    ) -> Option<CarriedRecoveryGroup> {
+        let bucket = self.verdicts.recovery.get_mut(&hash)?;
+        let pos = bucket
+            .iter()
+            .position(|group| !group.had_removals && group.members == members)
+            .or_else(|| {
+                bucket
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(idx, group)| {
+                        let shared = group
+                            .members
+                            .iter()
+                            .filter(|member| members.binary_search(member).is_ok())
+                            .count();
+                        (shared > 0).then_some((idx, shared))
+                    })
+                    .max_by_key(|&(_, shared)| shared)
+                    .map(|(idx, _)| idx)
+            })?;
+        let group = bucket.swap_remove(pos);
+        if bucket.is_empty() {
+            let _removed = self.verdicts.recovery.remove(&hash);
         }
-        self.verdicts.recovery.get(&family.members).cloned()
+        Some(group)
+    }
+
+    /// Whether fingerprint `index` is settled under the rescue's unsettled set.
+    fn is_rescue_settled(&self, index: usize, fingerprints: &[Fingerprint]) -> bool {
+        fingerprints
+            .get(index)
+            .is_some_and(|record| self.rescue_unsettled.settles(record))
     }
 
     /// The previous gate verdict of `pair`, when it still holds.
     fn gate(&self, pair: &CandidatePair, fingerprints: &[Fingerprint]) -> Option<bool> {
         let unsettled = self.gate_unsettled.as_ref()?;
-        if !Self::settled(unsettled, pair, fingerprints) {
+        if !Self::all_settled(unsettled, [pair.left, pair.right], fingerprints) {
             return None;
         }
-        let rows = &self.verdicts.gate;
-        let position = rows
-            .binary_search_by_key(&(pair.left, pair.right), |row| (row.0, row.1))
-            .ok()?;
-        rows.get(position).map(|row| row.2)
+        stored_row(&self.verdicts.gate, pair, |row| (row.0, row.1)).map(|row| row.2)
     }
 
     /// Partitions `pairs` in place so pairs that must be measured sit in
@@ -253,6 +214,17 @@ impl CarriedVerdicts {
             .filter_map(|index| fingerprints.get(index));
         self.gate_unsettled = Some(Unsettled::new(self.changed.clone(), records));
     }
+}
+
+/// The row stored for `pair`, keyed by `key` as its two fingerprint indices.
+fn stored_row<'rows, R>(
+    rows: &'rows [R],
+    pair: &CandidatePair,
+    key: impl FnMut(&R) -> (usize, usize),
+) -> Option<&'rows R> {
+    rows.binary_search_by_key(&(pair.left, pair.right), key)
+        .ok()
+        .and_then(|position| rows.get(position))
 }
 
 /// One render's verdict bookkeeping: what it may reuse, and what it
@@ -326,25 +298,49 @@ impl VerdictPass {
         self.carried.as_ref()?.fold(clones, fused, fingerprints)
     }
 
-    /// [PIPELINE-INCREMENTAL-ANALYSIS-RECOVERY] The previous recovered
-    /// pairs of `family`, when they still hold.
-    pub(super) fn recovery(
-        &self,
-        family: &FusedCluster,
-        fingerprints: &[Fingerprint],
-    ) -> Option<Vec<CandidatePair>> {
-        self.carried.as_ref()?.recovery(family, fingerprints)
+    /// [PIPELINE-INCREMENTAL-ANALYSIS-RECOVERY] Mutable recovery cache handle
+    /// moving carried hash groups and compact indices into the recovery pass
+    /// without cloning.
+    pub(super) fn recovery_cache<'a>(
+        &'a mut self,
+        fingerprints: &'a [Fingerprint],
+    ) -> PassRecoveryCache<'a> {
+        PassRecoveryCache {
+            pass: self,
+            fingerprints,
+        }
     }
 
-    /// Records each incomplete family's recovered pairs.
-    pub(super) fn families_recovered(&mut self, families: &[FusedCluster], recovery: Recovery) {
-        if let Some(record) = self.record.as_mut() {
-            let rows = recovery.by_family.into_iter().filter_map(|(index, pairs)| {
-                families
-                    .get(index)
-                    .map(|family| (family.members.clone(), pairs))
-            });
-            record.recovery.extend(rows);
+    /// Records each incomplete hash group's recovered pairs and compact index,
+    /// retaining compact indices only up to [`MAX_SESSION_INDEX_BYTES`] (largest
+    /// groups first) so resting LSP memory stays strictly bounded
+    /// ([LIVE-SCHEDULER-HEAP-STEADY]).
+    pub(super) fn families_recovered(&mut self, recovery: crate::pair::Recovery) {
+        let Some(record) = self.record.as_mut() else {
+            return;
+        };
+        let mut groups = recovery.by_hash_group;
+        enforce_index_budget(&mut groups, MAX_SESSION_INDEX_BYTES);
+        for RecordedHashGroup {
+            hash,
+            mut members,
+            mut pairs,
+            index,
+        } in groups
+        {
+            members.shrink_to_fit();
+            pairs.shrink_to_fit();
+            record
+                .recovery
+                .entry(hash)
+                .or_default()
+                .push(CarriedRecoveryGroup {
+                    members,
+                    had_removals: false,
+                    pairs,
+                    removed_incident: Vec::new(),
+                    index,
+                });
         }
     }
 
@@ -390,6 +386,32 @@ impl VerdictPass {
             verdicts.sort();
             verdicts
         })
+    }
+
+    /// Whether this pass records verdicts for the next edit.
+    pub(super) const fn keeps_record(&self) -> bool {
+        self.record.is_some()
+    }
+
+    /// Whether this pass carries prior-pass verdicts.
+    pub(super) const fn has_carried(&self) -> bool {
+        self.carried.is_some()
+    }
+
+    /// Whether `index` is settled under the rescue unsettled set.
+    pub(super) fn is_rescue_settled(&self, index: usize, fingerprints: &[Fingerprint]) -> bool {
+        self.carried
+            .as_ref()
+            .is_some_and(|carried| carried.is_rescue_settled(index, fingerprints))
+    }
+
+    /// Takes a carried hash group matching `hash` and `members`.
+    pub(super) fn take_recovery_group(
+        &mut self,
+        hash: [u8; 32],
+        members: &[usize],
+    ) -> Option<CarriedRecoveryGroup> {
+        self.carried.as_mut()?.take_recovery_group(hash, members)
     }
 }
 

@@ -171,6 +171,18 @@ suite("LiveBubble render", () => {
   // gone. Absence from `report.clusters` cannot separate them, so
   // `ReportStore` now records `clusters_removed` instead of dropping it —
   // the discriminator is retraction, not absence ([VSIX-STATE-DIRTY]).
+function assertHiddenOnRender(
+  capture: { editor: Parameters<LiveBubble["render"]>[0]; visible: () => string | undefined },
+  bubble: LiveBubble,
+  clusterId: string,
+  reason: string,
+): void {
+  bubble.render(capture.editor, span(SHORT_SPAN_LENGTH), [
+    cluster(clusterId, DEFAULT_BUBBLE_CLUSTER_MASS),
+  ]);
+  assert.equal(capture.visible(), undefined, reason);
+}
+
   test("a stale probe cannot resurrect a cluster the visible report dropped", async () => {
     await withBubble({ generation: 1 }, ({ store, capture, bubble }) => {
       renderFullConfidenceBubble(capture, bubble, 0, PRIMARY_BUBBLE_CLUSTER_ID);
@@ -178,15 +190,12 @@ suite("LiveBubble render", () => {
       retractCluster(store, PRIMARY_BUBBLE_CLUSTER_ID);
       assert.equal(capture.visible(), undefined, "the delta must clear the bubble");
 
-      bubble.render(capture.editor, span(SHORT_SPAN_LENGTH), [
-        cluster(PRIMARY_BUBBLE_CLUSTER_ID, DEFAULT_BUBBLE_CLUSTER_MASS),
-      ]);
-      assert.equal(
-        capture.visible(),
-        undefined,
+      assertHiddenOnRender(
+        capture,
+        bubble,
+        PRIMARY_BUBBLE_CLUSTER_ID,
         "a stale probe must not resurrect a cluster the visible report dropped",
       );
-    
     });
   });
 
@@ -233,12 +242,10 @@ suite("LiveBubble render", () => {
       bubble.dismissCluster(DISMISSIBLE_CLUSTER_ID);
       // The dismissedClusters filter drops it before the sort step, so
       // even though the report still carries it, it must not come back.
-      bubble.render(capture.editor, span(SHORT_SPAN_LENGTH), [
-        cluster(DISMISSIBLE_CLUSTER_ID, DEFAULT_BUBBLE_CLUSTER_MASS),
-      ]);
-      assert.equal(
-        capture.visible(),
-        undefined,
+      assertHiddenOnRender(
+        capture,
+        bubble,
+        DISMISSIBLE_CLUSTER_ID,
         "a dismissed cluster must stay hidden on re-render",
       );
 
