@@ -21,6 +21,9 @@ const LOG_DIRECTORY = join(repoRoot, "target", "ci-linux");
 const LINUX_RUNNER = "ubuntu-";
 const EXPRESSION_OPEN = "${{";
 const EXPRESSION_CLOSE = "}}";
+// GitHub adds pipefail only when a step names `shell: bash`.
+const DEFAULT_BASH = ["-e"];
+const NAMED_BASH = ["-eo", "pipefail"];
 const MS_PER_SECOND = 1000;
 const LOG_NUMBER_WIDTH = 3;
 
@@ -55,7 +58,7 @@ export function localStep(job, step, context) {
   const body = expand(step.body, context);
   const env = Object.entries({ ...job.env, ...step.env }).map(([key, value]) => [key, expand(value, context)]);
   if (body === null || env.some(([, value]) => value === null)) return null;
-  return { name: step.name, body, env: Object.fromEntries(env), directory: step.directory };
+  return { name: step.name, body, env: Object.fromEntries(env), directory: step.directory, shell: step.shell };
 }
 
 /** The jobs in an order that runs each one after every job it needs. */
@@ -89,7 +92,7 @@ function readOutputs(path) {
 function runStep(step, files, log) {
   const descriptor = openSync(log, "w");
   try {
-    const { status, error } = spawnSync("bash", ["-eo", "pipefail", "-c", step.body], {
+    const { status, error } = spawnSync("bash", [...(step.shell ? NAMED_BASH : DEFAULT_BASH), "-c", step.body], {
       cwd: resolve(repoRoot, step.directory),
       env: { ...process.env, CI: "true", GITHUB_OUTPUT: files.outputs, GITHUB_STEP_SUMMARY: files.summary, ...step.env },
       stdio: ["ignore", descriptor, descriptor],

@@ -151,9 +151,9 @@ export function workflowJobs(workflow) {
  * Every composite step that carries a shell body, in file order.
  *
  * @param {string} action the action.yml source
- * @returns {{name: string, line: number, body: string, env: Record<string, string>, directory: string}[]}
+ * @returns {{name: string, line: number, body: string, env: Record<string, string>, directory: string, shell: string}[]}
  *   one entry per `run:` step, `line` being the 1-based line its `run:` key
- *   sits on and `directory` empty when the step names none
+ *   sits on; `directory` and `shell` are empty when the step names none
  */
 export function runBodies(action) {
   const lines = action.split("\n");
@@ -171,6 +171,7 @@ export function runBodies(action) {
       body: found.body,
       env: mappingAt(keys, "env", keyIndent),
       directory: valueAt(keys, "working-directory", keyIndent),
+      shell: valueAt(keys, "shell", keyIndent),
     });
   });
   return steps;

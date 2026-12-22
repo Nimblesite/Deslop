@@ -145,3 +145,10 @@ test("[CI-LINUX-LOCAL] named jobs run alone, and an unknown or matrix-less one i
   assert.throws(() => run(FIXTURE, ["nope"]), /no job named nope/);
   assert.throws(() => run(FIXTURE, ["scores"]), /add list/);
 });
+
+test("[CI-LINUX-LOCAL] a broken pipe fails a step only when it names bash, as on GitHub", () => {
+  const piped = FIXTURE.replace(`test "$PWD" != "/"`, "false | true");
+  assert.equal(run(piped, ["report"]).settled.report, PASS);
+  const named = piped.replace("run: false | true", "shell: bash\n        run: false | true");
+  assert.equal(run(named, ["report"]).settled.report, FAIL);
+});
