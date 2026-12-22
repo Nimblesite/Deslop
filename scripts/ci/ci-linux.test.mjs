@@ -122,12 +122,13 @@ test("[CI-LINUX-STARTUP] the container starts ready for work and runs no check",
     `set -euo pipefail`,
     `cd "$(dirname "\${BASH_SOURCE[0]}")/.."`,
     `session_path="$PATH"`,
-    `export PATH="$PATH:\${CARGO_HOME:-$HOME/.cargo}/bin:$HOME/.elan/bin"`,
+    `export PATH="\${CARGO_HOME:-$HOME/.cargo}/bin:$HOME/.elan/bin:$PATH"`,
     `bash scripts/ci/install-tools.sh toolchains`,
     `make setup`,
     `for tool in rustup cargo rustc rustfmt cargo-fmt cargo-clippy clippy-driver cargo-llvm-cov cargo-kani kani elan lake lean typediagram; do`,
-    `  PATH="$session_path" command -v "$tool" >/dev/null && continue`,
-    `  link=(ln -sf "$(command -v "$tool")" "/usr/local/bin/$tool")`,
+    `  target="$(command -v "$tool")"`,
+    `  [ "$(PATH="$session_path" command -v "$tool" 2>/dev/null || true)" = "$target" ] && continue`,
+    `  link=(ln -sf "$target" "/usr/local/bin/$tool")`,
     `  if [ "$(id -u)" = 0 ]; then "\${link[@]}"; else sudo "\${link[@]}"; fi`,
     `done`,
   ], "the setup script installs and links tools and does nothing else");
@@ -169,13 +170,16 @@ test("[CI-LINUX-CLOUD] a cloud session runs the setup script and any other machi
   }
 });
 
-test("[CI-LINUX-CLOUD] the guide pastes a script that runs the setup script, with full network access", () => {
+test("[CI-LINUX-CLOUD] the guide covers Claude, Antigravity and Codex, and Antigravity runs setup.sh automatically", () => {
   const guide = read("CLOUD-SETUP.md");
   const pasted = guide.split("```bash\n")[1].split("```")[0];
   assert.ok(pasted.startsWith("#!/bin/bash\n"));
   assert.ok(pasted.includes(`-path '*/${SETUP}'`), "it finds the setup script by its path");
   assert.ok(guide.includes("**Network access:** choose **Full**"), "every download host is reachable");
+  assert.ok(guide.includes("## Google Antigravity"), "the guide documents Antigravity Remote Agents");
+  assert.ok(guide.includes("## OpenAI Codex"), "the guide documents Codex Cloud");
   assert.ok(read("README.md").includes("(CLOUD-SETUP.md)"), "the README links the guide");
+  assert.deepEqual(JSON.parse(read(".agents/environment.json")), { install: `bash ${SETUP}` });
 });
 
 test("[CI-LINUX-LOCAL] every job of ci.yml is read with its dependencies ahead of it", () => {

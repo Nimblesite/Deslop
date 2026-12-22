@@ -104,7 +104,7 @@ apt_install() {
   apt_installed "$@" && return
   for attempt in $(seq "$APT_ATTEMPTS"); do
     if as_root timeout "$APT_TIMEOUT_SECONDS" apt-get update \
-      && as_root timeout "$APT_TIMEOUT_SECONDS" env DEBIAN_FRONTEND=noninteractive apt-get install -y "$@"; then
+      && as_root timeout "$APT_TIMEOUT_SECONDS" env DEBIAN_FRONTEND=noninteractive apt-get install -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$@"; then
       return
     fi
     echo "install-tools: apt-get attempt $attempt of $APT_ATTEMPTS failed" >&2
@@ -199,5 +199,5 @@ install_set() {
 [ "$#" -gt 0 ] || die "name at least one tool set"
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
-export PATH="$PATH:$CARGO_BIN"
+export PATH="$CARGO_BIN:$PATH"
 for tool_set in "$@"; do install_set "$tool_set"; done
