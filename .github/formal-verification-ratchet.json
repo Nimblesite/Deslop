@@ -238,12 +238,12 @@
     }
   ],
   "kani_file_hashes": {
-    "crates/deslop-index/src/copy_families/proofs.rs": "659f7153e3716a0e6e9e8b058bbaab3da2e8dad5683e1108ec5b4df1e2ff2478",
-    "crates/deslop-index/src/disjoint_sets.rs": "9d082cfce3f0636040056f324a993987b2e98482656f9d53bfd0fd1e99d80da7",
-    "crates/deslop-index/src/gate_math/proofs.rs": "33586ba43310c13bff5dff176ce7da6f78d31ca054806fccde4db35044c1358f",
+    "crates/deslop-index/src/copy_families/proofs.rs": "f33b42a8c6d896cc13456005e0a0d34d60389937ab4ca75787c58db34790162b",
+    "crates/deslop-index/src/disjoint_sets.rs": "6c97efc8837e72a7d33048fd673ea7781c3fd35ac260bb1b61b74e4a51a79373",
+    "crates/deslop-index/src/gate_math/proofs.rs": "35bc662e1ae7f84cf2c7652ac04485af4d908d47f5aa0bd858f2ae2425c1b472",
     "crates/deslop-index/src/live_invariants.rs": "22e9870b5123d84a63578a5cf06b9b601dba39535986a113555944eebdc194fa",
     "crates/deslop-index/src/posting_bucket.rs": "1fe49b9cc57fe70661b98416208e0d9fa4185584703224f8ffbe15301ea19352",
-    "crates/deslop-index/src/recovery_index/proofs.rs": "acac4189636fc43939ec5604c6350d2a164ac032580f0c76646efa66d2bb9fc0",
+    "crates/deslop-index/src/recovery_index/proofs.rs": "5dfae9afcb605ccca456e38497b4a2ab9e1e45c1d84bfa332285a380cbca0ac3",
     "crates/deslop-index/src/shard_order.rs": "75e27c3997075014439ee2d163e68f4e3499bb731a74c0a36819df136b3e99e2"
   }
 }
