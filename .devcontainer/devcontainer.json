@@ -18,7 +18,8 @@
       "version": "21",
       "jdkDistro": "tem"
     },
-    "ghcr.io/devcontainers/features/github-cli:1": {}
+    "ghcr.io/devcontainers/features/github-cli:1": {},
+    "ghcr.io/anthropics/devcontainer-features/claude-code:1.0": {}
   },
   "remoteUser": "vscode",
   "init": true,
@@ -42,12 +43,16 @@
     "source=deslop-vscode-modules-${devcontainerId},target=${containerWorkspaceFolder}/clients/vscode/node_modules,type=volume",
     "source=deslop-webview-modules-${devcontainerId},target=${containerWorkspaceFolder}/clients/vscode/webview-ui/node_modules,type=volume",
     "source=deslop-vscode-test-${devcontainerId},target=${containerWorkspaceFolder}/clients/vscode/.vscode-test,type=volume",
-    "source=deslop-site-modules-${devcontainerId},target=${containerWorkspaceFolder}/site/node_modules,type=volume"
+    "source=deslop-site-modules-${devcontainerId},target=${containerWorkspaceFolder}/site/node_modules,type=volume",
+    "source=claude-code-config-${devcontainerId},target=/home/vscode/.claude,type=volume"
   ],
+  "containerEnv": {
+    "CLAUDE_CONFIG_DIR": "/home/vscode/.claude"
+  },
   "remoteEnv": {
     "GITHUB_TOKEN": "${localEnv:GITHUB_TOKEN}"
   },
-  "postCreateCommand": "sudo chown vscode: target proofs/.lake clients/vscode/node_modules clients/vscode/webview-ui/node_modules clients/vscode/.vscode-test site/node_modules && git config --global --add safe.directory ${containerWorkspaceFolder} && make setup",
+  "postCreateCommand": "sudo chown vscode: target proofs/.lake clients/vscode/node_modules clients/vscode/webview-ui/node_modules clients/vscode/.vscode-test site/node_modules /home/vscode/.claude && git config --global --add safe.directory ${containerWorkspaceFolder} && bash .devcontainer/setup.sh",
   "customizations": {
     "vscode": {
       "extensions": [
