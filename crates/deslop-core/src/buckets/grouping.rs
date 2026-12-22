@@ -82,9 +82,9 @@ pub(crate) fn group_members_parallel<W: Send>(
 /// Runs star cover and/or informational grouping over pre-measured `relations`.
 fn finish_groups(members: &[usize], relations: &mut Relations, side: GroupSide) -> Vec<KindGroup> {
     let mut groups: BTreeMap<Vec<usize>, KindGroup> = BTreeMap::new();
+    let mut order: Vec<usize> = (0..members.len()).collect();
+    order.sort_by_key(|&pos| (members.get(pos).copied().unwrap_or(0), pos));
     if side != GroupSide::InformationOnly {
-        let mut order: Vec<usize> = (0..members.len()).collect();
-        order.sort_by_key(|&pos| (members.get(pos).copied().unwrap_or(0), pos));
         for level in CLONE_LEVELS {
             if relations.count_of(level) > 0 {
                 cover_level(members, &order, relations, level, &mut groups);
@@ -92,7 +92,7 @@ fn finish_groups(members: &[usize], relations: &mut Relations, side: GroupSide) 
         }
     }
     if side != GroupSide::ClonesOnly && relations.count_of(ClusterKind::StructuralOnly) > 0 {
-        collect_information_groups(members, relations, &mut groups);
+        collect_information_groups(members, &order, relations, &mut groups);
     }
     if members.len() > LOG_PAIRS_MIN_MEMBERS {
         tracing::info!(
@@ -136,11 +136,13 @@ fn cover_level(
     }
 }
 
-/// Publishes informational (`StructuralOnly`) star groups, short-circuiting a
-/// pure shape-only clique where every reference yields the identical member set.
+/// Publishes informational (`StructuralOnly`) star groups via star cover,
+/// closing every covered `StructuralOnly` pair so families with identical twin
+/// pairs emit `O(1)` covering stars instead of `O(N)` near-identical copies (#566).
 fn collect_information_groups(
     members: &[usize],
-    relations: &Relations,
+    order: &[usize],
+    relations: &mut Relations,
     groups: &mut BTreeMap<Vec<usize>, KindGroup>,
 ) {
     if relations.count_of(ClusterKind::StructuralOnly) == relations.total_pairs()
@@ -150,9 +152,18 @@ fn collect_information_groups(
         insert_group(groups, information);
         return;
     }
-    for ref_pos in 0..members.len() {
+    let target = encode_kind(Some(ClusterKind::StructuralOnly));
+    let mut remaining = relations.count_of(ClusterKind::StructuralOnly);
+    for &ref_pos in order {
+        if remaining == 0 {
+            break;
+        }
+        if !relations.has_open_pair(ref_pos, target) {
+            continue;
+        }
         let (positions, information) = star(ref_pos, members, relations, |kind| !kind.is_clone());
         if positions.len() > 1 {
+            remaining = remaining.saturating_sub(relations.close_pairs(&positions, target));
             insert_group(groups, information);
         }
     }
@@ -393,5 +404,55 @@ mod tests {
             })?;
         assert_eq!(info_groups, vec![(members, ClusterKind::StructuralOnly)]);
         Ok(())
+    }
+
+    #[test]
+    fn each_unordered_pair_judged_once_and_information_uses_star_cover() {
+        const SMALL_N: usize = 6;
+        const EXPECTED_PAIR_CALLS: usize = SMALL_N * (SMALL_N - 1) / 2;
+        const TWINS: usize = 40;
+        let members: Vec<usize> = (0..SMALL_N).collect();
+        let mut calls = 0_usize;
+        let _groups = group_members_for(&members, GroupSide::InformationOnly, |left, right| {
+            calls = calls.saturating_add(1);
+            Some(if left / 2 == right / 2 {
+                ClusterKind::Identical
+            } else {
+                ClusterKind::StructuralOnly
+            })
+        });
+        assert_eq!(
+            calls, EXPECTED_PAIR_CALLS,
+            "every unordered pair is judged exactly once"
+        );
+
+        // 20 identical pairs (40 members): every cross-twin pair is StructuralOnly.
+        // Star cover publishes 2 groups instead of 40 nearly-identical stars (#566).
+        let twin_members: Vec<usize> = (0..TWINS).collect();
+        let groups = group_members_for(&twin_members, GroupSide::InformationOnly, |left, right| {
+            Some(if left / 2 == right / 2 {
+                ClusterKind::Identical
+            } else {
+                ClusterKind::StructuralOnly
+            })
+        });
+        assert_eq!(
+            groups.len(),
+            2,
+            "star cover should cover 20 twin pairs in 2 informational groups, got {}",
+            groups.len()
+        );
+        for left in 0..TWINS {
+            for right in left.saturating_add(1)..TWINS {
+                if left / 2 != right / 2 {
+                    assert!(
+                        groups
+                            .iter()
+                            .any(|(m, _)| m.contains(&left) && m.contains(&right)),
+                        "missing StructuralOnly pair ({left}, {right})"
+                    );
+                }
+            }
+        }
     }
 }

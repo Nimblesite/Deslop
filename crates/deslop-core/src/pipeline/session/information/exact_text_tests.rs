@@ -81,7 +81,7 @@ fn eligible(text: &TextFixture) -> Vec<FusedCluster> {
         &text.trees,
         &text.sources,
         &text.languages,
-        RoutingTuning::default().nearly_identical_min_shape,
+        RoutingTuning::default(),
         &|_| None,
     )
 }
@@ -135,4 +135,21 @@ fn equal_hash_and_text_with_shifted_leaves_remains_informational() {
     assert!(pair.resolved());
     assert!(pair.whole(&text.sources, scope).support() < CONTENT_SUPPORT_FLOOR);
     assert_eq!(eligible(&text).len(), ONE_INFORMATION);
+}
+
+/// [CLONE-BUCKETS-STRUCTURAL-ONLY-COUNT-BOUND] (#566) A same-hash family whose
+/// constant authored positions force every pair's agreement above
+/// `shape_only_max_content` can never yield `StructuralOnly` and must be
+/// skipped before pairwise grouping, while a family with zero shared authored
+/// positions stays eligible.
+#[test]
+fn informational_eligibility_skips_constant_authored_agreement_above_ceiling() {
+    let shared_prefix = fixture(b"abxy", LANGUAGE, LEFT_DIVIDE);
+    assert_eq!(
+        eligible(&shared_prefix).len(),
+        NO_INFORMATION,
+        "1 constant authored leaf out of 2 forces agreement >= 0.50 > 0.05"
+    );
+    let fully_distinct = fixture(CHANGED_SOURCE, LANGUAGE, LEFT_DIVIDE);
+    assert_one_information(&fully_distinct);
 }

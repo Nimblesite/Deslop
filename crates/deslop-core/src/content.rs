@@ -302,6 +302,74 @@ fn pair_kind_evidence<S: BuildHasher>(
     }
 }
 
+/// [CLONE-BUCKETS-STRUCTURAL-ONLY-COUNT-BOUND] (#566) Returns `false` when
+/// every member of a same-hash, same-language subgroup resolves to aligned
+/// frontiers of one length whose constant authored columns force every pair's
+/// positional agreement strictly above `shape_only_max_content`.
+///
+/// Conservatively returns `true` when any member is unresolved, cross-language,
+/// or has a different frontier length. Drops each frontier immediately so
+/// memory stays `O(P)`.
+pub(crate) fn same_hash_group_may_be_structural_only<S: BuildHasher, L: BuildHasher>(
+    members: &[&Fingerprint],
+    trees: &dyn crate::ast::TreeSource,
+    sources: &HashMap<FileId, Vec<u8>, S>,
+    languages: &HashMap<FileId, &'static str, L>,
+    shape_only_max_content: f64,
+) -> bool {
+    let Some((first, rest)) = members.split_first() else {
+        return false;
+    };
+    if rest.is_empty() {
+        return false;
+    }
+    let Some(&shared_lang) = languages.get(&first.file_id) else {
+        return true;
+    };
+    if rest
+        .iter()
+        .any(|member| languages.get(&member.file_id).copied() != Some(shared_lang))
+    {
+        return true;
+    }
+    let Some((first_keys, _)) = frontier::member_frontier_keys(first, trees, sources, languages)
+    else {
+        return true;
+    };
+    let mut const_keys: Vec<Option<frontier::LeafKey>> = first_keys.into_iter().map(Some).collect();
+    for member in rest {
+        let Some((keys, _)) = frontier::member_frontier_keys(member, trees, sources, languages)
+        else {
+            return true;
+        };
+        if keys.len() != const_keys.len() {
+            return true;
+        }
+        for (slot, key) in const_keys.iter_mut().zip(keys) {
+            if slot.is_some_and(|prev| prev != key) {
+                *slot = None;
+            }
+        }
+        let any_const_authored = const_keys
+            .iter()
+            .any(|slot| slot.is_some_and(|key| key.population.is_authored_content()));
+        let any_varying = const_keys.iter().any(Option::is_none);
+        if !any_const_authored && any_varying {
+            return true;
+        }
+    }
+    let const_authored = const_keys
+        .iter()
+        .filter(|slot| slot.is_some_and(|key| key.population.is_authored_content()))
+        .count();
+    let const_operator = const_keys
+        .iter()
+        .filter(|slot| slot.is_some_and(|key| !key.population.is_authored_content()))
+        .count();
+    let max_measured = const_keys.len().saturating_sub(const_operator);
+    deslop_index::gate_math::agreement_ratio(const_authored, max_measured) <= shape_only_max_content
+}
+
 /// Builds pair evidence from two resolved content frontiers.
 fn pair_evidence<S: BuildHasher>(
     pair: Option<(&MemberContent, &MemberContent)>,
