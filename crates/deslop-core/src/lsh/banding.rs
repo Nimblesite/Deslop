@@ -194,7 +194,7 @@ pub(crate) fn emit_sorted_star(members: &[usize], emit: &mut dyn FnMut(usize, us
 fn band_key_at(signatures: &SignatureIndex<'_>, band: usize, index: u32) -> BandKey {
     signatures
         .get(index_as_usize(index))
-        .map_or(BandKey::default(), |signature| band_key(signature, band))
+        .map_or_else(BandKey::default, |signature| band_key(signature, band))
 }
 
 /// Truncates a band key to the sort hash. Collisions are handled by full

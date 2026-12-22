@@ -141,7 +141,7 @@ fn rename_source_eviction_survives_exclusions_but_new_excluded_targets_do_not(
         .filter(|mode| *mode != RenameMode::To)
         .map(rename_kind);
     assert_each_kind_delivers(&mut watcher, &mut receiver, evicting, &paths, &paths);
-    let arriving = [RenameMode::To].into_iter().map(rename_kind);
+    let arriving = std::iter::once(RenameMode::To).map(rename_kind);
     assert_each_kind_delivers(
         &mut watcher,
         &mut receiver,

@@ -219,7 +219,7 @@ impl Session {
         id: RequestId,
         method: &str,
         params: Option<Value>,
-    ) -> LspResult<impl Future<Output = HandlerResult> + Send + 'static> {
+    ) -> LspResult<impl Future<Output = HandlerResult> + Send + 'static + use<>> {
         let params = params.unwrap_or_else(|| missing_params(method));
         self.dispatcher
             .prepare(id, method, params)

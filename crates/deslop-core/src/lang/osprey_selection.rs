@@ -154,7 +154,7 @@ fn opts_into_python(marker: Option<&str>) -> bool {
 impl Project {
     /// Decode project metadata and resolve its paths.
     fn read(path: &Path) -> Result<Self, BrokenManifest> {
-        let directory = path.parent().unwrap_or(Path::new("."));
+        let directory = path.parent().unwrap_or_else(|| Path::new("."));
         let broken = |problem: String| BrokenManifest {
             directory: crate::pipeline::canonical_source_path(directory),
             problem,

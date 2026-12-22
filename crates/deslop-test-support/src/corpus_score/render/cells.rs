@@ -74,7 +74,7 @@ pub(super) fn cost_row(mut cells: Vec<String>, cost: Option<&RunCost>) -> String
 
 /// Widening that keeps the lossy cast in one reviewed place.
 fn as_f64(value: u64) -> f64 {
-    u32::try_from(value).map_or(f64::from(u32::MAX), f64::from)
+    u32::try_from(value).map_or_else(|_| f64::from(u32::MAX), f64::from)
 }
 
 /// A signed count, so a change column reads without the reader subtracting.

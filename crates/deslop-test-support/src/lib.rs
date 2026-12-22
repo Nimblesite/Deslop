@@ -97,8 +97,9 @@ pub fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {
 ///
 /// Returns an error when serialization fails or `path` cannot be written.
 pub fn write_json_pretty(path: &Path, value: &impl Serialize) -> Result<()> {
-    let rendered = serde_json::to_string_pretty(value)?;
-    fs::write(path, rendered + "\n").with_context(|| format!("cannot write {}", path.display()))
+    let mut rendered = serde_json::to_string_pretty(value)?;
+    rendered.push('\n');
+    fs::write(path, rendered).with_context(|| format!("cannot write {}", path.display()))
 }
 
 /// Appends `.<ext>` to the file name of `base`, returning the new path.

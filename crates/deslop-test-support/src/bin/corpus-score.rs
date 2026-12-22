@@ -116,7 +116,9 @@ fn measure(timing: &Path, binary_sha: &str, command_line: &[OsString]) -> Result
     if let Some(parent) = timing.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::write(timing, serde_json::to_string_pretty(&cost)? + "\n")?;
+    let mut json = serde_json::to_string_pretty(&cost)?;
+    json.push('\n');
+    fs::write(timing, json)?;
     print_measured(&run.cost);
     Ok(())
 }

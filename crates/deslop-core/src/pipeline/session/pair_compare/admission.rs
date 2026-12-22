@@ -73,10 +73,12 @@ impl AdmissionFacts {
         // what every other guard would admit.
         let failure = policy
             .failure
-            .or((!content_ok).then_some(AdmissionFailure::Content))
-            .or(measured
-                .literal_bound
-                .then_some(AdmissionFailure::LiteralBound));
+            .or_else(|| (!content_ok).then_some(AdmissionFailure::Content))
+            .or_else(|| {
+                measured
+                    .literal_bound
+                    .then_some(AdmissionFailure::LiteralBound)
+            });
         Self {
             content_required,
             content_ok,

@@ -458,7 +458,9 @@ fn write_documents(card: Scorecard, out: &Path, stem: &str) -> Result<WrittenSco
     let path = out.join(format!("{stem}.{MARKDOWN_EXTENSION}"));
     fs::write(&path, &markdown)?;
     let json_path = out.join(format!("{stem}.{JSON_EXTENSION}"));
-    fs::write(&json_path, serde_json::to_string_pretty(&card)? + "\n")?;
+    let mut json = serde_json::to_string_pretty(&card)?;
+    json.push('\n');
+    fs::write(&json_path, json)?;
     Ok(WrittenScorecard {
         card,
         markdown,
