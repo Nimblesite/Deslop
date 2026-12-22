@@ -2,7 +2,8 @@
 // and `make ci-linux` runs CI's own steps there. Run with `node --test`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -14,6 +15,7 @@ const read = (path) => readFileSync(join(repoRoot, path), "utf8");
 const CI = read(".github/workflows/ci.yml");
 const CONTAINER = JSON.parse(read(".devcontainer/devcontainer.json"));
 const INSTALLER = "scripts/ci/install-tools.sh";
+const SETUP = ".devcontainer/setup.sh";
 const TOOL_WORKFLOWS = ["ci.yml", "corpus.yml", "release.yml"];
 
 /** What a workflow would contain if it installed a shared tool by itself. */
@@ -98,12 +100,12 @@ test("[CI-LINUX-TOOLS] every workflow installs the shared tools through the one 
     for (const install of PRIVATE_INSTALLS) assert.ok(!workflow.includes(install), `${name} installs a tool by itself: ${install}`);
   }
   for (const set of ["llvm-cov", "kani", "headless"]) assert.ok(CI.includes(`bash ${INSTALLER} ${set}`), `ci.yml installs ${set}`);
-  assert.ok(CONTAINER.postCreateCommand.endsWith("make setup"), "the container is set up by make setup");
+  assert.ok(CONTAINER.postCreateCommand.endsWith(`bash ${SETUP}`), "the container is set up by the shared setup script");
   assert.ok(read("Makefile").includes(`bash ${INSTALLER} all`), "make setup runs the shared installer");
 });
 
 test("[CI-LINUX-TOOLS] every build folder the container mounts is handed to its user", () => {
-  const folders = CONTAINER.mounts.map((mount) => mount.split(",")[1].replace("target=${containerWorkspaceFolder}/", ""));
+  const folders = CONTAINER.mounts.map((mount) => mount.split(",")[1].replace("target=", "").replace("${containerWorkspaceFolder}/", ""));
   assert.ok(folders.includes("target") && folders.includes("clients/vscode/node_modules"));
   const owned = CONTAINER.postCreateCommand.split(" && ")[0].split(" ");
   assert.deepEqual(owned.slice(owned.indexOf("vscode:") + 1), folders);
@@ -114,7 +116,21 @@ test("[CI-LINUX-STARTUP] the container starts ready for work and runs no check",
   assert.deepEqual(hooks, ["postCreateCommand"], "only creating the container runs a command");
   const [chown, ...rest] = CONTAINER.postCreateCommand.split(" && ");
   assert.ok(chown.startsWith("sudo chown vscode: "), "the first command hands over the build folders");
-  assert.deepEqual(rest, ["git config --global --add safe.directory ${containerWorkspaceFolder}", "make setup"]);
+  assert.deepEqual(rest, ["git config --global --add safe.directory ${containerWorkspaceFolder}", `bash ${SETUP}`]);
+  const statements = read(SETUP).split("\n").filter((line) => line && !line.startsWith("#"));
+  assert.deepEqual(statements, [
+    `set -euo pipefail`,
+    `cd "$(dirname "\${BASH_SOURCE[0]}")/.."`,
+    `session_path="$PATH"`,
+    `export PATH="$PATH:\${CARGO_HOME:-$HOME/.cargo}/bin:$HOME/.elan/bin"`,
+    `bash scripts/ci/install-tools.sh toolchains`,
+    `make setup`,
+    `for tool in rustup cargo rustc rustfmt cargo-fmt cargo-clippy clippy-driver cargo-llvm-cov cargo-kani kani elan lake lean typediagram; do`,
+    `  PATH="$session_path" command -v "$tool" >/dev/null && continue`,
+    `  link=(ln -sf "$(command -v "$tool")" "/usr/local/bin/$tool")`,
+    `  if [ "$(id -u)" = 0 ]; then "\${link[@]}"; else sudo "\${link[@]}"; fi`,
+    `done`,
+  ], "the setup script installs and links tools and does nothing else");
   const lines = read("Makefile").split("\n");
   const recipe = lines.slice(lines.indexOf("setup:") + 1);
   assert.deepEqual(recipe.slice(0, recipe.indexOf("")).map((line) => line.trim()), [
@@ -124,6 +140,42 @@ test("[CI-LINUX-STARTUP] the container starts ready for work and runs no check",
     '@echo "==> Setup complete."',
   ], "make setup installs tools and does nothing else");
   assert.equal(CONTAINER.customizations.vscode.settings["rust-analyzer.checkOnSave"], false, "opening the project runs no Clippy");
+});
+
+test("[CI-LINUX-CLOUD] a bare machine gets the toolchains the container has", () => {
+  const installer = read(INSTALLER);
+  const pinned = (name) => installer.split("\n").find((line) => line.startsWith(`${name}_VERSION=`))?.split("=")[1];
+  assert.equal(pinned("NODE")?.split(".")[0], featureVersion("node"));
+  assert.equal(pinned("JAVA"), featureVersion("java"));
+  assert.ok(installer.includes('"$REPO_ROOT/rust-toolchain.toml"'), "Rust's version is read from rust-toolchain.toml");
+});
+
+test("[CI-LINUX-CLOUD] a cloud session runs the setup script and any other machine does not", () => {
+  const [{ matcher, hooks }, ...others] = JSON.parse(read(".claude/settings.json")).hooks.SessionStart;
+  assert.deepEqual([matcher, hooks.length, others.length], ["startup|resume", 1, 0]);
+  const directory = mkdtempSync(join(tmpdir(), "deslop-cloud-"));
+  try {
+    mkdirSync(join(directory, ".devcontainer"));
+    writeFileSync(join(directory, SETUP), "echo installed\nexit 7\n");
+    const start = (remote) => {
+      const env = { PATH: process.env.PATH, CLAUDE_PROJECT_DIR: directory, ...remote };
+      const { status, stdout, stderr } = spawnSync("bash", ["-c", hooks[0].command], { encoding: "utf8", env });
+      return [status, stdout, stderr];
+    };
+    assert.deepEqual(start({}), [0, "", ""], "a local session installs nothing");
+    assert.deepEqual(start({ CLAUDE_CODE_REMOTE: "true" }), [7, "", "installed\n"], "a cloud session installs and reports a failure");
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("[CI-LINUX-CLOUD] the guide pastes a script that runs the setup script, with full network access", () => {
+  const guide = read("CLOUD-SETUP.md");
+  const pasted = guide.split("```bash\n")[1].split("```")[0];
+  assert.ok(pasted.startsWith("#!/bin/bash\n"));
+  assert.ok(pasted.includes(`-path '*/${SETUP}'`), "it finds the setup script by its path");
+  assert.ok(guide.includes("**Network access:** choose **Full**"), "every download host is reachable");
+  assert.ok(read("README.md").includes("(CLOUD-SETUP.md)"), "the README links the guide");
 });
 
 test("[CI-LINUX-LOCAL] every job of ci.yml is read with its dependencies ahead of it", () => {
