@@ -11,11 +11,8 @@
 function trimmed(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
 function wrong(s) { print list ": " s }
 function base(s) { sub(/.*\//, "", s); return s }
-# The file a path in the text stands for, also as a link: relative, or to a page of the repository's host.
-function named(s) {
-  sub(/^.*\/(blob|tree|raw)\/[^\/]+\//, "", s); sub(/^(\.*\/)+/, "", s); sub(/\.+$/, "", s)
-  return (s in exact) ? s : (s in ending) ? ending[s] : ""
-}
+# A path in the text, also in a link, as the repository spells it: relative, or to a page of the repository's host.
+function spelled(s) { sub(/^.*\/(blob|tree|raw)\/[^\/]+\//, "", s); sub(/^(\.*\/)+/, "", s); sub(/\.+$/, "", s); return s }
 BEGIN {
   list = base(allow)
   if (tied != "") while ((getline line < tied) > 0) { proof[line] = 1; wanted[base(line)] = 1 }
@@ -37,9 +34,10 @@ BEGIN {
   file = $0; sub(/:.*/, "", file); rest = substr($0, length(file) + 2); text = rest; sub(/^[0-9]+:/, "", text)
   why = ""; cited = 0; words = split(text, word, /[^A-Za-z0-9_.\/@+~-]+/)
   for (i = 1; i <= words; i++) {
-    cites = named(word[i])
+    name = spelled(word[i]); cites = (name in exact) ? name : (name in ending) ? ending[name] : ""
     if (cites in proof) cited = 1
     else if (cites in empty) why = "names " cites ", which proves nothing about shipped code"
+    else if (cites == "" && base(name) in wanted) why = "names " name ", which is not the path of one file"
   }
   if (cited && why == "") next
   ok = 0; left = text

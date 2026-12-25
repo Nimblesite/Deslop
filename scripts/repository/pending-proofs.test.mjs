@@ -81,6 +81,18 @@ test("[PROOF-GUARD] a file's kind says exactly what Kani has finished in it", ()
   ]);
 });
 
+test("[FORMAL-VERIFICATION-RATCHET] a change to any script that picks the harnesses runs the Kani job", () => {
+  const workflow = readFileSync(join(repoRoot, ".github/workflows/ci.yml"), "utf8");
+  const [, filter] = workflow.match(/grep -qE '([^']+)'; then\n\s+echo "fv=true"/);
+  const ratchet = readFileSync(join(repoRoot, "scripts/repository/formal-verification-ratchet.mjs"), "utf8");
+  const imported = [...ratchet.matchAll(/from "\.\/([^"]+)"/g)].map(([, file]) => file);
+  assert.deepEqual(imported, ["condemned-proofs.mjs", "pending-proofs.mjs"]);
+  for (const file of ["formal-verification-ratchet.mjs", "proof-guard.sh", ...imported]) {
+    assert.match(`scripts/repository/${file}`, new RegExp(filter), file);
+  }
+  assert.doesNotMatch("scripts/repository/taxonomy-gate.sh", new RegExp(filter));
+});
+
 test("[PROOF-GUARD] the site job runs both document checks, because a site-only change skips the linters", () => {
   const workflow = readFileSync(join(repoRoot, ".github/workflows/ci.yml"), "utf8");
   const [, site] = workflow.split("\n  site:\n");

@@ -43,3 +43,4 @@ docs/specs/pipeline.md | A proven copy stays visible | a pair the detector admit
 docs/specs/pipeline.md | no two proven wrappers may share | functions the filter recognized
 docs/specs/taxonomy.md | Exact copies and proven consistent renames | a pair the detector admitted
 docs/specs/vsix.md | sync is proven, not assumed | a heading over the list of tests
+docs/specs/reading-list.md | (DPhil, Coq-verified) | what a cited thesis did, not this repository

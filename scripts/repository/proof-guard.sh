@@ -22,7 +22,8 @@
 #    code, and whether it still holds with that code taken away; `cargo kani list` says which files hold harnesses.
 # 3. A line of a document that says proved, theorem, formally verified, machine-checked or the like names the tied proof file
 #    behind it, by a path that no other file ends with, or proof-guard/allow.txt says why it is no claim. Naming an
-#    `unfinished` or `condemned` file as well does not do. A plain "proves" counts beside the name of a prover.
+#    `unfinished` or `condemned` file as well does not do. A plain "proves", "verifies" or "verified" counts beside a
+#    prover's name.
 #
 # Usage: proof-guard.sh [--audit RUNNER [module…]]
 # PROOF_GUARD_ROOT, PROOF_GUARD_CONFIG and PROOF_GUARD_TODAY override the repository, the lists and the date.
@@ -188,8 +189,10 @@ while IFS='|' read -r path kind evidence runner; do
 done < "$entries"
 
 claims='formally[ -]verif|formal verification|formal proof|formally prov|machine[- ]checked|kernel[- ]checked|mechani[sz]ed proof|(^|[^A-Za-z])(proved|proven|theorems?|QED)([^A-Za-z]|$)'
-prover='(lean|z3|smt|kani|muro|dafny|coq|rocq|tla|isabelle|agda|kernel|solver|formal|formally|axioms?)'
-claims="$claims|(^|[^a-z])proves([^a-z].*)?[^a-z]$prover([^a-z]|\$)|(^|[^a-z])$prover([^a-z].*)?[^a-z]proves([^a-z]|\$)"
+# near VERBS PROVERS: one of each on a line, in either order.
+near() { printf '%s' "(^|[^a-z])$1([^a-z].*)?[^a-z]$2([^a-z]|\$)|(^|[^a-z])$2([^a-z].*)?[^a-z]$1([^a-z]|\$)"; }
+provers='lean|z3|smt|kani|muro|dafny|coq|rocq|tla|isabelle|agda'
+claims="$claims|$(near proves "($provers|kernel|solver|formal|formally|axioms?)")|$(near '(verifies|verified)' "($provers)")"
 hits=$work/hits
 tracked '*.md' '*.mdx' '*.markdown' '*.html' '*.htm' '*.njk' '*.liquid' '*.astro' '*.rst' '*.adoc' 'llms*.txt' '**/llms*.txt' | LC_ALL=C sort -u | while IFS= read -r doc; do
   if [ -f "$doc" ]; then grep -nHiE -- "$claims" "$doc" || [ $? -eq 1 ]; fi

@@ -111,7 +111,7 @@ Every such index lands with:
 
 The Lean files in `proofs/` prove nothing about Deslop. They hold general mathematics and models typed by hand from the code, and no test compares either with the code. The proof guard condemns them ([PROOF-GUARD]). Until they are tied to the code or deleted, the ratchet still lists their theorems and refuses a `sorry`, a changed statement and any axiom outside `propext`, `Classical.choice` and `Quot.sound`. A theorem may leave the list only when `main` has already condemned its file, so no single change condemns a file and deletes it.
 
-A harness the verifier has not yet completed carries `"status": "pending"` and a link to its tracking issue. It stays in the code and in the count, `make kani` lists it as pending instead of running it, and a harness that has verified can never be marked pending again. Pending is not proof: every pending harness is open work, a file that holds only pending harnesses has the kind `unfinished` in the proof guard's manifest, and `make lint` fails on a spec, plan or site page that names a pending harness without saying so.
+A harness the verifier has not yet completed carries `"status": "pending"` and a link to its tracking issue. It stays in the code and in the count, `make kani` lists it as pending instead of running it, and a harness that has passed can never be marked pending again. Pending is not proof: every pending harness is open work, a file that holds only pending harnesses has the kind `unfinished` in the proof guard's manifest, and `make lint` fails on a spec, plan or site page that names a pending harness without saying so.
 
 Two rules follow from mistakes made during this fix:
 

@@ -56,7 +56,7 @@ On the six-language fixture the released CLI and LSP agreed on 12 files, 210 ana
 
 The pinned Lean build and axiom checks passed for 23 theorems. They are tied to no shipped code, so they prove nothing about Deslop ([PROOF-GUARD]). Local Kani runs recorded successful verification within their memory ceilings for 11 of 18 harnesses. The remaining harnesses have no recorded pass in this run.
 
-| Verified Kani harness | Wall seconds | Peak RSS (MiB) | Ceiling (MiB) |
+| Harness Kani finished | Wall seconds | Peak RSS (MiB) | Ceiling (MiB) |
 |---|---:|---:|---:|
 | `disjoint_sets_exact_equivalence_closure` | 101.06 | 1745 | 3072 |
 | `disjoint_sets_union_preserves_prior_connectivity` | 20.90 | 861 | 3072 |
