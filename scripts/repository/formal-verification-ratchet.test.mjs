@@ -14,10 +14,10 @@ import {
   checkRatchet,
   isPending,
   kaniArgs,
-  loadMergeBaseRatchet,
   parseLeanStatementHashes,
   parsePeakRssMb,
 } from "./formal-verification-ratchet.mjs";
+import { loadMergeBaseRatchet } from "./condemned-proofs.mjs";
 
 function stageCopy() {
   const dir = mkdtempSync(join(tmpdir(), "deslop-fv-ratchet-"));
@@ -25,6 +25,7 @@ function stageCopy() {
     ".github/formal-verification-ratchet.json",
     ".github/workflows/ci.yml",
     "scripts/ci/install-tools.sh",
+    "scripts/repository/proof-guard/manifest.txt",
     "Makefile",
     "proofs",
     "crates/deslop-index/src",
@@ -233,6 +234,40 @@ test("[FORMAL-VERIFICATION-RATCHET] monotonic merge-base check rejects drops, wi
     "max_rss_mb",
     "domain_bound shrank",
   ]);
+});
+
+test("[PROOF-GUARD] a theorem leaves the ratchet only after main has condemned its file", () => {
+  const meta = { pins: { lean: "leanprover/lean4:v4.25.0", kani: "0.68.0" }, allowed_lean_axioms: [], min_kani_harnesses: 0, kani_harnesses: [] };
+  const base = { ...meta, min_lean_theorems: 2, lean_theorems: ["tied", "untied"], lean_statement_hashes: { tied: "aaa", untied: "bbb" } };
+  const burned = { ...meta, min_lean_theorems: 1, lean_theorems: ["tied"], lean_statement_hashes: { tied: "aaa" } };
+  assert.deepEqual(checkMonotonicUpgrade(base, burned, new Set(["untied"])), []);
+  assertFailuresContain(checkMonotonicUpgrade(base, burned), ["min_lean_theorems regressed: 1 < base 2", "removed vs merge-base: untied"]);
+  const both = { ...burned, min_lean_theorems: 0, lean_theorems: [], lean_statement_hashes: {} };
+  assertFailuresContain(checkMonotonicUpgrade(base, both, new Set(["untied"])), ["min_lean_theorems regressed: 0 < base 1", "removed vs merge-base: tied"]);
+  const reworded = { ...base, lean_statement_hashes: { tied: "aaa", untied: "changed" } };
+  assertFailuresContain(checkMonotonicUpgrade(base, reworded, new Set(["untied"])), ["untied statement hash changed"]);
+});
+
+test("[PROOF-GUARD] one change cannot condemn a proof and delete it", () => {
+  const dir = stageCopy();
+  try {
+    const git = (...args) => execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args], { cwd: dir, stdio: "ignore" });
+    const manifest = join(dir, "scripts/repository/proof-guard/manifest.txt");
+    const condemned = readFileSync(manifest, "utf8");
+    writeFileSync(manifest, "# nothing is condemned yet\n");
+    git("init", "-b", "main");
+    git("add", "-A");
+    git("commit", "-m", "tied");
+    assert.equal(loadMergeBaseRatchet(dir, ["main"]).condemned.size, 0);
+    writeFileSync(manifest, condemned);
+    assert.equal(loadMergeBaseRatchet(dir, ["main"]).condemned.size, 0, "only what main condemned counts");
+    git("commit", "-am", "condemn");
+    const { condemned: names } = loadMergeBaseRatchet(dir, ["main"]);
+    assert.ok(names.has("debounce_cap_prevents_starvation") && names.has("pigeonhole_prefix"), [...names].join());
+    assert.equal(checkRatchet(dir, { baseRefs: ["main"] }).condemnedCount, names.size);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("[FORMAL-VERIFICATION-RATCHET] parses macOS/Linux peak RSS and rejects null/over-cap RSS", () => {

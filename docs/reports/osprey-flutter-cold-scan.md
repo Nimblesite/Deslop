@@ -54,7 +54,7 @@ On the six-language fixture the released CLI and LSP agreed on 12 files, 210 ana
 
 ## Formal verification
 
-The pinned Lean build and axiom checks passed for 23 theorems. Local Kani runs recorded successful verification within their memory ceilings for 11 of 18 harnesses. The remaining harnesses have no recorded pass in this run.
+The pinned Lean build and axiom checks passed for 23 theorems. They are tied to no shipped code, so they prove nothing about Deslop ([PROOF-GUARD]). Local Kani runs recorded successful verification within their memory ceilings for 11 of 18 harnesses. The remaining harnesses have no recorded pass in this run.
 
 | Verified Kani harness | Wall seconds | Peak RSS (MiB) | Ceiling (MiB) |
 |---|---:|---:|---:|

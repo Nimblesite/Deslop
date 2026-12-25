@@ -555,7 +555,7 @@ fn count_position_shingles(
 }
 
 /// Selects the `prefix_len_for_jaccard` rarest shingles under the group-wide
-/// `(frequency, shingle)` total order (`proofs/RecoveryIndex.lean` `prefix_filter_ordered`).
+/// `(frequency, shingle)` total order, so every row picks its prefix by one rule.
 pub(super) fn rarest_shingle_prefix(
     shingles: &[u64],
     freq: Option<&SmallMap<u64, usize>>,

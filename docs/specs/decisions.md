@@ -94,7 +94,7 @@ None of this changes an answer. `the_seeking_walk_agrees_for_every_range_of_a_da
 Every such index lands with:
 
 - a differential test against the pairwise code, exhaustive over a bounded domain that contains rejected pairs as well as accepted ones;
-- a Kani harness on the production functions, and a Lean lemma for each counting argument ([DECISION-PROOF-RATCHET]);
+- a Kani harness on the production functions ([DECISION-PROOF-RATCHET]);
 - keys derived by calling the predicate's own functions, never a second copy of its arithmetic;
 - the pairwise code deleted in the same commit, so one path remains;
 - a corpus comparison against the last release with zero accuracy differences ([CORPUS-SCORE-COMPARE]).
@@ -107,14 +107,32 @@ Every such index lands with:
 
 ### [DECISION-PROOF-RATCHET] Formal verification only ratchets up, and production is never bent to fit the prover
 
-**Decided 2026-12-07.** The index code is proved twice: Kani harnesses run the production Rust over a bounded domain, and Lean 4 theorems in `proofs/` cover the counting arguments for every size. `.github/formal-verification-ratchet.json` lists each theorem and harness, and `make lint` fails when one disappears, a count drops, a harness `domain_bound` shrinks, a memory cap rises, a `sorry` appears, or an axiom outside `propext`, `Classical.choice` and `Quot.sound` is used.
+**Decided 2026-12-07, corrected 2026-12-25.** Kani harnesses run the production Rust of the index over a bounded domain, such as `crates/deslop-index/src/gate_math/proofs.rs`. They are the only formal proofs about Deslop's code, and they say nothing beyond their domain. `.github/formal-verification-ratchet.json` lists each harness, and `make lint` fails when one disappears, a count drops, a `domain_bound` shrinks or a memory cap rises.
 
-A harness the verifier has not yet completed carries `"status": "pending"` and a link to its tracking issue. It stays in the code and in the count, `make kani` lists it as pending instead of running it, and a harness that has verified can never be marked pending again. Pending is not proof: every pending harness is open work.
+The Lean files in `proofs/` prove nothing about Deslop. They hold general mathematics and models typed by hand from the code, and no test compares either with the code. The proof guard condemns them ([PROOF-GUARD]). Until they are tied to the code or deleted, the ratchet still lists their theorems and refuses a `sorry`, a changed statement and any axiom outside `propext`, `Classical.choice` and `Quot.sound`. A theorem may leave the list only when `main` has already condemned its file, so no single change condemns a file and deletes it.
+
+A harness the verifier has not yet completed carries `"status": "pending"` and a link to its tracking issue. It stays in the code and in the count, `make kani` lists it as pending instead of running it, and a harness that has verified can never be marked pending again. Pending is not proof: every pending harness is open work, a file that holds only pending harnesses has the kind `unfinished` in the proof guard's manifest, and `make lint` fails on a spec, plan or site page that names a pending harness without saying so.
 
 Two rules follow from mistakes made during this fix:
 
 - **A proof domain must contain failures.** The first harnesses used 5 strings, where every pair of 4-string rows is a copy, so nothing was ever rejected and the proofs said nothing. A harness or exhaustive test asserts that its domain holds both outcomes.
 - **Production code is not changed to make a proof cheaper.** A constant or algorithm changes only with a production measurement recorded in the plan. A harness that is too expensive gets a smaller domain under a new name, or its own model; it never gets a different production program.
+
+### [PROOF-GUARD] No fake proofs, and no test that cannot fail
+
+**Decided 2026-12-25.** A proof about a copy of the code says nothing about the code. CI fails on one, on a document that leans on one, and on a test that cannot fail:
+
+| Check | Fails the build on | Runs in |
+|---|---|---|
+| `scripts/repository/proof-guard.sh` | a proof file (Lean, SMT and others) without a line in `scripts/repository/proof-guard/manifest.txt`, or whose line does not hold; a condemned file past its date; a sentence in a document that claims a proof and names no tied proof file | `make lint` |
+| `scripts/repository/proof-guard/Audit.lean` | a Lean theorem listed as tied that rests on `sorry` or on an axiom beyond Lean's three, that would hold for any code, or that is about nothing the shipped code is checked against | `make lint` |
+| `cargo kani list` | a file with a harness that the manifest leaves out, or a listed file without one | `make kani` |
+| `scripts/repository/formal-verification-ratchet.mjs` | a document that names a pending harness without saying that it is pending; a manifest line that counts a file of pending harnesses as a proof | `make lint` |
+| ESLint rule `deslop/no-hollow-assertion` | an assertion in the extension's tests that looks at nothing the code under test computed. It reads the syntax tree | `npm run lint` in `clients/vscode` |
+
+Each manifest line says how a file is tied. `kani` means that a harness calls the shipped function itself. `unfinished` means that Kani has completed none of the file's harnesses. `condemned` means that nothing ties the file to the code: no document may cite it, and the build fails once its date has passed. `scripts/repository/proof-guard/allow.txt` explains the sentences that use such words and claim nothing; one phrase explains its own words, on one line. Each check has a test that plants the fake and requires the check to refuse it.
+
+A green guard does not make a sentence true. Three things still need a reader: a sentence that names a tied proof file is taken at its word; in a document the list counts by lines, an edit to a counted line goes unnoticed; and hollow tests in Rust and Kotlin are left to review, except that clippy refuses `assert!(true)`.
 
 ### [LINT-DENY-ALLOCATION-WASTE] Wasted memory is a compile error
 

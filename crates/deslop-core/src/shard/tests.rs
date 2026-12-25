@@ -24,7 +24,8 @@ const SLOW_CHUNK_WORK: usize = 50_000;
 /// keep the report a stable byte stream ([PIPELINE-DETERMINISM]). The
 /// reassembly functions alone are pinned by
 /// `deslop_index::shard_order::tests::reassembly_restores_spawn_and_input_order`
-/// and Kani `map_chunks_preserves_order`; this test drives the real hand-out.
+/// (Kani has not finished `map_chunks_preserves_order` yet, so it proves
+/// nothing); this test drives the real hand-out.
 #[test]
 fn results_arrive_in_input_order_not_completion_order() -> Result<(), crate::CoreError> {
     let items: Vec<usize> = (0..ITEMS).collect();

@@ -6,7 +6,7 @@
 //! of the smaller set appear in the larger (`shared * 4 >= smaller * 3`). Each
 //! set of size `n >= 4` needs `k(n) = ceil(3 * n / 4)` matches when it is the
 //! smaller side, so its rarest `n - k(n) + 1` elements must hit any matching
-//! larger or equal partner (`proofs/RecoveryIndex.lean` `pigeonhole_prefix`).
+//! larger or equal partner: only `k(n) - 1` elements lie outside that prefix.
 
 use std::{cmp::Ordering, collections::BTreeSet, hash::Hash};
 

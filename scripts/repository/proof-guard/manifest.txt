@@ -1,0 +1,18 @@
+# [PROOF-GUARD] path | kind | evidence | runner (the kinds are described in scripts/repository/proof-guard.sh).
+crates/deslop-index/src/copy_families/proofs.rs | kani | crates/deslop-index/Cargo.toml | kani
+crates/deslop-index/src/disjoint_sets.rs | kani | crates/deslop-index/Cargo.toml | kani
+crates/deslop-index/src/gate_math/proofs.rs | kani | crates/deslop-index/Cargo.toml | kani
+crates/deslop-index/src/live_invariants.rs | kani | crates/deslop-index/Cargo.toml | kani
+crates/deslop-index/src/posting_bucket.rs | kani | crates/deslop-index/Cargo.toml | kani
+crates/deslop-index/src/recovery_index/proofs.rs | unfinished | crates/deslop-index/Cargo.toml | kani
+crates/deslop-index/src/shard_order.rs | unfinished | crates/deslop-index/Cargo.toml | kani
+crates/deslop-index/src/signature_segment/proofs.rs | kani | crates/deslop-index/Cargo.toml | kani
+crates/deslop-index/src/slot_codes.rs | kani | crates/deslop-index/Cargo.toml | kani
+proofs/CheckAxioms.lean | tool | prints the statement and the axioms of every counted theorem | _ci-analyze
+scripts/repository/proof-guard/Audit.lean | tool | asks Lean what a proof rests on and is about | _ci-analyze
+# Tied to nothing: general mathematics, or models written by hand from the code, and no test replays them on it. They wait
+# for the owner's decision to delete them. No document may cite one as a proof, and the build fails once the date has passed.
+proofs/LiveDispatch.lean | condemned | no test replays it on the shipped code | 2027-01-08
+proofs/LiveHistory.lean | condemned | no test replays it on the shipped code | 2027-01-08
+proofs/LiveInvariants.lean | condemned | no test replays it on the shipped code | 2027-01-08
+proofs/RecoveryIndex.lean | condemned | general mathematics; no test ties it to the shipped code | 2027-01-08

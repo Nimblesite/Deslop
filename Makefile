@@ -206,11 +206,17 @@ _ci-analyze: _typediagram-gen
 	@echo "==> Verifying Lean 4 proofs and axioms..."
 	@if command -v lake >/dev/null 2>&1; then (cd proofs && lake build); elif [ -x "$$HOME/.elan/bin/lake" ]; then (cd proofs && "$$HOME/.elan/bin/lake" build); else echo "ERROR: Lean 4 (lake) not installed; run make setup" >&2; exit 1; fi
 	@node scripts/repository/formal-verification-ratchet.mjs --audit-axioms
+	@echo "==> Proof guard: no proof without a tie to shipped code, no claim without a proof ([PROOF-GUARD])..."
+	@bash scripts/repository/proof-guard.test.sh
+	@bash scripts/repository/proof-guard.sh
+	@export PATH="$$PATH:$$HOME/.elan/bin"; cd proofs && bash ../scripts/repository/proof-guard/audit.test.sh && lake env bash ../scripts/repository/proof-guard.sh --audit _ci-analyze
 
 ## kani: Run Kani bounded model-checking proofs over the verified index crate with RSS caps.
 kani:
 	@echo "==> Running Kani formal verification (deslop-index)..."
 	@node scripts/repository/formal-verification-ratchet.mjs --run-kani
+	@bash scripts/repository/proof-guard/kani.test.sh
+	@bash scripts/repository/proof-guard.sh --audit kani
 
 # _ci-contract-tests: Test the repository's Node-based gates exactly once.
 #
