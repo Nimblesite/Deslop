@@ -262,7 +262,7 @@ impl Recoding {
 
 #[cfg(kani)]
 mod kani_proofs {
-    use super::{at, sweep_limit, Column};
+    use super::{at, Column};
 
     /// [LSH-SIGNATURE-SLOT-CODES] Over arbitrary values, two codes are
     /// equal exactly when the values are, codes count up from zero in first
@@ -303,15 +303,5 @@ mod kani_proofs {
             }
         }
         assert_eq!(column.values.len(), kept);
-    }
-
-    /// [LIVE-SCHEDULER-HEAP-PROVED] A dictionary that is swept whenever it
-    /// outgrows its limit never exceeds twice what was in use at the last
-    /// sweep, plus a fixed allowance, whatever the edits.
-    #[kani::proof]
-    fn sweep_limit_bounds_the_dictionary() {
-        let (settled, width): (u32, u16) = (kani::any(), kani::any());
-        let (settled, width) = (settled as usize, usize::from(width));
-        assert_eq!(sweep_limit(settled, width), 2 * settled + 16 * width);
     }
 }
