@@ -1,0 +1,46 @@
+# [PROOF-GUARD] path | phrase on the line, or N lines | reason
+.agents/skills/factory/SKILL.md | formal verification ratcheted up | an order to do more of it
+.agents/skills/factory/SKILL.md | broken until proven otherwise | an idiom
+.github/CONTRIBUTING.md | proven useful across nine languages | about experience, not a proof
+AGENTS.md | formal verification ratcheted up | an order to do more of it
+docs/book/VISUAL-DESIGN-SYSTEM.md | Rare proved-clean state | the name of a color's use
+docs/plans/accuracy.md | proven_identical_token_floor | the name of a setting
+docs/plans/large-table-hang-review.md | ### Formal verification | a heading over what is in place and what is owed
+docs/plans/large-table-hang-review.md | A theorem's statement can be replaced | a weakness of the ratchet
+docs/plans/large-table-hang-review.md | `theorem pigeonhole_prefix : True | an example of that weakness
+docs/plans/large-table-hang-review.md | stores a hash of that output per theorem | what the ratchet stores
+docs/plans/large-table-hang.md | Formal verification only ratchets up | a rule, not a claim
+docs/plans/large-table-hang.md | ## Formal verification | a heading over the open tasks
+docs/plans/large-table-hang.md | formal verification ratchet files | the name of a group of files
+docs/reports/osprey-flutter-cold-scan.md | ## Formal verification | a heading over the record of a run
+docs/reports/osprey-flutter-cold-scan.md | axiom checks passed for 23 theorems | the record of a run; the next sentence says what they are worth
+docs/specs/autofix-extract.md | rewrite spans are proven byte-equivalent | a byte comparison the action makes at run time
+docs/specs/autofix-extract.md | Byte-equivalence is proved pair by pair | a byte comparison the action makes at run time
+docs/specs/autofix-extract.md | pair-content contract is proved for every | a check the action makes at run time
+docs/specs/corpus.md | each with the `diff` that proved it | a diff a human read
+docs/specs/corpus.md | has proven only that the scan fit | says the opposite of a claim
+docs/specs/decisions.md | Formal verification only ratchets up | the title of a decision
+docs/specs/decisions.md | the ratchet still lists their theorems | the sentence before says that they prove nothing
+docs/specs/decisions.md | A theorem may leave the list only | a rule about the list
+docs/specs/decisions.md | a Lean theorem listed as tied that rests | what the guard refuses
+docs/specs/deployment.md | is proved for every published platform | checks that run in tests
+docs/specs/fused.md | that mispriced proven copies | a pair the detector admitted
+docs/specs/fused.md | anchor axis has not already proved | evidence the detector weighs
+docs/specs/fused.md | welded to a proven copy through | a pair the detector admitted
+docs/specs/fused.md | endpoint of a proved exact pair | a pair the detector admitted
+docs/specs/fused.md | is still a proven rename | a pair the detector admitted
+docs/specs/fused.md | routing.proven_identical_token_floor | the name of a setting
+docs/specs/languages.md | an ML discipline line (`theorem | Osprey syntax that Deslop reads
+docs/specs/languages.md | two theorems are compared by what they | Osprey syntax that Deslop reads
+docs/specs/languages.md | not by both being theorems | Osprey syntax that Deslop reads
+docs/specs/languages.md | different_theorems_are_not_copies | the name of a test
+docs/specs/live.md | [LIVE-SCHEDULER-HEAP-PROVED] Freedom from leaks is proved where | a heading; the section names the harness file and its limits
+docs/specs/noise.md | A component holding a proven copy | a pair the detector admitted
+docs/specs/noise.md | this pass exists to close — a proven copy | a pair the detector admitted
+docs/specs/noise.md | only when the family is proved, member by | a check the filter makes at run time
+docs/specs/pipeline.md | decode-side length field is proven against | a bounds check at run time
+docs/specs/pipeline.md | A proven copy stays visible | a pair the detector admitted
+docs/specs/pipeline.md | no two proven wrappers may share | functions the filter recognized
+docs/specs/taxonomy.md | Exact copies and proven consistent renames | a pair the detector admitted
+docs/specs/vsix.md | sync is proven, not assumed | a heading over the list of tests
+docs/specs/reading-list.md | (DPhil, Coq-verified) | what a cited thesis did, not this repository

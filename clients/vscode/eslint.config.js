@@ -18,6 +18,8 @@
 
 const tseslint = require("typescript-eslint");
 
+const noHollowAssertion = require("./eslint/no-hollow-assertion.js");
+
 function isFunctionNode(node) {
   return [
     "ArrowFunctionExpression",
@@ -152,6 +154,7 @@ function collectQuickPickLifecycle(node, root, out) {
 
 const quickPickLifecyclePlugin = {
   rules: {
+    "no-hollow-assertion": noHollowAssertion,
     "quick-pick-hide-before-await": {
       meta: {
         type: "problem",
@@ -303,6 +306,7 @@ module.exports = tseslint.config(
       "webview-ui/**",
       "*.vsix",
       "eslint.config.js",
+      "eslint/**",
       "esbuild.mjs",
       "playwright.config.mjs",
       ".vscode-test.mjs",
@@ -339,6 +343,7 @@ module.exports = tseslint.config(
       "@typescript-eslint/require-await": "error",
       "@typescript-eslint/return-await": ["error", "always"],
       "deslop-local/quick-pick-hide-before-await": "error",
+      "deslop-local/no-hollow-assertion": "error",
       "deslop-local/no-report-get-outside-extension-bootstrap": "error",
       "deslop-local/no-timer-driven-report-refresh": "error",
       "deslop-local/tree-provider-requires-signal-effect": "error",

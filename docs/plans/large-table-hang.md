@@ -17,7 +17,7 @@
 
 - **Zero accuracy change.** Every step preserves exactly what is reported. A step that changes a report is a regression until a judged corpus run says otherwise.
 - **Tests outrank code.** Each step lands with the failing test that proves its defect first.
-- **Formal verification only ratchets up.** Every proof listed below stays; the count never drops.
+- **Formal verification only ratchets up.** Every Kani harness listed below stays; the count never drops.
 - **One path.** A replaced algorithm is deleted, never kept beside its replacement.
 
 ## Step 0 — remove mimalloc [DECISION-ALLOCATOR]
@@ -56,8 +56,8 @@
   - [ ] `posting_tail_shortcut_is_sound` — the tail shortcut never skips an unconnected member.
   - [ ] `copy_families_index_is_exact` — families and order equal the pairwise algorithm.
   - [ ] `disjoint_sets_*`, `map_chunks_preserves_order`, `mostly_shared_*`, `prefix_shingle_count_*`, `min_anchor_count_for_floor_*`, `candidate_exists_*` — the surrounding verifiable code.
-- [x] Lean 4 in `proofs/`, pinned toolchain, zero `sorry`, built by `make lint`: prefix pigeonhole, prefix filter, anchor bound, half-identity, union-find connectivity equivalence.
-- [x] `.github/formal-verification-ratchet.json` lists every harness and theorem; `make lint` fails if any disappears or the count drops.
+- [ ] Tie the four condemned Lean files in `proofs/` to the shipped index or delete them before 8 January 2027. They hold general mathematics and models typed by hand, so they prove nothing about the index, and the build fails after that date ([PROOF-GUARD]).
+- [x] `.github/formal-verification-ratchet.json` lists every harness; `make lint` fails if one disappears or the count drops.
 - [ ] Kani and Lean versions are pinned in `ci.yml` and `.devcontainer` like the Rust pin.
 
 ## Tests that prove the hang is gone
@@ -99,12 +99,12 @@ Ordered checklist addressing every open finding in [large-table-hang-review.md](
 - [ ] **6. `[REVIEW-RECOVERY-UNTOUCHED]` (Step 3 — indexed copy recovery)**:
   - [ ] **6.1 Preconditions pinned**: `const _: () = assert!(STRUCTURAL_COPY_EVIDENCE.1 < EMBEDDING_SUPPORT_FLOOR);` and test pinning `structural_pair` sets `verified_async_core == false` (so only `ExactFrontier` and `Measured` can admit).
   - [ ] **6.2 Unresolved members**: Unresolved frontiers leave the index without probing; test verifies unresolved members never weld.
-  - [ ] **6.3 Block-key pigeonhole**: Extract shared `agreement_ratio` from `positional_agreement`; `max_disagreements(P, floor)` uses it; `d + 1` contiguous blocks with literals masked to population; Lean 4 block-pigeonhole lemma in `proofs/RecoveryIndex.lean` + Kani harness `index_is_sound_for_every_admitted_pair`.
+  - [ ] **6.3 Block-key pigeonhole**: Extract shared `agreement_ratio` from `positional_agreement`; `max_disagreements(P, floor)` uses it; `d + 1` contiguous blocks with literals masked to population; Kani harness `index_is_sound_for_every_admitted_pair`.
   - [ ] **6.4 `ExactFrontier` coverage**: Identical frontiers match every block key; pinned by test + Kani.
-  - [ ] **6.5 Rename-route hypothesis**: Prove or falsify block-local Baker prev-encoding against `PairGate::admits` (`rename_axes`, wildcards, literal echoes, transformation siblings) via differential test over generated frontiers; if falsified, add a proven bounded rename key route (`RepeatId`/`EchoPair`/`SiblingBoundary` + half-identity pigeonhole) and measure cost.
+  - [ ] **6.5 Rename-route hypothesis**: Prove or falsify block-local Baker prev-encoding against `PairGate::admits` (`rename_axes`, wildcards, literal echoes, transformation siblings) via differential test over generated frontiers; if falsified, add a tested bounded rename key route (`RepeatId`/`EchoPair`/`SiblingBoundary` + half-identity pigeonhole) and measure cost.
   - [ ] **6.6 Frontier length `P`**: Measure distinct `P` per recovery group on the corpus first; pin if uniform, or add cross-length key-set Jaccard prefix route (`AuthoredKey` + `EmptyAuthored`) if not.
-  - [ ] **6.7 Exact walk & memo order-independence**: Pin `LiteralBoundMemo` and `AuthoredScopeMemo` order/subset invariance in `content_gate/memo_tests.rs`; unify `gate_verdict` via `GateLookup`; walk candidates in sorted component order emitting identical `Vec<CandidatePair>` (`first_weld` semantics, existing skip, `weld(other, member)` orientation), proved by differential test against `connected_hash_pairs` + Kani `indexed_walk_matches_brute_force_components`.
-  - [ ] **6.8 Delete legacy parallel walk**: After differential + Kani + Lean pass, delete `WeldPool`, `probe_batch`, `settle_batch`, `PROBE_*` and keep `PARALLEL_GROUP_MEMBERS = 256`; run Step 3 corpus comparison cleanly with zero accuracy diffs.
+  - [ ] **6.7 Exact walk & memo order-independence**: Pin `LiteralBoundMemo` and `AuthoredScopeMemo` order/subset invariance in `content_gate/memo_tests.rs`; unify `gate_verdict` via `GateLookup`; walk candidates in sorted component order emitting identical `Vec<CandidatePair>` (`first_weld` semantics, existing skip, `weld(other, member)` orientation), checked by a differential test against `connected_hash_pairs` + Kani `indexed_walk_matches_brute_force_components`.
+  - [ ] **6.8 Delete legacy parallel walk**: After differential + Kani pass, delete `WeldPool`, `probe_batch`, `settle_batch`, `PROBE_*` and keep `PARALLEL_GROUP_MEMBERS = 256`; run Step 3 corpus comparison cleanly with zero accuracy diffs.
 - [ ] **7. End-to-end scaling & LSP tests**: One deterministic fixture generator in `deslop-test-support` (23,199-member icon table, `.g.dart`-style table, `>= 4`-string data-row table, fallback shapes with planted copies), `crates/deslop/tests/copy_recovery_scaling.rs` (moving the test from `same_file_rescue.rs`), and real built `deslop-lsp` E2E test opening the fixture and publishing diagnostics.
 
 ## Sign-off

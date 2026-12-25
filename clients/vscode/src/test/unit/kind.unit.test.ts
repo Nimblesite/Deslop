@@ -30,11 +30,14 @@ const KIND_CSS_SUFFIX: Record<ClusterKind, string> = {
 };
 
 /** The kinds the parity corpus must fold, so no HTML assertion can pass on
- * an empty report: the staged C# fixture is a renamed pair, and the Rust
- * pair below is byte-identical. */
+ * an empty report: the staged C# fixture is a renamed pair, the Rust pair
+ * below is byte-identical, and the Osprey fixture repeats shapes. */
 const IDENTICAL_KIND: ClusterKind = "identical";
 const NEARLY_IDENTICAL_KIND: ClusterKind = "nearly_identical";
-const CORPUS_KINDS: readonly ClusterKind[] = [IDENTICAL_KIND, NEARLY_IDENTICAL_KIND];
+const SHAPE_ONLY_KIND: ClusterKind = "structural_only";
+const CORPUS_KINDS: readonly ClusterKind[] = [IDENTICAL_KIND, NEARLY_IDENTICAL_KIND, SHAPE_ONLY_KIND];
+/** Staged beside the C# fixture. */
+const OSPREY_FIXTURE = "osprey-pairs";
 
 /** Two byte-identical copies of one Rust function. Shaped around a `for`
  * loop over a slice so it can never join the C# pair's cluster. */
@@ -74,13 +77,15 @@ const DEFAULT_SEVERITY: Record<ClusterKind, Severity> = {
 
 /** [SEVERITY-DIAGNOSTICS-STRUCTURAL-ONLY] The one category that is silent
  * by default, because it is not a clone. */
-const SILENT_KIND: ClusterKind = "structural_only";
 const SILENT_LEVEL: Severity = "none";
 
-/** The staged fixture plus the byte-identical Rust pair, in a scratch root. */
+/** The staged fixtures plus the byte-identical Rust pair, in a scratch root. */
 function parityCorpus(): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), TEMP_DIR_PREFIX));
-  fs.cpSync(stagedFixturePath(), root, { recursive: true });
+  const fixture = stagedFixturePath();
+  for (const source of [fixture, path.join(path.dirname(fixture), OSPREY_FIXTURE)]) {
+    fs.cpSync(source, root, { recursive: true });
+  }
   for (const file of IDENTICAL_RUST_FILES) {
     fs.writeFileSync(path.join(root, file), IDENTICAL_RUST_FN);
   }
@@ -92,10 +97,12 @@ function cardTitle(kind: ClusterKind): string {
   return `<h3 class="cluster-card__title" title="${kindTaxonomy(kind)}">${kindTitle(kind)}</h3>`;
 }
 
-/** The opening of the kind's collapsible group in the HTML report. */
+/** The opening of the kind's collapsible group in the HTML report. Shape-only
+ * is not a clone, so its group is greyed out and starts closed. */
 function groupSummary(kind: ClusterKind): string {
+  const state = kind === SHAPE_ONLY_KIND ? ' clone-group--excluded"' : '" open';
   return (
-    `<details class="clone-group clone-group--${KIND_CSS_SUFFIX[kind]}" open>` +
+    `<details class="clone-group clone-group--${KIND_CSS_SUFFIX[kind]}${state}>` +
     `<summary title="${kindTaxonomy(kind)}">${kindTitle(kind)} — `
   );
 }
@@ -119,7 +126,7 @@ suite("clone kind parity with the engine", () => {
     scanned = scanWithBundledCli(parityCorpus(), MIN_NODES_ARGS);
   });
 
-  test("the corpus folds a byte-identical and a renamed cluster, on wire labels the extension knows", () => {
+  test("the corpus folds an identical, a renamed and a shape-only cluster, on wire labels the extension knows", () => {
     const kinds = new Set(scanned.clusters.map((cluster) => cluster.kind));
     for (const kind of CORPUS_KINDS) {
       assert.ok(kinds.has(kind), `the corpus must fold a ${kind} cluster: ${JSON.stringify(scanned.clusters)}`);
@@ -148,11 +155,8 @@ suite("clone kind parity with the engine", () => {
     }
     const masses = scanned.clusters.map((cluster) => cluster.mass);
     assert.ok(Math.max(...masses) > 0, "a clone corpus must carry mass, or the rank-independence claim is vacuous");
-    assert.equal(
-      DEFAULT_SEVERITY[SILENT_KIND],
-      SILENT_LEVEL,
-      "shape-only is silent by default because it is not a clone",
-    );
+    const silent = [...byKind].filter(([, levels]) => levels.includes(SILENT_LEVEL)).map(([kind]) => kind);
+    assert.deepEqual(silent, [SHAPE_ONLY_KIND], "shape-only alone is silent by default, because it is not a clone");
   });
 
   test("the text report prints every cluster's wire label", () => {

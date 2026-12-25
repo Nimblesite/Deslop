@@ -79,7 +79,7 @@ jobs:
           else
             echo "code=false" >> "$GITHUB_OUTPUT"
           fi
-          if printf '%s\n' "$changed" | grep -qE '^(crates/deslop-index/|proofs/|Cargo\.toml$|Cargo\.lock$|rust-toolchain\.toml$|\.github/workflows/ci\.yml$|\.github/formal-verification-ratchet\.json$|scripts/repository/formal-verification-ratchet\.mjs$)'; then
+          if printf '%s\n' "$changed" | grep -qE '^(crates/deslop-index/|proofs/|Cargo\.toml$|Cargo\.lock$|rust-toolchain\.toml$|\.github/workflows/ci\.yml$|\.github/formal-verification-ratchet\.json$|scripts/repository/(formal-verification-ratchet|condemned-proofs|pending-proofs)\.mjs$|scripts/repository/proof-guard)'; then
             echo "fv=true" >> "$GITHUB_OUTPUT"
           else
             echo "fv=false" >> "$GITHUB_OUTPUT"
@@ -1042,6 +1042,15 @@ jobs:
       # website copy runs here instead.
       - name: Taxonomy content gate
         run: bash scripts/repository/taxonomy-gate.sh
+
+      # Proof claims on the website ([PROOF-GUARD]). `make lint` runs both checks,
+      # and a website-only PR skips it, so a page that claims a proof nobody has
+      # would merge unread. Neither check needs history or a build.
+      - name: Proof guard on site copy
+        if: needs.changes.outputs.code != 'true'
+        run: |
+          bash scripts/repository/proof-guard.sh
+          node scripts/repository/pending-proofs.mjs
 
       # Installer fail-closed contract ([DEPLOY-DOCS-INSTALLER-FAILCLOSED]).
       # The install command the test checks is site content
