@@ -21,7 +21,8 @@
 #    manifest with that runner: proof-guard/Audit.lean asks Lean what each theorem rests on, whether it is about the shipped
 #    code, and whether it still holds with that code taken away; `cargo kani list` says which files hold harnesses.
 # 3. A line of a document that says proved, theorem, formally verified, machine-checked or the like names the tied proof file
-#    behind it, or proof-guard/allow.txt says why it is no claim. A plain "proves" counts beside the name of a prover.
+#    behind it, by a path that no other file ends with, or proof-guard/allow.txt says why it is no claim. Naming an
+#    `unfinished` or `condemned` file as well does not do. A plain "proves" counts beside the name of a prover.
 #
 # Usage: proof-guard.sh [--audit RUNNER [module…]]
 # PROOF_GUARD_ROOT, PROOF_GUARD_CONFIG and PROOF_GUARD_TODAY override the repository, the lists and the date.
@@ -141,8 +142,10 @@ done < "$proofs"
 dups=$(cut -d'|' -f1 "$entries" | LC_ALL=C sort | uniq -d | tr '\n' ' ')
 [ -z "$dups" ] || say "$lists/manifest.txt lists a file twice: $dups"
 tied=$work/tied
+idle=$work/idle
 condemned=$work/condemned
 : > "$tied"
+: > "$idle"
 : > "$condemned"
 while IFS='|' read -r path kind evidence runner; do
   if ! grep -qxF -- "$path" "$files" || [ ! -f "$path" ]; then say "$lists/manifest.txt names $path, which is not a tracked file"; continue; fi
@@ -172,7 +175,10 @@ while IFS='|' read -r path kind evidence runner; do
       elif [ "$today" \> "$runner" ]; then say "$path was condemned until $runner and is still here: delete it"; fi
       echo "$path (until $runner)" >> "$condemned" ;;
   esac
-  case "$kind" in proves-source | proves-ir | replays | kani) echo "$path" >> "$tied" ;; esac
+  case "$kind" in
+    proves-source | proves-ir | replays | kani) echo "$path" >> "$tied" ;;
+    unfinished | condemned) echo "$path" >> "$idle" ;;
+  esac
   case "$kind" in
     proves-source | proves-ir | replays | kani | unfinished | tool)
       problem=$(runner_problem "$runner")
@@ -188,7 +194,7 @@ hits=$work/hits
 tracked '*.md' '*.mdx' '*.markdown' '*.html' '*.htm' '*.njk' '*.liquid' '*.astro' '*.rst' '*.adoc' 'llms*.txt' '**/llms*.txt' | LC_ALL=C sort -u | while IFS= read -r doc; do
   if [ -f "$doc" ]; then grep -nHiE -- "$claims" "$doc" || [ $? -eq 1 ]; fi
 done > "$hits"
-awk -v claims="$claims" -v allow="$config/allow.txt" -v tied="$tied" -v fault='claims a proof and names no tied proof file: cite the file or fix the sentence' \
+awk -v claims="$claims" -v allow="$config/allow.txt" -v tied="$tied" -v idle="$idle" -v files="$files" -v fault='claims a proof and names no tied proof file: cite the file or fix the sentence' \
   -f "$here/proof-guard/explain.awk" "$hits" >> "$fail" || say "the scan of claims crashed"
 
 if [ -s "$fail" ]; then

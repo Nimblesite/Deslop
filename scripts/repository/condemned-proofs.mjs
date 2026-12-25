@@ -4,7 +4,7 @@
 import { execFileSync } from "node:child_process";
 
 export const MANIFEST = "scripts/repository/proof-guard/manifest.txt";
-const RATCHET = ".github/formal-verification-ratchet.json";
+export const RATCHET = ".github/formal-verification-ratchet.json";
 const CONDEMNED = "condemned";
 
 /** Strips Lean line (`--`) and block (`/- ... -/`) comments before scanning. */
@@ -27,16 +27,16 @@ export function manifestEntries(manifest) {
     .map(([path, kind]) => ({ path, kind }));
 }
 
-/** The Lean files that `manifest` condemns. */
-function condemnedFiles(manifest) {
-  return manifestEntries(manifest)
-    .filter(({ path, kind }) => kind === CONDEMNED && path.endsWith(".lean"))
-    .map(({ path }) => path);
-}
-
-/** The theorems in every condemned file, with `read` giving a repository file's text. */
+/**
+ * The theorems that only condemned files declare, with `read` giving a repository
+ * file's text. The ratchet knows a theorem by its name alone, so one that another
+ * file declares too stays.
+ */
 export function condemnedProofs(read) {
-  return new Set(condemnedFiles(read(MANIFEST)).flatMap((path) => theoremNames(read(path))));
+  const lean = manifestEntries(read(MANIFEST)).filter(({ path }) => path.endsWith(".lean"));
+  const declared = (files) => files.flatMap(({ path }) => theoremNames(read(path)));
+  const kept = new Set(declared(lean.filter(({ kind }) => kind !== CONDEMNED)));
+  return new Set(declared(lean.filter(({ kind }) => kind === CONDEMNED)).filter((name) => !kept.has(name)));
 }
 
 function git(root, args) {

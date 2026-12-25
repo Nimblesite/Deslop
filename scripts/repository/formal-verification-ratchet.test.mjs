@@ -12,12 +12,12 @@ import {
   checkHarnessRss,
   checkMonotonicUpgrade,
   checkRatchet,
-  isPending,
   kaniArgs,
   parseLeanStatementHashes,
   parsePeakRssMb,
 } from "./formal-verification-ratchet.mjs";
-import { loadMergeBaseRatchet } from "./condemned-proofs.mjs";
+import { condemnedProofs, loadMergeBaseRatchet } from "./condemned-proofs.mjs";
+import { isPending } from "./pending-proofs.mjs";
 
 function stageCopy() {
   const dir = mkdtempSync(join(tmpdir(), "deslop-fv-ratchet-"));
@@ -25,7 +25,7 @@ function stageCopy() {
     ".github/formal-verification-ratchet.json",
     ".github/workflows/ci.yml",
     "scripts/ci/install-tools.sh",
-    "scripts/repository/proof-guard/manifest.txt",
+    "scripts/repository/proof-guard",
     "Makefile",
     "proofs",
     "crates/deslop-index/src",
@@ -246,6 +246,15 @@ test("[PROOF-GUARD] a theorem leaves the ratchet only after main has condemned i
   assertFailuresContain(checkMonotonicUpgrade(base, both, new Set(["untied"])), ["min_lean_theorems regressed: 0 < base 1", "removed vs merge-base: tied"]);
   const reworded = { ...base, lean_statement_hashes: { tied: "aaa", untied: "changed" } };
   assertFailuresContain(checkMonotonicUpgrade(base, reworded, new Set(["untied"])), ["untied statement hash changed"]);
+});
+
+test("[PROOF-GUARD] a condemned file frees no theorem that another file declares too", () => {
+  const files = {
+    "scripts/repository/proof-guard/manifest.txt": "Old.lean | condemned | a copy | 2027-01-08\nMath.lean | proves-source | src/Math.lean | proofs\n",
+    "Old.lean": "theorem copied : True := trivial\ntheorem old : True := trivial\n",
+    "Math.lean": "theorem copied : 1 + 1 = 2 := rfl\n",
+  };
+  assert.deepEqual([...condemnedProofs((path) => files[path])], ["old"]);
 });
 
 test("[PROOF-GUARD] one change cannot condemn a proof and delete it", () => {

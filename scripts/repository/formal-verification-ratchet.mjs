@@ -4,12 +4,12 @@
 // only ever ratchet upward.
 import { createHash } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { condemnedProofs, loadMergeBaseRatchet, MANIFEST, stripLeanComments, theoremNames } from "./condemned-proofs.mjs";
-import { misfiledHarnesses, pendingCitations } from "./pending-proofs.mjs";
+import { condemnedProofs, loadMergeBaseRatchet, MANIFEST, RATCHET, stripLeanComments, theoremNames } from "./condemned-proofs.mjs";
+import { collectFiles, isPending, misfiledHarnesses, pendingCitations } from "./pending-proofs.mjs";
 
 /** Maximum concurrent Kani harnesses run by `make kani`. */
 const MAX_PARALLEL_KANI = 2;
@@ -22,18 +22,6 @@ const KANI_HARNESS_RE =
 /** Returns lowercase SHA-256 hex digest of UTF-8 `text`. */
 export function sha256Hex(text) {
   return createHash("sha256").update(text, "utf8").digest("hex");
-}
-
-/** Recursively collects files under `dir` matching `ext`, sorted deterministically. */
-function collectFiles(dir, ext) {
-  const out = [];
-  for (const entry of readdirSync(dir)) {
-    if (entry === ".lake" || entry === "target") continue;
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) out.push(...collectFiles(full, ext));
-    else if (full.endsWith(ext)) out.push(full);
-  }
-  return out.sort();
 }
 
 /** Extracts Lean `theorem <name>` declarations and any `sorry`/`admit` files. */
@@ -162,14 +150,6 @@ function checkMonotonicMeta(base, head, floor, failures) {
       failures.push(`${label} pin regressed vs merge-base: ${head.pins[key]} < ${base.pins[key]}`);
     }
   }
-}
-
-/**
- * A harness the verifier has not yet completed: kept in code and JSON, counted
- * toward the floor, skipped by `--run-kani`, and tracked by its `issue`.
- */
-export function isPending(entry) {
-  return entry?.status === "pending";
 }
 
 /**
@@ -358,7 +338,7 @@ function runLeanAxiomAudit(root, ratchet, failures) {
 /** Checks formal verification ratchet and pins under `root`; returns failure strings. */
 export function checkRatchet(root, options = {}) {
   const failures = [];
-  const ratchet = JSON.parse(readFileSync(join(root, ".github/formal-verification-ratchet.json"), "utf8"));
+  const ratchet = JSON.parse(readFileSync(join(root, RATCHET), "utf8"));
   const { theorems, sorryFiles } = findLeanProofs(root);
   const { harnesses, byFile, fileHashes } = scanKaniFiles(root);
   checkLeanSection(root, ratchet, theorems, sorryFiles, failures);
@@ -374,7 +354,7 @@ export function checkRatchet(root, options = {}) {
   const read = (path) => (existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : "");
   const condemnedCount = condemnedProofs(read).size;
   const pending = ratchet.kani_harnesses.filter(isPending).map((entry) => entry.name);
-  failures.push(...misfiledHarnesses(read(MANIFEST), byFile, pending), ...pendingCitations(root, pending, collectFiles));
+  failures.push(...misfiledHarnesses(read(MANIFEST), byFile, pending), ...pendingCitations(root, pending));
   return { failures, leanCount: theorems.size, condemnedCount, kaniCount: harnesses.size, pendingCount: pending.length, ratchet };
 }
 

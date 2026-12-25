@@ -274,6 +274,7 @@ _ci-contract-tests: _vsix-node-modules
 	@node --test scripts/repository/ci-phases.test.mjs
 	@echo "==> Formal verification ratchet gate ([FORMAL-VERIFICATION-RATCHET])..."
 	@node --test scripts/repository/formal-verification-ratchet.test.mjs
+	@node --test scripts/repository/pending-proofs.test.mjs
 	@echo "==> Running allocator gate tests ([DECISION-ALLOCATOR])..."
 	@node --test scripts/repository/allocator-gate.test.mjs
 	@echo "==> Dev container and CI parity gate ([CI-LINUX-TOOLS])..."

@@ -124,10 +124,10 @@ Two rules follow from mistakes made during this fix:
 
 | Check | Fails the build on | Runs in |
 |---|---|---|
-| `scripts/repository/proof-guard.sh` | a proof file (Lean, SMT and others) without a line in `scripts/repository/proof-guard/manifest.txt`, or whose line does not hold; a condemned file past its date; a sentence in a document that claims a proof and names no tied proof file | `make lint` |
+| `scripts/repository/proof-guard.sh` | a proof file (Lean, SMT and others) without a line in `scripts/repository/proof-guard/manifest.txt`, or whose line does not hold; a condemned file past its date; a sentence in a document that claims a proof and names no tied proof file, or names an unfinished or condemned one. A file counts as named by its path, or by an end of its path that no other file shares | `make lint`; the `site` job of `ci.yml` when only the website changed |
 | `scripts/repository/proof-guard/Audit.lean` | a Lean theorem listed as tied that rests on `sorry` or on an axiom beyond Lean's three, that would hold for any code, or that is about nothing the shipped code is checked against | `make lint` |
 | `cargo kani list` | a file with a harness that the manifest leaves out, or a listed file without one | `make kani` |
-| `scripts/repository/formal-verification-ratchet.mjs` | a document that names a pending harness without saying that it is pending; a manifest line that counts a file of pending harnesses as a proof | `make lint` |
+| `scripts/repository/pending-proofs.mjs` | a document that names a pending harness in a clause that does not say it is pending, unless the line is an open task; a manifest line that counts a file of pending harnesses as a proof | `make lint`, through the ratchet; the first check also in the `site` job when only the website changed |
 | ESLint rule `deslop-local/no-hollow-assertion` | an assertion in the extension's tests that looks at nothing the code under test computed. It reads the syntax tree | `npm run lint` in `clients/vscode` |
 
 Each manifest line says how a file is tied. `kani` means that a harness calls the shipped function itself. `unfinished` means that Kani has completed none of the file's harnesses. `condemned` means that nothing ties the file to the code: no document may cite it, and the build fails once its date has passed. `scripts/repository/proof-guard/allow.txt` explains the sentences that use such words and claim nothing; one phrase explains its own words, on one line. Each check has a test that plants the fake and requires the check to refuse it.

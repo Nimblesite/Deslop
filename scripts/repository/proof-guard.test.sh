@@ -222,6 +222,29 @@ passes "a claim that names its tied proof file"
 fresh; line README.md 'Adding never overflows, proved in crates/core/src/proofs.rs.'
 passes "a claim that names a file of harnesses Kani finished"
 
+# Two files share a name, and Kani has finished the harnesses of only one of them.
+twins() {
+  fresh; put crates/core/src/index/proofs.rs <<< '#[kani::proof] fn index_is_sound() {}'
+  line guard/manifest.txt 'crates/core/src/index/proofs.rs | unfinished | crates/core/Cargo.toml | kani'
+}
+twins; line README.md "The index is formally verified: \`crates/core/src/index/proofs.rs\`."
+fails "a claim that cites an unfinished file with a finished one's name" "names crates/core/src/index/proofs.rs, which proves nothing"
+twins; line README.md 'The index is formally verified in index/proofs.rs.'
+fails "the same claim with the end of the path" "names crates/core/src/index/proofs.rs, which proves nothing"
+twins; line README.md 'The index is formally verified in proofs.rs.'
+fails "a claim that cites a name two files share" "README.md:3:The index is formally verified in proofs.rs. <- claims a proof and names no tied proof file"
+twins; line README.md 'Adding is proved in crates/core/src/proofs.rs, and so is the index in index/proofs.rs.'
+fails "a claim that cites an unfinished file beside a finished one" "names crates/core/src/index/proofs.rs, which proves nothing"
+twins; line README.md 'Adding never overflows, proved in [the harnesses](../crates/core/src/proofs.rs#L2).'
+passes "a claim that links to the finished file of the two"
+twins; line README.md 'Adding never overflows, proved in https://github.com/nimblesite/core/blob/main/crates/core/src/proofs.rs.'
+passes "a claim that links to its page on the host"
+
+fresh; line README.md 'The parser is formally verified in crates/parser/src/proofs.rs.'
+fails "a claim that cites a file that does not exist" "README.md:3:The parser"
+fresh; line README.md 'Halving is proved in NotMathProofs.lean.'
+fails "a claim that cites a longer name than the tied file's" "README.md:3:Halving"
+
 # The list of explained lines cannot switch the check off.
 fresh; line README.md 'The approach is proven in production.'; line guard/allow.txt 'README.md | proven in production | about experience, not a proof'
 passes "a sentence the allow list explains"

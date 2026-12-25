@@ -1043,6 +1043,15 @@ jobs:
       - name: Taxonomy content gate
         run: bash scripts/repository/taxonomy-gate.sh
 
+      # Proof claims on the website ([PROOF-GUARD]). `make lint` runs both checks,
+      # and a website-only PR skips it, so a page that claims a proof nobody has
+      # would merge unread. Neither check needs history or a build.
+      - name: Proof guard on site copy
+        if: needs.changes.outputs.code != 'true'
+        run: |
+          bash scripts/repository/proof-guard.sh
+          node scripts/repository/pending-proofs.mjs
+
       # Installer fail-closed contract ([DEPLOY-DOCS-INSTALLER-FAILCLOSED]).
       # The install command the test checks is site content
       # (site/src/docs/getting-started.md and its zh twin), so a site-only PR
