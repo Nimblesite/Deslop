@@ -59,6 +59,7 @@ Four noise rules hid real copies because they keyed on one project's names or co
 - [x] **#671** [CLONE-NOISE-PY-KWARGS-CTOR]: one added keyword hid a copied constructor call. Fixed: a pair sharing most keywords keeps the cluster; green.
 - [x] **#672** ECMAScript data-shape filter (no spec section): one renamed field hid a copied interface. Fixed: a pair sharing most field names keeps the cluster; spec [CLONE-NOISE-TS-DATA-SHAPE] written; green.
 - [ ] Triage the 18 unverified overfitting leads from the pi hunt (`~/Documents/Code/PiNotes/2026-12-01-deslop-overfit-review.md`): a failing fixture and an issue for each that reproduces.
+- [ ] Run Overwatch, the AI check for overfitting, on every pull request once it has passed the owner's gates in its own repository. Until then a reader looks for behaviour keyed on a project's name or a test's input ([PROOF-GUARD]); no script here can see it.
 
 ## Embedding pairs — #489, #491
 

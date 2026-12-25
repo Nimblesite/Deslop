@@ -69,6 +69,14 @@ Deslop is a duplicate-code detector. **Accuracy-audit mode:** one measure outran
 - **Deterministic.** ❌ `sleep`, timing dependencies, random state.
 - **Coverage thresholds live in `.github/coverage-thresholds.json`** — never env vars, GitHub variables or CI YAML. Monotonic ⬆️ (−1% rounding allowance); below = pipeline fails.
 
+## 🧯 No fake proofs, no overfitting [PROOF-GUARD]
+
+- 📐 **A proof covers shipped code or it is deleted.** What is shown about a hand-written copy or model counts for nothing until a test replays the model's printed cases on the shipped function. ❌ relabel a fake ("a model", "a sketch"): delete it and every claim that rests on it. A Kani harness that has not finished is `pending`, never a proof.
+- 🧪 ❌ a test that cannot fail: `assert.ok(true)`, a swallowed error, an expected value computed by the code under test.
+- 🥇 ❌ a golden recorded from Deslop's own output and presented as the truth about a repo: say where each expected value comes from.
+- 🎯 ❌ behaviour keyed on a project's name, a literal or a test input to make a check pass: fix the rule, not the case.
+- 🚦 CI fails on each fake proof and each claim without one (`scripts/repository/proof-guard.sh`, `scripts/repository/proof-guard/Audit.lean`, `scripts/repository/formal-verification-ratchet.mjs`), and on hollow extension tests (ESLint `deslop-local/no-hollow-assertion`). ❌ a line in `scripts/repository/proof-guard/allow.txt` to keep a real claim. A fake got through → plant it in the guard's test first.
+
 ## 🛑 Accuracy quarantine — tests outrank code
 
 A red test that pins a false positive/negative beats code that might be right. When you find code that could produce one, whatever your task:
