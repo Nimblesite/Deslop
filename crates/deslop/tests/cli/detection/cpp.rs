@@ -26,10 +26,12 @@ const MEMBERS_HEADERS: [&str; 2] = ["shape.hpp", "socket.hpp"];
 const ROUTING_FIXTURE: &str = "cpp-header-routing";
 const ROUTING_MIN_NODES: &str = "8";
 /// `widget.h`, `panel.hpp` and `legacy.h`.
-const ROUTING_FILE_COUNT: u64 = 3;
+const ROUTING_FILE_COUNT: u64 = 4;
 const ROUTING_CPP_HEADER: &str = "widget.h";
 const ROUTING_HPP_HEADER: &str = "panel.hpp";
 const ROUTING_C_HEADER: &str = "legacy.h";
+/// Missing one operand: one broken node under either grammar, a tie.
+const ROUTING_TIED_HEADER: &str = "unbalanced.h";
 /// The class each C++ header copied, namespace braces included, by row.
 const ROUTING_COPY: (u64, u64) = (4, 21);
 const LANGUAGE_LABEL: &str = "C++";
@@ -134,6 +136,11 @@ fn a_header_is_read_by_the_grammar_that_can_read_it() -> Result<()> {
     assert_eq!(file_language(&report, ROUTING_CPP_HEADER)?, LANGUAGE_ID);
     assert_eq!(file_language(&report, ROUTING_HPP_HEADER)?, LANGUAGE_ID);
     assert_eq!(file_language(&report, ROUTING_C_HEADER)?, C_LANGUAGE_ID);
+    assert_eq!(
+        file_language(&report, ROUTING_TIED_HEADER)?,
+        C_LANGUAGE_ID,
+        "a header both grammars misread equally stays C"
+    );
     let clusters = require_array(&report, "/clusters", "report")?;
     require_cluster_with_spans(
         clusters,

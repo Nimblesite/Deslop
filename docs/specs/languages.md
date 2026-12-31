@@ -42,7 +42,7 @@ Implemented by `CPP_SPEC` in `crates/deslop-core/src/lang/c.rs`; exercised throu
 
 ### [LANG-CAND-CPP-HEADER] `.h` belongs to whichever grammar parses it better
 
-A `.h` file may be C or C++ and nothing in its name says which. Each `.h` is parsed with the C grammar first. If that parse is clean the file is C. Otherwise it is parsed as C++ and becomes C++ only when the C++ parse has **strictly fewer** error and missing nodes; a tie stays C. The decision is per file, depends on nothing but the file's own bytes, and is the same in a full run, a live pass and `--debug-ast`. Pinned by the `cpp-header-routing` fixture (a class header routed to C++, a plain C header that stays C) and the unchanged `c-headers` fixture.
+A `.h` file may be C or C++ and nothing in its name says which. Each `.h` is parsed with the C grammar first. If that parse is clean the file is C. Otherwise it is parsed as C++ and becomes C++ only when the C++ parse has **strictly fewer** error and missing nodes; a tie stays C. The decision is per file, depends on nothing but the file's own bytes, and is the same in a full run, a live pass and `--debug-ast`. Pinned by the `cpp-header-routing` fixture (a class header routed to C++, a plain C header that stays C, and a header both grammars misread equally, which stays C) and the unchanged `c-headers` fixture.
 
 ## [LANG-CAND-BASH] Bash and POSIX shell
 

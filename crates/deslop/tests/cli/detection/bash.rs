@@ -22,6 +22,14 @@ const OPERATORS_SHARED_LOCALS: (u64, u64) = (4, 5);
 /// The row each loop opens on: `while … -gt` in one file, `until … -lt` in
 /// the other.
 const OPERATORS_LOOP_ROW: u64 = 6;
+const LAYOUT_FIXTURE: &str = "bash-layout";
+const LAYOUT_MIN_NODES: &str = "8";
+/// `purge_stale` written on six rows with `;` separators.
+const LAYOUT_COMPACT: (&str, (u64, u64)) = ("compact.sh", (2, 7));
+/// The same function with one statement per row.
+const LAYOUT_SPREAD: (&str, (u64, u64)) = ("spread.sh", (2, 20));
+/// Buckets that count a pair as a duplicate ([METRICS-DUPLICATION]).
+const DUPLICATE_KINDS: [&str; 2] = ["identical", "nearly_identical"];
 const LANGUAGE_LABEL: &str = "Bash";
 const LANGUAGE_ID: &str = "bash";
 
@@ -99,5 +107,25 @@ fn bash_operator_swaps_are_never_reported_as_the_same_code() -> Result<()> {
             }
         }
     }
+    Ok(())
+}
+
+// [LANG-CAND-BASH-OPERATORS] Layout is not behaviour: the `;`, `do`, `then`
+// and newlines of a loop are framing, so a function written on one row per
+// loop and the same function written one statement per row are one clone
+// covering each function whole.
+#[test]
+fn a_reformatted_shell_function_is_still_the_same_function() -> Result<()> {
+    let json = run_min_nodes(LAYOUT_FIXTURE, LAYOUT_MIN_NODES)?;
+    let clusters = report_clusters(&json)?;
+    require_cluster_with_spans(&clusters, LAYOUT_COMPACT, LAYOUT_SPREAD)?;
+    let whole = clusters
+        .iter()
+        .find(|cluster| spans_in(cluster, LAYOUT_SPREAD.0).contains(&LAYOUT_SPREAD.1))
+        .and_then(|cluster| cluster.get("kind").and_then(Value::as_str));
+    assert!(
+        whole.is_some_and(|kind| DUPLICATE_KINDS.contains(&kind)),
+        "a reformatted copy must count as a duplicate, got kind {whole:?}"
+    );
     Ok(())
 }

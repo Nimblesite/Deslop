@@ -27,6 +27,7 @@ const UPDATE_OP_MIN_NODES: &str = "8";
 const UPDATE_OP_INC: &str = "Increment.java";
 const UPDATE_OP_INC_COPY: &str = "IncrementCopy.java";
 const UPDATE_OP_DEC: &str = "Decrement.java";
+const UPDATE_OP_LINE: u64 = 7;
 const INTERFACES_FIXTURE: &str = "java-interface-methods";
 const INTERFACES_MIN_NODES: &str = "8";
 const INTERFACES_FILE_COUNT: u64 = 4;
@@ -126,23 +127,38 @@ fn java_distinct_overrides_stay_hidden_while_copied_override_surfaces() -> Resul
     Ok(())
 }
 
+/// True when `cluster` holds an occurrence in `file` covering `line`.
+fn covers_line_in_file(cluster: &Value, file: &str, line: u64) -> bool {
+    occurrences_in(cluster, file).iter().any(|occurrence| {
+        let (start, end) = occurrence_line_span(occurrence);
+        start <= line && line <= end
+    })
+}
+
 // [PIPELINE-NORMALIZE-AST-OPERATOR] Java's `update_expression` carries no
-// operator field in `tree-sitter-java`; `cursor++` and `cursor--` must keep
-// distinct operator leaves (never pairing Decrement with Increment as
-// identical), while the renamed `offset++` positive control still matches.
+// operator field in `tree-sitter-java`; `cursor++` and `cursor--` on line 7
+// must keep distinct operator leaves (never pairing Decrement with Increment
+// on that loop as identical/nearly_identical), while the renamed `offset++`
+// positive control still matches across line 7.
 #[test]
 fn java_increment_and_decrement_never_report_as_identical() -> Result<()> {
     let json = run_min_nodes(UPDATE_OP_FIXTURE, UPDATE_OP_MIN_NODES)?;
     let clusters = report_clusters(&json)?;
     let positive = require_cluster_spanning(&clusters, UPDATE_OP_INC, UPDATE_OP_INC_COPY)?;
+    assert!(
+        covers_line_in_file(positive, UPDATE_OP_INC, UPDATE_OP_LINE)
+            && covers_line_in_file(positive, UPDATE_OP_INC_COPY, UPDATE_OP_LINE),
+        "positive control must span the cursor++/offset++ loop on line {UPDATE_OP_LINE}: {positive:#}"
+    );
     assert_eq!(
         positive.get("kind").and_then(Value::as_str),
         Some("nearly_identical"),
         "renamed cursor++ vs offset++ positive control must match: {positive:#}"
     );
     for cluster in &clusters {
-        let files = cluster_file_basenames(cluster);
-        if files.contains(UPDATE_OP_DEC) && files.contains(UPDATE_OP_INC) {
+        if covers_line_in_file(cluster, UPDATE_OP_DEC, UPDATE_OP_LINE)
+            && covers_line_in_file(cluster, UPDATE_OP_INC, UPDATE_OP_LINE)
+        {
             assert_ne!(
                 cluster.get("kind").and_then(Value::as_str),
                 Some("identical"),
