@@ -387,3 +387,92 @@ pub(super) fn assert_prologue_zero_clusters(
     assert_no_cross_file_prologue_cluster(&report, &scan_root, label);
     Ok(())
 }
+
+/// Baseline Type-2, Type-3 and dissimilar-function fixtures shared by the
+/// CLI language suites ([LANG-CAND-C], [LANG-CAND-CPP], [LANG-CAND-JAVA],
+/// [LANG-CAND-BASH]).
+struct LanguageBaseline {
+    id: &'static str,
+    label: &'static str,
+    small: (&'static str, &'static str, &'static str, &'static str),
+    min_type2_start_line: u64,
+    type3: (&'static str, &'static str, &'static str, &'static str),
+    dissimilar: (&'static str, &'static str),
+}
+
+const LANGUAGE_BASELINES: &[LanguageBaseline] = &[
+    LanguageBaseline {
+        id: "c",
+        label: "C",
+        small: ("c-small", "10", "alpha.c", "beta.c"),
+        min_type2_start_line: 1,
+        type3: ("c-type3", "8", "delta.c", "epsilon.c"),
+        dissimilar: ("c-dissimilar-functions", "8"),
+    },
+    LanguageBaseline {
+        id: "cpp",
+        label: "C++",
+        small: ("cpp-small", "10", "alpha.cpp", "beta.cpp"),
+        min_type2_start_line: 1,
+        type3: ("cpp-type3", "8", "delta.cpp", "epsilon.cpp"),
+        dissimilar: ("cpp-dissimilar-functions", "8"),
+    },
+    LanguageBaseline {
+        id: "java",
+        label: "Java",
+        small: ("java-small", "10", "Alpha.java", "Beta.java"),
+        min_type2_start_line: 2,
+        type3: ("java-type3", "8", "Delta.java", "Epsilon.java"),
+        dissimilar: ("java-dissimilar-functions", "8"),
+    },
+    LanguageBaseline {
+        id: "bash",
+        label: "Bash",
+        small: ("bash-small", "10", "deploy.sh", "backup.sh"),
+        min_type2_start_line: 1,
+        type3: ("bash-type3", "8", "rotate.sh", "compress.sh"),
+        dissimilar: ("bash-dissimilar-functions", "8"),
+    },
+];
+
+// [LANG-CAND-C] [LANG-CAND-CPP] [LANG-CAND-JAVA] [LANG-CAND-BASH]
+// [FUSED-SIGNALS-THREE-LAYER] Every native parser passes the same Type-2
+// rename, Type-3 near-miss and dissimilar-function negative control; Java
+// occurrences also never claim the mandated row-1 `package` header.
+#[test]
+fn c_cpp_java_and_bash_satisfy_the_detection_baseline() -> Result<()> {
+    for lang in LANGUAGE_BASELINES {
+        let cluster = assert_type2_language(
+            lang.small.0,
+            lang.small.1,
+            lang.small.2,
+            lang.small.3,
+            lang.id,
+        )?;
+        for occurrence in require_array(&cluster, "/occurrences", lang.label)? {
+            let (start, _end) = occurrence_line_span(occurrence);
+            assert!(
+                start >= lang.min_type2_start_line,
+                "{} Type-2 occurrence must start at line >= {}: {occurrence}",
+                lang.label,
+                lang.min_type2_start_line
+            );
+        }
+        assert_type3_pair(
+            lang.type3.0,
+            lang.type3.1,
+            lang.type3.2,
+            lang.type3.3,
+            lang.label,
+        )?;
+        let dissimilar_json = run_min_nodes(lang.dissimilar.0, lang.dissimilar.1)?;
+        assert_eq!(
+            files_analysed(&dissimilar_json)?,
+            TYPE2_EXPECTED_FILES_ANALYSED,
+            "both {} dissimilar files must be analysed",
+            lang.label
+        );
+        assert_every_cluster_single_file(&dissimilar_json, lang.label)?;
+    }
+    Ok(())
+}

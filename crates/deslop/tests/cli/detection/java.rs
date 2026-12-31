@@ -2,17 +2,6 @@
 
 use super::*;
 
-const SMALL_FIXTURE: &str = "java-small";
-const SMALL_MIN_NODES: &str = "10";
-const SMALL_FIRST: &str = "Alpha.java";
-const SMALL_SECOND: &str = "Beta.java";
-const PACKAGE_ROW: u64 = 1;
-const TYPE3_FIXTURE: &str = "java-type3";
-const TYPE3_MIN_NODES: &str = "8";
-const TYPE3_FIRST: &str = "Delta.java";
-const TYPE3_SECOND: &str = "Epsilon.java";
-const DISSIMILAR_FIXTURE: &str = "java-dissimilar-functions";
-const DISSIMILAR_MIN_NODES: &str = "8";
 const PROLOGUE_FIXTURE: &str = "java-prologue-false-positive";
 const PROLOGUE_MIN_NODES: &str = "15";
 const PROLOGUE_FILE_COUNT: u64 = 6;
@@ -41,50 +30,6 @@ const ACCESSORS_MIN_NODES: &str = "8";
 const ACCESSORS_LOGIC_FIXTURE: &str = "java-accessors-with-logic";
 const ACCESSORS_LOGIC_LEFT: &str = "LeftOrder.java";
 const ACCESSORS_LOGIC_RIGHT: &str = "RightInvoice.java";
-const LANGUAGE_LABEL: &str = "Java";
-const LANGUAGE_ID: &str = "java";
-
-// [LANG-CAND-JAVA] [PIPELINE-FINGERPRINT-MERKLE-ROOT] Type-2 rename and
-// primitive-width swap (`long` vs `int`) across packaged classes; the
-// mandated `package` line is never claimed by any occurrence.
-#[test]
-fn detects_type2_clone_in_java_fixture() -> Result<()> {
-    let cluster = assert_type2_language(
-        SMALL_FIXTURE,
-        SMALL_MIN_NODES,
-        SMALL_FIRST,
-        SMALL_SECOND,
-        LANGUAGE_ID,
-    )?;
-    for occurrence in require_array(&cluster, "/occurrences", "Java Type-2 cluster")? {
-        let (start, _end) = occurrence_line_span(occurrence);
-        assert!(
-            start > PACKAGE_ROW,
-            "Java occurrence must not claim the mandated package header: {occurrence}"
-        );
-    }
-    Ok(())
-}
-
-// [FUSED-SIGNALS-THREE-LAYER] Type-3 near-miss: `Delta.java` performs an
-// extra accumulator update per loop iteration.
-#[test]
-fn detects_type3_clone_in_java_fixture() -> Result<()> {
-    assert_type3_pair(
-        TYPE3_FIXTURE,
-        TYPE3_MIN_NODES,
-        TYPE3_FIRST,
-        TYPE3_SECOND,
-        LANGUAGE_LABEL,
-    )
-}
-
-// Zero-false-positive guard for unrelated Java methods across files.
-#[test]
-fn dissimilar_java_functions_stay_in_separate_clusters() -> Result<()> {
-    let json = run_min_nodes(DISSIMILAR_FIXTURE, DISSIMILAR_MIN_NODES)?;
-    assert_every_cluster_single_file(&json, LANGUAGE_LABEL)
-}
 
 // [LANG-CAND-JAVA] [PIPELINE-BOILERPLATE-FILTER] Six files share the same
 // `package` and `import` block with divergent bodies: zero clusters.
@@ -99,20 +44,41 @@ fn java_package_and_import_prologue_never_becomes_a_cluster() -> Result<()> {
     )
 }
 
+/// Runs `fixture` at `min_nodes`, asserts a cluster spans `first` and
+/// `second` with `expected_kind`, and returns `(report, clusters)`.
+fn assert_pair_kind(
+    fixture: &str,
+    min_nodes: &str,
+    first: &str,
+    second: &str,
+    expected_kind: &str,
+    context: &str,
+) -> Result<(Value, Vec<Value>)> {
+    let (_scan_root, report) = run_with_args(fixture, &[MIN_NODES_FLAG, min_nodes])?;
+    let clusters = require_array(&report, "/clusters", "report")?.clone();
+    let cluster = require_cluster_spanning(&clusters, first, second)?;
+    assert_eq!(
+        cluster.get("kind").and_then(Value::as_str),
+        Some(expected_kind),
+        "{context}: {cluster:#}"
+    );
+    Ok((report, clusters))
+}
+
 // [LANG-CAND-JAVA] [CLONE-NOISE-POLYMORPHIC-CONTRACT] [CLONE-NOISE-SIGNATURE-ONLY]
 // Distinct `@Override` implementations of `Transport.dispatch` never cluster
 // (nor with the bodyless interface declaration), while a genuinely copied
 // `@Override toString` body still surfaces.
 #[test]
 fn java_distinct_overrides_stay_hidden_while_copied_override_surfaces() -> Result<()> {
-    let json = run_min_nodes(OVERRIDE_FIXTURE, OVERRIDE_MIN_NODES)?;
-    let clusters = report_clusters(&json)?;
-    let copied = require_cluster_spanning(&clusters, OVERRIDE_HTTP, OVERRIDE_GRPC)?;
-    assert_eq!(
-        copied.get("kind").and_then(Value::as_str),
-        Some("identical"),
-        "the copied @Override toString body must publish as identical: {copied:#}"
-    );
+    let (_report, clusters) = assert_pair_kind(
+        OVERRIDE_FIXTURE,
+        OVERRIDE_MIN_NODES,
+        OVERRIDE_HTTP,
+        OVERRIDE_GRPC,
+        "identical",
+        "the copied @Override toString body must publish as identical",
+    )?;
     for cluster in &clusters {
         assert!(
             !cluster_file_basenames(cluster).contains(OVERRIDE_INTERFACE),
@@ -218,15 +184,14 @@ fn java_interfaces_and_distinct_implementations_produce_no_clusters() -> Result<
 // interfaces carrying a copied `default` method body must still be reported.
 #[test]
 fn java_interface_default_method_copies_still_report() -> Result<()> {
-    let json = run_min_nodes(INTERFACE_DEFAULT_FIXTURE, INTERFACES_MIN_NODES)?;
-    let clusters = report_clusters(&json)?;
-    let cluster =
-        require_cluster_spanning(&clusters, INTERFACE_DEFAULT_FIRST, INTERFACE_DEFAULT_SECOND)?;
-    assert_eq!(
-        cluster.get("kind").and_then(Value::as_str),
-        Some("nearly_identical"),
-        "copied interface default method body must report as nearly_identical: {cluster:#}"
-    );
+    drop(assert_pair_kind(
+        INTERFACE_DEFAULT_FIXTURE,
+        INTERFACES_MIN_NODES,
+        INTERFACE_DEFAULT_FIRST,
+        INTERFACE_DEFAULT_SECOND,
+        "nearly_identical",
+        "copied interface default method body must report as nearly_identical",
+    )?);
     Ok(())
 }
 
@@ -254,17 +219,14 @@ fn java_value_class_accessors_are_not_clones() -> Result<()> {
 // report as clones.
 #[test]
 fn java_constructors_holding_logic_are_still_clones() -> Result<()> {
-    let (_scan_root, report) = run_with_args(
+    let (report, _clusters) = assert_pair_kind(
         ACCESSORS_LOGIC_FIXTURE,
-        &[MIN_NODES_FLAG, ACCESSORS_MIN_NODES],
+        ACCESSORS_MIN_NODES,
+        ACCESSORS_LOGIC_LEFT,
+        ACCESSORS_LOGIC_RIGHT,
+        "nearly_identical",
+        "renamed constructors holding copied logic must stay reported as nearly_identical",
     )?;
-    let clusters = require_array(&report, "/clusters", "report")?;
-    let cluster = require_cluster_spanning(clusters, ACCESSORS_LOGIC_LEFT, ACCESSORS_LOGIC_RIGHT)?;
-    assert_eq!(
-        cluster.get("kind").and_then(Value::as_str),
-        Some("nearly_identical"),
-        "renamed constructors holding copied logic must stay reported as nearly_identical: {cluster:#}"
-    );
     assert!(
         require_u64(&report, "/metrics/duplicated_loc", "report")? > 0,
         "copied constructor logic must contribute duplicated LOC: {report:#}"

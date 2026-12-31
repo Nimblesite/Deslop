@@ -4,16 +4,6 @@
 use super::c::{require_cluster_with_spans, spans_in};
 use super::*;
 
-const SMALL_FIXTURE: &str = "cpp-small";
-const SMALL_MIN_NODES: &str = "10";
-const SMALL_FIRST: &str = "alpha.cpp";
-const SMALL_SECOND: &str = "beta.cpp";
-const TYPE3_FIXTURE: &str = "cpp-type3";
-const TYPE3_MIN_NODES: &str = "8";
-const TYPE3_FIRST: &str = "delta.cpp";
-const TYPE3_SECOND: &str = "epsilon.cpp";
-const DISSIMILAR_FIXTURE: &str = "cpp-dissimilar-functions";
-const DISSIMILAR_MIN_NODES: &str = "8";
 const MEMBERS_FIXTURE: &str = "cpp-member-declarations";
 const MEMBERS_MIN_NODES: &str = "8";
 /// `shape.hpp`, `socket.hpp`, `checksum_a.cpp` and `checksum_b.cpp`.
@@ -34,7 +24,6 @@ const ROUTING_C_HEADER: &str = "legacy.h";
 const ROUTING_TIED_HEADER: &str = "unbalanced.h";
 /// The class each C++ header copied, namespace braces included, by row.
 const ROUTING_COPY: (u64, u64) = (4, 21);
-const LANGUAGE_LABEL: &str = "C++";
 const LANGUAGE_ID: &str = "cpp";
 const C_LANGUAGE_ID: &str = "c";
 
@@ -45,50 +34,6 @@ fn file_language<'a>(report: &'a Value, file: &str) -> Result<&'a str> {
         .and_then(|row| row.get("language"))
         .and_then(Value::as_str)
         .ok_or_else(|| anyhow::anyhow!("{file} has no language in per-file rows: {rows:#?}"))
-}
-
-// [LANG-CAND-CPP] Type-2: the same function with every identifier and its
-// namespace renamed, over `std::vector` and a range-for.
-#[test]
-fn detects_type2_clone_in_cpp_fixture() -> Result<()> {
-    let json = run_min_nodes(SMALL_FIXTURE, SMALL_MIN_NODES)?;
-    let cluster = require_type2_cluster(&json, SMALL_FIRST, SMALL_SECOND)?;
-    for occurrence in require_array(&cluster, "/occurrences", "C++ Type-2 cluster")? {
-        assert_eq!(
-            occurrence.get("language").and_then(Value::as_str),
-            Some(LANGUAGE_ID),
-            "every occurrence carries the C++ parser identity: {occurrence}"
-        );
-    }
-    Ok(())
-}
-
-// [FUSED-SIGNALS-THREE-LAYER] Type-3: `delta.cpp` runs two accumulator
-// updates per iteration, `epsilon.cpp` one.
-#[test]
-fn detects_type3_clone_in_cpp_fixture() -> Result<()> {
-    let json = run_min_nodes(TYPE3_FIXTURE, TYPE3_MIN_NODES)?;
-    assert_eq!(
-        files_analysed(&json)?,
-        TYPE2_EXPECTED_FILES_ANALYSED,
-        "the cpp-type3 fixture is a two-file pair"
-    );
-    let clusters = report_clusters(&json)?;
-    let cluster = require_cluster_spanning(&clusters, TYPE3_FIRST, TYPE3_SECOND)?;
-    assert_type3_signals(&fixture(TYPE3_FIXTURE), cluster, LANGUAGE_LABEL)
-}
-
-// Zero-false-positive guard: a chain of early returns against a structured
-// binding loop over a map. Never paired.
-#[test]
-fn dissimilar_cpp_functions_across_files_stay_in_separate_clusters() -> Result<()> {
-    let json = run_min_nodes(DISSIMILAR_FIXTURE, DISSIMILAR_MIN_NODES)?;
-    assert_eq!(
-        files_analysed(&json)?,
-        TYPE2_EXPECTED_FILES_ANALYSED,
-        "both C++ files must be analysed"
-    );
-    assert_every_cluster_single_file(&json, LANGUAGE_LABEL)
 }
 
 // [LANG-CAND-CPP] [LANG-CAND-C-PROTOTYPE] Two unrelated classes declare

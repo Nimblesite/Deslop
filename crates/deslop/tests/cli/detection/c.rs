@@ -2,16 +2,6 @@
 
 use super::*;
 
-const SMALL_FIXTURE: &str = "c-small";
-const SMALL_MIN_NODES: &str = "10";
-const SMALL_FIRST: &str = "alpha.c";
-const SMALL_SECOND: &str = "beta.c";
-const TYPE3_FIXTURE: &str = "c-type3";
-const TYPE3_MIN_NODES: &str = "8";
-const TYPE3_FIRST: &str = "delta.c";
-const TYPE3_SECOND: &str = "epsilon.c";
-const DISSIMILAR_FIXTURE: &str = "c-dissimilar-functions";
-const DISSIMILAR_MIN_NODES: &str = "8";
 const PROLOGUE_FIXTURE: &str = "c-prologue-false-positive";
 const PROLOGUE_MIN_NODES: &str = "15";
 const PROLOGUE_FILE_COUNT: u64 = 6;
@@ -45,46 +35,6 @@ const POINTERS_TABLE: (u64, u64) = (3, 6);
 const LANGUAGE_LABEL: &str = "C";
 const LANGUAGE_ID: &str = "c";
 const NO_CLUSTERS: &[Value] = &[];
-
-// [LANG-CAND-C] Type-2: the same function with every identifier renamed.
-#[test]
-fn detects_type2_clone_in_c_fixture() -> Result<()> {
-    let json = run_min_nodes(SMALL_FIXTURE, SMALL_MIN_NODES)?;
-    let cluster = require_type2_cluster(&json, SMALL_FIRST, SMALL_SECOND)?;
-    for occurrence in require_array(&cluster, "/occurrences", "C Type-2 cluster")? {
-        assert_eq!(
-            occurrence.get("language").and_then(Value::as_str),
-            Some(LANGUAGE_ID),
-            "every occurrence carries the C parser identity: {occurrence}"
-        );
-    }
-    Ok(())
-}
-
-// [FUSED-SIGNALS-THREE-LAYER] Type-3: `delta.c` runs two accumulator
-// updates per iteration, `epsilon.c` one. The shared loop body surfaces
-// as a cross-file cluster that is not byte-identical.
-#[test]
-fn detects_type3_clone_in_c_fixture() -> Result<()> {
-    let json = run_min_nodes(TYPE3_FIXTURE, TYPE3_MIN_NODES)?;
-    let scan_root = fixture(TYPE3_FIXTURE);
-    let clusters = report_clusters(&json)?;
-    assert_eq!(
-        files_analysed(&json)?,
-        TYPE2_EXPECTED_FILES_ANALYSED,
-        "the c-type3 fixture is a two-file pair"
-    );
-    let cluster = require_cluster_spanning(&clusters, TYPE3_FIRST, TYPE3_SECOND)?;
-    assert_type3_signals(&scan_root, cluster, LANGUAGE_LABEL)
-}
-
-// Zero-false-positive guard: `tally()` counts into an array inside a
-// loop; `describe()` is a chain of early returns. Never paired.
-#[test]
-fn dissimilar_c_functions_across_files_stay_in_separate_clusters() -> Result<()> {
-    let json = run_min_nodes(DISSIMILAR_FIXTURE, DISSIMILAR_MIN_NODES)?;
-    assert_every_cluster_single_file(&json, LANGUAGE_LABEL)
-}
 
 // [LANG-CAND-C-PREPROC] [PIPELINE-BOILERPLATE-FILTER] Six files share the
 // same `#include` block and `#define` constants and nothing else. The
