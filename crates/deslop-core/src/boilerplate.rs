@@ -269,6 +269,9 @@ fn is_java_signature_only_interface(node: &NormalizedNode) -> bool {
         })
 }
 
+/// What a C or C++ `function_definition` holds in its `body` field.
+const C_FUNCTION_BODY_KINDS: [&str; 2] = ["compound_statement", "try_statement"];
+
 /// [LANG-CAND-C-PROTOTYPE] A function prototype is a `declaration` whose
 /// declarator is a `function_declarator` (possibly behind a
 /// `pointer_declarator`) and which has no body. After normalisation every
@@ -277,13 +280,38 @@ fn is_java_signature_only_interface(node: &NormalizedNode) -> bool {
 /// three unrelated functions. The declaration is a promise about a body
 /// that lives elsewhere; the body is the evidence.
 ///
-/// [LANG-CAND-CPP] A member function declared inside a class body — a
-/// constructor, a destructor, a pure virtual — is the same promise spelled
-/// as a `field_declaration`. C has no such form: a struct member holding a
-/// function pointer is parenthesised and stays evidence.
+/// [LANG-CAND-CPP-PROTOTYPE] A member function declared inside a class body
+/// — a constructor, a destructor, a pure virtual — is the same promise
+/// spelled as a `field_declaration`. C has no such form: a struct member
+/// holding a function pointer is parenthesised and stays evidence. A
+/// `function_definition` with no body is C++'s `= default`, `= delete` or
+/// `= 0`: it computes nothing either, and C always writes the body.
 fn is_c_prototype(node: &NormalizedNode) -> bool {
-    matches!(node.kind, "declaration" | "field_declaration")
-        && node.children().iter().any(is_c_function_declarator)
+    match node.kind {
+        "declaration" | "field_declaration" => node.children().iter().any(is_c_function_declarator),
+        "function_definition" => !node
+            .children()
+            .iter()
+            .any(|child| C_FUNCTION_BODY_KINDS.contains(&child.kind)),
+        "class_specifier" | "struct_specifier" => is_declaration_only_class(node),
+        _ => false,
+    }
+}
+
+/// [LANG-CAND-CPP-PROTOTYPE] A class whose member list holds nothing but
+/// prototypes behind access labels is an interface: every body it promises
+/// lives elsewhere, so two unrelated interfaces with the same number of
+/// methods share nothing. One data member or one written body keeps the
+/// class as evidence.
+fn is_declaration_only_class(node: &NormalizedNode) -> bool {
+    node.children().iter().any(|list| {
+        list.kind == "field_declaration_list"
+            && list.children().iter().any(is_c_prototype)
+            && list
+                .children()
+                .iter()
+                .all(|member| member.kind == "access_specifier" || is_c_prototype(member))
+    })
 }
 
 /// The `function_declarator` of a prototype, unwrapping pointer-returning

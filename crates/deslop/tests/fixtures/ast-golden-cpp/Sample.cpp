@@ -64,5 +64,7 @@ struct Point { int x; int y; };
 extern "C" { void c_api(int); }
 int free_fn(int a, int b);
 template <typename... Ts> void variadic(Ts&&... args) { (print(args), ...); }
+int by_value(int n) { auto f = [=](int a) { return a + n; }; return f(1); }
+int by_reference(int n) { auto g = [&](int a) { return a + n; }; return g(1); }
 static_assert(sizeof(int) == 4, "int");
 }  // namespace acme::geo

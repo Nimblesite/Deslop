@@ -10,11 +10,14 @@
 //!
 //! - Identifier leaves — `identifier`, `field_identifier`,
 //!   `type_identifier`, `statement_identifier` (goto labels),
-//!   `primitive_type`, and C++'s `namespace_identifier` and `auto` —
-//!   collapse to `"__ident__"`, so a renamed function, struct member,
-//!   typedef, label or namespace, or an `int` swapped for a `long` or an
-//!   `auto`, fingerprints identically (parity with C#'s `predefined_type`
-//!   and Rust's `primitive_type`).
+//!   `primitive_type`, and C++'s `namespace_identifier`, `operator_name`
+//!   and `auto` — collapse to `"__ident__"`, so a renamed function, struct
+//!   member, typedef, label or namespace, or an `int` swapped for a
+//!   `double`, fingerprints identically (parity with C#'s
+//!   `predefined_type` and Rust's `primitive_type`). `operator==` and
+//!   `operator<` are names, told apart by content like any two names.
+//!   `long` and `unsigned` are a `sized_type_specifier` and stay
+//!   structural (gh #734).
 //! - Constant leaves collapse to `"__literal__"`: `number_literal`,
 //!   `character`, `string_content`, `escape_sequence`, `system_lib_string`,
 //!   the `true` / `false` / `null` value leaves (`nullptr` is `null`), and
@@ -39,7 +42,7 @@ use crate::lang::{shared::parse_source, LanguageSpec, SpecParser};
 /// Trivia both grammars drop.
 const COMMENT_KINDS: &[&str] = &["comment"];
 
-/// Identifier leaves of `tree-sitter-c` 0.24.x, then the two only
+/// Identifier leaves of `tree-sitter-c` 0.24.x, then the three only
 /// `tree-sitter-cpp` adds ([LANG-CAND-CPP]).
 const IDENTIFIER_KINDS: &[&str] = &[
     "identifier",
@@ -48,6 +51,7 @@ const IDENTIFIER_KINDS: &[&str] = &[
     "statement_identifier",
     "primitive_type",
     "namespace_identifier",
+    "operator_name",
     "auto",
 ];
 

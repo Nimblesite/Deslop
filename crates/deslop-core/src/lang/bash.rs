@@ -10,7 +10,8 @@
 //!   never hides a copy.
 //! - Everything a command is made of is a `word`: its name, its flags and
 //!   its arguments. `word`, `number`, `raw_string`, `ansi_c_string`,
-//!   `string_content`, `heredoc_content`, `regex`, `extglob_pattern` and
+//!   `string_content`, `heredoc_content`, `heredoc_body` (a quoted
+//!   heredoc's payload has no inner node), `regex`, `extglob_pattern` and
 //!   `file_descriptor` collapse to `"__literal__"`. The command name stays
 //!   under its `command_name` wrapper as literal *content*: a shell
 //!   command's name is what it does, so `rm -rf "$dir"` and `cp -r "$dir"`
@@ -19,7 +20,7 @@
 //! - Expansions, substitutions, redirects, tests, pipelines and every
 //!   statement form pass through unchanged. The behaviour-bearing tokens
 //!   the grammar leaves unfielded (`&&` / `||`, `|` / `|&`, `>` / `>>`,
-//!   `while` / `until`) are kept by
+//!   `while` / `until`, `[` / `[[`, `<(` / `>(`, `;&` / `;;&`) are kept by
 //!   [`super::operators`]; the named `test_operator` leaf (`-f`, `-gt`)
 //!   keeps its spelling through the operator-field rule in
 //!   [`super::shared`] ([PIPELINE-NORMALIZE-AST-OPERATOR]).
@@ -50,6 +51,7 @@ static SPEC: LanguageSpec = LanguageSpec {
         "ansi_c_string",
         "string_content",
         "heredoc_content",
+        "heredoc_body",
         "regex",
         "extglob_pattern",
         "file_descriptor",

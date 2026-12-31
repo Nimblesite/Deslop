@@ -1,7 +1,7 @@
 use tree_sitter::{Node, Parser};
 
 use super::{
-    is_unfielded_operator, BEHAVIOUR_BEARING_TOKENS, OPERATOR_FIELDS, OPERATOR_KIND_PREFIX,
+    is_operator_token, is_unfielded_operator, BEHAVIOUR_BEARING_TOKENS, OPERATOR_KIND_PREFIX,
     UNFIELDED_OPERATOR_PRODUCTIONS,
 };
 
@@ -57,7 +57,7 @@ fn every_row_is_its_own_token_behind_the_prefix() {
 /// [PIPELINE-NORMALIZE-AST-OPERATOR] The contract normalisation rests
 /// on, measured against all eight pinned grammars rather than assumed:
 /// the token that decides what a production computes carries one of
-/// [`OPERATOR_FIELDS`], and framing punctuation carries none of them.
+/// [`is_operator_token`], and framing punctuation carries none of them.
 ///
 /// This is the completeness check a spelling table could never be. The
 /// old table enumerated operators by hand and silently dropped the
@@ -87,12 +87,8 @@ fn the_grammars_mark_operators_and_only_operators() {
         let Some(tree) = parsed else { continue };
         let fields = anonymous_token_fields(tree.root_node());
         let is_operator = |token: &str| {
-            fields.iter().any(|(parent, spelling, field)| {
-                spelling == token
-                    && match field.as_deref() {
-                        Some(field_name) => OPERATOR_FIELDS.contains(&field_name),
-                        None => is_unfielded_operator(name, parent),
-                    }
+            fields.iter().any(|(parent, spelling, field, index)| {
+                spelling == token && is_operator_token(name, parent, field.as_deref(), *index)
             })
         };
         for token in behaviour {
@@ -280,11 +276,16 @@ fn c_like_and_shell_cases() -> Vec<OperatorFieldCase> {
             "bash",
             tree_sitter_bash::LANGUAGE.into(),
             "while [[ $n -gt 0 && -f $p ]]; do a | b >> log || c > out; \
-             n=$((n - 1)); done\nuntil false; do x+=1; a |& b; done\n",
+             n=$((n - 1)); done\nuntil false; do x+=1; a |& b; done\n\
+             if [ -d $p ]; then diff <(a) x; tee >(b); fi\n\
+             case $n in a) x ;& b) y ;;& c) z ;; esac\n",
             vec![
-                "&&", "|", "|&", ">>", ">", "||", "-", "=", "+=", "while", "until",
+                "&&", "|", "|&", ">>", ">", "||", "-", "=", "+=", "while", "until", "[[", "[",
+                "<(", ">(", ";&", ";;&",
             ],
-            vec![";", "do", "done", "[[", "]]", "$((", "))"],
+            vec![
+                ";", "do", "done", "]]", "]", "$((", "))", ")", ";;", "then", "fi", "esac",
+            ],
         ),
         (
             "java",
@@ -298,8 +299,8 @@ fn c_like_and_shell_cases() -> Vec<OperatorFieldCase> {
 }
 
 /// Every anonymous token in the tree as
-/// `(parent kind, spelling, field name)`.
-fn anonymous_token_fields(root: Node<'_>) -> Vec<(String, String, Option<String>)> {
+/// `(parent kind, spelling, field name, child index)`.
+fn anonymous_token_fields(root: Node<'_>) -> Vec<(String, String, Option<String>, usize)> {
     let mut found = Vec::new();
     let mut stack = vec![root];
     while let Some(node) = stack.pop() {
@@ -310,7 +311,12 @@ fn anonymous_token_fields(root: Node<'_>) -> Vec<(String, String, Option<String>
                     .ok()
                     .and_then(|position| node.field_name_for_child(position))
                     .map(str::to_owned);
-                found.push((node.kind().to_owned(), child.kind().to_owned(), field));
+                found.push((
+                    node.kind().to_owned(),
+                    child.kind().to_owned(),
+                    field,
+                    index,
+                ));
             }
             stack.push(child);
         }

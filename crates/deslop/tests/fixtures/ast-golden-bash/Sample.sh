@@ -44,5 +44,7 @@ EOF2
     cmd1 && cmd2 || cmd3; cmd4 ; cmd5 |& tee log
     VAR=1 OTHER=2 make build
     here <<< "string"
+    case "$env" in a) one ;& b) two ;;& c) three ;; esac
+    tee >(gzip > log.gz) < input
 }
 deploy "$@"

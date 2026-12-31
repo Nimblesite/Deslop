@@ -75,7 +75,7 @@ pub const OPERATOR_KIND_PREFIX: &str = "__op__";
 /// are the `kind` field of `lexical_declaration`, not operators).
 /// `tests::the_grammars_mark_operators_and_only_operators` measures every
 /// half of that against the pinned grammars.
-pub const OPERATOR_FIELDS: [&str; 2] = ["operator", "operators"];
+pub const OPERATOR_FIELDS: [&str; 3] = ["operator", "operators", "fallthrough"];
 
 /// Anonymous tokens that carry behaviour, as `(token, normalised
 /// kind)` ([PIPELINE-NORMALIZE-AST-OPERATOR]).
@@ -254,11 +254,7 @@ pub(super) fn operator_field_leaf(
     // A field the grammar gave another meaning — `let` and `const` are the
     // `kind` of a `lexical_declaration` — is never an operator, so an
     // unrecognised field name suppresses the leaf exactly as framing does.
-    let is_operator = match field {
-        Some(name) => OPERATOR_FIELDS.contains(&name),
-        None => is_unfielded_operator(language, parent.kind()),
-    };
-    if !is_operator {
+    if !is_operator_token(language, parent.kind(), field, index) {
         return None;
     }
     Some(NormalizedNode::new(
@@ -285,7 +281,8 @@ pub(super) fn operator_field_leaf(
 /// as an anonymous token's kind labels its own.
 ///
 /// Only a childless node qualifies: an operator field holding a subtree
-/// is an expression and is walked as one.
+/// is an expression and is walked as one. A grammar that names an operator
+/// kind without fielding it is listed in [`NAMED_OPERATOR_KINDS`].
 pub(super) fn named_operator_leaf(
     parent: Node<'_>,
     parent_normalised_kind: &str,
@@ -293,11 +290,15 @@ pub(super) fn named_operator_leaf(
     index: usize,
     walk: Walk<'_>,
 ) -> Option<NormalizedNode> {
-    if parent_normalised_kind == LITERAL_KIND || child.child_count() != 0 {
+    if parent_normalised_kind == LITERAL_KIND || child.named_child_count() != 0 {
         return None;
     }
-    let field = parent.field_name_for_child(u32::try_from(index).ok()?)?;
-    if !OPERATOR_FIELDS.contains(&field) {
+    let fielded = child.child_count() == 0
+        && u32::try_from(index)
+            .ok()
+            .and_then(|position| parent.field_name_for_child(position))
+            .is_some_and(|field| OPERATOR_FIELDS.contains(&field));
+    if !fielded && !NAMED_OPERATOR_KINDS.contains(&(walk.spec.id, child.kind())) {
         return None;
     }
     let spelling = child.utf8_text(walk.source).ok()?;
@@ -410,6 +411,45 @@ const UNFIELDED_OPERATOR_PRODUCTIONS: &[(&str, &str)] = &[
     ("dart", "negate_operator"),
 ];
 
+/// Productions whose **first** token alone decides what they mean, with
+/// framing behind it ([PIPELINE-NORMALIZE-AST-OPERATOR]).
+///
+/// `tree-sitter-bash` opens a process substitution with `<(` or `>(` and a
+/// test with `[`, `[[` or `((`: reading from a process against writing to
+/// one, literal comparison against pattern matching. The closing token
+/// repeats the opening one and says nothing more, so only the position
+/// the grammar fixed, the first child, is kept.
+const LEADING_OPERATOR_PRODUCTIONS: &[(&str, &str)] =
+    &[("bash", "process_substitution"), ("bash", "test_command")];
+
+/// Named childless kinds that are operators wherever they stand
+/// ([PIPELINE-NORMALIZE-AST-OPERATOR]).
+///
+/// `tree-sitter-cpp` names a lambda's default capture: `[=]` copies what
+/// the body uses and `[&]` refers to it, one `lambda_default_capture` kind
+/// for both and no field on it.
+const NAMED_OPERATOR_KINDS: &[(&str, &str)] = &[("cpp", "lambda_default_capture")];
+
+/// True when the anonymous token at `index` of a `parent_kind` node,
+/// standing in `field`, is behaviour rather than framing: the grammar
+/// fielded it as an operator, or left the production's operator unfielded
+/// ([`UNFIELDED_OPERATOR_PRODUCTIONS`], [`LEADING_OPERATOR_PRODUCTIONS`]).
+#[must_use]
+pub fn is_operator_token(
+    language: &str,
+    parent_kind: &str,
+    field: Option<&str>,
+    index: usize,
+) -> bool {
+    match field {
+        Some(name) => OPERATOR_FIELDS.contains(&name),
+        None => {
+            is_unfielded_operator(language, parent_kind)
+                || (index == 0 && LEADING_OPERATOR_PRODUCTIONS.contains(&(language, parent_kind)))
+        }
+    }
+}
+
 /// True when `language`'s grammar left this production's operator
 /// unfielded, so the anonymous token in it is behaviour rather than
 /// framing.
@@ -426,6 +466,5 @@ pub fn is_unfielded_operator(language: &str, parent_kind: &str) -> bool {
         })
 }
 
-#[cfg(test)]
 #[cfg(test)]
 mod tests;
