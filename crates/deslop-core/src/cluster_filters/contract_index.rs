@@ -48,9 +48,15 @@ pub(super) const CONTAINER_KINDS: &[&str] = &[
     "struct_declaration",
     "record_declaration",
     "interface_declaration",
-    "enum_declaration",
     "impl_item",
 ];
+
+/// True when `kind` declares a type container in `language`. Java enums can
+/// implement interfaces (`enum Foo implements Bar`), whereas C# `enum Foo : byte`
+/// uses `base_list` for an underlying integer type rather than a contract.
+fn is_container(kind: &str, language: &str) -> bool {
+    CONTAINER_KINDS.contains(&kind) || (language == "java" && kind == "enum_declaration")
+}
 
 /// Kinds that declare a contract without ever lexically containing an
 /// implementation: a Rust `trait` and a Dart `mixin` hold the signatures
@@ -195,9 +201,9 @@ impl ContractIndex {
     }
 }
 
-/// True for a node kind that declares a type or a contract.
-fn is_declarer(kind: &str) -> bool {
-    CONTAINER_KINDS.contains(&kind) || DECLARER_ONLY_KINDS.contains(&kind)
+/// True for a node kind that declares a type or a contract in `language`.
+fn is_declarer(kind: &str, language: &str) -> bool {
+    is_container(kind, language) || DECLARER_ONLY_KINDS.contains(&kind)
 }
 
 /// Extracts every declarer's `(name, bases, members)` from one file, reusing a
@@ -224,7 +230,7 @@ fn collect_tree_declarers(
     let mut rows = Vec::new();
     let mut stack = vec![root];
     while let Some(node) = stack.pop() {
-        if is_declarer(node.kind()) {
+        if is_declarer(node.kind(), language) {
             if let Some(name) = declared_type_name(node, source) {
                 rows.push((
                     name.to_vec(),
@@ -240,10 +246,10 @@ fn collect_tree_declarers(
 
 /// The nearest type declaration `function` is declared inside, or `None`
 /// for a free function — which nothing forces a signature on.
-pub(super) fn enclosing_container(function: Node<'_>) -> Option<Node<'_>> {
+pub(super) fn enclosing_container<'a>(function: Node<'a>, language: &str) -> Option<Node<'a>> {
     let mut current = function.parent();
     while let Some(node) = current {
-        if CONTAINER_KINDS.contains(&node.kind()) {
+        if is_container(node.kind(), language) {
             return Some(node);
         }
         current = node.parent();
@@ -322,7 +328,7 @@ fn member_names(declarer: Node<'_>, source: &[u8], language: &'static str) -> Ve
             );
             continue;
         }
-        if node.id() != declarer.id() && is_declarer(node.kind()) {
+        if node.id() != declarer.id() && is_declarer(node.kind(), language) {
             continue;
         }
         stack.extend(named_children(node));

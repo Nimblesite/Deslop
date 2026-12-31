@@ -263,7 +263,7 @@ fn subject_of(snippet: &Snippet<'_>) -> Option<OwnedSubject> {
     let _body = function.child_by_field_name("body")?;
     Some(OwnedSubject {
         name: snippet.source.get(name_node.byte_range())?.to_vec(),
-        bases: enclosing_container(function)
+        bases: enclosing_container(function, snippet.language)
             .map_or_default(|container| declared_bases(container, snippet.source)),
         function_range: ByteRange {
             start: function.start_byte(),

@@ -30,6 +30,9 @@ const ACCESSORS_MIN_NODES: &str = "8";
 const ACCESSORS_LOGIC_FIXTURE: &str = "java-accessors-with-logic";
 const ACCESSORS_LOGIC_LEFT: &str = "LeftOrder.java";
 const ACCESSORS_LOGIC_RIGHT: &str = "RightInvoice.java";
+const ACCESSORS_COMPUTED_FIXTURE: &str = "java-accessors-non-scaffold";
+const ACCESSORS_COMPUTED_LEFT: &str = "AlphaPolicy.java";
+const ACCESSORS_COMPUTED_RIGHT: &str = "BetaPolicy.java";
 
 // [LANG-CAND-JAVA] [PIPELINE-BOILERPLATE-FILTER] Six files share the same
 // `package` and `import` block with divergent bodies: zero clusters.
@@ -61,6 +64,10 @@ fn assert_pair_kind(
         cluster.get("kind").and_then(Value::as_str),
         Some(expected_kind),
         "{context}: {cluster:#}"
+    );
+    assert!(
+        require_u64(&report, "/metrics/duplicated_loc", "report")? > 0,
+        "{context}: reported clone must contribute duplicated LOC: {report:#}"
     );
     Ok((report, clusters))
 }
@@ -214,22 +221,34 @@ fn java_value_class_accessors_are_not_clones() -> Result<()> {
     Ok(())
 }
 
-// [LANG-CAND-JAVA] [CLONE-NOISE-PHP-ACCESSORS] Positive control: renamed
-// constructors and getters holding real calculation/clamping logic must still
-// report as clones.
+// [LANG-CAND-JAVA] [CLONE-NOISE-PHP-ACCESSORS] Positive controls: renamed
+// classes whose constructors hold calculation/clamping logic, or whose fields
+// use computed initialisers (arithmetic/ternary) and methods return parameters,
+// must stay reported as clones rather than suppressed as value-class accessors.
 #[test]
 fn java_constructors_holding_logic_are_still_clones() -> Result<()> {
-    let (report, _clusters) = assert_pair_kind(
-        ACCESSORS_LOGIC_FIXTURE,
-        ACCESSORS_MIN_NODES,
-        ACCESSORS_LOGIC_LEFT,
-        ACCESSORS_LOGIC_RIGHT,
-        "nearly_identical",
-        "renamed constructors holding copied logic must stay reported as nearly_identical",
-    )?;
-    assert!(
-        require_u64(&report, "/metrics/duplicated_loc", "report")? > 0,
-        "copied constructor logic must contribute duplicated LOC: {report:#}"
-    );
+    for (fixture, first, second, context) in [
+        (
+            ACCESSORS_LOGIC_FIXTURE,
+            ACCESSORS_LOGIC_LEFT,
+            ACCESSORS_LOGIC_RIGHT,
+            "renamed constructors holding copied logic must stay reported as nearly_identical",
+        ),
+        (
+            ACCESSORS_COMPUTED_FIXTURE,
+            ACCESSORS_COMPUTED_LEFT,
+            ACCESSORS_COMPUTED_RIGHT,
+            "computed field initialisers and param-returning methods must stay reported",
+        ),
+    ] {
+        drop(assert_pair_kind(
+            fixture,
+            ACCESSORS_MIN_NODES,
+            first,
+            second,
+            "nearly_identical",
+            context,
+        )?);
+    }
     Ok(())
 }

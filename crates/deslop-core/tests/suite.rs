@@ -19,6 +19,8 @@ mod live_edit_stage_cost;
 mod live_edit_tree_cost;
 #[path = "live/file_handles.rs"]
 mod live_file_handles;
+#[path = "live/header_routing.rs"]
+mod live_header_routing;
 #[path = "live/memory_ceiling.rs"]
 mod live_memory_ceiling;
 #[path = "live/recovery_edit_cost.rs"]

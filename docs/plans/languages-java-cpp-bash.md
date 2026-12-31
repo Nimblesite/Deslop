@@ -71,13 +71,13 @@ The C set is the template: `<lang>-small` (a real copy is reported with exact fi
 ## Checklist
 
 - [x] Measure the three grammars against modern samples
-- [ ] Hostile review of this plan
-- [ ] Registration scaffold: pins, specs, registry, dispatch arms, editor registration, CI pin gate
+- [x] Hostile review of this plan and implementation (`zai/glm-5.4`, logged in `~/Documents/Code/PiNotes/2026-12-31-deslop-java-cpp-bash-review.md`; CRITICAL live `.h` routing + MEDIUM M1/M2/M5/M6 fixed and pinned)
+- [x] Registration scaffold: pins, specs, registry, dispatch arms, editor registration, CI pin gate
 - [x] Shared C family and C++ contract with fixtures
-- [x] `.h` routing with fixtures for a C header, a C++ header and a tie
+- [x] `.h` routing with fixtures for a C header, a C++ header, a tie, and live incremental edits
 - [x] Named operator leaves and the Bash operator rows
 - [x] Bash contract with fixtures
-- [ ] Java contract with fixtures: bodiless methods, accessors, `@Override`
-- [ ] Docs: languages.md, for-ai.md, README, site language pages, icons
+- [x] Java contract with fixtures: bodiless methods, accessors, `@Override`
+- [x] Docs: languages.md, pipeline.md, for-ai.md, repo-index.md, site language pages, icons
 - [ ] One judged corpus repository per language ([CORPUS-REPORT])
 - [ ] `make ci` green

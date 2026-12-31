@@ -135,9 +135,12 @@ impl PipelineSession {
         {
             return Ok(self.drop_path(&absolute));
         }
-        let language =
-            self.osprey_projects
-                .language(&absolute, &buffers.read(&absolute)?.bytes, fallback)?;
+        let language = crate::discover::resolve_language(
+            &absolute,
+            &buffers.read(&absolute)?.bytes,
+            fallback,
+            &self.osprey_projects,
+        )?;
         // Both gates evict, not just skip: a path the corpus already holds
         // must leave it the moment it becomes inadmissible, so an inflated
         // corpus self-heals instead of needing a restart.
