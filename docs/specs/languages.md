@@ -16,7 +16,7 @@ Ordinary `.py` files remain Python unless a leading parsed comment `# osprey: fl
 
 Project source roots default to `src` when that directory exists, otherwise the manifest directory; explicit `source_roots` replaces that default. Nested projects take precedence. Saved manifest changes must flow through watcher, scheduler, session, broadcast and UI. Report occurrences and file metrics retain the selected parser identity under [REPORT-CONTEXT-CLUSTER]. Cross-flavor clone equivalence is not established by sharing a display name or normalization helper.
 
-Implemented by `crates/deslop-core/src/lang/osprey.rs` and `osprey_selection.rs`; exercised through the CLI in `crates/deslop/tests/cli/detection/osprey.rs` and `osprey_flavors.rs`, with real LSP/MCP coverage in `crates/deslop-mcp/tests/languages/osprey.rs`. Osprey receives the official Osprey icon and prominent registry placement under [VSIX-LANGUAGE-ICONS]; language identity never alters clone scores or ranking. Osprey's Python parser does not inherit Python refactoring actions.
+Implemented by `crates/deslop-core/src/lang/osprey.rs` and `osprey_selection.rs`; exercised through the CLI in `crates/deslop/tests/cli/detection/osprey.rs` and `osprey_flavors.rs`, with real LSP/MCP coverage in `crates/deslop-mcp/tests/languages/labels.rs`. Osprey receives the official Osprey icon and prominent registry placement under [VSIX-LANGUAGE-ICONS]; language identity never alters clone scores or ranking. Osprey's Python parser does not inherit Python refactoring actions.
 
 ## [LANG-CAND-C] C
 
@@ -38,7 +38,7 @@ The grammar is pinned to an exact upstream git revision rather than a crates.io 
 
 `#include`, `#define`, `using` declarations, namespace aliases and module `import` are import-style scaffolding ([PIPELINE-BOILERPLATE-FILTER]). **[LANG-CAND-CPP-PROTOTYPE]** A member function declared without a body inside a class is a prototype exactly like [LANG-CAND-C-PROTOTYPE], including behind a pointer or a reference return type: two unrelated classes that list the same number of methods are not clones. `function_definition` and `lambda_expression` are the function-scope units for the signature-only filters ([CLONE-NOISE-SIGNATURE-ONLY]).
 
-Implemented by `CPP_SPEC` in `crates/deslop-core/src/lang/c.rs`; exercised through the CLI in `crates/deslop/tests/cli/detection/cpp.rs` and the C++ AST golden in `crates/deslop/tests/cli/debug_ast.rs`.
+Implemented by `CPP_SPEC` in `crates/deslop-core/src/lang/c.rs`; exercised through the CLI in `crates/deslop/tests/cli/detection/cpp.rs` and the C++ AST golden in `crates/deslop/tests/cli/debug_ast.rs`, and real LSP/MCP coverage in `crates/deslop-mcp/tests/languages/labels.rs`.
 
 ### [LANG-CAND-CPP-HEADER] `.h` belongs to whichever grammar parses it better
 
@@ -50,7 +50,7 @@ Files ending in `.sh` and `.bash` use the Bash grammar. zsh is not claimed: the 
 
 **[LANG-CAND-BASH-OPERATORS]** Shell keeps behaviour in tokens the grammar leaves unnamed or names as leaves, and all of them survive as operator leaves ([PIPELINE-NORMALIZE-AST-OPERATOR]): `&&` and `||` in a list, `|` and `|&` in a pipeline, the redirection operators (`>`, `>>`, `<`, `2>&1` forms, heredoc `<<` and `<<-`), `until` against `while`, `=` against `+=` in an assignment, the declaration command (`local`, `export`, `readonly`, `declare`), and every test operator (`-f`, `-d`, `-eq`, `-nt`, …). `[ -f "$path" ]` and `[ -d "$path" ]` are different checks and never report as identical. The `;` and `in` of a `for` loop are framing and stay out, so a loop written on one line and the same loop written on three normalise identically.
 
-`function_definition` is the function-scope unit for the signature-only filters ([CLONE-NOISE-SIGNATURE-ONLY]). Implemented by `crates/deslop-core/src/lang/bash.rs`; exercised through the CLI in `crates/deslop/tests/cli/detection/bash.rs` and the Bash AST golden in `crates/deslop/tests/cli/debug_ast.rs`.
+`function_definition` is the function-scope unit for the signature-only filters ([CLONE-NOISE-SIGNATURE-ONLY]). Implemented by `crates/deslop-core/src/lang/bash.rs`; exercised through the CLI in `crates/deslop/tests/cli/detection/bash.rs` and the Bash AST golden in `crates/deslop/tests/cli/debug_ast.rs`, and real LSP/MCP coverage in `crates/deslop-mcp/tests/languages/labels.rs`.
 
 ## [LANG-CAND-CSHARP] C#
 
@@ -90,7 +90,7 @@ Files ending in `.java` use the Java grammar. Identifier leaves — `identifier`
 
 `package_declaration` and `import_declaration` are boilerplate carriers ([PIPELINE-BOILERPLATE-FILTER]), and `package_declaration` is a mandated prologue ([PIPELINE-FINGERPRINT-MERKLE-ROOT]) so whole-file views never claim the package header. Bodiless interface and abstract `method_declaration` nodes (and interfaces whose bodies hold only bodiless signatures) are treated as prototype scaffolding like [LANG-CAND-C-PROTOTYPE], while interfaces carrying `default` or `static` bodies stay visible. Value-class field/constructor/getter/setter scaffolding shares [CLONE-NOISE-PHP-ACCESSORS] in `cluster_filters/accessors.rs`. `update_expression` (`++`/`--`) is unfielded in `tree-sitter-java` and is keyed in [PIPELINE-NORMALIZE-AST-OPERATOR] so increment and decrement keep distinct operator leaves. `method_declaration`, `constructor_declaration` and `compact_constructor_declaration` supply the function-scope units for [CLONE-NOISE-SIGNATURE-ONLY] (with bodyless interface/abstract `method_declaration` treated as a required signature), and `@Override` inside `modifiers` supplies the compiler-enforced override proof for [CLONE-NOISE-POLYMORPHIC-CONTRACT]. Known grammar gap: `tree-sitter-java 0.23.5` parses Java 25 `import module` as an error node.
 
-Implemented by `crates/deslop-core/src/lang/java.rs`; exercised through the CLI in `crates/deslop/tests/cli/detection/java.rs`, the Java AST golden in `crates/deslop/tests/cli/debug_ast.rs`, `crates/deslop/tests/generated_banner/languages.rs`, and real LSP/MCP coverage in `crates/deslop-mcp/tests/languages/java.rs`. VS Code activation, editor synchronization, Seti artwork and JetBrains file matching register `java`.
+Implemented by `crates/deslop-core/src/lang/java.rs`; exercised through the CLI in `crates/deslop/tests/cli/detection/java.rs`, the Java AST golden in `crates/deslop/tests/cli/debug_ast.rs`, `crates/deslop/tests/generated_banner/languages.rs`, and real LSP/MCP coverage in `crates/deslop-mcp/tests/languages/labels.rs`. VS Code activation, editor synchronization, Seti artwork and JetBrains file matching register `java`.
 
 ## [LANG-CAND-KOTLIN] Kotlin is not registered
 
