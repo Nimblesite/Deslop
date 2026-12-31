@@ -20,19 +20,19 @@ repository = "https://github.com/Nimblesite/Deslop"
 [workspace.dependencies]
 deslop-index = { path = "crates/deslop-index" }
 anyhow = "=1.0.105"
-thiserror = "=2.0.21"
+thiserror = "=2.0.28"
 clap = { version = "=4.6.10", features = ["derive"] }
 tracing = "=0.1.45"
 tracing-subscriber = { version = "=0.3.24", features = ["env-filter"] }
 serde = { version = "=1.0.230", features = ["derive"] }
-serde_json = "=1.0.157"
+serde_json = "=1.0.158"
 toml = "=1.2.3"
 assert_cmd = "=2.2.2"
 predicates = "=3.1.4"
 tempfile = "=3.27.0"
 # [TEST-MEMORY-BINARY] Counting global allocator for the heap-bound test target.
 peak_alloc = "=0.3.0"
-tree-sitter = "=0.26.12"
+tree-sitter = "=0.26.13"
 tree-sitter-c-sharp = "=0.23.5"
 tree-sitter-rust = "=0.24.2"
 tree-sitter-python = "=0.25.0"
@@ -40,7 +40,7 @@ tree-sitter-dart = "=0.2.0"
 tree-sitter-typescript = "=0.23.2"
 tree-sitter-javascript = "=0.25.0"
 tree-sitter-php = "=0.24.2"
-tree-sitter-fsharp = "=0.3.12"
+tree-sitter-fsharp = "=0.3.13"
 tree-sitter-go = "=0.25.0"
 tree-sitter-c = "=0.24.2"
 # [LANG-CAND-OSPREY] Both native grammars share one immutable upstream delivery.
@@ -52,14 +52,14 @@ rayon = "=1.12.0"
 sha2 = "=0.11.3"
 sysinfo = { version = "=0.39.6", default-features = false, features = ["system"] }
 getrandom = "=0.4.4"
-ureq = { version = "=3.6.0", default-features = false, features = ["json"] }
+ureq = { version = "=3.6.1", default-features = false, features = ["json"] }
 instant-distance = "=0.6.1"
-notify = "=8.2.0"
-tokio = { version = "=1.54.2", features = ["rt-multi-thread", "macros", "sync", "io-util", "io-std", "time"] }
+notify = "=8.2.2"
+tokio = { version = "=1.55.1", features = ["rt-multi-thread", "macros", "sync", "io-util", "io-std", "time"] }
 lspkit-server = "=0.11.0"
 lsp-types = "=0.97.0"
 futures = "=0.3.34"
-async-trait = "=0.1.92"
+async-trait = "=0.1.95"
 
 [workspace.lints.cargo]
 unused_dependencies = "deny"
