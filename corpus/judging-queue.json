@@ -70,6 +70,27 @@
       "sha": "9e40720a0cdfd99970eacc43b39fa1404c6df38d",
       "language": "c",
       "why": "A large C library beside jq and hiredis: per-platform implementations of the same event-loop primitives under src/unix and src/win, where some repetition is required and some is copied."
+    },
+    {
+      "name": "gson",
+      "url": "https://github.com/google/gson.git",
+      "sha": "e44a74aa314719656369f5f6773fe0d358f8a8cd",
+      "language": "java",
+      "why": "Java has no register. gson is a mid-sized hand-written Java library: type adapters that repeat one read/write pair per type, reflective binding, and a streaming reader and writer whose branches mirror each other."
+    },
+    {
+      "name": "spdlog",
+      "url": "https://github.com/gabime/spdlog.git",
+      "sha": "c8143c8df9ba3c3034be0e8f7b0a48409d1914d1",
+      "language": "cpp",
+      "why": "C++ has no register. spdlog is a header-heavy C++ library with one sink class per destination and paired single- and multi-threaded variants, so a pass rules on templates, member declarations and `.h` headers that must route to the C++ grammar."
+    },
+    {
+      "name": "acme.sh",
+      "url": "https://github.com/acmesh-official/acme.sh.git",
+      "sha": "f5e0d74f8472e1088ee9c9b116da1e1ef609fe75",
+      "language": "bash",
+      "why": "Bash has no register. acme.sh is one large POSIX shell program beside well over a hundred DNS and deploy hooks written to one template by different authors: real copies next to scripts that only share a shape."
     }
   ]
 }
