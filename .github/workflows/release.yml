@@ -8,14 +8,13 @@ on:
       # ref Marketplace consumers conventionally pin an action to — must never
       # re-fire this pipeline and publish a release named "1". [ACTION-VERSION]
       - 'v[0-9]+.[0-9]+.[0-9]+*'
-  # Re-release an existing tag on demand. A bad release is rolled back by
-  # tagging the last known-good commit and dispatching it here: the tag push
-  # itself runs the workflow file stored AT that old commit, so a fix to this
-  # file can only take effect through a dispatch from main. [RELEASE-DISPATCH]
+  # [RELEASE-DISPATCH] By hand on main, with the new tag: the `tag` job below tags main's commit and starts this workflow on
+  # the tag. To release an existing tag again, or roll back to it, start this workflow with that tag as its ref: it runs the
+  # file stored at the tag.
   workflow_dispatch:
     inputs:
-      release_tag:
-        description: "Existing tag to release (e.g. v0.34.0). Its commit must already be on main."
+      tag:
+        description: The new tag, such as v1.2.3, for the commit this run starts on
         required: true
         type: string
 
@@ -23,8 +22,30 @@ permissions:
   contents: read
 
 jobs:
+  # [RELEASE-DISPATCH] A manual start on main tags its commit, then starts this workflow on the tag, where every other
+  # job runs exactly as it does for a tag that somebody pushes. scripts/release/tag-release.sh says how, and what it refuses.
+  tag:
+    name: Tag the commit and start its release
+    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check, tag and start
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: bash scripts/release/tag-release.sh
+
   version:
     name: Prepare release version
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -33,7 +54,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.release_tag || github.ref_name }}
+          ref: ${{ github.ref_name }}
           fetch-depth: 0
 
       - uses: actions/setup-node@v7
@@ -43,7 +64,7 @@ jobs:
       - name: Extract version from tag
         id: extract
         env:
-          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           echo "tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
@@ -108,6 +129,7 @@ jobs:
   # at the tag version, so a rust change is a full release; only the website decouples.
   changes:
     name: Classify changed release surfaces
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -120,12 +142,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.release_tag || github.ref_name }}
+          ref: ${{ github.ref_name }}
           # Full history + tags so the classifier can diff against the prior release.
           fetch-depth: 0
       - name: Classify changed surfaces vs prior release
         id: classify
-        run: python3 scripts/release/release-changes.py --head "${{ inputs.release_tag || github.ref_name }}"
+        run: python3 scripts/release/release-changes.py --head "${{ github.ref_name }}"
 
   build:
     name: Build (${{ matrix.artifact_name }})
@@ -458,7 +480,7 @@ jobs:
     needs: [version, build, jetbrains, changes]
     # Runs whenever any component was built. jetbrains is skipped on a vscode-only
     # release, so guard explicitly instead of via the implicit needs-success rule.
-    if: ${{ !cancelled() && needs.changes.outputs.any_component == 'true' && needs.version.result == 'success' && needs.build.result == 'success' && (needs.jetbrains.result == 'success' || needs.jetbrains.result == 'skipped') }}
+    if: ${{ github.ref_type == 'tag' && !cancelled() && needs.changes.outputs.any_component == 'true' && needs.version.result == 'success' && needs.build.result == 'success' && (needs.jetbrains.result == 'success' || needs.jetbrains.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -501,7 +523,7 @@ jobs:
     # prerelease never overwrites the live site. Deploy when the website changed or
     # on any full release (the site embeds version-derived content). Triggered by the
     # v* tag — never by a push to main.
-    if: ${{ !cancelled() && !contains(needs.version.outputs.tag, '-') && (needs.changes.outputs.website == 'true' || needs.changes.outputs.full == 'true') && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
+    if: ${{ github.ref_type == 'tag' && !cancelled() && !contains(needs.version.outputs.tag, '-') && (needs.changes.outputs.website == 'true' || needs.changes.outputs.full == 'true') && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
     permissions:
       actions: write
       contents: read
@@ -516,7 +538,7 @@ jobs:
     name: Publish Homebrew formula
     needs: [version, release, changes]
     # Homebrew ships the CLI binary — only update it on a full (rust/infra) release.
-    if: ${{ !cancelled() && needs.changes.outputs.full == 'true' && needs.release.result == 'success' }}
+    if: ${{ github.ref_type == 'tag' && !cancelled() && needs.changes.outputs.full == 'true' && needs.release.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -624,7 +646,7 @@ jobs:
     name: Publish Scoop manifest
     needs: [version, release, changes]
     # Scoop ships the CLI binary — only update it on a full (rust/infra) release.
-    if: ${{ !cancelled() && needs.changes.outputs.full == 'true' && needs.release.result == 'success' }}
+    if: ${{ github.ref_type == 'tag' && !cancelled() && needs.changes.outputs.full == 'true' && needs.release.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -703,7 +725,7 @@ jobs:
     name: Publish VSIX to VS Code Marketplace
     needs: [version, release, changes]
     # The VSIX changes on a rust (bundled binaries re-stamped) or vscode change.
-    if: ${{ !cancelled() && (needs.changes.outputs.full == 'true' || needs.changes.outputs.vscode == 'true') && needs.release.result == 'success' }}
+    if: ${{ github.ref_type == 'tag' && !cancelled() && (needs.changes.outputs.full == 'true' || needs.changes.outputs.vscode == 'true') && needs.release.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Passwordless publish via Microsoft Entra ID OIDC: the release environment
@@ -756,7 +778,7 @@ jobs:
     name: Publish VSIX to Open VSX
     needs: [version, release, changes]
     # The VSIX changes on a rust (bundled binaries re-stamped) or vscode change.
-    if: ${{ !cancelled() && (needs.changes.outputs.full == 'true' || needs.changes.outputs.vscode == 'true') && needs.release.result == 'success' }}
+    if: ${{ github.ref_type == 'tag' && !cancelled() && (needs.changes.outputs.full == 'true' || needs.changes.outputs.vscode == 'true') && needs.release.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Open VSX has no OIDC trusted-publishing path today, so this uses a

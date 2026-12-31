@@ -147,3 +147,5 @@ docs/book/dist/
 .codex-tmp/
 # Sandbox the extension coverage-contract test creates and removes
 clients/vscode/.tmp-extension-coverage-contract/
+
+/error.log

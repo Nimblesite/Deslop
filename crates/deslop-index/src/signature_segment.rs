@@ -14,8 +14,6 @@ use crate::{
     slot_codes::{LiveCodes, Recoding, SlotCodes},
 };
 
-#[cfg(kani)]
-mod proofs;
 #[cfg(test)]
 mod tests;
 

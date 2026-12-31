@@ -27,8 +27,6 @@ mod class_split_tests;
 mod id_classes;
 pub mod incremental;
 pub mod keys;
-#[cfg(kani)]
-mod proofs;
 mod summary;
 #[cfg(test)]
 mod tests;

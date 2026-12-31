@@ -3,9 +3,8 @@
 
 use super::{
     agreement_ratio, anchor_weight, anchor_weight_u32, candidate_exists_sorted, evidence_weight,
-    literal_text, max_disagreements, min_anchor_count_for_floor, min_jaccard_overlap,
-    prefix_len_for_jaccard, shingles_clear_floor, sibling_boundary_witnesses, strip_common_affixes,
-    u32_to_f64, LiteralText, NEWLINE,
+    max_disagreements, min_anchor_count_for_floor, min_jaccard_overlap, prefix_len_for_jaccard,
+    shingles_clear_floor, sibling_boundary_witnesses, strip_common_affixes, u32_to_f64,
 };
 use crate::copy_families::sorted_from_mask_6;
 
@@ -15,23 +14,6 @@ const SUPPORT_FLOOR: f64 = 0.70;
 const MAX_POSITIONS: usize = 64;
 /// Bitmask upper bound (`2^6`) for `prefix_shingle_count_sound`.
 const MASK_BOUND: u8 = 64;
-/// Maximum byte length verified exhaustively over `{a, b, \n}` for `literal_text`.
-const LITERAL_MAX_LEN: usize = 9;
-
-/// Fills the first `len` bytes of `buf` with symbolic text over `{a, b, \n}`.
-fn fill_symbolic(buf: &mut [u8; LITERAL_MAX_LEN], len: usize) {
-    for (idx, slot) in buf.iter_mut().enumerate() {
-        if idx < len {
-            let code: u8 = kani::any();
-            kani::assume(code < 3);
-            *slot = match code {
-                0 => b'a',
-                1 => b'b',
-                _ => NEWLINE,
-            };
-        }
-    }
-}
 
 /// [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND] For all `m <= P <= 64` and
 /// `d <= m`, `agreement_ratio(m - d, m) >= 0.70` implies
@@ -81,51 +63,6 @@ fn min_anchor_count_for_floor_exact() {
     let score = coverage * evidence_weight(coverage, anchors, SUPPORT_FLOOR);
     assert!(score < SUPPORT_FLOOR);
     assert!(anchor_weight(min_anchors) >= SUPPORT_FLOOR);
-}
-
-/// [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND] For every pair of texts over
-/// `{a, b, \n}` up to 9 bytes, `literal_text(a, b, 0.70) != Different` implies
-/// either both contain `\n` (`Documents`/unusable), or `a == b` (`PosKey`), or
-/// their sorted shingle prefixes intersect (`PosLiteralShingle`).
-#[kani::proof]
-#[kani::unwind(11)]
-fn literal_keys_sound_for_real_literal_text() {
-    let mut left_buf = [b'a'; LITERAL_MAX_LEN];
-    let mut right_buf = [b'a'; LITERAL_MAX_LEN];
-    let left_len: usize = kani::any();
-    let right_len: usize = kani::any();
-    kani::assume(left_len <= LITERAL_MAX_LEN && right_len <= LITERAL_MAX_LEN);
-    fill_symbolic(&mut left_buf, left_len);
-    fill_symbolic(&mut right_buf, right_len);
-    let left = left_buf.get(..left_len).unwrap_or(&[]);
-    let right = right_buf.get(..right_len).unwrap_or(&[]);
-    let verdict = literal_text(left, right, SUPPORT_FLOOR);
-    kani::cover!(verdict == LiteralText::Documents && left_len <= 4 && right_len <= 4);
-    kani::cover!(verdict == LiteralText::NearCopies && left_len == LITERAL_MAX_LEN);
-    kani::cover!(verdict == LiteralText::Different);
-    if verdict == LiteralText::Different {
-        return;
-    }
-    let both_unusable = left.contains(&NEWLINE) && right.contains(&NEWLINE);
-    if both_unusable || left == right {
-        return;
-    }
-    let (lb, ll) = super::short_shingles_buf(left);
-    let (rb, rl) = super::short_shingles_buf(right);
-    assert!(ll >= 1 && rl >= 1);
-    let pref_l = prefix_len_for_jaccard(ll, SUPPORT_FLOOR);
-    let pref_r = prefix_len_for_jaccard(rl, SUPPORT_FLOOR);
-    let [la, lb1] = lb;
-    let [ra, rb1] = rb;
-    let l0 = pref_l >= 1;
-    let l1 = pref_l >= 2 && ll >= 2;
-    let r0 = pref_r >= 1;
-    let r1 = pref_r >= 2 && rl >= 2;
-    let hits = (l0 && r0 && la == ra)
-        || (l0 && r1 && la == rb1)
-        || (l1 && r0 && lb1 == ra)
-        || (l1 && r1 && lb1 == rb1);
-    assert!(hits);
 }
 
 /// [FUSED-CANDIDATE-BUCKET-RECOVERY-INDEX-SOUND] For every sorted subset

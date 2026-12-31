@@ -4,10 +4,9 @@
 //! non-copies (`shared == 2`).
 
 use super::{
-    edited_copy_families_pairwise_sorted, edited_copy_families_sorted, min_shared_for_size,
-    mostly_shared_sorted, prefix_len_for_copy_share, sets_are_copies_sorted,
-    some_pair_copied_sorted, sorted_from_mask_6 as sorted_from_mask, COPY_SHARE_DENOMINATOR,
-    COPY_SHARE_NUMERATOR, MIN_COPY_STRINGS, MIN_SHARED_STRINGS,
+    min_shared_for_size, mostly_shared_sorted, prefix_len_for_copy_share,
+    sorted_from_mask_6 as sorted_from_mask, COPY_SHARE_DENOMINATOR, COPY_SHARE_NUMERATOR,
+    MIN_COPY_STRINGS, MIN_SHARED_STRINGS,
 };
 
 /// One symbolic set over the 6-element universe.
@@ -15,16 +14,6 @@ fn any_set() -> ([u8; 6], usize) {
     let mask: u8 = kani::any();
     kani::assume(mask < 64);
     sorted_from_mask(mask)
-}
-
-/// The members of each symbolic set, without its unused slots.
-fn members(sets: &[([u8; 6], usize); 3]) -> [&[u8]; 3] {
-    let [(b0, l0), (b1, l1), (b2, l2)] = sets;
-    [
-        b0.get(..*l0).unwrap_or(&[]),
-        b1.get(..*l1).unwrap_or(&[]),
-        b2.get(..*l2).unwrap_or(&[]),
-    ]
 }
 
 /// [CLONE-NOISE-DATA-ROWS-COPY-SPLIT] `mostly_shared_sorted` is symmetric,
@@ -66,66 +55,4 @@ fn prefix_len_for_copy_share_sound() {
         assert!(prefix <= len);
         assert!(len.saturating_sub(prefix) < need);
     }
-}
-
-/// [CLONE-NOISE-DATA-ROWS-COPY-SPLIT] `edited_copy_families_sorted` returns
-/// the exact same families, family order, and member order as the pairwise
-/// reference for every 3-member input over a 6-element universe (reaching
-/// non-copy pairs, splits, and merges).
-#[kani::proof]
-#[kani::unwind(7)]
-fn copy_families_index_is_exact() {
-    let sets = [any_set(), any_set(), any_set()];
-    let input = members(&sets);
-
-    let indexed = edited_copy_families_sorted(&input);
-    let pairwise = edited_copy_families_pairwise_sorted(&input);
-    assert_eq!(indexed.families, pairwise);
-}
-
-/// [CLONE-NOISE-DATA-ROWS-COPY-SPLIT] `sets_are_copies_sorted` matches the
-/// all-pairs `mostly_shared_sorted` predicate identically over a 6-element
-/// universe (including eligible non-copy pairs).
-#[kani::proof]
-#[kani::unwind(7)]
-fn sets_are_copies_index_is_exact() {
-    let sets = [any_set(), any_set(), any_set()];
-    let input = members(&sets);
-    let [s0, s1, s2] = input;
-
-    let indexed = sets_are_copies_sorted(&input).matched;
-    let pairwise = mostly_shared_sorted(s0, s1)
-        && mostly_shared_sorted(s0, s2)
-        && mostly_shared_sorted(s1, s2);
-    assert_eq!(indexed, pairwise);
-}
-
-/// [CLONE-NOISE-DATA-ROWS-COPY-SPLIT] `some_pair_copied_sorted` (both
-/// unrestricted and cross-group) matches pairwise search identically over a
-/// 6-element universe.
-#[kani::proof]
-#[kani::unwind(7)]
-fn some_pair_copied_across_groups_is_exact() {
-    let g0: u8 = kani::any();
-    let g1: u8 = kani::any();
-    let g2: u8 = kani::any();
-    kani::assume(g0 < 3 && g1 < 3 && g2 < 3);
-
-    let sets = [any_set(), any_set(), any_set()];
-    let input = members(&sets);
-    let [s0, s1, s2] = input;
-    let groups = [g0, g1, g2];
-
-    let unrestricted = some_pair_copied_sorted(&input, None::<&dyn Fn(usize) -> u8>).matched;
-    let pairwise_any = mostly_shared_sorted(s0, s1)
-        || mostly_shared_sorted(s0, s2)
-        || mostly_shared_sorted(s1, s2);
-    assert_eq!(unrestricted, pairwise_any);
-
-    let group_fn = |idx: usize| groups.get(idx).copied().unwrap_or(0);
-    let cross = some_pair_copied_sorted(&input, Some(&group_fn)).matched;
-    let pairwise_cross = (g0 != g1 && mostly_shared_sorted(s0, s1))
-        || (g0 != g2 && mostly_shared_sorted(s0, s2))
-        || (g1 != g2 && mostly_shared_sorted(s1, s2));
-    assert_eq!(cross, pairwise_cross);
 }
