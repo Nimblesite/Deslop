@@ -20,5 +20,6 @@ tsconfig.json
 esbuild.mjs
 .eslintrc*
 eslint.config.js
+eslint/**
 *.vsix
 --stdio/**

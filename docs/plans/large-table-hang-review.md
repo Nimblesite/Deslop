@@ -11,7 +11,7 @@ This is the final word on the fix. Both agents implement it to the letter. Work 
 | Measured cause in 0.52.1 | Fixed? | Commit | What stops it coming back | Still owed |
 |---|---|---|---|---|
 | Copy recovery compares every pair of a large group (1,006,170,115 pairs; largest group 23,199) | ❌ no | none; drafts are uncommitted | nothing yet | Step 3 and the acceptance test below |
-| A fresh OS thread set for every 16-member batch (about 290,000 threads) | ✅ yes | `fbb48064`, `54b205dd`, `baaefbd1` | `repeated_map_chunks_reuses_persistent_pool_threads`, the spawn-order tests, Kani `map_chunks_preserves_order` | the thread gate in [REVIEW-THREAD-GATE] |
+| A fresh OS thread set for every 16-member batch (about 290,000 threads) | ✅ yes | `fbb48064`, `54b205dd`, `baaefbd1` | `repeated_map_chunks_reuses_persistent_pool_threads`, the spawn-order tests; Kani `map_chunks_preserves_order` is pending | the thread gate in [REVIEW-THREAD-GATE] |
 | The edited-copy split compares every pair (about 250M intersections on 8,467 rows) | ✅ yes, corpus run in progress | `a4d1ced7` | 279,841 exhaustive inputs in three layouts against the pairwise code, pinned comparison counts, 5 Kani harnesses | the Step 2 corpus result |
 | mimalloc multiplied the thread churn (4 GB) | ✅ yes | `d5a422c7`, `aab46365` | `scripts/repository/allocator-gate.mjs` in `make lint`, 3 tests | nothing |
 | End-to-end: the real binary scans the icon table | ❌ no | none | nothing yet | fixture, scaling test, real `deslop-lsp` test |
@@ -60,10 +60,10 @@ Each item has one owner and one acceptance check. A checklist tick records finis
 
    The newline row applies at any length: `` `a⏎` `` against `` `b⏎` `` is 4 bytes a side and `literal_text` calls it `Documents`. Masking every literal is sound but gives no pruning on the icon table, so it is not allowed as the general rule.
 5. **The disagreement bound uses the gate's own ratio.** `max_disagreements(P, floor)` calls the `agreement_ratio` that `positional_agreement` ends with. The gate measures `m ≤ P` positions, so a harness proves: for all `m ≤ P ≤ 64` and `d`, `agreement_ratio(m - d, m) >= floor` implies `d <= max_disagreements(P, floor)`.
-6. **Rename routes are proven, not assumed.** Every key type for the rename axes (`RepeatId`, `EchoPair`, `SiblingBoundary`, half-identity) passes a differential test against `PairGate::admits` on generated frontiers: near-copy literals, documents, consistent and inconsistent renames, operator edits, unequal lengths. Every threshold is a function of the gate's constants, tested one below, at and one above the boundary. No literal `10`.
+6. **Rename routes are tested, not assumed.** Every key type for the rename axes (`RepeatId`, `EchoPair`, `SiblingBoundary`, half-identity) passes a differential test against `PairGate::admits` on generated frontiers: near-copy literals, documents, consistent and inconsistent renames, operator edits, unequal lengths. Every threshold is a function of the gate's constants, tested one below, at and one above the boundary. No literal `10`.
 7. **Shared maths exists once.** [REVIEW-GATE-MATH-DRAFT]: the commit that adds `gate_math.rs` deletes `RENAME_EVIDENCE_HALF_MASS` and `anchor_weight` (`content/rename.rs`), `member_count` (`content/frontier.rs`) and `shingle_overlap` (`content/literal_bound.rs`) from `deslop-core` and calls the shared ones. A test in `deslop-core` passes the real `CONTENT_SUPPORT_FLOOR`.
 8. **No unbounded loop.** `min_anchor_count_for_floor` returns `Option<usize>` and searches at most 32 steps; a floor of 1 or more returns `None`. The current draft counts up to `usize::MAX`.
-9. **Frontier length.** `positional_agreement` zips two frontiers. Count the distinct lengths per recovery group on the corpus. If it is always one, pin that with a test; if not, unequal lengths get their own proven route.
+9. **Frontier length.** `positional_agreement` zips two frontiers. Count the distinct lengths per recovery group on the corpus. If it is always one, pin that with a test; if not, unequal lengths get their own tested route.
 10. **Unresolved members never weld**, and a test says so. They leave the index without being probed.
 11. **Every fallback is stated.** A row with too few usable positions, multi-line literals, mixed frontier shapes and members with no authored keys are each indexed or given a stated worst-case cost in `docs/specs/fused.md`, with the counter that shows it. No silent all-pairs path.
 12. **Memos are order-independent.** `LiteralBoundMemo` and `AuthoredScopeMemo` give the same verdicts when the same pairs are judged in two orders; a test in `content_gate/memo_tests.rs` pins it.
@@ -96,7 +96,7 @@ Tests assert deterministic counters, never elapsed time.
 
 ### Formal verification
 
-In place: 16 Lean theorems (pigeonhole prefix, ordered prefix filter, Jaccard overlap bound, anchor-weight bound, half-identity, connectivity equivalence, tail shortcut) and 9 Kani harnesses on the production index (union-find closure and left root, tail shortcut, shard order, the copy-share arithmetic, and three exactness harnesses against the pairwise code). `make lint` fails if a theorem or harness disappears, a `domain_bound` shrinks, a memory cap rises, a `sorry` appears or an axiom outside `propext`, `Classical.choice`, `Quot.sound` is used.
+In place: 32 Kani harnesses on the production index, of which 7 are pending ([#698](https://github.com/Nimblesite/Deslop/issues/698)). `make lint` fails if one disappears, a `domain_bound` shrinks or a memory cap rises. The Lean files in `proofs/` prove nothing about the index: they are tied to no shipped code and wait for deletion ([PROOF-GUARD]).
 
 Owed ([DECISION-PROOF-RATCHET]):
 
@@ -105,8 +105,7 @@ Owed ([DECISION-PROOF-RATCHET]):
 | [REVIEW-KANI-MEMORY] | Run `make kani` and paste every `PASS <harness> (<time>s, peak RSS <mb>MB / cap <cap>MB)` line into the plan. Each `max_rss_mb` is the measured peak plus headroom. | implementer, after the corpus run |
 | [REVIEW-RATCHET-STATEMENT-PIN] | A theorem's statement can be replaced under the same name (`theorem pigeonhole_prefix : True := trivial` passes today), and a harness body can be emptied. Pin each Lean statement: `CheckAxioms.lean` prints `#check @DeslopProofs.<name>`, the ratchet stores a hash of that output per theorem, and the hash for an existing name never changes against the merge base; a new statement takes a new name. Pin each harness file's hash the same way so a change shows up as a ratchet edit in review. | implementer |
 | [REVIEW-FV-CI] | Add the root `Cargo.toml` to the `fv` path filter, and make the ratchet check the Kani version in the `Makefile` as it does `ci.yml`. | implementer |
-| [REVIEW-LEAN-COPY-SHARE] | A Lean theorem that composes `pigeonhole_prefix` with the Step 2 constants for every row length: a row of `n ≥ 4` strings sharing `3n ≤ 4·shared` with a partner has a shared string in its first `n − ⌈3n/4⌉ + 1`. Kani proves this only up to 64. | reviewer |
-| Step 3 proofs | Kani `index_is_sound_for_every_admitted_pair`, `indexed_walk_matches_brute_force_components`, the literal-key harness (every pair of texts over `{a, b, \n}` up to 9 bytes: `literal_text(a, b) != Different` implies shared keys or an unusable side), the bound in rule 5; the Lean lemmas beside them. Every new harness enters the ratchet with a `domain_bound` and a measured cap. | implementer |
+| Step 3 proofs | Pending in Kani: `index_is_sound_for_every_admitted_pair`, `indexed_walk_matches_brute_force_components`, the literal-key harness (every pair of texts over `{a, b, \n}` up to 9 bytes: `literal_text(a, b) != Different` implies shared keys or an unusable side), the bound in rule 5. Every new harness enters the ratchet with a `domain_bound` and a measured cap. | implementer |
 
 ### Specs and decisions
 

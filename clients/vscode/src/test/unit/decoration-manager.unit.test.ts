@@ -1,5 +1,5 @@
-// Unit: DecorationManager end-to-end — seed a store, open a matching editor,
-// trigger a redraw and verify we don't throw. [VSIX-PERF] redraws are now
+// Unit: DecorationManager end-to-end — seed a store, show a matching editor,
+// trigger a redraw and read the ranges it was asked to paint. [VSIX-PERF] redraws are now
 // coalesced through an injected scheduler: tests pass an immediate scheduler so
 // the flush runs synchronously, and a capturing scheduler to assert coalescing.
 
@@ -46,6 +46,34 @@ function capturingScheduler(): {
     },
   };
   return state;
+}
+
+const VISIBLE_EDITORS = "visibleTextEditors";
+
+/** Shows one editor over `document` while `body` runs. `painted` gives the ranges
+ * it holds at that moment, one `[start line, start column, end line, end column]`
+ * each: VS Code itself never tells an extension what an editor has painted. */
+function withPaintedEditor(
+  document: vscode.TextDocument,
+  body: (painted: () => number[][]) => void,
+): void {
+  const held = new Map<vscode.TextEditorDecorationType, readonly vscode.DecorationOptions[]>();
+  const editor = {
+    document,
+    setDecorations: (type: vscode.TextEditorDecorationType, options: readonly vscode.DecorationOptions[]) => {
+      held.set(type, options);
+    },
+  };
+  const real = Object.getOwnPropertyDescriptor(vscode.window, VISIBLE_EDITORS);
+  assert.ok(real, "the editor API lists the visible editors");
+  Object.defineProperty(vscode.window, VISIBLE_EDITORS, { configurable: true, get: () => [editor] });
+  try {
+    body(() =>
+      [...held.values()].flat().map(({ range: { start, end } }) => [start.line, start.character, end.line, end.character]),
+    );
+  } finally {
+    Object.defineProperty(vscode.window, VISIBLE_EDITORS, real);
+  }
 }
 
 function cluster(path: string): ReportCluster {
@@ -111,24 +139,30 @@ suite("DecorationManager redraw", () => {
     );
   });
 
-  test("redraws when a matching editor is visible", async () => {
+  test("paints a visible editor's occurrences, and clears them when they or the report go", async () => {
     const doc = await vscode.workspace.openTextDocument({
-      content: "abc\ndef\n",
+      content: "é\ndef\n",
       language: "plaintext",
     });
-    await vscode.window.showTextDocument(doc);
     const store = new ReportStore();
-    const manager = new DecorationManager(store, immediate);
-    store.setSnapshot(report([cluster(doc.uri.fsPath)]), 0);
-    // The immediate scheduler runs the flush inline — no throw ⇒ pass.
-    manager.dispose();
-    assert.ok(true);
-  });
-
-  test("clears decorations when the report is null", () => {
-    const store = new ReportStore();
-    const manager = new DecorationManager(store, immediate);
-    manager.dispose();
+    withPaintedEditor(doc, (painted) => {
+      const manager = new DecorationManager(store, immediate);
+      try {
+        assert.deepEqual(painted(), [], "no report, nothing painted");
+        store.setSnapshot(report([cluster(doc.uri.fsPath)]), 1);
+        // Bytes 0..3 are the two-byte "é" and its newline: up to the start of line 2.
+        assert.deepEqual(painted(), [[0, 0, 1, 0]], "the occurrence's bytes, as editor positions");
+        store.setSnapshot(report([cluster("/repo/Elsewhere.cs")]), 2);
+        assert.deepEqual(painted(), [], "a duplicate in another file paints nothing here");
+        store.setSnapshot(report([cluster(doc.uri.fsPath)]), 3);
+        assert.deepEqual(painted(), [[0, 0, 1, 0]], "and it is back with its report");
+        store.resetForNewSession();
+        assert.equal(store.current.report, null, "a new session starts without a report");
+        assert.deepEqual(painted(), [], "a report that is gone leaves no paint behind");
+      } finally {
+        manager.dispose();
+      }
+    });
   });
 
   test("does NOT schedule a redraw on a document edit — only on report/visibility changes (VSIX-PERF)", async () => {

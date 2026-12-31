@@ -289,9 +289,8 @@ pub fn min_jaccard_overlap(set_len: usize, floor: f64) -> usize {
 }
 
 /// Prefix length `set_len - min_jaccard_overlap(set_len, floor) + 1` guaranteed
-/// by pigeonhole to intersect any Jaccard-`>= floor` partner
-/// (`proofs/RecoveryIndex.lean` `jaccard_implies_min_overlap` +
-/// `prefix_filter_ordered_asym`).
+/// by pigeonhole to intersect any Jaccard-`>= floor` partner (the Kani harness
+/// `prefix_shingle_count_sound` checks it on sets of up to six elements).
 #[must_use]
 pub fn prefix_len_for_jaccard(set_len: usize, floor: f64) -> usize {
     let need = min_jaccard_overlap(set_len, floor);

@@ -1,5 +1,5 @@
 {
-  "_doc": "Single source of truth for Deslop's formal verification ratchet. Ratchet only — never remove a theorem or Kani harness, never shrink a harness domain_bound, never lower a count, never raise a max_rss_mb ceiling, and never introduce sorry/admit or non-core axioms. Enforced by scripts/repository/formal-verification-ratchet.mjs in make lint and make kani.",
+  "_doc": "Single source of truth for Deslop's formal verification ratchet. Ratchet only — never remove a Kani harness, nor a theorem unless main has condemned its file as tied to no shipped code ([PROOF-GUARD], scripts/repository/proof-guard/manifest.txt), never shrink a harness domain_bound, never lower a count, never raise a max_rss_mb ceiling, and never introduce sorry/admit or non-core axioms. Enforced by scripts/repository/formal-verification-ratchet.mjs in make lint and make kani.",
   "pins": {
     "lean": "leanprover/lean4:v4.25.0",
     "kani": "0.68.0"

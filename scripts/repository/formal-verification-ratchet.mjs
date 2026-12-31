@@ -4,9 +4,12 @@
 // only ever ratchet upward.
 import { createHash } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { condemnedProofs, loadMergeBaseRatchet, MANIFEST, RATCHET, stripLeanComments, theoremNames } from "./condemned-proofs.mjs";
+import { collectFiles, isPending, misfiledHarnesses, pendingCitations } from "./pending-proofs.mjs";
 
 /** Maximum concurrent Kani harnesses run by `make kani`. */
 const MAX_PARALLEL_KANI = 2;
@@ -21,32 +24,14 @@ export function sha256Hex(text) {
   return createHash("sha256").update(text, "utf8").digest("hex");
 }
 
-/** Recursively collects files under `dir` matching `ext`, sorted deterministically. */
-function collectFiles(dir, ext) {
-  const out = [];
-  for (const entry of readdirSync(dir)) {
-    if (entry === ".lake" || entry === "target") continue;
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) out.push(...collectFiles(full, ext));
-    else if (full.endsWith(ext)) out.push(full);
-  }
-  return out.sort();
-}
-
-/** Strips Lean line (`--`) and block (`/- ... -/`) comments before scanning. */
-function stripLeanComments(source) {
-  return source.replace(/\/-[\s\S]*?-\//g, " ").replace(/--[^\n]*/g, " ");
-}
-
 /** Extracts Lean `theorem <name>` declarations and any `sorry`/`admit` files. */
 function findLeanProofs(root) {
   const theorems = new Set();
   const sorryFiles = [];
   for (const file of collectFiles(join(root, "proofs"), ".lean")) {
-    const cleaned = stripLeanComments(readFileSync(file, "utf8"));
-    for (const m of cleaned.matchAll(/\btheorem\s+([A-Za-z_][A-Za-z0-9_']*)\b/g)) {
-      theorems.add(m[1]);
-    }
+    const source = readFileSync(file, "utf8");
+    const cleaned = stripLeanComments(source);
+    for (const name of theoremNames(source)) theorems.add(name);
     if (/\b(sorry|admit)\b/.test(cleaned)) sorryFiles.push(file);
   }
   return { theorems, sorryFiles };
@@ -62,6 +47,7 @@ function findCheckDirectiveTheorems(source, regex) {
 /** Extracts Kani harness names and SHA-256 hashes of every harness-bearing file. */
 export function scanKaniFiles(root) {
   const harnesses = new Set();
+  const byFile = {};
   const fileHashes = {};
   for (const file of collectFiles(join(root, "crates/deslop-index/src"), ".rs")) {
     const source = readFileSync(file, "utf8");
@@ -70,8 +56,9 @@ export function scanKaniFiles(root) {
     for (const m of found) harnesses.add(m[1]);
     const rel = relative(root, file).replace(/\\/g, "/");
     fileHashes[rel] = sha256Hex(source);
+    byFile[rel] = found.map((m) => m[1]);
   }
-  return { harnesses, fileHashes };
+  return { harnesses, byFile, fileHashes };
 }
 
 /** Parses `#check @DeslopProofs.<name>` statements from `CheckAxioms.lean` output. */
@@ -147,9 +134,9 @@ function compareSemver(a, b) {
 }
 
 /** Checks scalar counts, axioms, and toolchain pins never regress vs merge-base. */
-function checkMonotonicMeta(base, head, failures) {
-  if (head.min_lean_theorems < base.min_lean_theorems) {
-    failures.push(`min_lean_theorems regressed: ${head.min_lean_theorems} < base ${base.min_lean_theorems}`);
+function checkMonotonicMeta(base, head, floor, failures) {
+  if (head.min_lean_theorems < floor) {
+    failures.push(`min_lean_theorems regressed: ${head.min_lean_theorems} < base ${floor}`);
   }
   if (head.min_kani_harnesses < base.min_kani_harnesses) {
     failures.push(`min_kani_harnesses regressed: ${head.min_kani_harnesses} < base ${base.min_kani_harnesses}`);
@@ -166,22 +153,21 @@ function checkMonotonicMeta(base, head, failures) {
 }
 
 /**
- * A harness the verifier has not yet completed: kept in code and JSON, counted
- * toward the floor, skipped by `--run-kani`, and tracked by its `issue`.
+ * Verifies `headRatchet` never weakens `baseRatchet` (monotonic merge-base check).
+ * A theorem may leave only when the merge base already `condemned` its file as
+ * tied to no shipped code ([PROOF-GUARD]), so no one change condemns and deletes.
  */
-export function isPending(entry) {
-  return entry?.status === "pending";
-}
-
-/** Verifies `headRatchet` never weakens `baseRatchet` (monotonic merge-base check). */
-export function checkMonotonicUpgrade(baseRatchet, headRatchet) {
+export function checkMonotonicUpgrade(baseRatchet, headRatchet, condemned = new Set()) {
   const failures = [];
-  checkMonotonicMeta(baseRatchet, headRatchet, failures);
   const headLean = new Set(headRatchet.lean_theorems);
-  for (const name of baseRatchet.lean_theorems) {
-    if (!headLean.has(name)) failures.push(`Ratcheted Lean theorem removed vs merge-base: ${name}`);
+  const gone = new Set(baseRatchet.lean_theorems.filter((name) => !headLean.has(name)));
+  const burned = new Set([...gone].filter((name) => condemned.has(name)));
+  checkMonotonicMeta(baseRatchet, headRatchet, baseRatchet.min_lean_theorems - burned.size, failures);
+  for (const name of gone) {
+    if (!burned.has(name)) failures.push(`Ratcheted Lean theorem removed vs merge-base: ${name}`);
   }
   for (const [name, baseHash] of Object.entries(baseRatchet.lean_statement_hashes ?? {})) {
+    if (burned.has(name)) continue;
     const headHash = headRatchet.lean_statement_hashes?.[name];
     if (headHash !== baseHash) {
       failures.push(`Lean theorem ${name} statement hash changed vs merge-base (use a new theorem name for a new statement)`);
@@ -205,37 +191,6 @@ export function checkMonotonicUpgrade(baseRatchet, headRatchet) {
     }
   }
   return failures;
-}
-
-/** Resolves merge-base ratchet JSON; fails loudly if no base ref resolves. */
-export function loadMergeBaseRatchet(root, baseRefs = ["origin/main", "main"]) {
-  let resolvedBase = null;
-  for (const ref of baseRefs) {
-    try {
-      const base = execFileSync("git", ["merge-base", "HEAD", ref], {
-        cwd: root,
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
-      }).trim();
-      if (base) {
-        resolvedBase = base;
-        break;
-      }
-    } catch {
-      // Try next base ref.
-    }
-  }
-  if (!resolvedBase) return { status: "no_base_ref" };
-  try {
-    const raw = execFileSync("git", ["show", `${resolvedBase}:.github/formal-verification-ratchet.json`], {
-      cwd: root,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-    return { status: "found", ratchet: JSON.parse(raw) };
-  } catch {
-    return { status: "absent", base: resolvedBase };
-  }
 }
 
 /** Resolves `lake` binary path (PATH or `~/.elan/bin/lake`), or null if absent. */
@@ -383,19 +338,24 @@ function runLeanAxiomAudit(root, ratchet, failures) {
 /** Checks formal verification ratchet and pins under `root`; returns failure strings. */
 export function checkRatchet(root, options = {}) {
   const failures = [];
-  const ratchet = JSON.parse(readFileSync(join(root, ".github/formal-verification-ratchet.json"), "utf8"));
+  const ratchet = JSON.parse(readFileSync(join(root, RATCHET), "utf8"));
   const { theorems, sorryFiles } = findLeanProofs(root);
-  const { harnesses, fileHashes } = scanKaniFiles(root);
+  const { harnesses, byFile, fileHashes } = scanKaniFiles(root);
   checkLeanSection(root, ratchet, theorems, sorryFiles, failures);
   checkKaniSection(ratchet, harnesses, fileHashes, failures);
   checkToolchainPins(root, ratchet, failures);
   if (options.checkMergeBase !== false) {
     const base = loadMergeBaseRatchet(root, options.baseRefs);
     if (base.status === "no_base_ref") failures.push("Cannot resolve git merge-base against origin/main or main (ensure fetch-depth: 0)");
-    else if (base.status === "found") failures.push(...checkMonotonicUpgrade(base.ratchet, ratchet));
+    else if (base.status === "found") failures.push(...checkMonotonicUpgrade(base.ratchet, ratchet, base.condemned));
   }
   if (options.runLeanAxioms) runLeanAxiomAudit(root, ratchet, failures);
-  return { failures, leanCount: theorems.size, kaniCount: harnesses.size, ratchet };
+  // The proof guard reports a condemned file that is gone but still listed.
+  const read = (path) => (existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : "");
+  const condemnedCount = condemnedProofs(read).size;
+  const pending = ratchet.kani_harnesses.filter(isPending).map((entry) => entry.name);
+  failures.push(...misfiledHarnesses(read(MANIFEST), byFile, pending), ...pendingCitations(root, pending));
+  return { failures, leanCount: theorems.size, condemnedCount, kaniCount: harnesses.size, pendingCount: pending.length, ratchet };
 }
 
 /** Verifies `cargo kani list --format json` matches ratcheted harnesses exactly. */
@@ -485,11 +445,14 @@ if (isMain) {
   const root = resolve(fileURLToPath(new URL("../..", import.meta.url)));
   const runLeanAxioms = process.argv.includes("--audit-axioms");
   const runKani = process.argv.includes("--run-kani");
-  const { failures, leanCount, kaniCount, ratchet } = checkRatchet(root, { runLeanAxioms });
+  const { failures, leanCount, condemnedCount, kaniCount, pendingCount, ratchet } = checkRatchet(root, { runLeanAxioms });
   if (failures.length > 0) {
     console.error(`Formal verification ratchet failed:\n  ${failures.join("\n  ")}`);
     process.exit(1);
   }
   if (runKani) await runKaniSuite(root, ratchet);
-  else console.log(`==> Formal verification ratchet passed (${leanCount} Lean theorems, ${kaniCount} Kani harnesses${runLeanAxioms ? ", axioms audited" : ""})`);
+  else {
+    const lean = `${leanCount - condemnedCount} Lean theorems tied to shipped code, ${condemnedCount} condemned`;
+    console.log(`==> Formal verification ratchet passed (${kaniCount} Kani harnesses, ${pendingCount} of them pending, ${lean}${runLeanAxioms ? ", axioms audited" : ""})`);
+  }
 }
