@@ -338,8 +338,12 @@ fn language_display_name(language: &str) -> &'static str {
         "typescript" => "TypeScript",
         "tsx" => "TSX",
         "fsharp" => "F#",
+        "php" => "PHP",
         "go" => "Go",
         "c" => "C",
+        "cpp" => "C++",
+        "bash" => "Bash",
+        "java" => "Java",
         _ => "Other",
     }
 }

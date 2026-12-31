@@ -48,6 +48,7 @@ pub(super) const CONTAINER_KINDS: &[&str] = &[
     "struct_declaration",
     "record_declaration",
     "interface_declaration",
+    "enum_declaration",
     "impl_item",
 ];
 
@@ -68,6 +69,8 @@ const CONTRACT_KINDS: &[&str] = &[
     "class_heritage",
     "superclass",
     "interfaces",
+    "super_interfaces",
+    "extends_interfaces",
     "mixins",
     "extends_clause",
     "implements_clause",
@@ -81,6 +84,8 @@ const BASE_WRAPPER_KINDS: &[&str] = &[
     "implements_clause",
     "argument_list",
     "interfaces",
+    "super_interfaces",
+    "extends_interfaces",
     "superclass",
     "mixins",
     "type_list",

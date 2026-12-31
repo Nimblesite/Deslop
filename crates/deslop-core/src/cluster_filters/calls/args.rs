@@ -8,7 +8,7 @@ use tree_sitter::Node;
 
 use super::{
     super::{constant_table::is_literal_value, helpers::kind_bytes},
-    callee::{canonical_callee, CalleeDigest},
+    callee::{call_callee_digest, CalleeDigest},
     ArgShape,
 };
 use crate::ast::named_children;
@@ -140,11 +140,8 @@ fn literal_wrapper_parts(
     if payload.is_empty() || !literal || !payload.iter().copied().any(carries_string_leaf) {
         return None;
     }
-    let callee = node.child_by_field_name("function")?;
-    Some((
-        canonical_callee(callee, source, language),
-        node_bytes(arguments, source)?,
-    ))
+    let callee = call_callee_digest(node, source, language)?;
+    Some((callee, node_bytes(arguments, source)?))
 }
 
 /// The exact source bytes a node covers.

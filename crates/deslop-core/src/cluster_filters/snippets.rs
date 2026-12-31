@@ -23,10 +23,12 @@ use super::{
 use crate::{
     ast::{named_children, ByteRange},
     fingerprint::Fingerprint,
-    lang::shared::parse_source,
     state::FileId,
 };
 
+/// Language-id to tree-sitter grammar lookup.
+mod grammar;
+pub(super) use grammar::parse_language_source;
 /// Bounded per-range memo cells for [`ParseCache`]
 /// ([PERF-FLUTTER-TODO-MEMORY]).
 mod memos;
@@ -431,34 +433,6 @@ pub(crate) fn collect_snippets<'a>(
 /// `None` when the language has no registered grammar here.
 pub(crate) fn parse_for(snippet: &Snippet<'_>) -> Option<Arc<tree_sitter::Tree>> {
     snippet.tree.clone()
-}
-
-/// Parses `source` with the registered tree-sitter grammar for `language`.
-pub(super) fn parse_language_source(
-    language: &'static str,
-    source: &[u8],
-) -> Option<tree_sitter::Tree> {
-    grammar_for(language)
-        .as_ref()
-        .and_then(|grammar| parse_source(language, grammar, source).ok())
-}
-
-/// Maps a language id to its tree-sitter grammar.
-fn grammar_for(language: &str) -> Option<tree_sitter::Language> {
-    match language {
-        "python" => Some(tree_sitter_python::LANGUAGE.into()),
-        "csharp" => Some(tree_sitter_c_sharp::LANGUAGE.into()),
-        "rust" => Some(tree_sitter_rust::LANGUAGE.into()),
-        "dart" => Some(tree_sitter_dart::LANGUAGE.into()),
-        "javascript" => Some(tree_sitter_javascript::LANGUAGE.into()),
-        "typescript" => Some(tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into()),
-        "tsx" => Some(tree_sitter_typescript::LANGUAGE_TSX.into()),
-        "fsharp" => Some(tree_sitter_fsharp::LANGUAGE_FSHARP.into()),
-        "go" => Some(tree_sitter_go::LANGUAGE.into()),
-        "php" => Some(tree_sitter_php::LANGUAGE_PHP.into()),
-        "c" => Some(tree_sitter_c::LANGUAGE.into()),
-        _ => None,
-    }
 }
 
 /// Folds the shape-defining kind membership of `node`'s subtree into

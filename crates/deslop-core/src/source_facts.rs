@@ -30,7 +30,7 @@ pub fn parse_with_facts(
     file_id: FileId,
 ) -> Result<(NormalizedNode, SourceFacts), CoreError> {
     let tree = parse_source(parser.id(), &parser.grammar(), source)?;
-    let normalized = parser.normalize(&tree, file_id)?;
+    let normalized = parser.normalize(&tree, source, file_id)?;
     Ok((normalized, SourceFacts::of(&tree, source, parser)))
 }
 

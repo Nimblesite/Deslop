@@ -13,7 +13,10 @@ use tree_sitter::{Language, Node, Parser, Tree};
 use crate::{
     ast::{ByteRange, NormalizedNode},
     error::CoreError,
-    lang::{operators::operator_field_leaf, LanguageSpec},
+    lang::{
+        operators::{named_operator_leaf, operator_field_leaf},
+        LanguageSpec,
+    },
     state::FileId,
 };
 
@@ -46,6 +49,32 @@ pub const LITERAL_KIND: &str = "__literal__";
 /// value is free to bound work alone.
 pub const MAX_AST_DEPTH: usize = 500;
 
+/// What one normalising walk reads at every node: the bytes the tree was
+/// parsed from, the file it belongs to and the language's kind tables
+/// ([PIPELINE-NORMALIZE-AST]).
+#[derive(Debug, Clone, Copy)]
+pub struct Walk<'src> {
+    /// The bytes `tree` was parsed from. Only a named operator leaf reads
+    /// them ([PIPELINE-NORMALIZE-AST-OPERATOR]).
+    pub source: &'src [u8],
+    /// The file every produced node carries.
+    pub file_id: FileId,
+    /// The language's kind tables.
+    pub spec: &'static LanguageSpec,
+}
+
+impl<'src> Walk<'src> {
+    /// A walk over `source` for `file_id` under `spec`.
+    #[must_use]
+    pub const fn new(source: &'src [u8], file_id: FileId, spec: &'static LanguageSpec) -> Self {
+        Self {
+            source,
+            file_id,
+            spec,
+        }
+    }
+}
+
 /// Parses `source` with `language` and returns the tree-sitter
 /// [`Tree`]. Wraps the two possible failure modes in [`CoreError`]
 /// variants so language plug-ins never call into `panic!`.
@@ -72,7 +101,7 @@ pub fn parse_source(
     })
 }
 
-/// Walks `tree`'s named children, applies `spec`'s kind mapping to each,
+/// Walks `tree`'s named children, applies `walk.spec`'s kind mapping to each,
 /// and wraps the result in a `__file__`-rooted [`NormalizedNode`]. Returns
 /// a complete normalised AST ready for fingerprinting
 /// ([PIPELINE-NORMALIZE-AST]).
@@ -82,14 +111,10 @@ pub fn parse_source(
 /// Returns [`CoreError::AstTooDeep`] when the tree nests deeper than
 /// [`MAX_AST_DEPTH`], so a pathologically deep file is skipped rather than
 /// overflowing the pipeline's recursive walks.
-pub fn build_normalised_root(
-    tree: &Tree,
-    file_id: FileId,
-    spec: &'static LanguageSpec,
-) -> Result<NormalizedNode, CoreError> {
+pub fn build_normalised_root(tree: &Tree, walk: Walk<'_>) -> Result<NormalizedNode, CoreError> {
     let root = tree.root_node();
-    let children = normalise_children(root, FILE_KIND, file_id, spec, 1)?;
-    Ok(file_root(root, children, file_id))
+    let children = normalise_children(root, FILE_KIND, walk, 1)?;
+    Ok(file_root(root, children, walk.file_id))
 }
 
 /// The synthetic `__file__` root over already-normalised top-level
@@ -129,26 +154,33 @@ fn retained_span(children: &[NormalizedNode]) -> Option<ByteRange> {
 
 /// Recursively normalises one tree-sitter [`Node`] at nesting `depth`,
 /// classifying kinds through `spec`. Returns `Ok(None)` when the spec
-/// drops the node (trivia / comments / per-language noise) and
+/// drops the node (trivia / comments / per-language noise) or the node is
+/// a literal spanning no bytes, and
 /// [`CoreError::AstTooDeep`] when `depth` exceeds [`MAX_AST_DEPTH`] — the
 /// depth guard bounds every downstream recursive walk by rejecting the
 /// file at its single construction chokepoint.
 pub(super) fn normalise_node(
     node: Node<'_>,
-    file_id: FileId,
-    spec: &'static LanguageSpec,
+    walk: Walk<'_>,
     depth: usize,
 ) -> Result<Option<NormalizedNode>, CoreError> {
     if depth > MAX_AST_DEPTH {
         return Err(CoreError::AstTooDeep {
-            language: spec.id,
+            language: walk.spec.id,
             limit: MAX_AST_DEPTH,
         });
     }
-    let Some(kind) = spec.normalise_kind(node.kind()) else {
+    let Some(kind) = walk.spec.normalise_kind(node.kind()) else {
         return Ok(None);
     };
-    let children = normalise_children(node, kind, file_id, spec, depth)?;
+    if kind == LITERAL_KIND && node.byte_range().is_empty() {
+        // A literal spanning no bytes holds no content: `tree-sitter-bash`
+        // closes every heredoc that ends on an expansion with an empty
+        // `heredoc_content`. Keeping it would publish a node no source row
+        // backs ([PIPELINE-NORMALIZE-AST]).
+        return Ok(None);
+    }
+    let children = normalise_children(node, kind, walk, depth)?;
     Ok(Some(NormalizedNode::new(
         kind,
         children,
@@ -156,13 +188,15 @@ pub(super) fn normalise_node(
             start: node.start_byte(),
             end: node.end_byte(),
         },
-        file_id,
+        walk.file_id,
     )))
 }
 
 /// Normalises every child of `node` — named children through
 /// [`normalise_node`], anonymous ones through [`operator_field_leaf`]
-/// ([PIPELINE-NORMALIZE-AST-OPERATOR]).
+/// ([PIPELINE-NORMALIZE-AST-OPERATOR]). A named child the grammar put in
+/// an operator field is an operator too and keeps its spelling
+/// ([`named_operator_leaf`]).
 ///
 /// `parent_kind` is the kind `node` *normalised to*, never its raw
 /// grammar kind. [`operator_field_leaf`] reads it to recognise a literal
@@ -187,23 +221,39 @@ pub(super) fn normalise_node(
 fn normalise_children(
     node: Node<'_>,
     parent_kind: &'static str,
-    file_id: FileId,
-    spec: &'static LanguageSpec,
+    walk: Walk<'_>,
     depth: usize,
 ) -> Result<Vec<NormalizedNode>, CoreError> {
     let mut children = Vec::new();
     let mut cursor = node.walk();
     for (index, child) in node.children(&mut cursor).enumerate() {
         let normalised = if child.is_named() {
-            normalise_node(child, file_id, spec, depth.saturating_add(1))?
+            normalise_named(node, parent_kind, (child, index), walk, depth)?
         } else {
-            operator_field_leaf(node, parent_kind, child, index, file_id, spec.id)
+            operator_field_leaf(node, parent_kind, child, index, walk.file_id, walk.spec.id)
         };
         if let Some(child_node) = normalised {
             children.push(child_node);
         }
     }
     Ok(children)
+}
+
+/// One named child at `index` of `node`: an operator leaf when the grammar
+/// put it in an operator field ([`named_operator_leaf`]), otherwise its
+/// own normalised subtree.
+fn normalise_named(
+    node: Node<'_>,
+    parent_kind: &'static str,
+    (child, index): (Node<'_>, usize),
+    walk: Walk<'_>,
+    depth: usize,
+) -> Result<Option<NormalizedNode>, CoreError> {
+    let operator = named_operator_leaf(node, parent_kind, child, index, walk);
+    if operator.is_some() {
+        return Ok(operator);
+    }
+    normalise_node(child, walk, depth.saturating_add(1))
 }
 
 /// Interns `raw` into the process's one `&'static str` for it

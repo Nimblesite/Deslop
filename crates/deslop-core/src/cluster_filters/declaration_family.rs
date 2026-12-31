@@ -236,6 +236,7 @@ const fn container_kinds(language: &str) -> &'static [&'static str] {
         b"dart" => &["class_body", "extension_body", "mixin_body", "enum_body"],
         b"python" => &["block"],
         b"javascript" | b"typescript" | b"tsx" => &["class_body", "interface_body", "object_type"],
+        b"java" => &["class_body", "interface_body", "enum_body_declarations"],
         _ => &[],
     }
 }

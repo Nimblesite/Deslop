@@ -84,7 +84,7 @@
       },
       {
         "q": "Which other languages does it support?",
-        "a": "Alongside Python: C, C#, Rust, Dart, JavaScript, TypeScript/TSX, PHP, F#, Go and Osprey, in the same extension."
+        "a": "Alongside Python: C, C++, C#, Rust, Dart, JavaScript, TypeScript/TSX, PHP, F#, Go, Java, Bash and Osprey, in the same extension."
       },
       {
         "q": "Is Deslop free?",
@@ -180,7 +180,7 @@
       },
       {
         "q": "它还支持哪些语言？",
-        "a": "除 Python 外，同一个扩展还支持 C、C#、Rust、Dart、JavaScript、TypeScript/TSX、PHP、F#、Go 和 Osprey。"
+        "a": "除 Python 外，同一个扩展还支持 C、C++、C#、Rust、Dart、JavaScript、TypeScript/TSX、PHP、F#、Go、Java、Bash 和 Osprey。"
       },
       {
         "q": "Deslop 免费吗？",

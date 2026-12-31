@@ -341,6 +341,7 @@ const fn call_kinds(language: &str) -> &'static [&'static str] {
         // `fused 0.86`, and a run of `expect(x).toContain("…")` lines
         // rendered `identical` at `1.00`.
         b"dart" | b"javascript" | b"typescript" | b"tsx" => &["call_expression"],
+        b"java" => &["method_invocation"],
         _ => &[],
     }
 }

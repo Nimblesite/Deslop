@@ -1,59 +1,158 @@
-//! C language plugin.
+//! C and C++ language plugins: one kind table, two grammars.
 //!
-//! Implements [PIPELINE-LANG-TRAIT] for C using the `tree-sitter-c`
-//! grammar ([LANG-CAND-C]). Normalisation follows the Type-2-invariance
-//! principle ([CLONE-TYPE-TAXONOMY]) with the same identifier / literal /
-//! trivia collapse the other languages use:
+//! Implements [PIPELINE-LANG-TRAIT] for C (`tree-sitter-c`, [LANG-CAND-C])
+//! and C++ (`tree-sitter-cpp`, [LANG-CAND-CPP]). The C++ grammar is the C
+//! grammar plus its own productions, and a grammar never emits a kind it
+//! does not have, so both specs read the same three tables: a C++-only row
+//! is inert under C and the C tree is exactly what it was before C++
+//! existed. Normalisation follows the Type-2-invariance principle
+//! ([CLONE-TYPE-TAXONOMY]):
 //!
 //! - Identifier leaves — `identifier`, `field_identifier`,
-//!   `type_identifier`, `statement_identifier` (goto labels) and
-//!   `primitive_type` — collapse to `"__ident__"`, so a renamed function,
-//!   struct member, typedef or label, or an `int` swapped for a `long`,
-//!   fingerprints identically (parity with C#'s `predefined_type` and
-//!   Rust's `primitive_type`).
+//!   `type_identifier`, `statement_identifier` (goto labels),
+//!   `primitive_type`, and C++'s `namespace_identifier` and `auto` —
+//!   collapse to `"__ident__"`, so a renamed function, struct member,
+//!   typedef, label or namespace, or an `int` swapped for a `long` or an
+//!   `auto`, fingerprints identically (parity with C#'s `predefined_type`
+//!   and Rust's `primitive_type`).
 //! - Constant leaves collapse to `"__literal__"`: `number_literal`,
-//!   `character`, `string_content`, `escape_sequence`, `system_lib_string`
-//!   and the `true` / `false` / `null` value leaves. The `string_literal`,
-//!   `char_literal` and `concatenated_string` wrappers stay structural so
-//!   adjacent-string concatenation keeps a shape distinct from one literal.
+//!   `character`, `string_content`, `escape_sequence`, `system_lib_string`,
+//!   the `true` / `false` / `null` value leaves (`nullptr` is `null`), and
+//!   C++'s `raw_string_content`, `raw_string_delimiter` and
+//!   `literal_suffix`. The `string_literal`, `char_literal`,
+//!   `concatenated_string`, `raw_string_literal` and `user_defined_literal`
+//!   wrappers stay structural so adjacent-string concatenation keeps a
+//!   shape distinct from one literal.
 //! - `comment` is dropped as trivia.
-//! - Everything else, including every preprocessor node, passes through
-//!   unchanged. `#include` and `#define` are then kept out of clone
-//!   evidence by the boilerplate filter ([LANG-CAND-C-PREPROC]) because
-//!   the grammar never parses a macro body.
+//! - Everything else, including every preprocessor node, templates,
+//!   qualified names and lambdas, passes through unchanged. `#include` and
+//!   `#define` are then kept out of clone evidence by the boilerplate
+//!   filter ([LANG-CAND-C-PREPROC]) because the grammar never parses a
+//!   macro body.
 //!
 //! Shared walking / interning plumbing lives in [`super::shared`].
 
-use crate::lang::{LanguageSpec, SpecParser};
+use tree_sitter::{Language, Node};
 
-/// What the C plugin is made of ([PIPELINE-LANG-TRAIT]): the grammar and
-/// the identifier / literal / trivia families emitted by `tree-sitter-c`
-/// 0.24.x ([LANG-CAND-C]).
-static SPEC: LanguageSpec = LanguageSpec {
-    id: "c",
-    file_extensions: &["c", "h"],
-    grammar: || tree_sitter_c::LANGUAGE.into(),
-    comment_kinds: &["comment"],
-    identifier_kinds: &[
-        "identifier",
-        "field_identifier",
-        "type_identifier",
-        "statement_identifier",
-        "primitive_type",
+use crate::lang::{shared::parse_source, LanguageSpec, SpecParser};
+
+/// Trivia both grammars drop.
+const COMMENT_KINDS: &[&str] = &["comment"];
+
+/// Identifier leaves of `tree-sitter-c` 0.24.x, then the two only
+/// `tree-sitter-cpp` adds ([LANG-CAND-CPP]).
+const IDENTIFIER_KINDS: &[&str] = &[
+    "identifier",
+    "field_identifier",
+    "type_identifier",
+    "statement_identifier",
+    "primitive_type",
+    "namespace_identifier",
+    "auto",
+];
+
+/// Constant leaves of `tree-sitter-c` 0.24.x, then the three only
+/// `tree-sitter-cpp` adds ([LANG-CAND-CPP]).
+const LITERAL_KINDS: &[&str] = &[
+    "number_literal",
+    "character",
+    "string_content",
+    "escape_sequence",
+    "system_lib_string",
+    "true",
+    "false",
+    "null",
+    "raw_string_content",
+    "raw_string_delimiter",
+    "literal_suffix",
+];
+
+/// The spec both languages share, differing only in identity, extensions
+/// and grammar ([PIPELINE-LANG-TRAIT]).
+const fn family_spec(
+    id: &'static str,
+    file_extensions: &'static [&'static str],
+    grammar: fn() -> Language,
+) -> LanguageSpec {
+    LanguageSpec {
+        id,
+        file_extensions,
+        grammar,
+        comment_kinds: COMMENT_KINDS,
+        identifier_kinds: IDENTIFIER_KINDS,
+        literal_kinds: LITERAL_KINDS,
+        prologue_kinds: &[],
+        refactor: None,
+    }
+}
+
+/// [LANG-CAND-C] C: `.c` and `.h`.
+static SPEC: LanguageSpec = family_spec("c", &["c", "h"], || tree_sitter_c::LANGUAGE.into());
+
+/// [LANG-CAND-CPP] C++: sources, headers, template implementation files
+/// and module interface units.
+static CPP_SPEC: LanguageSpec = family_spec(
+    "cpp",
+    &[
+        "cpp", "cc", "cxx", "hpp", "hh", "hxx", "ipp", "tpp", "ixx", "cppm",
     ],
-    literal_kinds: &[
-        "number_literal",
-        "character",
-        "string_content",
-        "escape_sequence",
-        "system_lib_string",
-        "true",
-        "false",
-        "null",
-    ],
-    prologue_kinds: &[],
-    refactor: None,
-};
+    || tree_sitter_cpp::LANGUAGE.into(),
+);
+
+/// The extension both languages write headers in ([LANG-CAND-CPP-HEADER]).
+const SHARED_HEADER_EXTENSION: &str = "h";
+
+/// Whether a file the registry gave to `language` by its `extension` could
+/// be either language, so its content has to decide
+/// ([LANG-CAND-CPP-HEADER]).
+#[must_use]
+pub fn is_shared_header(language: &str, extension: &str) -> bool {
+    language == SPEC.id && extension == SHARED_HEADER_EXTENSION
+}
+
+/// [LANG-CAND-CPP-HEADER] The language of a `.h` file, decided by which
+/// grammar reads it: C when the C grammar parses it clean, and C++ only
+/// when the C++ grammar leaves strictly fewer broken nodes. A tie stays C,
+/// so a header neither grammar can read, and every header C already read,
+/// keeps the identity it had before C++ was registered.
+///
+/// Neither grammar is a superset in practice: a class or a template is
+/// broken syntax to C, and C that names a variable `class` or `new`, or
+/// defines a function K&R style, is broken syntax to C++.
+#[must_use]
+pub fn header_language(source: &[u8]) -> &'static str {
+    let broken_as_c = broken_nodes(&SPEC, source);
+    if broken_as_c == 0 || broken_nodes(&CPP_SPEC, source) >= broken_as_c {
+        return SPEC.id;
+    }
+    CPP_SPEC.id
+}
+
+/// How many error and missing nodes `spec`'s grammar leaves in `source`; a
+/// source the grammar cannot parse at all counts as wholly broken.
+fn broken_nodes(spec: &LanguageSpec, source: &[u8]) -> usize {
+    parse_source(spec.id, &(spec.grammar)(), source)
+        .map_or(usize::MAX, |tree| count_broken(tree.root_node()))
+}
+
+/// Error and missing nodes at or below `root`, skipping every subtree the
+/// grammar read without one.
+fn count_broken(root: Node<'_>) -> usize {
+    let mut pending = vec![root];
+    let mut broken = 0_usize;
+    while let Some(node) = pending.pop() {
+        if !node.has_error() && !node.is_missing() {
+            continue;
+        }
+        broken = broken.saturating_add(usize::from(node.is_error() || node.is_missing()));
+        let mut cursor = node.walk();
+        pending.extend(node.children(&mut cursor));
+    }
+    broken
+}
 
 /// The C implementation of [`LanguageParser`](crate::lang::LanguageParser).
 pub static PARSER: SpecParser = SpecParser(&SPEC);
+
+/// The C++ implementation of [`LanguageParser`](crate::lang::LanguageParser).
+pub static CPP_PARSER: SpecParser = SpecParser(&CPP_SPEC);

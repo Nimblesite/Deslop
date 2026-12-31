@@ -9,14 +9,20 @@ use crate::common::{
 mod contract;
 use contract::*;
 
+#[path = "detection/bash.rs"]
+mod bash;
 #[path = "detection/c.rs"]
 mod c;
 #[path = "detection/comment_identity.rs"]
 mod comment_identity;
+#[path = "detection/cpp.rs"]
+mod cpp;
 #[path = "detection/data_rows.rs"]
 mod data_rows;
 #[path = "detection/edited_copies.rs"]
 mod edited_copies;
+#[path = "detection/java.rs"]
+mod java;
 #[path = "detection/osprey.rs"]
 mod osprey;
 #[path = "detection/osprey_disciplines.rs"]

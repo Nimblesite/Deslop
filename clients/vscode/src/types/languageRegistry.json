@@ -17,7 +17,20 @@
     "php": "php",
     "go": "go",
     "c": "c",
-    "h": "c"
+    "h": "c",
+    "cpp": "cpp",
+    "cc": "cpp",
+    "cxx": "cpp",
+    "hpp": "cpp",
+    "hh": "cpp",
+    "hxx": "cpp",
+    "ipp": "cpp",
+    "tpp": "cpp",
+    "ixx": "cpp",
+    "cppm": "cpp",
+    "java": "java",
+    "sh": "bash",
+    "bash": "bash"
   },
   "display": {
     "osprey": "Osprey",
@@ -31,6 +44,9 @@
     "fsharp": "F#",
     "php": "PHP",
     "go": "Go",
-    "c": "C"
+    "c": "C",
+    "cpp": "C++",
+    "java": "Java",
+    "bash": "Bash"
   }
 }

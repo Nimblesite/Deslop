@@ -22,8 +22,8 @@ pub fn parser_for_language<'a>(
 #[must_use]
 pub fn default_parsers() -> Vec<Box<dyn LanguageParser>> {
     use crate::lang::{
-        c, csharp, dart, fsharp, go, javascript, osprey::OspreyParser, php, python, rust_lang,
-        typescript,
+        bash, c, csharp, dart, fsharp, go, java, javascript, osprey::OspreyParser, php, python,
+        rust_lang, typescript,
     };
     vec![
         Box::new(OspreyParser::new()),
@@ -40,6 +40,9 @@ pub fn default_parsers() -> Vec<Box<dyn LanguageParser>> {
         Box::new(fsharp::PARSER),
         Box::new(go::PARSER),
         Box::new(c::PARSER),
+        Box::new(c::CPP_PARSER),
+        Box::new(bash::PARSER),
+        Box::new(java::PARSER),
     ]
 }
 

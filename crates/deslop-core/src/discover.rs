@@ -392,6 +392,8 @@ fn eligible_file<S: BuildHasher>(
     }
     let language = if matches!(fallback, "osprey" | "osprey-ml" | "python") {
         projects.language(&path, &crate::pipeline::read_source(&path)?, fallback)?
+    } else if crate::lang::c::is_shared_header(fallback, &extension) {
+        crate::lang::c::header_language(&crate::pipeline::read_source(&path)?)
     } else {
         fallback
     };

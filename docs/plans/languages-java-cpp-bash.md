@@ -13,7 +13,7 @@ Every finding below was measured by parsing real samples with the pinned grammar
 | `tree-sitter-cpp` | git `rev` on upstream `master` | 2026-12 | 15 | crates.io `0.23.4` is from 2024-11 and fails on `export module`, `if consteval` and explicit object parameters. Upstream fixed all three, plus two scanner memory-safety fixes (#370, #372), and never published. |
 
 - The C++ pin is a git revision, the same shape as the Osprey grammar pin. The CI "Verify grammar pins" step must accept it.
-- That CI step already demands a `tree-sitter-java` pin that `Cargo.toml` does not have. Adding Java fixes a gate that is red today.
+- The CI pin gate must list all three grammars, and accept the C++ git-revision pin as exact.
 - `tree-sitter` 0.26 loads ABI 14 and 15; C# and TypeScript already ship on ABI 14.
 
 ## [LANG-PLAN-GOTCHAS] Gotchas found
@@ -64,8 +64,8 @@ The C set is the template: `<lang>-small` (a real copy is reported with exact fi
 
 ## [LANG-PLAN-SPLIT] Work split
 
-- **Claude:** registration scaffold for all three, shared C family, `.h` routing, named operator leaves, C++ fixtures.
-- **Antigravity:** Java depth: bodiless methods, accessors, `@Override` and contract index, Java fixtures and tests.
+- **Claude:** shared C family, C++ contract, `.h` routing, named operator leaves, Bash contract, their fixtures and specs.
+- **Antigravity:** editor, JetBrains, icon, CI pin gate and site registration for all three; Java depth: bodiless methods, accessors, `@Override` and contract index, Java fixtures and tests.
 - **pi:** Bash fixtures and test expansion; hostile review of every stage.
 
 ## Checklist
@@ -73,10 +73,10 @@ The C set is the template: `<lang>-small` (a real copy is reported with exact fi
 - [x] Measure the three grammars against modern samples
 - [ ] Hostile review of this plan
 - [ ] Registration scaffold: pins, specs, registry, dispatch arms, editor registration, CI pin gate
-- [ ] Shared C family and C++ contract with fixtures
-- [ ] `.h` routing with fixtures for a C header, a C++ header and a tie
-- [ ] Named operator leaves and the Bash operator rows
-- [ ] Bash contract with fixtures
+- [x] Shared C family and C++ contract with fixtures
+- [x] `.h` routing with fixtures for a C header, a C++ header and a tie
+- [x] Named operator leaves and the Bash operator rows
+- [x] Bash contract with fixtures
 - [ ] Java contract with fixtures: bodiless methods, accessors, `@Override`
 - [ ] Docs: languages.md, for-ai.md, README, site language pages, icons
 - [ ] One judged corpus repository per language ([CORPUS-REPORT])

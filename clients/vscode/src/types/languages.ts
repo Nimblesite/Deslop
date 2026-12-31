@@ -69,4 +69,7 @@ export const ANALYSED_LANGUAGE_IDS: readonly string[] = [
   "php",
   "go",
   "c",
+  "cpp",
+  "java",
+  "shellscript",
 ];

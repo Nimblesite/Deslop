@@ -37,32 +37,42 @@ pub(super) const fn override_marker_kind(language: &str) -> Option<(&'static str
         b"dart" => Some(("annotation", b"override")),
         b"csharp" => Some(("modifier", b"override")),
         b"typescript" | b"tsx" => Some(("override_modifier", b"override")),
+        b"java" => Some(("marker_annotation", b"Override")),
         _ => None,
     }
 }
 
 /// True when `function` carries its language's override marker as a
-/// direct child ([`override_marker_kind`]).
+/// direct child or inside its `modifiers` block ([`override_marker_kind`]).
 ///
-/// Only direct children count: an annotation nested inside the body
-/// marks something else, and the marker must qualify the member itself.
-/// The marker's identity is read off its `name` field where the grammar
-/// gives it one — Dart wraps `@override` in an `annotation` around an
-/// identifier — and off the node itself where the marker *is* the token,
-/// as for a C# or TypeScript modifier.
+/// Only declaration-header children count: an annotation nested inside
+/// the body marks something else, and the marker must qualify the member
+/// itself. The marker's identity is read off its `name` field where the
+/// grammar gives it one — Dart wraps `@override` in an `annotation`
+/// around an identifier, Java places `@Override` as a `marker_annotation`
+/// inside `modifiers` — and off the node itself where the marker *is* the
+/// token, as for a C# or TypeScript modifier.
 pub(super) fn carries_override_marker(function: Node<'_>, language: &str, source: &[u8]) -> bool {
     let Some((kind, marker)) = override_marker_kind(language) else {
         return false;
     };
     named_children(function).into_iter().any(|child| {
-        child.kind() == kind
-            && source.get(
-                child
-                    .child_by_field_name("name")
-                    .unwrap_or(child)
-                    .byte_range(),
-            ) == Some(marker)
+        matches_marker(child, kind, marker, source)
+            || (child.kind() == "modifiers"
+                && named_children(child)
+                    .into_iter()
+                    .any(|nested| matches_marker(nested, kind, marker, source)))
     })
+}
+
+/// True when `node` has `kind` and its identifier leaf equals `marker`.
+fn matches_marker(node: Node<'_>, kind: &str, marker: &[u8], source: &[u8]) -> bool {
+    if node.kind() != kind {
+        return false;
+    }
+    let named = node.child_by_field_name("name").unwrap_or(node);
+    let leaf = named.child_by_field_name("name").unwrap_or(named);
+    source.get(leaf.byte_range()) == Some(marker)
 }
 
 #[cfg(test)]

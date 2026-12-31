@@ -256,7 +256,7 @@ A struct's field list encodes a data model's *shape*, not extractable duplicate 
 
 ### [CLONE-NOISE-PHP-ACCESSORS] Value-class scaffolding
 
-Properties, a constructor that only stores its parameters, and getters that only return fields share one shape in every small PHP value class, and hold no logic to extract. A cluster is suppressed when every member covers only these forms and two members differ in bytes. Any other statement keeps the cluster. Implemented in `cluster_filters/php_accessors.rs`; pinned by `php_value_classes_are_not_clones` and `php_constructors_holding_logic_are_still_clones`.
+Properties/fields, a constructor that only stores its parameters (or forwards plain parameters to `parent::__construct` / `super`), and getters/setters that only read or write fields share one shape in every small PHP or Java value class, and hold no logic to extract. A cluster is suppressed when every member covers only these forms and two members differ in bytes. Any other statement keeps the cluster. Implemented in `cluster_filters/accessors.rs`; pinned by `php_value_classes_are_not_clones`, `php_constructors_holding_logic_are_still_clones`, and `java_value_class_accessors_are_not_clones`.
 
 ## [CLONE-NOISE-GO] Go idioms
 

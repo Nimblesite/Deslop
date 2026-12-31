@@ -17,6 +17,9 @@ mod common;
 #[path = "languages/c.rs"]
 mod c_language;
 
+#[path = "languages/java.rs"]
+mod java_language;
+
 #[path = "languages/osprey.rs"]
 mod osprey_language;
 

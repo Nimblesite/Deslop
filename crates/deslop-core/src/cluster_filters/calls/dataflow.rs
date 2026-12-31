@@ -58,7 +58,10 @@ pub(super) fn consumed_identifiers(call: Node<'_>, source: &[u8], kinds: &[&str]
     if let Some(arguments) = argument_list(call) {
         collect_identifiers(arguments, source, &mut identifiers);
     }
-    if let Some(callee) = call.child_by_field_name("function") {
+    if let Some(callee) = call
+        .child_by_field_name("function")
+        .or_else(|| call.child_by_field_name("object"))
+    {
         collect_receiver_arguments(callee, source, kinds, &mut identifiers);
         collect_receiver_identifiers(callee, source, &mut identifiers);
     }

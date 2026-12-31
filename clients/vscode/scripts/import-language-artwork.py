@@ -18,9 +18,10 @@ ICON_SIZE = 24
 ARTWORK_SIZE = 22
 RASTER_SIZE = 96
 LANGUAGES = {
-    "c": "c", "csharp": "csharp", "rust": "rust", "python": "python",
+    "c": "c", "cpp": "cpp", "csharp": "csharp", "rust": "rust", "python": "python",
     "dart": "dart", "javascript": "javascript", "typescript": "typescript",
     "tsx": "typescriptreact", "fsharp": "fsharp", "php": "php", "go": "go",
+    "java": "java", "bash": "shellscript",
 }
 
 

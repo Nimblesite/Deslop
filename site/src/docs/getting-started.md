@@ -12,7 +12,7 @@ docsGroup: start
 
 # Getting Started
 
-**Find duplicate code, see what to remove first, and help your coding agent reuse existing code.** Deslop updates as you type. Your editor and coding agents read the same live analysis across C, C#, Rust, Python, Dart, JavaScript, TypeScript, PHP, F#, Go and Osprey.
+**Find duplicate code, see what to remove first, and help your coding agent reuse existing code.** Deslop updates as you type. Your editor and coding agents read the same live analysis across C, C++, C#, Rust, Python, Dart, JavaScript, TypeScript, PHP, F#, Go, Java, Bash and Osprey.
 
 Start with the **VS Code extension**. One install includes live editor warnings, MCP checks for coding agents, and the CLI.
 

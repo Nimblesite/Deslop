@@ -142,7 +142,7 @@ fn c_headers_are_analysed_without_manufacturing_clusters() -> Result<()> {
 }
 
 /// Every `(start_line, end_line)` span the cluster reports for `file`.
-fn spans_in(cluster: &Value, file: &str) -> Vec<(u64, u64)> {
+pub(super) fn spans_in(cluster: &Value, file: &str) -> Vec<(u64, u64)> {
     occurrences_in(cluster, file)
         .iter()
         .map(|occurrence| occurrence_line_span(occurrence))
@@ -150,7 +150,7 @@ fn spans_in(cluster: &Value, file: &str) -> Vec<(u64, u64)> {
 }
 
 /// Fails unless some cluster reports both spans, each in its named file.
-fn require_cluster_with_spans(
+pub(super) fn require_cluster_with_spans(
     clusters: &[Value],
     first: (&str, (u64, u64)),
     second: (&str, (u64, u64)),

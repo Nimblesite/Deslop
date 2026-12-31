@@ -77,7 +77,9 @@ pub(super) const MAGIC: u32 = 0xC0DE_D182;
 ///   `__literal__`, putting their text in the content frontier.
 /// - 8: [LANG-CAND-OSPREY] the Osprey v0.42.0 grammars name and nest nodes
 ///   differently, and a discipline line's text is a literal.
-pub(super) const SEMANTIC_EPOCH: u32 = 8;
+/// - 9: [LANG-CAND-BASH] zero-width literal leaves are dropped and a named
+///   childless node in an `operator` field becomes an operator leaf.
+pub(super) const SEMANTIC_EPOCH: u32 = 9;
 
 /// Bytes of blob header preceding the payload: the magic plus the
 /// 32-byte binding digest.

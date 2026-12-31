@@ -35,6 +35,7 @@ const LANGUAGE_TILES = [
   ["Osprey", ".osp .ospml"], ["C#", ".cs"], ["Rust", ".rs"], ["Python", ".py"], ["Dart", ".dart"],
   ["JavaScript", ".js .mjs .cjs .jsx"], ["TypeScript", ".ts"], ["TSX", ".tsx"], ["F#", ".fs .fsx"],
   ["PHP", ".php"], ["Go", ".go"], ["C", ".c .h"],
+  ["C++", ".cpp .cc .cxx .hpp .hh .hxx .ipp .tpp .ixx .cppm"], ["Java", ".java"], ["Bash", ".sh .bash"],
 ];
 const MIN_ICON_PX = 32;
 const LANGUAGE_PANEL = {

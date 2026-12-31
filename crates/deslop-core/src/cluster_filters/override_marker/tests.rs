@@ -27,6 +27,21 @@ const CSHARP_PLAIN: &str = "class S : B {\n  public int Run() { return 1; }\n}\n
 const TYPESCRIPT_OVERRIDE: &str =
     "class S extends B {\n  override run(): number {\n    return 1;\n  }\n}\n";
 
+/// A Java member carrying `@Override` inside its `modifiers` block.
+const JAVA_OVERRIDE: &str =
+    "class S extends B {\n  @Override\n  public int run() { return 1; }\n}\n";
+
+/// A Java member carrying the qualified `@java.lang.Override` marker.
+const JAVA_QUALIFIED_OVERRIDE: &str =
+    "class S extends B {\n  @java.lang.Override\n  public int run() { return 1; }\n}\n";
+
+/// A plain Java member with no override marker.
+const JAVA_PLAIN: &str = "class S extends B {\n  public int run() { return 1; }\n}\n";
+
+/// A Java member with an unrelated marker annotation.
+const JAVA_OTHER_ANNOTATION: &str =
+    "class S extends B {\n  @Deprecated\n  public int run() { return 1; }\n}\n";
+
 /// Python spells no override relationship, so the row is absent and the
 /// contract index stays the only proof (gh #373).
 const PYTHON_METHOD: &str = "class S(B):\n    def run(self):\n        return 1\n";
@@ -41,6 +56,7 @@ fn grammar(language: &str) -> tree_sitter::Language {
         "dart" => tree_sitter_dart::LANGUAGE.into(),
         "csharp" => tree_sitter_c_sharp::LANGUAGE.into(),
         "typescript" => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
+        "java" => tree_sitter_java::LANGUAGE.into(),
         _ => tree_sitter_python::LANGUAGE.into(),
     }
 }
@@ -94,6 +110,16 @@ fn every_language_row_recognises_its_own_override_marker() {
         Some(true),
         "TypeScript spells the marker as an `override_modifier` token"
     );
+    assert_eq!(
+        marks_the_member("java", JAVA_OVERRIDE, &["method_declaration"]),
+        Some(true),
+        "Java places `@Override` as a `marker_annotation` inside `modifiers`"
+    );
+    assert_eq!(
+        marks_the_member("java", JAVA_QUALIFIED_OVERRIDE, &["method_declaration"]),
+        Some(true),
+        "Java also accepts `@java.lang.Override` as a qualified `marker_annotation`"
+    );
 }
 
 #[test]
@@ -115,6 +141,16 @@ fn a_member_that_overrides_nothing_is_not_marked() {
         "the marker is matched by identity: `@deprecated` says nothing about \
          a contract, and accepting any annotation would hide copy-paste \
          behind a docs tag"
+    );
+    assert_eq!(
+        marks_the_member("java", JAVA_PLAIN, &["method_declaration"]),
+        Some(false),
+        "an unannotated Java method relies on the contract index"
+    );
+    assert_eq!(
+        marks_the_member("java", JAVA_OTHER_ANNOTATION, &["method_declaration"]),
+        Some(false),
+        "`@Deprecated` is not `@Override`"
     );
 }
 

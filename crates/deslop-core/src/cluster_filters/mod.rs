@@ -117,6 +117,7 @@
 //! member sources cannot be parsed (missing language plug-in, partial
 //! source bytes) falls through unchanged.
 
+mod accessors;
 mod body_shape;
 mod calls;
 mod carried;
@@ -133,7 +134,6 @@ mod go_fixture_test;
 mod helpers;
 mod node_search;
 mod override_marker;
-mod php_accessors;
 mod polymorphic;
 mod python;
 mod python_class_shapes;
@@ -376,7 +376,7 @@ fn language_specific_noise(
         .then_some(generic),
         "fsharp" => fsharp_scaffolding::is_import_scaffolding_cluster(snippets).then_some(generic),
         "go" => go_fixture_test::is_fixture_test_cluster(snippets).then_some(generic),
-        "php" => php_accessors::is_accessor_scaffold_cluster(snippets).then_some(generic),
+        "php" | "java" => accessors::is_accessor_scaffold_cluster(snippets).then_some(generic),
         "python" => python_noise(snippets),
         "rust" => rust_noise(snippets).then_some(generic),
         "javascript" | "typescript" | "tsx" => {

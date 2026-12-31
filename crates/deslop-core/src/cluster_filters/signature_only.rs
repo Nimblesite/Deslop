@@ -76,7 +76,12 @@ fn snippet_body_shape_when_signature_only<'src>(
         return Some(Vec::new());
     }
     let function = enclosing_kind(root, snippet.range, function_kinds(snippet.language))?;
-    let body = function.child_by_field_name("body")?;
+    let Some(body) = function.child_by_field_name("body") else {
+        // Java interface and abstract methods parse as bodyless
+        // `method_declaration` nodes: they declare a required signature with
+        // no body, so they read as empty just like `required_signature_kinds`.
+        return (snippet.language == "java").then(Vec::new);
+    };
     if snippet.range.end > body.start_byte() {
         return None;
     }
@@ -99,8 +104,11 @@ const fn required_signature_kinds(language: &str) -> &'static [&'static str] {
 /// declarations for the purpose of polymorphism detection.
 pub(crate) const fn function_kinds(language: &str) -> &'static [&'static str] {
     match language.as_bytes() {
-        // Python and C each have one function form exposing a `body` field.
-        b"python" | b"c" => &["function_definition"],
+        // Python, C and Bash each have one function form exposing a `body`
+        // field.
+        b"python" | b"c" | b"bash" => &["function_definition"],
+        // C++ adds the lambda, whose `body` is its compound statement.
+        b"cpp" => &["function_definition", "lambda_expression"],
         b"csharp" => &["method_declaration", "local_function_statement"],
         b"rust" => &["function_item"],
         // Dart `function_declaration`/`method_declaration` both expose a
@@ -132,6 +140,14 @@ pub(crate) const fn function_kinds(language: &str) -> &'static [&'static str] {
         // the signature-only and polymorphic-signature filters
         // can compare bodies after a signature-only structural match.
         b"go" => &["function_declaration", "method_declaration", "func_literal"],
+        // Java methods and constructors expose a `body` field when bodied;
+        // bodyless interface/abstract methods are handled above as required
+        // signatures ([LANG-CAND-JAVA]).
+        b"java" => &[
+            "method_declaration",
+            "constructor_declaration",
+            "compact_constructor_declaration",
+        ],
         _ => &[],
     }
 }

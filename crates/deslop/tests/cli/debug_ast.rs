@@ -93,6 +93,22 @@ const AST_GOLDENS: &[(&str, &str)] = &[
     // concatenated string wrapper kept), comment drop, and the preprocessor
     // nodes kept structural so [LANG-CAND-C-PREPROC] can suppress them.
     ("ast-golden-c", "Sample.c"),
+    // [LANG-CAND-JAVA] golden: identifier / type / primitive collapse,
+    // numeric / char / string / text-block / boolean / null literal collapse,
+    // line and Javadoc block comment drop, and unfielded update_expression
+    // operators (`++` / `--`) kept distinct alongside binary/unary/shift ops.
+    ("ast-golden-java", "Sample.java"),
+    // [LANG-CAND-CPP] golden: the tables C++ shares with C plus its own
+    // rows — namespace and `auto` collapse, raw-string and literal-suffix
+    // collapse — over modules, concepts, templates, member declarations,
+    // lambdas, `if consteval`, explicit object parameters and coroutines,
+    // none of which the last crates.io release of the grammar could read.
+    ("ast-golden-cpp", "Sample.cpp"),
+    // [LANG-CAND-BASH] golden: variable collapse, word / string / heredoc
+    // collapse, shebang drop, the named test operators kept by spelling
+    // (`-z`, `-f`, `=~`), and the unfielded tokens kept per production
+    // (`&&` / `||`, `|` / `|&`, `>` / `>>`, `while` / `until`, `=` / `+=`).
+    ("ast-golden-bash", "Sample.sh"),
     // [LANG-CAND-JAVASCRIPT] golden: Sample.jsx proves the plain JavaScript
     // grammar's JSX path normalises identically — and pins that JSX text AND
     // html_character_reference entities (`&amp;`, `&copy;`) both collapse to

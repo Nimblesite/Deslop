@@ -4,7 +4,7 @@ use crate::{
     ast::NormalizedNode,
     error::CoreError,
     lang::{
-        shared::{build_normalised_root, file_root, normalise_node},
+        shared::{build_normalised_root, file_root, normalise_node, Walk},
         LanguageParser, LanguageSpec,
     },
     state::FileId,
@@ -139,11 +139,17 @@ impl LanguageParser for OspreyParser {
         }
     }
 
-    fn normalize(&self, tree: &Tree, file_id: FileId) -> Result<NormalizedNode, CoreError> {
+    fn normalize(
+        &self,
+        tree: &Tree,
+        source: &[u8],
+        file_id: FileId,
+    ) -> Result<NormalizedNode, CoreError> {
+        let walk = Walk::new(source, file_id, self.spec());
         match self.syntax {
-            Syntax::Braces => build_normalised_root(tree, file_id, self.spec()),
-            Syntax::Ml => intact_root(tree, file_id, self.spec()),
-            Syntax::Python => super::python::PARSER.normalize(tree, file_id),
+            Syntax::Braces => build_normalised_root(tree, walk),
+            Syntax::Ml => intact_root(tree, walk),
+            Syntax::Python => super::python::PARSER.normalize(tree, source, file_id),
         }
     }
 }
@@ -154,21 +160,19 @@ impl LanguageParser for OspreyParser {
 /// erroneous syntax, while every intact neighbor keeps its findings. A
 /// file with errors and no intact declaration stays a visible skip
 /// ([LANG-CAND-OSPREY-UNPARSED]).
-fn intact_root(
-    tree: &Tree,
-    file_id: FileId,
-    spec: &'static LanguageSpec,
-) -> Result<NormalizedNode, CoreError> {
+fn intact_root(tree: &Tree, walk: Walk<'_>) -> Result<NormalizedNode, CoreError> {
     let root = tree.root_node();
     let mut cursor = root.walk();
     let children = root
         .named_children(&mut cursor)
         .filter(|declaration| !declaration.has_error())
-        .map(|declaration| normalise_node(declaration, file_id, spec, TOP_LEVEL_DEPTH))
+        .map(|declaration| normalise_node(declaration, walk, TOP_LEVEL_DEPTH))
         .filter_map(Result::transpose)
         .collect::<Result<Vec<_>, _>>()?;
     if children.is_empty() && root.has_error() {
-        return Err(CoreError::ParseFailed { language: spec.id });
+        return Err(CoreError::ParseFailed {
+            language: walk.spec.id,
+        });
     }
-    Ok(file_root(root, children, file_id))
+    Ok(file_root(root, children, walk.file_id))
 }

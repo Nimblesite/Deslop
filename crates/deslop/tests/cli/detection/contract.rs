@@ -338,3 +338,52 @@ pub(super) fn assert_copies_reported(fixture: &str, cases: &[Copied]) -> Result<
     }
     Ok(())
 }
+
+/// Runs `fixture_name` at `min_nodes`, asserts the Type-2 cluster spanning
+/// `(first, second)` and verifies every occurrence reports `language_id`.
+pub(super) fn assert_type2_language(
+    fixture_name: &str,
+    min_nodes: &str,
+    first: &str,
+    second: &str,
+    language_id: &str,
+) -> Result<Value> {
+    let json = run_min_nodes(fixture_name, min_nodes)?;
+    let cluster = require_type2_cluster(&json, first, second)?;
+    for occurrence in require_array(&cluster, "/occurrences", "Type-2 cluster")? {
+        assert_eq!(
+            occurrence.get("language").and_then(Value::as_str),
+            Some(language_id),
+            "every occurrence must carry `{language_id}`: {occurrence}"
+        );
+    }
+    Ok(cluster)
+}
+
+/// Runs a prologue-only fixture, verifying all `expected_files` and at least
+/// `min_loc` lines were analysed while reporting zero clusters.
+pub(super) fn assert_prologue_zero_clusters(
+    fixture_name: &str,
+    min_nodes: &str,
+    expected_files: u64,
+    min_loc: u64,
+    label: &str,
+) -> Result<()> {
+    let (scan_root, report) = run_with_args(fixture_name, &[MIN_NODES_FLAG, min_nodes])?;
+    assert_eq!(
+        require_u64(&report, "/files_analysed", "report")?,
+        expected_files,
+        "all {expected_files} {label} files must be analysed; report={report:#?}"
+    );
+    let analysed_loc = require_u64(&report, "/metrics/analysed_loc", "report")?;
+    assert!(
+        analysed_loc >= min_loc,
+        "{label} must parse at least {min_loc} LOC, got {analysed_loc}"
+    );
+    assert!(
+        require_array(&report, "/clusters", "report")?.is_empty(),
+        "{label}: shared prologue is scaffolding, not duplication: {report:#?}"
+    );
+    assert_no_cross_file_prologue_cluster(&report, &scan_root, label);
+    Ok(())
+}
