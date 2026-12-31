@@ -18,7 +18,7 @@ const LAYOUT_MIN_NODES: &str = "8";
 const LAYOUT_COMPACT: (&str, (u64, u64)) = ("compact.sh", (2, 7));
 /// The same function with one statement per row.
 const LAYOUT_SPREAD: (&str, (u64, u64)) = ("spread.sh", (2, 20));
-/// Buckets that count a pair as a duplicate ([METRICS-DUPLICATION]).
+/// Buckets that count a pair as a duplicate ([METRICS-TOTAL-COUNTED]).
 const DUPLICATE_KINDS: [&str; 2] = ["identical", "nearly_identical"];
 
 // [LANG-CAND-BASH] [PIPELINE-NORMALIZE-AST-OPERATOR] Two functions with the
