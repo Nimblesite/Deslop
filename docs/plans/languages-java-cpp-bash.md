@@ -80,4 +80,4 @@ The C set is the template: `<lang>-small` (a real copy is reported with exact fi
 - [x] Java contract with fixtures: bodiless methods, accessors, `@Override`
 - [x] Docs: languages.md, pipeline.md, for-ai.md, repo-index.md, site language pages, icons
 - [x] One judged corpus repository per language ([CORPUS-REPORT]) — two each: `gson` & `jsoup` (Java, 100%), `spdlog` (100%) & `yaml-cpp` (95.9%, 0 FPs) (C++), `acme.sh` (100%) & `bash-it` (98.9%, 0 FPs) (Bash)
-- [ ] `make ci` green
+- [x] `make ci` green — its CI equivalent passed 45/45 on PR #746 (`c5e91038`); released as v0.55.0 (`43745ff4`). Open follow-ups: #740, #741, #742, #743, #744, #745, #748
