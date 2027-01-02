@@ -1,120 +1,110 @@
-# Deslop Live — Agent Instructions
+# AGENTS.md
 
-Deslop is a duplicate-code detector. **Accuracy-audit mode:** one measure outranks features, languages, UI and performance:
+One rule per line. ❌ = never, do not. 🗑 = delete. → = then, leads to. 🛑 = hard invariant. Other emojis only mark the topic.
 
-> **Every reported cluster is a real duplicate, every real duplicate is reported, and every figure (percentages included) is a transparent, accurate calculation.**
+**Deslop** detects duplicate code. **Accuracy-audit mode:** one measure outranks features, languages, UI and performance:
 
-## Invariants
+> **🎯 Every reported cluster is a real duplicate, every real duplicate is reported, and every figure (percentages included) is a transparent, accurate calculation.**
 
-- 🛑 **Never kill a VS Code process**, including browser-hosted instances.
-- 🛑 **Never host a report.** ❌ artifacts, hosted pages, uploads. Every report is a Markdown file in this repo, emitted **mechanically** by the code that ran the measurement; agent-typed figures can't be reproduced or diffed. Point the user at the path.
-- 🛑 **One branch, one worktree.** Merge loose code, stashes and branches into a single branch.
-- **Tree-sitter only.** ❌ regex or text matching on source code or structured data.
-- **Core calculations live only in Rust.** Duplication maths in TypeScript (or anywhere else) = hard violation. Scripts/utilities exempt.
-- 🛑 **Legacy code is contamination.** Backward-compat paths for old reports, wires, flags or settings: the moment you see one, delete it and report it. ❌ replacing it; ❌ keeping it for old callers.
-- ❌ placeholders, silent no-ops, lint suppressions (`#[allow(clippy::...)]`). Proper error types; fix the code.
-- **Bugs follow the [fix-bug skill](.claude/skills/fix-bug/SKILL.md):** root cause, replace broken code, ❌ a duplicate path beside it.
-- 🛑 **Never work around a bug outside this repo** (grammars, dependencies, Osprey). Log it on the owner's GitHub repo, demand the fix over Too Many Cooks, bump the pin when it lands. The test stays red until then.
-- 🛑 **Videos owns every documentation film; this repo holds only the finished deliveries** (MP4, poster, caption and chapter tracks in Git LFS under `site/src/assets/video/`, plus the `site/src/_data/docFilms.json` catalog the installer writes). Shoot, narration, render, verification scripts, plan and reports live in the sibling Videos repo (`git@github.com:MelbourneDeveloper/Videos.git`, cloned beside this one) under `projects/deslop/videos/doc-series/`. ❌ film tooling, intermediates or reports here; ❌ patching a delivered MP4: fix the source in Videos, re-render, install. Re-render one film, from Videos: `node projects/deslop/videos/doc-series/prepare-workflows.mjs <slug>` then `node projects/deslop/videos/doc-series/scripts/cut-user-workflows.mjs <slug> --install` (`DESLOP_ROOT` overrides the sibling path). Every step: that folder's `README.md` ([DOC-FILMS-DELIVERY]).
-- **IPC wire models are generated from [typeDiagram](https://typediagram.dev/docs/language-reference.html)** — never hand-written or committed.
+**🏃 ACT, DON'T ASK. Record assumptions, continue.**
 
-## Rust
+## 🛑 Invariants
 
-- ❌ `unwrap()`/`expect()` in production; tests may `expect` with a message.
-- ❌ `panic!`/`todo!`/`unimplemented!`/`unreachable!` for control flow or errors — return `Result<T, E>`. Mandated only for the quarantine.
-- ❌ `unsafe {}` (`unsafe_code = "deny"`). Public items carry `///` docs (`missing_docs = "deny"`).
-- `thiserror` in `deslop-core`; `anyhow` in the `deslop` binary.
-- Pattern matching over casting. Expressions over statements. Iterator chains over loops. Early return with `?`. Descriptive names — single letters only in closures.
+🛑 **Never kill a VS Code process**, browser-hosted instances included  
+🛑 **Never host a report.** ❌ Artifacts, hosted pages, uploads. Reports = Markdown in this repo, written by the code that ran the measurement, ❌ agent-typed figures. Point the user at the path  
+🛑 **No legacy code.** Backward-compat paths for old reports, wires, flags, settings: 🗑 on sight and report it. ❌ Replace, ❌ keep for old callers  
+🛑 **Never work around a bug outside this repo** (grammars, dependencies, Osprey): log it on the owner's GitHub repo, demand the fix on Too Many Cooks, bump the pin when it lands. The test stays red until then  
+🌳 **Tree-sitter only.** ❌ Regex or text matching on source code or structured data  
+🦀 **Core calculations only in Rust.** ❌ Duplication maths in TypeScript or anywhere else. Scripts/utilities exempt  
+📐 **IPC wire models are generated from [typeDiagram](https://typediagram.dev/docs/language-reference.html).** ❌ Hand-write or commit them  
+🐛 Bugs: [fix-bug skill](.agents/skills/fix-bug/SKILL.md). Root cause, replace broken code, ❌ a duplicate path beside it
 
-## 📈 Quality mandate
-- 🎯 **Every session leaves the software better than it found it.** Leaner code: dead and duplicated code gone, static analysis one notch stricter, code reshaped to match this file's rules, tools and packages current. Faster and cheaper: profiled hot paths, shorter CI runs, smaller cloud, Supabase, GitHub and AI bills
-- 🧪 **Prove it, finish it, ship it clearly.** More coverage, a higher mutation score from extra assertions and input permutations, formal verification ratcheted up wherever it reaches; unfinished work completed; UI/UX defects fixed; specs, plans, tests, code and docs agreeing with each other; user sentiment in GitHub issues answered; website docs simpler and clearer with sharper messaging, SEO tuned to Google Trends and page metadata kept current
+## 🚨 Accuracy quarantine: tests outrank code
 
-## Workflow
+A red test that pins a false positive/negative beats code that might be right. Found code that could produce one, whatever your task:
 
-- 🏷️ **TMC names = repo + harness + number** (`DeslopClaude1`, `DeslopCodex1`, `DeslopPi1`): anyone reading TMC must see which repo and which harness an agent is. Register under that name; ❌ names without both
-- 🛑 **COMMIT AND PUSH ALL WORK. MANDATORY.** Commit after every step and push immediately — code, specs, tests, reports, media (LFS). ❌ leaving work uncommitted or unpushed in this repo or in sibling repos you touch (Videos included).
-- **Act autonomously.** ❌ stopping for confirmation except where the quarantine says STOP. Record assumptions, continue.
-- 📖 **RTFM.** Before asking the user what Deslop *should* do, `grep` `docs/specs/` for the rule (spec IDs, fixture names, the measured axis) and read it. The spec decides; tests and code answer to it. Ask only when the spec is silent or contradicts code/tests — and then quote the section you read.
-- **Offload legwork (repetitive, bounded work) to pi agents**, exact ids in this precedence: `kimi-coding/k3.1-pro-highspeed` (UI) → `zai/glm-5.3` (scoped implementation/reviews) → `zai/glm-5.3-flash` (fixtures, test expansion) → `deepseek/deepseek-flash` (oracles/tests); `deepseek/deepseek-v4-pro` only for narrow audits. `pi auth check --model <id>` first; out of credit → next. Register each pi on Too Many Cooks (`DeslopPi<N>`), run with a timeout, monitor its log, remove it after exit. **You own its output:** verify, correct, record model/date/result in `~/Documents/Code/PiNotes`.
-- **Aggressively DRY.** A duplication detector's codebase must be exemplary: run deslop on itself routinely.
-- **A+ bar.** Fix substandard code now, never defer.
-- **Tokens:** check file size first, `Grep` over `Read`, `offset`/`limit`, smallest diff. Delete dead code, unused imports, stale comments.
-- **Headlines only.** Replies are a status line: result, the number that moved, the file path. ❌ restating the request, narrating steps, repeating report tables. 🛑 blocker, 🔴 regression/failing gate, ✅ pass.
-- **Too Many Cooks** for file locking and agent messaging.
-- **Close a GitHub issue only after verifying the fix on the officially released version** (Marketplace/Homebrew/Scoop build, never a dev build; ❌ auto-close via PR), with the test process — version, steps, inputs, observed result — documented on the ticket.
-- Delete every temp file you write.
-- Files < 500 LOC, functions < 20 LOC. **Named constants, not literals** — in tests too; every threshold is a config-overridable default.
-- **Spec IDs, not issue numbers.** Hierarchical, non-numeric (`[GROUP-TOPIC-DETAIL]`), cited in spec, code and tests so `grep [RANK-` finds all three. Same-group sections sit adjacent. Only explicit regression tests may cite a GitHub issue.
-- **Global state** lives in `crates/deslop-core/src/state.rs` (one equivalent file per other language).
-- **Dependency versions stay in sync** across `Cargo.toml`, `.github/workflows/ci.yml`, `.devcontainer/`. Rust is pinned to one exact version everywhere ([DEPLOY-RUST-PIN]); `make lint` fails on drift.
-- **Auto-memory is off.** Durable rules = reviewed changes to this file.
-- **VSIX is the only distribution**, plus Homebrew/Scoop for the CLI. Build output under `target/`; ❌ `cargo install --path crates/deslop-*`.
-- **Docs point external MCP clients at the absolute VSIX path** `~/.vscode/extensions/nimblesite.deslop-live-<VERSION>[-<platform>]/bin/<platform>/deslop-mcp` (Windows likewise; Marketplace installs append `-<platform>`, `--install-extension <file>.vsix` omits it); a `PATH` binary drifts off the wire contract. Bare `deslop-mcp` = release-locked installs only: Homebrew, Scoop, or the published fail-closed curl installer ([DEPLOY-EXTERNAL-MCP-CONSUMER]).
-- **Structured logging through `tracing` only** (❌ `println!`/`eprintln!`): the sink is configuration, never code. Log with fields (`tracing::info!(file_count = 42)`) at the entry/exit of significant operations — counts and hashes, **never** file contents, user paths or secrets. Reports are output (stdout or `--output <path>`), not logs.
-- **"Deslop.live"** = the whole reactive loop: watcher → scheduler → session → broadcast → UI refresh.
+🛑 **Stop**  
+🗑 **Delete the code.** Put a `panic!` there saying what it did and why; allow `panic = "deny"` on that line only. A panic is found in seconds, a silent false negative never  
+🔴 **Write the test that fails BECAUSE of the panic:** assert cluster, occurrence count, file paths, bucket, ranking order. ❌ A test that passes when the detector goes blind  
+📣 **In a released version?** Log a GitHub issue before continuing  
+💥 **Replace** the infected code with a fresh implementation derived from the spec  
+✅ **Confirm:** run the test, check the infected code is gone, carry on with your task
 
-## Testing — the accuracy enforcement surface
+## 📖 Rules per area
 
-- **Logical folders and files.** ❌ dumping tests in `crates/deslop/tests` named after an issue.
-- **Coarse E2E, black-box.** Drive the CLI against fixture repos; assert on rendered reports. ❌ reaching into internals.
-- **Loaded tests:** many user interactions per test, many assertions per interaction.
-- **Every confirmed false positive/negative earns a fixture** that would have caught it.
-- **Never back off a test.** ❌ deleting, skipping, removing assertions, reducing assertiveness. Add failing tests for broken or missing functionality.
-- ❌ regression-named tests/files; group regressions logically (a subtle issue-number mention is fine).
-- **Unit tests** only to isolate a function's behaviour.
-- **Meaningful assertions.** ❌ `assert!(true)`; assert positive, human-readable values, not the absence of AI-style labels. ❌ try/catch that swallows an error then asserts success.
-- **No fake LSP/MCP.** UI and extension tests build and install the latest binaries first.
-- **`make test` is fail-fast** and enforces coverage. ❌ `--no-fail-fast`. Target 💯 coverage and a high mutation score.
-- **Deterministic.** ❌ `sleep`, timing dependencies, random state.
-- **Coverage thresholds live in `.github/coverage-thresholds.json`** — never env vars, GitHub variables or CI YAML. Monotonic ⬆️ (−1% rounding allowance); below = pipeline fails.
+**Before editing, read the rule for your files.** They live in `.agents/rules/`; `.claude/rules` and `.claude/skills` are git symlinks into `.agents/`: edit there only.
+
+🎯 [detection](.agents/rules/detection.md): `deslop-core`, `deslop-index`, corpus, version comparison  
+🦀 [rust](.agents/rules/rust.md): every `.rs` and `Cargo.toml`  
+🧪 [tests](.agents/rules/tests.md): tests, fixtures, coverage thresholds  
+📐 [proofs](.agents/rules/proofs.md): Lean, Kani, the proof guard  
+🚦 [ci](.agents/rules/ci.md): workflows, Makefile, scripts, versions, distribution  
+🧩 [clients](.agents/rules/clients.md): VSIX, JetBrains, LSP, MCP  
+📜 [docs](.agents/rules/docs.md): specs, plans, every Markdown file  
+🌐 [website](.agents/rules/website.md): site, CSS, SEO, films
+
+## 🧪 Tests
+
+🔴 Failing test before the fix. Time for only one → write the test  
+🛡 A red test stands. ❌ Delete, skip or weaken it, ❌ drop assertions. Broken or missing functionality → add a failing test  
+💥 No test that cannot fail: break the code it checks, see it go red. ❌ `assert!(true)`, a swallowed error, an expected value computed by the code under test  
+🎭 Loaded black-box E2E. Target 💯 coverage, high mutation score  
+⏳ Run tests and checks after large batches of work, not small changes
 
 ## 🧯 No fake proofs, no overfitting [PROOF-GUARD]
 
-- 📐 **A proof covers shipped code or it is deleted.** What is shown about a hand-written copy or model counts for nothing until a test replays the model's printed cases on the shipped function. ❌ relabel a fake ("a model", "a sketch"): delete it and every claim that rests on it. A Kani harness that has not finished is `pending`, never a proof.
-- 🧪 ❌ a test that cannot fail: `assert.ok(true)`, a swallowed error, an expected value computed by the code under test.
-- 🥇 ❌ a golden recorded from Deslop's own output and presented as the truth about a repo: say where each expected value comes from.
-- 🎯 ❌ behaviour keyed on a project's name, a literal or a test input to make a check pass: fix the rule, not the case.
-- 🚦 CI fails on each fake proof and each claim without one (`scripts/repository/proof-guard.sh`, `scripts/repository/proof-guard/Audit.lean`, `scripts/repository/formal-verification-ratchet.mjs`), and on hollow extension tests (ESLint `deslop-local/no-hollow-assertion`). ❌ a line in `scripts/repository/proof-guard/allow.txt` to keep a real claim. A fake got through → plant it in the guard's test first.
+📐 **A proof covers shipped code or it is deleted**, with every claim resting on it  
+🥇 ❌ A golden recorded from Deslop's own output presented as the truth about a repo: say where each expected value comes from  
+🎯 ❌ Behaviour keyed on a project's name, a literal or a test input: fix the rule, not the case
 
-## 🛑 Accuracy quarantine — tests outrank code
+## ♻ Code
 
-A red test that pins a false positive/negative beats code that might be right. When you find code that could produce one, whatever your task:
+🔎 DRY: a duplication detector must be exemplary. Deslop on itself: `find-similar` before writing, `top-offenders` after. ❌ Raise `max_duplication_percent` in `.deslop.toml`  
+🏅 A+ bar: fix substandard code now. 🗑 dead code, unused imports, stale comments  
+✂ Files < 500 LOC, functions < 20 LOC. Named constants, ❌ literals, tests included. Global state in one file per language  
+🚨 Lint warnings = errors. ❌ Suppressions (`#[allow(clippy::...)]`), placeholders, silent no-ops: fix the code  
+📦 Few third-party dependencies: delete unused, add none without need  
+❌ Build output in git: binaries, bundles, `dist/`, logs
 
-1. 🛑 **STOP.**
-2. **Delete the code.** Replace it with a `panic!` saying what it did and why; allow `panic = "deny"` on that line only. A panic is found in seconds, a silent false negative never — the one place panics are mandated.
-3. **Write the test that now fails:** assert cluster, occurrence count, file paths, bucket and ranking order. A test that passes when the detector goes blind asserts nothing.
-4. **Report** file, defect, failing test and what you removed, then wait.
+## 📈 Every session leaves the software better
 
-After the user acknowledges, write a **fresh implementation** that turns the test green. ❌ patching or working around the deleted code.
+🧹 Leaner: less code, reshaped to these rules, stricter static analysis, current tools and packages  
+💰 Faster, cheaper: profile hot paths, shorten CI, cut cloud, Supabase, GitHub and AI bills  
+🧬 Tested: more coverage, more killed mutants (assertions, input permutations), formal verification ratcheted up wherever it reaches  
+🏁 Finished: unfinished work, UI/UX defects, user sentiment in GitHub issues  
+📣 Website docs: simpler, sharper, SEO tuned to Google Trends, page metadata current
 
-## Version comparison — the corpus run
+## 🚥 Git and issues
 
-"Compare to version X" means **only** `scripts/compare-versions.sh <X> HEAD` ([CORPUS-SCORE-COMPARE]): both builds scored against `corpus/register/`. It writes `compare-<UTC>.md` + `.json` ([CORPUS-REPORT]), `INDEX.md` and per-repo `SUMMARY.md` under `.corpus/version-compare/reports/`. Point the user at them. ❌ substituting an LLM, subagent or code review.
+🌿 One branch, one worktree: merge loose code, stashes and branches into it  
+💾 **Commit AND push after every step, mandatory:** code, specs, tests, reports, media (LFS), sibling repos you touch (Videos included)  
+❌ Git hooks, build artifacts, yourself as commit co-author  
+🚧 Every agent answers for regressions and weakened checks, whoever wrote them. No release merge or tag without every agent's sign-off on that exact commit, at least 2 ([release](.agents/skills/release/SKILL.md))  
+🔒 Close a GitHub issue only after verifying the fix on the officially released version (Marketplace/Homebrew/Scoop), ❌ dev builds, ❌ auto-close via PR. Document version, steps, inputs and observed result on the ticket
 
-## Documentation
+## 🤝 Agents and user
 
-- 🔗 Cross-reference spec IDs across tests, code, specs and plans; each spec section has a unique hierarchical, non-numeric ID.
-- ⚖️ Code, specs and tests must agree. Where they don't, 🛑 STOP and report.
-- 🤖 Routinely update `site/src/docs/for-ai.md` with instructions for agents using Deslop.
-- 🧑 Specs are for humans first: jargon goes in a separate "For AI" section. ✂️ Remove fluff that specifies nothing.
-- 📝 PR documentation tight and human-readable (except the AI section). Prose wraps naturally.
+🏷 Too Many Cooks (TMC) for file locks and messages; read it every turn. Name = repo+harness+number: `DeslopClaude1`, `DeslopCodex1`, `DeslopPi1`  
+🥧 Bounded legwork → pi, in this order: `kimi-coding/k3.1-pro-highspeed` (UI) → `zai/glm-5.3` (scoped implementation, reviews) → `zai/glm-5.3-flash` (fixtures, test expansion) → `deepseek/deepseek-flash` (oracles, tests). `deepseek/deepseek-v4-pro` only for narrow audits  
+🔑 `pi auth check --model <id>` first; out of credit → next. Register on TMC (`DeslopPi<N>`), set a timeout, watch the log, remove after exit  
+🔬 You own pi's output: verify, correct, record model/date/result in `~/Documents/Code/PiNotes`  
+📖 RTFM: what *should* Deslop do? `grep` `docs/specs/` first. Ask only when the spec is silent or contradicts code/tests, quoting the section  
+⏱ Heavy runs (corpus, Kani, LLMs): strict timeouts, low CPU priority  
+🪙 Check file size first, grep before reading, `offset`/`limit`, smallest diff. 🗑 every temp file you write  
+💬 Reply with a status line: result, the number that moved, file path. 🛑 blocker, 🔴 regression/failing gate, ✅ pass. ❌ Restate the request, narrate steps, repeat report tables  
+🧠 Auto-memory is off: durable rules = reviewed changes to this file
 
-## Architecture
+## 📜 Specs
+
+⚖ Specs, plans, tests, code and docs agree. The spec decides. They don't → 🛑 stop and report  
+🧵 One hierarchical, non-numeric spec ID (`[GROUP-TOPIC-DETAIL]`) threads spec, plan, code and test
+
+## 🗺 Architecture
 
 ```mermaid
 flowchart LR
     discover[Discover] --> parse[tree-sitter parse] --> normalize[Normalize AST] --> fingerprint[Fingerprint] --> cluster[Cluster] --> lsh[Token LSH] --> embed[Embeddings] --> fuse[Fuse] --> rank[Rank] --> render[Render]
 ```
 
-Every stage can lose accuracy: over-normalizing manufactures false positives, under-normalizing false negatives. Ranking changes change every report — new assertions, not adjusted ones.
-
-`make ci` · `make test` · `make lint`; debug one test with `cargo test <name> -- --nocapture`. Paths and stage detail: [docs/repo-index.md](docs/repo-index.md), read only when locating something.
-
-## UI and audience
-
-- VSIX first; IntelliJ and other plugins in progress. Panel consistency is critical.
-- **Never duplicate rendering of text or links** (clusters, occurrences): one shared function, reused everywhere.
-- Context menus always include "Copy Context For AI".
-- **Website CSS:** zero duplicate rules, hard budget 2.5k LOC across `site/src/assets/css/`.
-- Humans first for comments, UI and HTML reports. Raw JSON reports target AI — complete enough to reconstruct the human view.
+🧰 `make help` first. `make ci` · `make test` · `make lint`. Debug one test: `cargo test <name> -- --nocapture`  
+🗂 Locating something: [docs/repo-index.md](docs/repo-index.md)
