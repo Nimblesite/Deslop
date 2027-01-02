@@ -107,15 +107,11 @@ fn incremental_cache_hits_on_second_run() -> Result<()> {
         cache_dir.display()
     );
     let second_json = run_incremental_pass(&scan_root, &tmp.path().join("second"))?;
-    assert_contains(
+    assert_hits_misses(
         &second_json,
-        "\"hits\": 2",
-        "second run must hit the cache for both files",
-    );
-    assert_contains(
-        &second_json,
-        "\"misses\": 0",
-        "second run must have zero misses",
+        2,
+        0,
+        "second run must hit the cache for both files with zero misses",
     );
     // Deduplication must still fire even when the fingerprints came
     // from the cache — the rehydration is only useful if downstream
@@ -230,15 +226,11 @@ fn no_incremental_flag_skips_the_cache() -> Result<()> {
         &[MIN_NODES_FLAG, MIN_NODES_VALUE, NO_INCREMENTAL_FLAG],
     )?;
     let json = report_json_text(&tmp)?;
-    assert_contains(
+    assert_hits_misses(
         &json,
-        "\"hits\": 0",
-        "--no-incremental must record zero hits",
-    );
-    assert_contains(
-        &json,
-        "\"misses\": 0",
-        "--no-incremental must not increment misses either",
+        0,
+        0,
+        "--no-incremental must record zero hits and zero misses",
     );
     assert!(
         !scan_root
@@ -301,12 +293,12 @@ fn offline_edit_invalidates_only_the_changed_file() -> Result<()> {
         format!("{source}\n// edited with nothing watching\n"),
     )?;
     let after = run_incremental_pass(&scan_root, &tmp.path().join("after"))?;
-    assert_contains(
+    assert_hits_misses(
         &after,
-        "\"misses\": 1",
-        "the edited file must miss and be re-parsed from disk",
+        1,
+        1,
+        "the edited file must miss and the untouched file must still hit",
     );
-    assert_contains(&after, "\"hits\": 1", "the untouched file must still hit");
     // A run against a wiped cache must agree with the warm run — the
     // cache is an accelerator, never a source of truth.
     fs::remove_dir_all(scan_root.join(".deslop").join("cache"))?;

@@ -36,7 +36,7 @@
 
 use std::iter::successors;
 
-use tree_sitter::{Language, Node};
+use tree_sitter::Node;
 
 use crate::{
     ast::named_children,
@@ -76,36 +76,27 @@ const LITERAL_KINDS: &[&str] = &[
     "literal_suffix",
 ];
 
-/// The spec both languages share, differing only in identity, extensions
-/// and grammar ([PIPELINE-LANG-TRAIT]).
-const fn family_spec(
-    id: &'static str,
-    file_extensions: &'static [&'static str],
-    grammar: fn() -> Language,
-) -> LanguageSpec {
-    LanguageSpec {
-        id,
-        file_extensions,
-        grammar,
-        comment_kinds: COMMENT_KINDS,
-        identifier_kinds: IDENTIFIER_KINDS,
-        literal_kinds: LITERAL_KINDS,
-        prologue_kinds: &[],
-        refactor: None,
-    }
-}
-
 /// [LANG-CAND-C] C: `.c` and `.h`.
-static SPEC: LanguageSpec = family_spec("c", &["c", "h"], || tree_sitter_c::LANGUAGE.into());
+static SPEC: LanguageSpec = LanguageSpec::plain(
+    "c",
+    &["c", "h"],
+    || tree_sitter_c::LANGUAGE.into(),
+    COMMENT_KINDS,
+    IDENTIFIER_KINDS,
+    LITERAL_KINDS,
+);
 
 /// [LANG-CAND-CPP] C++: sources, headers, template implementation files
 /// and module interface units.
-static CPP_SPEC: LanguageSpec = family_spec(
+static CPP_SPEC: LanguageSpec = LanguageSpec::plain(
     "cpp",
     &[
         "cpp", "cc", "cxx", "hpp", "hh", "hxx", "ipp", "tpp", "ixx", "cppm",
     ],
     || tree_sitter_cpp::LANGUAGE.into(),
+    COMMENT_KINDS,
+    IDENTIFIER_KINDS,
+    LITERAL_KINDS,
 );
 
 /// The type C spells in several words: `unsigned long`, `short int`.

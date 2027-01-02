@@ -93,6 +93,29 @@ pub struct LanguageSpec {
 }
 
 impl LanguageSpec {
+    /// Builds a [`LanguageSpec`] with no opening prologue kind and no
+    /// language-specific refactor tables ([PIPELINE-LANG-TRAIT]).
+    #[must_use]
+    pub const fn plain(
+        id: &'static str,
+        file_extensions: &'static [&'static str],
+        grammar: fn() -> Language,
+        comment_kinds: &'static [&'static str],
+        identifier_kinds: &'static [&'static str],
+        literal_kinds: &'static [&'static str],
+    ) -> Self {
+        Self {
+            id,
+            file_extensions,
+            grammar,
+            comment_kinds,
+            identifier_kinds,
+            literal_kinds,
+            prologue_kinds: &[],
+            refactor: None,
+        }
+    }
+
     /// Whether `kind` names one of this grammar's comment nodes — the
     /// trivia [`LanguageParser::parse_and_normalize`] drops. The report
     /// reads a file's opening comments through it

@@ -9,7 +9,7 @@ use crate::{
     },
     state::FileId,
 };
-use tree_sitter::{Language, Tree};
+use tree_sitter::Tree;
 
 /// Stable Osprey language identifier.
 pub(crate) const LANGUAGE_ID: &str = "osprey";
@@ -88,34 +88,25 @@ impl OspreyParser {
     }
 }
 
-/// A plugin over one of Osprey's own grammars: both flavors share every
-/// kind table.
-const fn own_spec(
-    id: &'static str,
-    file_extensions: &'static [&'static str],
-    grammar: fn() -> Language,
-) -> LanguageSpec {
-    LanguageSpec {
-        id,
-        file_extensions,
-        grammar,
-        comment_kinds: COMMENT_KINDS,
-        identifier_kinds: IDENTIFIER_KINDS,
-        literal_kinds: LITERAL_KINDS,
-        prologue_kinds: &[],
-        refactor: None,
-    }
-}
-
 /// What the brace-syntax Osprey plugin is made of.
-static BRACES_SPEC: LanguageSpec = own_spec(LANGUAGE_ID, EXTENSIONS, || {
-    tree_sitter_osprey::LANGUAGE.into()
-});
+static BRACES_SPEC: LanguageSpec = LanguageSpec::plain(
+    LANGUAGE_ID,
+    EXTENSIONS,
+    || tree_sitter_osprey::LANGUAGE.into(),
+    COMMENT_KINDS,
+    IDENTIFIER_KINDS,
+    LITERAL_KINDS,
+);
 
 /// What the ML-syntax Osprey plugin is made of.
-static ML_SPEC: LanguageSpec = own_spec(ML_LANGUAGE_ID, ML_EXTENSIONS, || {
-    tree_sitter_osprey_ml::LANGUAGE.into()
-});
+static ML_SPEC: LanguageSpec = LanguageSpec::plain(
+    ML_LANGUAGE_ID,
+    ML_EXTENSIONS,
+    || tree_sitter_osprey_ml::LANGUAGE.into(),
+    COMMENT_KINDS,
+    IDENTIFIER_KINDS,
+    LITERAL_KINDS,
+);
 
 /// What Python-syntax Osprey is made of: Python's grammar and kind tables
 /// under Osprey's identifier, claiming no extension of its own.
