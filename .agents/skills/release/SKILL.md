@@ -61,7 +61,7 @@ A full review of `main` HEAD against the last tag, with the corpus comparison. E
 
 Offload bounded legwork. **You own every line.**
 
-- **Models:** `zai/glm-5.4` and `kimi-coding/k3.1-pro` only. Run `pi auth check --model <id>` first; on a 429, switch models.
+- **Model:** `zai/glm-5.4` only. Run `pi auth check --model zai/glm-5.4` first; on a 429, wait or do the work yourself.
 - **Leash:** one file-scoped task per pi, run under `timeout`, and read its log. ❌ commits, pushes, stash/reset/checkout, `.deslop.toml` or threshold edits, suppressions, deleting or weakening tests.
 - **TMC:** it registers as `DeslopPi<N>` (repo, harness, number), locks before editing and posts its status. A silent pi, or one editing unlocked files: kill it, revert its work, relaunch narrower.
 - **Review the whole diff:**

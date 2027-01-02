@@ -67,7 +67,7 @@ Park an item that won't finish in ~2 hours or needs a user decision: commit what
 
 When every agent is DONE, review the whole run before anything ships. Captain splits `git diff origin/main...HEAD` into file sets and assigns one to each agent on TMC.
 
-1. **Attack the diff.** Hunt regressions, memory-safety holes, weakened, skipped or deleted tests, lower coverage, mutation or proof figures, duplication and dead code, using the [release-review](../release-review/SKILL.md) checklist. Add one or two pi sessions (`zai/glm-5.4`, `kimi-coding/k3.1-pro`, registered as `DeslopPi<N>`), each given one file set and told to be hostile: assume every change is broken until proven otherwise.
+1. **Attack the diff.** Hunt regressions, memory-safety holes, weakened, skipped or deleted tests, lower coverage, mutation or proof figures, duplication and dead code, using the [release-review](../release-review/SKILL.md) checklist. Add one or two pi sessions (`zai/glm-5.4`, registered as `DeslopPi<N>`), each given one file set and told to be hostile: assume every change is broken until proven otherwise.
 2. **Protect CI.** Check every change to `.github/workflows/`, build scripts and make targets, dependencies, cache keys, timeouts, test runtime and per-platform paths (Linux, macOS, Windows); nothing may slow, break or flake a CI job, or drop a coverage or quality floor.
 3. **Fix it.** Each confirmed finding goes through `/fix-bug` and is committed. Verify every pi claim yourself; ❌ unreviewed pi output.
 4. **Repeat** until a full pass finds nothing, then send the captain "FACTORY[<F>] REVIEWED <name>".
