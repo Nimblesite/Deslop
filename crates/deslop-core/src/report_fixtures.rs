@@ -113,6 +113,7 @@ pub fn fixture_report(clusters: Vec<ReportCluster>) -> Report {
         min_nodes: 4,
         files_analysed: clusters.len(),
         files_skipped: Vec::new(),
+        files_misread: Vec::new(),
         clusters_hidden: 0,
         cache_stats: CacheStats::default(),
         metrics: RepoMetrics::default(),

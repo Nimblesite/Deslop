@@ -85,7 +85,9 @@ pub(super) const MAGIC: u32 = 0xC0DE_D182;
 /// - 11: [PIPELINE-NORMALIZE-AST] only empty Bash heredoc text is dropped;
 ///   every other zero-width literal leaf is kept again, so an emptied string
 ///   keeps the shape of the string it was copied from.
-pub(super) const SEMANTIC_EPOCH: u32 = 11;
+/// - 12: [LANG-CAND-CPP-MISREAD] the facts flag word records whether the
+///   grammar could not fully read the file.
+pub(super) const SEMANTIC_EPOCH: u32 = 12;
 
 /// Bytes of blob header preceding the payload: the magic plus the
 /// 32-byte binding digest.

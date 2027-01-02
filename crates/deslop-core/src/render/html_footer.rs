@@ -8,6 +8,7 @@
 
 use std::fmt::Write as _;
 
+use super::MISREAD_FILES_NOTE;
 use crate::report::Report;
 
 /// Writes the collapsed footer holding all the run metadata.
@@ -53,6 +54,25 @@ fn write_skipped_files(out: &mut String, report: &Report, escape: fn(&str) -> St
         .unwrap_or_default();
     }
     write!(out, "</ul>").unwrap_or_default();
+}
+
+/// [LANG-CAND-CPP-MISREAD] Warns above the findings that some files were only
+/// partly read, and lists them.
+pub fn write_misread_files(out: &mut String, report: &Report, escape: fn(&str) -> String) {
+    if report.files_misread.is_empty() {
+        return;
+    }
+    write!(
+        out,
+        "<details class=\"misread-files\"><summary>Warning: {count} C++ file(s) only partly \
+         read</summary><p>{MISREAD_FILES_NOTE}</p><ul>",
+        count = report.files_misread.len(),
+    )
+    .unwrap_or_default();
+    for path in &report.files_misread {
+        write!(out, "<li><code>{}</code></li>", escape(path)).unwrap_or_default();
+    }
+    write!(out, "</ul></details>").unwrap_or_default();
 }
 
 /// Low-noise import/prologue hygiene hints.

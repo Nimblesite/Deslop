@@ -12,12 +12,13 @@ const REPLAY_FLAG: &str = "--from-report";
 const USAGE_CODE: i32 = 2;
 const RESCAN_REMEDY: &str = "Re-scan to write a fresh report";
 /// Pointer to the object holding each required field, and the field.
-const REQUIRED_FIELDS: [(&str, &str); 7] = [
+const REQUIRED_FIELDS: [(&str, &str); 8] = [
     ("/metrics", "total_includes"),
     ("/metrics", "per_kind"),
     ("/metrics", "per_file"),
     ("/metrics", "folders"),
     ("", "files_skipped"),
+    ("", "files_misread"),
     ("", "routing"),
     ("/clusters/0/occurrences/0", "language"),
 ];

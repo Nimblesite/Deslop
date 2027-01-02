@@ -35,6 +35,7 @@ function report(): Report {
     tool_version: "v",
     files_analysed: 5,
     files_skipped: [],
+    files_misread: [],
     cache_stats: { hits: 1, misses: 2 },
     metrics: repoMetrics({
       analysed_loc: 200,

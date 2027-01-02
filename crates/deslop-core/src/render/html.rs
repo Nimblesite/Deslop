@@ -2,14 +2,9 @@
 //!
 //! Human-readable view of the canonical report ([OUTPUT-HUMAN-HTML]).
 //! Inline CSS, no JS, no external assets — opens offline. Each cluster
-//! is rendered as a Terminal Card per the Kinetic Manuscript design
-//! system: one example snippet expanded with syntax highlighting plus
-//! a compact list of the other locations. The verbose run metadata
-//! (tool version, group counts, embedding provenance, schema doc) is
-//! tucked into a single
-//! collapsed "Run details" footer so the body of the report stays
-//! scannable. CSS lives in [`super::html_css`]; the footer in
-//! [`super::html_footer`].
+//! renders as a Terminal Card (one highlighted example snippet plus other
+//! locations); run metadata sits in a collapsed footer. CSS lives in
+//! [`super::html_css`]; the footer in [`super::html_footer`].
 
 use std::{fmt::Write as _, path::Path};
 
@@ -18,7 +13,7 @@ use crate::{
         html_buckets::{facet_css, group_by_first_seen, write_bucket_groups, write_facet_controls},
         html_css::{REPORT_CSS, SITE_CSS},
         html_escape::escape,
-        html_footer::write_run_details,
+        html_footer::{write_misread_files, write_run_details},
         html_snippets::{render_snippet_body, SnippetLoader},
     },
     report::{canonical_language, Report, ReportCluster, ReportOccurrence},
@@ -96,6 +91,7 @@ fn write_intro(out: &mut String, report: &Report, split_by_language: bool) {
     )
     .unwrap_or_default();
     write_metrics_banner(out, report);
+    write_misread_files(out, report, escape);
 }
 
 /// Writes the repo-wide duplication banner per [METRICS-REPO]. Colour

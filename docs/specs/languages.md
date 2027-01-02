@@ -42,6 +42,10 @@ The grammar is pinned to an exact upstream git revision rather than a crates.io 
 
 Implemented by `CPP_SPEC` in `crates/deslop-core/src/lang/c.rs`; exercised through the CLI in `crates/deslop/tests/cli/detection/cpp.rs` and `permutations/cpp.rs` beside it (every claimed extension, layout, rename and operator edit) and the C++ AST golden in `crates/deslop/tests/cli/debug_ast.rs`, and real LSP/MCP coverage in `crates/deslop-mcp/tests/languages/labels.rs`.
 
+### [LANG-CAND-CPP-MISREAD] A C++ file with macros may be misread, and the report says so
+
+The C++ grammar never expands a macro. `class LIB_API Widget : public Base {` leaves broken nodes in the tree, and `struct LIB_API Widget {` reads as a function with no parameter list. Either way a copy can look different from its original and go unreported (gh #740). Deslop still analyses the file and reports what it finds, and it warns the reader. `files_misread` lists every analysed C++ file whose tree holds a broken or missing node, or a function definition that declares a bare name, in path order. The warning and the files appear in the terminal summary and in the text and HTML reports, the VS Code Session panel counts them, and MCP pages carry the list. A file with an ordinary syntax error is listed too, because the tree cannot tell the two apart. The check reads the syntax tree and never the text. Pinned by `cpp_files_with_macros_are_named_in_every_report`.
+
 ### [LANG-CAND-CPP-HEADER] `.h` belongs to whichever grammar parses it better
 
 A `.h` file may be C or C++ and nothing in its name says which. Each `.h` is parsed with the C grammar first. If that parse is clean the file is C. Otherwise it is parsed as C++ and becomes C++ only when the C++ parse has **strictly fewer** error and missing nodes; a tie stays C. The decision is per file, depends on nothing but the file's own bytes, and is the same in a full run, a live pass and `--debug-ast`. Pinned by the `cpp-header-routing` fixture (a class header routed to C++, a plain C header that stays C, and a header both grammars misread equally, which stays C) and the unchanged `c-headers` fixture.

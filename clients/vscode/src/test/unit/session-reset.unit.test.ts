@@ -51,6 +51,7 @@ function report(clusterId: string, path: string): Report {
     tool_version: "tool-v1",
     files_analysed: 1,
     files_skipped: [],
+    files_misread: [],
     metrics: repoMetrics({
       analysed_loc: 100,
       duplicated_loc: 10,

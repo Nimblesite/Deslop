@@ -140,6 +140,30 @@ fn declares_function(node: Node<'_>) -> bool {
         })
 }
 
+/// [LANG-CAND-CPP-MISREAD] Whether the grammar misread part of a C++ file.
+/// It never expands a macro, so `class LIB_API Widget : public Base {` leaves
+/// broken nodes, and `struct LIB_API Widget {` reads cleanly as a function
+/// that has a name and no parameter list, which C++ does not have.
+pub(crate) fn is_misread(language: &str, root: Node<'_>) -> bool {
+    language == CPP_SPEC.id && (root.has_error() || defines_function_without_parameters(root))
+}
+
+/// Whether any function definition below `root` declares a bare name.
+fn defines_function_without_parameters(root: Node<'_>) -> bool {
+    let mut pending = vec![root];
+    while let Some(node) = pending.pop() {
+        let bare_name = node.kind() == "function_definition"
+            && node
+                .child_by_field_name("declarator")
+                .is_some_and(|declarator| declarator.kind() == "identifier");
+        if bare_name {
+            return true;
+        }
+        pending.extend(named_children(node));
+    }
+    false
+}
+
 /// The extension both languages write headers in ([LANG-CAND-CPP-HEADER]).
 const SHARED_HEADER_EXTENSION: &str = "h";
 

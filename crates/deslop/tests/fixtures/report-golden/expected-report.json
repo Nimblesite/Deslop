@@ -3,6 +3,7 @@
   "min_nodes": 16,
   "files_analysed": 5,
   "files_skipped": [],
+  "files_misread": [],
   "clusters_hidden": 0,
   "cache_stats": {
     "hits": 0,

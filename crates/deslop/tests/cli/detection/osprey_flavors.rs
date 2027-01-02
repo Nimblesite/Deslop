@@ -249,7 +249,7 @@ fn scan_failure(root: &Path, output: &Path) -> Result<String> {
 /// Scans `root` at [`MIN_NODES`], asserting success, and returns the run's
 /// stderr beside its output paths: for the tests that read what the skip
 /// announcements said before they read the report.
-fn scan_capturing_stderr(root: &Path, output: &Path) -> Result<(String, RunOutputs)> {
+pub(super) fn scan_capturing_stderr(root: &Path, output: &Path) -> Result<(String, RunOutputs)> {
     let out = outputs_under(output);
     let assert = deslop_command(root, &output.join(REPORT_OUTPUT_STEM))?
         .args([MIN_NODES_FLAG, MIN_NODES])

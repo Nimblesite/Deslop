@@ -156,6 +156,12 @@ fn write_header(out: &mut String, report: &Report) {
     for skipped in &report.files_skipped {
         writeln!(out, "skipped {}: {}", skipped.path, skipped.reason).unwrap_or_default();
     }
+    if !report.files_misread.is_empty() {
+        writeln!(out, "warning: {}", super::MISREAD_FILES_NOTE).unwrap_or_default();
+    }
+    for path in &report.files_misread {
+        writeln!(out, "partly read {path}").unwrap_or_default();
+    }
 }
 
 /// Writes the embedding provenance line when the pass ran.

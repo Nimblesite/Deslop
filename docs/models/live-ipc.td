@@ -373,6 +373,7 @@ type Report {
   min_nodes: Int
   files_analysed: Int
   files_skipped: List<SkippedFile>
+  files_misread: List<String>
   clusters_hidden: Int
   cache_stats: CacheStats
   metrics: RepoMetrics
@@ -581,6 +582,7 @@ type DuplicatesPage {
   generation: Int
   files_analysed: Int
   files_skipped: List<SkippedFile>
+  files_misread: List<String>
   min_nodes: Int
   clusters_hidden: Int
   embedding_provenance: Option<EmbeddingProvenance>

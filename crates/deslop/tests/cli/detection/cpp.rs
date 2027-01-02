@@ -2,6 +2,7 @@
 //! kind tables it shares with C.
 
 use super::c::{require_cluster_with_spans, spans_in};
+use super::osprey_flavors::scan_capturing_stderr;
 use super::*;
 
 const MEMBERS_FIXTURE: &str = "cpp-member-declarations";
@@ -125,4 +126,67 @@ fn cpp_objects_built_in_a_body_are_not_prototypes() -> Result<()> {
             ),
         ],
     )
+}
+
+const MACROS_FIXTURE: &str = "cpp-macros";
+/// Both macro-marked headers: one leaves broken nodes, one reads cleanly as
+/// a function without parameters. Path order.
+const MISREAD_HEADERS: [&str; 2] = ["exported_class.hpp", "exported_struct.hpp"];
+/// The renamed copy neither of whose class lines carries a macro.
+const READABLE_COPY: [&str; 2] = ["counter.hpp", "gauge.hpp"];
+const MACROS_FILE_COUNT: u64 = 4;
+const MISREAD_HEADLINE: &str = "2 files only partly read";
+const MISREAD_WARNING: &str = "Duplicates in them may be missing or wrong.";
+
+// [LANG-CAND-CPP-MISREAD] gh #740: a macro makes the grammar misread a class,
+// so every report warns and names the files, still counts them as analysed,
+// and still reports the copy it can read.
+#[test]
+fn cpp_files_with_macros_are_named_in_every_report() -> Result<()> {
+    let (tmp, root) = seeded_fixture_root(MACROS_FIXTURE)?;
+    for pass in ["cold", "warm"] {
+        let (stderr, out) = scan_capturing_stderr(&root, tmp.path())?;
+        let json = fs::read_to_string(&out.json)?;
+        let report: Value = serde_json::from_str(&json)?;
+        assert_eq!(files_analysed(&json)?, MACROS_FILE_COUNT, "{pass}");
+        assert_eq!(
+            *field(&report, "files_misread"),
+            serde_json::json!(MISREAD_HEADERS),
+            "{pass}: exactly the macro-marked headers, in path order"
+        );
+        let clusters = report_clusters(&json)?;
+        let _copy = require_cluster_spanning(&clusters, READABLE_COPY[0], READABLE_COPY[1])?;
+        assert_contains(&stderr, MISREAD_HEADLINE, pass);
+        for rendered in [
+            stderr,
+            fs::read_to_string(&out.txt)?,
+            fs::read_to_string(&out.html)?,
+        ] {
+            assert_contains(&rendered, MISREAD_WARNING, pass);
+            for header in MISREAD_HEADERS {
+                assert_contains(&rendered, header, pass);
+            }
+        }
+    }
+    Ok(())
+}
+
+// [LANG-CAND-CPP-MISREAD] Ordinary C++ carries no warning in any report.
+#[test]
+fn cpp_files_without_macros_carry_no_warning() -> Result<()> {
+    let (tmp, root) = seeded_fixture_root(MEMBERS_FIXTURE)?;
+    let (stderr, out) = scan_capturing_stderr(&root, tmp.path())?;
+    let report: Value = serde_json::from_str(&fs::read_to_string(&out.json)?)?;
+    assert_eq!(*field(&report, "files_misread"), serde_json::json!([]));
+    for rendered in [
+        stderr,
+        fs::read_to_string(&out.txt)?,
+        fs::read_to_string(&out.html)?,
+    ] {
+        assert!(
+            !rendered.contains(MISREAD_WARNING),
+            "no warning belongs here: {rendered}"
+        );
+    }
+    Ok(())
 }

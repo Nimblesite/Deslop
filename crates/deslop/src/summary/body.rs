@@ -1,7 +1,7 @@
 //! Mass-only CLI summary rendering.
 
 use deslop_core::{
-    render::{HIDDEN_OCCURRENCE_NOTE, INFORMATIONAL_FINDING_NOTE},
+    render::{HIDDEN_OCCURRENCE_NOTE, INFORMATIONAL_FINDING_NOTE, MISREAD_FILES_NOTE},
     report::{ReportCluster, ReportOccurrence},
     report_facts::DiffDelta,
     Report,
@@ -11,8 +11,8 @@ use super::{theme::Theme, ColorChoice};
 
 /// Number of clusters shown in the stderr summary.
 const TOP_CLUSTERS_IN_SUMMARY: usize = 10;
-/// Skipped files listed on stderr; the report lists them all.
-const SKIPPED_FILES_IN_SUMMARY: usize = 10;
+/// Skipped or partly read files listed on stderr; the report lists them all.
+const FILES_IN_SUMMARY: usize = 10;
 /// Maximum distinct file names listed inline in a cluster row.
 const MAX_FILE_COUNT_SUMMARY_SEGMENTS: usize = 3;
 /// Matches VSIX display slugs and the MCP cluster-id prefix floor.
@@ -26,6 +26,7 @@ pub fn summary(color: ColorChoice, report: &Report, technical: bool) {
     write_diff_delta_line(&theme, report);
     write_hidden_line(&theme, report);
     write_skipped_lines(&theme, report);
+    write_misread_lines(&theme, report);
     write_cache_line(&theme, report, technical);
     write_provenance_line(&theme, report, technical);
     if report.clusters.is_empty() {
@@ -95,10 +96,36 @@ fn write_skipped_lines(theme: &Theme, report: &Report) {
         bold = theme.bold,
         reset = theme.reset,
     );
-    for skipped in report.files_skipped.iter().take(SKIPPED_FILES_IN_SUMMARY) {
-        eprintln!("    {}: {}", skipped.path, skipped.reason);
+    write_file_lines(
+        report
+            .files_skipped
+            .iter()
+            .map(|skipped| format!("{}: {}", skipped.path, skipped.reason)),
+    );
+}
+
+/// [LANG-CAND-CPP-MISREAD] Warns that the findings may miss duplicates in
+/// files the grammar could not fully read, and names them.
+fn write_misread_lines(theme: &Theme, report: &Report) {
+    let count = report.files_misread.len();
+    if count == 0 {
+        return;
     }
-    let unlisted = count.saturating_sub(SKIPPED_FILES_IN_SUMMARY);
+    let noun = if count == 1 { "file" } else { "files" };
+    eprintln!(
+        "  {bold}warning: {count} {noun} only partly read{reset}. {MISREAD_FILES_NOTE}",
+        bold = theme.bold,
+        reset = theme.reset,
+    );
+    write_file_lines(report.files_misread.iter().cloned());
+}
+
+/// Lists the first few files of a longer list the report carries whole.
+fn write_file_lines(files: impl ExactSizeIterator<Item = String>) {
+    let unlisted = files.len().saturating_sub(FILES_IN_SUMMARY);
+    for file in files.take(FILES_IN_SUMMARY) {
+        eprintln!("    {file}");
+    }
     if unlisted > 0 {
         eprintln!("    ...and {unlisted} more in the report");
     }
