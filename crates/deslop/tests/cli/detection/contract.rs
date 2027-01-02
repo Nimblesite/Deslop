@@ -299,7 +299,7 @@ pub(super) fn located(cluster: &Value) -> Vec<(&str, u64, u64)> {
 
 /// A copy must surface as the top Nearly identical cluster at exactly these
 /// two spans.
-const COPY_KIND: &str = "nearly_identical";
+pub(super) const COPY_KIND: &str = "nearly_identical";
 /// The rank a lone copy holds.
 const COPY_RANK: u64 = 1;
 /// The occurrences a copy pair has.

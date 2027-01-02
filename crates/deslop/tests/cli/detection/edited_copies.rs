@@ -47,3 +47,26 @@ const EDITED: [Copied; 4] = [
 fn edited_copies_are_reported() -> Result<()> {
     assert_copies_reported(FIXTURE, &EDITED)
 }
+
+const LOOKALIKE_FIXTURE: &str = "renamed-copy-beside-lookalike";
+/// The two tests that differ only in their names, read from the fixture.
+const LOOKALIKE_COPY: [(&str, u64, u64); COPIES] = [
+    ("ShapeReportTests.cs", 5, 19),
+    ("ShapeReportTests.cs", 21, 35),
+];
+
+// [CLONE-NOISE-LITERAL-VARIATION-CALLS] Two tests render the same object and
+// assert the same text; a third renders another object and asserts other
+// text. The third varies its literal, the first two do not, so the pair is a
+// copy whatever joins its cluster.
+#[test]
+fn a_renamed_copy_survives_a_lookalike_asserting_other_text() -> Result<()> {
+    let json = run_min_nodes(LOOKALIKE_FIXTURE, TABLE_MIN_NODES)?;
+    let clusters = report_clusters(&json)?;
+    let copy = clusters
+        .iter()
+        .find(|cluster| located(cluster) == LOOKALIKE_COPY.to_vec())
+        .ok_or_else(|| anyhow::anyhow!("the renamed copy is not reported: {json}"))?;
+    assert_eq!(field(copy, "kind").as_str(), Some(COPY_KIND), "{copy:#}");
+    Ok(())
+}
