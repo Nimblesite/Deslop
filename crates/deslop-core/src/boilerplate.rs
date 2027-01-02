@@ -35,6 +35,8 @@ pub fn is_import_boilerplate_carrier(language: &str, kind: &str) -> bool {
         "javascript" | "typescript" | "tsx" | "osprey" | "osprey-ml" => ecmascript_carrier(kind),
         "go" => go_carrier(kind),
         "c" => c_carrier(kind),
+        "cpp" => cpp_carrier(kind),
+        "java" => java_carrier(kind),
         "php" => php_carrier(kind),
         _ => false,
     }
@@ -161,6 +163,8 @@ fn is_php_prologue_statement(node: &NormalizedNode) -> bool {
 
 /// The clause every Go file opens with.
 const GO_PACKAGE_CLAUSE: &str = "package_clause";
+/// The package header a packaged Java file opens with.
+const JAVA_PACKAGE_DECLARATION: &str = "package_declaration";
 
 /// Go package-header and import carriers. A `package_clause` and an
 /// `import_declaration` (including the grouped `import (...)` form wrapping
@@ -168,6 +172,13 @@ const GO_PACKAGE_CLAUSE: &str = "package_clause";
 /// analogue of C# `using` directives.
 fn go_carrier(kind: &str) -> bool {
     kind == GO_PACKAGE_CLAUSE || kind == "import_declaration"
+}
+
+/// [LANG-CAND-JAVA] Java package-header and import carriers. Both are
+/// file prologue dictated by package layout and imports, never duplicate
+/// logic.
+fn java_carrier(kind: &str) -> bool {
+    kind == JAVA_PACKAGE_DECLARATION || kind == "import_declaration"
 }
 
 /// [LANG-CAND-C-PREPROC] `#include` is an import; `#define` bodies are
@@ -180,6 +191,19 @@ fn c_carrier(kind: &str) -> bool {
     )
 }
 
+/// [LANG-CAND-CPP] Everything C treats as a carrier, plus what C++ adds to
+/// name code that lives elsewhere: `using namespace x;` and `using x::y;`
+/// (`using_declaration`), `namespace a = b::c;`, and the module `import`.
+/// `using Alias = …` is an `alias_declaration`: it declares a type and stays
+/// evidence.
+fn cpp_carrier(kind: &str) -> bool {
+    c_carrier(kind)
+        || matches!(
+            kind,
+            "using_declaration" | "namespace_alias_definition" | "import_declaration"
+        )
+}
+
 /// Returns true when `kind` is the clause `language` requires every file to
 /// open with — Go's `package` clause. An import is a line the author chose
 /// and may have copied along with the code below it; this clause is dictated
@@ -188,7 +212,8 @@ fn c_carrier(kind: &str) -> bool {
 /// something nobody duplicated ([PIPELINE-FINGERPRINT-MERKLE-ROOT]).
 #[must_use]
 pub fn is_mandated_prologue(language: &str, kind: &str) -> bool {
-    language == "go" && kind == GO_PACKAGE_CLAUSE
+    (language == "go" && kind == GO_PACKAGE_CLAUSE)
+        || (language == "java" && kind == JAVA_PACKAGE_DECLARATION)
 }
 
 /// [PIPELINE-FINGERPRINT-MERKLE-ROOT] [LANG-CAND-C-PREPROC] Returns true
@@ -202,7 +227,9 @@ pub fn is_mandated_prologue(language: &str, kind: &str) -> bool {
 /// carry the copy instead.
 #[must_use]
 pub fn is_whole_file_scaffolding(language: &str, kind: &str) -> bool {
-    is_mandated_prologue(language, kind) || (language == "c" && c_carrier(kind))
+    is_mandated_prologue(language, kind)
+        || (language == "c" && c_carrier(kind))
+        || (language == "cpp" && cpp_carrier(kind))
 }
 
 /// Language-specific wrappers whose children encode prologue-only syntax.
@@ -211,10 +238,39 @@ fn is_language_specific_boilerplate_subtree(language: &str, node: &NormalizedNod
         "python" => is_python_prologue_subtree(node),
         "javascript" | "typescript" | "tsx" => is_ecmascript_reexport(node),
         "php" => is_php_prologue_statement(node),
-        "c" => is_c_prototype(node),
+        "c" | "cpp" => is_c_prototype(node) || is_c_scaffold_wrapper(language, node),
+        "java" => is_java_prototype_subtree(node),
         _ => false,
     }
 }
+
+/// [LANG-CAND-JAVA] A Java interface or abstract method has no `block` body,
+/// and an interface whose body holds nothing but such signatures carries no
+/// implementation. Like a C prototype ([LANG-CAND-C-PROTOTYPE]), it promises
+/// bodies that live elsewhere; interfaces carrying `default` or `static`
+/// method bodies stay visible so copied implementations still surface.
+fn is_java_prototype_subtree(node: &NormalizedNode) -> bool {
+    is_java_bodiless_method(node) || is_java_signature_only_interface(node)
+}
+
+/// True when `node` is a Java `method_declaration` without a `block` body.
+fn is_java_bodiless_method(node: &NormalizedNode) -> bool {
+    node.kind == "method_declaration" && !node.children().iter().any(|child| child.kind == "block")
+}
+
+/// True when `node` is a Java `interface_declaration` whose `interface_body`
+/// contains only bodiless method signatures.
+fn is_java_signature_only_interface(node: &NormalizedNode) -> bool {
+    node.kind == "interface_declaration"
+        && node.children().iter().any(|child| {
+            child.kind == "interface_body"
+                && !child.children().is_empty()
+                && child.children().iter().all(is_java_bodiless_method)
+        })
+}
+
+/// What a C or C++ `function_definition` holds in its `body` field.
+const C_FUNCTION_BODY_KINDS: [&str; 2] = ["compound_statement", "try_statement"];
 
 /// [LANG-CAND-C-PROTOTYPE] A function prototype is a `declaration` whose
 /// declarator is a `function_declarator` (possibly behind a
@@ -223,8 +279,60 @@ fn is_language_specific_boilerplate_subtree(language: &str, node: &NormalizedNod
 /// `exp` and `log` would otherwise cluster with any other header listing
 /// three unrelated functions. The declaration is a promise about a body
 /// that lives elsewhere; the body is the evidence.
+///
+/// [LANG-CAND-CPP-PROTOTYPE] A member function declared inside a class body
+/// — a constructor, a destructor, a pure virtual — is the same promise
+/// spelled as a `field_declaration`. C has no such form: a struct member
+/// holding a function pointer is parenthesised and stays evidence. A
+/// `function_definition` with no body is C++'s `= default`, `= delete` or
+/// `= 0`: it computes nothing either, and C always writes the body. An
+/// object built inside a function body never reaches here as a `declaration`:
+/// normalisation gives it its own kind
+/// ([`contextual_kind`](crate::lang::c::contextual_kind)).
 fn is_c_prototype(node: &NormalizedNode) -> bool {
-    node.kind == "declaration" && node.children().iter().any(is_c_function_declarator)
+    match node.kind {
+        "declaration" | "field_declaration" => node.children().iter().any(is_c_function_declarator),
+        "function_definition" => !node
+            .children()
+            .iter()
+            .any(|child| C_FUNCTION_BODY_KINDS.contains(&child.kind)),
+        "class_specifier" | "struct_specifier" => is_declaration_only_class(node),
+        _ => false,
+    }
+}
+
+/// What C and C++ wrap around a header's declarations: an include guard, a
+/// namespace and its braces.
+const C_WRAPPER_KINDS: [&str; 3] = ["preproc_ifdef", "namespace_definition", "declaration_list"];
+
+/// [LANG-CAND-C-PROTOTYPE] A wrapper adds only its own name, so one holding
+/// nothing but scaffolding is scaffolding: a guarded header that lists
+/// prototypes is no more evidence than the prototypes are.
+fn is_c_scaffold_wrapper(language: &str, node: &NormalizedNode) -> bool {
+    let mut held = node
+        .children()
+        .iter()
+        .filter(|child| child.kind != IDENTIFIER_KIND)
+        .peekable();
+    C_WRAPPER_KINDS.contains(&node.kind)
+        && held.peek().is_some()
+        && held.all(|child| is_import_boilerplate_only_subtree(language, child))
+}
+
+/// [LANG-CAND-CPP-PROTOTYPE] A class whose member list holds nothing but
+/// prototypes behind access labels is an interface: every body it promises
+/// lives elsewhere, so two unrelated interfaces with the same number of
+/// methods share nothing. One data member or one written body keeps the
+/// class as evidence.
+fn is_declaration_only_class(node: &NormalizedNode) -> bool {
+    node.children().iter().any(|list| {
+        list.kind == "field_declaration_list"
+            && list.children().iter().any(is_c_prototype)
+            && list
+                .children()
+                .iter()
+                .all(|member| member.kind == "access_specifier" || is_c_prototype(member))
+    })
 }
 
 /// The `function_declarator` of a prototype, unwrapping pointer-returning
@@ -238,7 +346,9 @@ fn is_c_function_declarator(node: &NormalizedNode) -> bool {
             .children()
             .iter()
             .any(|child| child.kind == "parenthesized_declarator"),
-        "pointer_declarator" => node.children().iter().any(is_c_function_declarator),
+        "pointer_declarator" | "reference_declarator" => {
+            node.children().iter().any(is_c_function_declarator)
+        }
         _ => false,
     }
 }

@@ -232,20 +232,23 @@ twins() {
   fresh; put crates/core/src/index/proofs.rs <<< '#[kani::proof] fn index_is_sound() {}'
   line guard/manifest.txt 'crates/core/src/index/proofs.rs | unfinished | crates/core/Cargo.toml | kani'
 }
-twins; line README.md "The index is formally verified: \`crates/core/src/index/proofs.rs\`."
-fails "a claim that cites an unfinished file with a finished one's name" "names crates/core/src/index/proofs.rs, which proves nothing"
-twins; line README.md 'The index is formally verified in index/proofs.rs.'
-fails "the same claim with the end of the path" "names crates/core/src/index/proofs.rs, which proves nothing"
-twins; line README.md 'The index is formally verified in proofs.rs.'
-fails "a claim that cites a name two files share" "names proofs.rs, which is not the path of one file"
-twins; line README.md 'Adding is proved in crates/core/src/proofs.rs, and so is the index in index/proofs.rs.'
-fails "a claim that cites an unfinished file beside a finished one" "names crates/core/src/index/proofs.rs, which proves nothing"
-twins; line README.md 'The index is formally verified in proofs.rs, like MathProofs.lean.'
-fails "a shared name beside a tied file" "names proofs.rs, which is not the path of one file"
-twins; line README.md 'Adding never overflows, proved in [the harnesses](../crates/core/src/proofs.rs#L2).'
-passes "a claim that links to the finished file of the two"
-twins; line README.md 'Adding never overflows, proved in https://github.com/nimblesite/core/blob/main/crates/core/src/proofs.rs.'
-passes "a claim that links to its page on the host"
+twins_fails() { twins; line README.md "$1"; fails "$2" "$3"; }
+twins_passes() { twins; line README.md "$1"; passes "$2"; }
+
+twins_fails "The index is formally verified: \`crates/core/src/index/proofs.rs\`." \
+  "a claim that cites an unfinished file with a finished one's name" "names crates/core/src/index/proofs.rs, which proves nothing"
+twins_fails 'The index is formally verified in index/proofs.rs.' \
+  "the same claim with the end of the path" "names crates/core/src/index/proofs.rs, which proves nothing"
+twins_fails 'The index is formally verified in proofs.rs.' \
+  "a claim that cites a name two files share" "names proofs.rs, which is not the path of one file"
+twins_fails 'Adding is proved in crates/core/src/proofs.rs, and so is the index in index/proofs.rs.' \
+  "a claim that cites an unfinished file beside a finished one" "names crates/core/src/index/proofs.rs, which proves nothing"
+twins_fails 'The index is formally verified in proofs.rs, like MathProofs.lean.' \
+  "a shared name beside a tied file" "names proofs.rs, which is not the path of one file"
+twins_passes 'Adding never overflows, proved in [the harnesses](../crates/core/src/proofs.rs#L2).' \
+  "a claim that links to the finished file of the two"
+twins_passes 'Adding never overflows, proved in https://github.com/nimblesite/core/blob/main/crates/core/src/proofs.rs.' \
+  "a claim that links to its page on the host"
 
 fresh; line README.md 'The parser is formally verified in crates/parser/src/proofs.rs.'
 fails "a claim that cites a file that does not exist" "README.md:3:The parser"
@@ -258,27 +261,23 @@ passes "a sentence the allow list explains"
 
 # An explanation covers its own words, once: not the rest of its line, nor the next line that uses them.
 manual='see the [formal verification](https://example.invalid/) guide'
+allow_manual_fails() { fresh; line README.md "$1"; line guard/allow.txt "README.md | $manual | a link"; fails "$2" "$3"; }
 fresh; line README.md "For proofs $manual."; line guard/allow.txt "README.md | $manual | a link"
 passes "a link the allow list explains"
-fresh; line README.md "For proofs $manual, and the registry server is formally verified."; line guard/allow.txt "README.md | $manual | a link"
-fails "a claim added to an explained line" "README.md:3:For proofs"
-fresh; line README.md "Every endpoint is proven safe, $manual."; line guard/allow.txt "README.md | $manual | a link"
-fails "a claim in front of explained words" "README.md:3:Every endpoint"
-fresh; line README.md "For proofs $manual; for every endpoint too, $manual."; line guard/allow.txt "README.md | $manual | a link"
-fails "explained words used twice on a line" "README.md:3:For proofs"
+allow_manual_fails "For proofs $manual, and the registry server is formally verified." "a claim added to an explained line" "README.md:3:For proofs"
+allow_manual_fails "Every endpoint is proven safe, $manual." "a claim in front of explained words" "README.md:3:Every endpoint"
+allow_manual_fails "For proofs $manual; for every endpoint too, $manual." "explained words used twice on a line" "README.md:3:For proofs"
 fresh; line README.md "For proofs $manual."; line README.md "For the safety of every endpoint $manual."; line guard/allow.txt "README.md | $manual | a link"
 fails "a second line with explained words" "this phrase explains 2 lines, not one"
 
-fresh; line README.md 'The parser is formally verified.'; line guard/allow.txt '* | * | anything'
-fails "an allow line for every file and every phrase" "a pattern would explain lines nobody has read"
+allow_parser_fails() { fresh; line README.md 'The parser is formally verified.'; line guard/allow.txt "$1"; fails "$2" "$3"; }
+allow_parser_fails '* | * | anything' "an allow line for every file and every phrase" "a pattern would explain lines nobody has read"
 grep -qF "README.md:3:The parser" "$work/out" || bad "an allow line for every file still hid the claim"
 
-fresh; line README.md 'The parser is formally verified.'; line guard/allow.txt 'README.md | * | anything'
-fails "an allow line for every phrase in a file" "the phrase must be at least 12 characters"
+allow_parser_fails 'README.md | * | anything' "an allow line for every phrase in a file" "the phrase must be at least 12 characters"
 grep -qF "README.md:3:The parser" "$work/out" || bad "an allow line for every phrase still hid the claim"
 
-fresh; line README.md 'The parser is formally verified.'; line guard/allow.txt 'docs/*.md | formally verified | a feature'
-fails "an allow line for a folder" "a pattern would explain lines nobody has read"
+allow_parser_fails 'docs/*.md | formally verified | a feature' "an allow line for a folder" "a pattern would explain lines nobody has read"
 
 fresh; for part in parser lexer linter printer; do line README.md "The $part is formally verified."; done; line guard/allow.txt 'README.md | is formally verified | a feature'
 fails "an allow line whose phrase covers many lines" "this phrase explains 5 lines, not one"

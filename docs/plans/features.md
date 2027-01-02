@@ -68,10 +68,10 @@ Rules: placeholder sentinels (`__deslop_param_<i>`) cannot occur in valid source
 
 ## Languages
 
-C#, C, Rust, Python, JavaScript/TypeScript (JSX/TSX), Dart, PHP, F#, Go and all three Osprey flavours ship ([languages.md](../specs/languages.md), registry `crates/deslop-core/src/lang/mod.rs`).
+C#, C, C++, Java, Bash, Rust, Python, JavaScript/TypeScript (JSX/TSX), Dart, PHP, F#, Go and all three Osprey flavours ship ([languages.md](../specs/languages.md), registry `crates/deslop-core/src/lang/mod.rs`).
 
-- [ ] **[LANG-PHP-WIRING] PHP filter parity** — PHP has only `cluster_filters/php_accessors.rs`; bring its noise filtering to parity with the other shipped languages, each filter with its own fixture.
-- [ ] **[LANG-JAVA] Java** — a `LanguageParser` under [PIPELINE-LANG-TRAIT], a contract in languages.md, editor registration and a fixture suite.
+- [ ] **[LANG-PHP-WIRING] PHP filter parity** — PHP shares `cluster_filters/accessors.rs` with Java; bring its noise filtering to parity with the other shipped languages, each filter with its own fixture.
+- [x] **[LANG-JAVA] Java** — a `LanguageParser` under [PIPELINE-LANG-TRAIT], a contract in languages.md, editor registration and a fixture suite.
 - [ ] Before any release or tag, confirm the pinned Osprey grammar revision is reachable on Osprey main: `gh api repos/Nimblesite/osprey/commits/<rev>`.
 
 ## Interactive TUI (deferred)

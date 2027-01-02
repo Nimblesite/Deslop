@@ -250,6 +250,10 @@ jq -r '.clusters[] | select(.kind == "identical")
 
 `.deslop.toml` 位于仓库根目录。[`exclude`](/zh/docs/configuration/) 在分析前移除文件。`report_hide` 让文件仍参与分析但隐藏其出现位置，因此复制生成代码的情况仍会被报告。内置规则已跳过依赖目录、构建产物和带生成器标记的文件。`[threshold] max_duplication_percent` 让 CLI 在超过上限时以 `3` 退出；它不改变克隆的判定标准。只有在用户要求时才修改配置。
 
+## GitHub Action 版本
+
+将 [GitHub Action](/zh/docs/github-action/) 固定到确切的发布标签，例如 `Nimblesite/Deslop@vX.Y.Z`：该 Action 会安装同一版本的 CLI。不存在"不固定版本"的模式。`@main` 之类的分支或提交 SHA 只有在同时提供确切的 `version: X.Y.Z` 输入时才能使用，否则会失败。不要写 `@v1`、`@latest`、`version: latest` 或 `X.Y` 这样的不完整版本：它们都无法解析到发布版。在[发布页面](https://github.com/Nimblesite/Deslop/releases/latest)查找最新版本，并让 Dependabot 负责升级。
+
 ## 操作规则
 
 - 编写任何超过几行的代码单元之前，先调用 `find-similar`。有匹配就复用已有代码。

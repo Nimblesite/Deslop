@@ -251,6 +251,7 @@ pub(super) fn cached_report() -> serde_json::Value {
             "folders": []
         },
         "files_skipped": [],
+        "files_misread": [],
         "routing": {
             "nearly_identical_min_shape": 0.9,
             "nearly_identical_min_content": 0.7,

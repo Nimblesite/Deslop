@@ -20,19 +20,19 @@ repository = "https://github.com/Nimblesite/Deslop"
 [workspace.dependencies]
 deslop-index = { path = "crates/deslop-index" }
 anyhow = "=1.0.105"
-thiserror = "=2.0.21"
+thiserror = "=2.0.28"
 clap = { version = "=4.6.10", features = ["derive"] }
 tracing = "=0.1.45"
 tracing-subscriber = { version = "=0.3.24", features = ["env-filter"] }
 serde = { version = "=1.0.230", features = ["derive"] }
-serde_json = "=1.0.157"
+serde_json = "=1.0.158"
 toml = "=1.2.3"
 assert_cmd = "=2.2.2"
 predicates = "=3.1.4"
 tempfile = "=3.27.0"
 # [TEST-MEMORY-BINARY] Counting global allocator for the heap-bound test target.
 peak_alloc = "=0.3.0"
-tree-sitter = "=0.26.12"
+tree-sitter = "=0.26.13"
 tree-sitter-c-sharp = "=0.23.5"
 tree-sitter-rust = "=0.24.2"
 tree-sitter-python = "=0.25.0"
@@ -43,6 +43,11 @@ tree-sitter-php = "=0.24.2"
 tree-sitter-fsharp = "=0.3.12"
 tree-sitter-go = "=0.25.0"
 tree-sitter-c = "=0.24.2"
+tree-sitter-java = "=0.23.5"
+tree-sitter-bash = "=0.25.1"
+# [LANG-CAND-CPP] crates.io stops at 0.23.4 (2024-11): no modules, `if consteval` or explicit object
+# parameters, and none of the scanner memory-safety fixes upstream landed since. Pinned to upstream.
+tree-sitter-cpp = { git = "https://github.com/tree-sitter/tree-sitter-cpp", rev = "70095df84e82f9d022ed884aaf6d002dca0cc11d" }
 # [LANG-CAND-OSPREY] Both native grammars share one immutable upstream delivery.
 tree-sitter-osprey = { git = "https://github.com/Nimblesite/osprey", rev = "131deb21ada95321d610df79478af8ba919e62dc" }
 tree-sitter-osprey-ml = { git = "https://github.com/Nimblesite/osprey", rev = "131deb21ada95321d610df79478af8ba919e62dc" }
@@ -52,14 +57,14 @@ rayon = "=1.12.0"
 sha2 = "=0.11.3"
 sysinfo = { version = "=0.39.6", default-features = false, features = ["system"] }
 getrandom = "=0.4.4"
-ureq = { version = "=3.6.0", default-features = false, features = ["json"] }
+ureq = { version = "=3.6.1", default-features = false, features = ["json"] }
 instant-distance = "=0.6.1"
-notify = "=8.2.0"
-tokio = { version = "=1.54.2", features = ["rt-multi-thread", "macros", "sync", "io-util", "io-std", "time"] }
+notify = "=8.2.2"
+tokio = { version = "=1.55.1", features = ["rt-multi-thread", "macros", "sync", "io-util", "io-std", "time"] }
 lspkit-server = "=0.11.0"
 lsp-types = "=0.97.0"
 futures = "=0.3.34"
-async-trait = "=0.1.92"
+async-trait = "=0.1.95"
 
 [workspace.lints.cargo]
 unused_dependencies = "deny"

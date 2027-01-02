@@ -41,6 +41,7 @@ fn from_report_preserves_current_report_fields_issue_85() -> Result<()> {
               \"cache_stats\": {\"hits\": 0, \"misses\": 0},\n\
               \"metrics\": {\"analysed_loc\": 0, \"duplicated_loc\": 0, \"duplication_percent\": 0.0, \"clusters_total\": 0, \"duplicated_files\": 0, \"threshold\": {\"percent\": 0.0, \"breached\": false, \"source\": \"none\"}, \"total_includes\": [\"identical\", \"nearly_identical\"], \"per_kind\": [], \"per_file\": [], \"folders\": []},\n\
               \"files_skipped\": [],\n\
+              \"files_misread\": [],\n\
               \"routing\": {\"nearly_identical_min_shape\": 0.9, \"nearly_identical_min_content\": 0.7, \"similar_min_content\": 0.5, \"shape_only_max_content\": 0.05},\n\
               \"schema_doc\": \"\",\n\
               \"boilerplate_hints\": [],\n\
@@ -138,6 +139,7 @@ fn from_report_preserves_mass_and_kind_in_html() -> Result<()> {
                   \"cache_stats\": {\"hits\": 0, \"misses\": 0},\n\
                   \"metrics\": {\"analysed_loc\": 0, \"duplicated_loc\": 0, \"duplication_percent\": 0.0, \"clusters_total\": 1, \"duplicated_files\": 1, \"threshold\": {\"percent\": 0.0, \"breached\": false, \"source\": \"none\"}, \"total_includes\": [\"identical\", \"nearly_identical\"], \"per_kind\": [], \"per_file\": [], \"folders\": []},\n\
                   \"files_skipped\": [],\n\
+                  \"files_misread\": [],\n\
               \"routing\": {\"nearly_identical_min_shape\": 0.9, \"nearly_identical_min_content\": 0.7, \"similar_min_content\": 0.5, \"shape_only_max_content\": 0.05},\n\
               \"schema_doc\": \"\",\n\
                   \"boilerplate_hints\": [],\n\

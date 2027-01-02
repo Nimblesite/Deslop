@@ -22,8 +22,10 @@ const REACH_KINDS: &[&str] = &[
     "call",
     "call_expression",
     "invocation_expression",
+    "method_invocation",
     "attribute",
     "field_expression",
+    "field_access",
     "member_access_expression",
     "member_expression",
 ];

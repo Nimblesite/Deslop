@@ -39,6 +39,7 @@ function storeWith(clusters: ReportCluster[]): ReportStore {
     tool_version: "v",
     files_analysed: 2,
     files_skipped: [],
+    files_misread: [],
     metrics: repoMetrics({ clusters_total: clusters.length }),
     clusters,
   });

@@ -22,7 +22,7 @@ internal class DeslopSupportedFilesTest {
     @Test
     fun everyShippingLanguageExtensionIsAnalysed() {
         val extensions =
-            listOf("osp", "ospml", "cs", "rs", "py", "dart", "js", "mjs", "cjs", "jsx", "ts", "tsx", "php", "fs", "fsx", "go", "c", "h")
+            listOf("osp", "ospml", "cs", "rs", "py", "dart", "js", "mjs", "cjs", "jsx", "ts", "tsx", "php", "fs", "fsx", "go", "c", "h", "cpp", "cc", "cxx", "hpp", "hh", "hxx", "ipp", "tpp", "ixx", "cppm", "java", "sh", "bash")
         for (extension in extensions) {
             assertTrue(
                 DeslopSupportedFiles.supportsExtension(extension),
@@ -33,7 +33,7 @@ internal class DeslopSupportedFilesTest {
 
     @Test
     fun extensionsOutsideTheShippingSetStayDormant() {
-        for (extension in listOf("java", "kt", "txt", "md", null)) {
+        for (extension in listOf("kt", "txt", "md", null)) {
             assertFalse(
                 DeslopSupportedFiles.supportsExtension(extension),
                 ".$extension is not a shipping Deslop language; the bridge must not start",

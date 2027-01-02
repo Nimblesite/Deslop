@@ -55,7 +55,7 @@ If you pin to a commit SHA or a branch, the ref carries no version, so `version`
 | Input | Default | Purpose |
 | --- | --- | --- |
 | `path` | `.` | Directory to analyse |
-| `version` | the pinned tag | CLI release to install. Required when you pin this action to a commit SHA |
+| `version` | the pinned tag | Exact CLI release to install, `X.Y.Z`; `latest` and partial versions are refused. Required when you pin this action to a commit SHA or a branch |
 | `fail-over` | *(unset)* | Percentage above which the job fails. Unset honours `.deslop.toml` |
 | `no-fail-over` | `false` | Clear any configured threshold for this run |
 | `min-nodes` | `30` | Minimum AST subtree node count for a clone candidate |

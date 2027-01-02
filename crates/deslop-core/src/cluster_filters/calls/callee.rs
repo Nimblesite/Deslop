@@ -52,23 +52,100 @@ impl Token<'_> {
     }
 }
 
+/// How a grammar exposes the called target of a call expression.
+#[derive(Clone, Copy)]
+enum CallCallee<'a> {
+    /// Single `function` field (Python, C#, Rust, Dart, JS/TS, C/C++).
+    Direct(Node<'a>),
+    /// Java `method_invocation`: optional `object` receiver plus `name`.
+    JavaMethod {
+        /// Receiver expression before `.`, absent for bare calls.
+        object: Option<Node<'a>>,
+        /// Method identifier invoked on `object`.
+        name: Node<'a>,
+    },
+}
+
+impl<'a> CallCallee<'a> {
+    /// Extracts the callee representation for `call`.
+    fn of(call: Node<'a>) -> Option<Self> {
+        if let Some(function) = call.child_by_field_name("function") {
+            return Some(Self::Direct(function));
+        }
+        if call.kind() == "method_invocation" {
+            let name = call.child_by_field_name("name")?;
+            return Some(Self::JavaMethod {
+                object: call.child_by_field_name("object"),
+                name,
+            });
+        }
+        None
+    }
+
+    /// Receiver subtree that may contain chained invocations.
+    const fn receiver(self) -> Option<Node<'a>> {
+        match self {
+            Self::Direct(node) => Some(node),
+            Self::JavaMethod { object, .. } => object,
+        }
+    }
+
+    /// Canonical digest of the callee header.
+    fn digest(self, source: &[u8], language: &str) -> CalleeDigest {
+        match self {
+            Self::Direct(node) => canonical_callee(node, source, language),
+            Self::JavaMethod { object, name } => {
+                canonical_java_callee(object, name, source, language)
+            }
+        }
+    }
+}
+
 /// Extracts one call, including arguments belonging to its callee chain.
 pub(super) fn call_shape_from_node(
     call: Node<'_>,
     source: &[u8],
     language: &str,
 ) -> Option<CallShape> {
-    let callee_node = call.child_by_field_name("function")?;
+    let callee = CallCallee::of(call)?;
     let (mut arguments, mut keywords) = collect_argument_shapes(call, source, language);
-    nested_arguments(callee_node, source, language, &mut arguments, &mut keywords);
+    if let Some(receiver) = callee.receiver() {
+        nested_arguments(receiver, source, language, &mut arguments, &mut keywords);
+    }
     Some(CallShape {
         arity: arguments.len(),
-        callee: canonical_callee(callee_node, source, language),
+        callee: callee.digest(source, language),
         keywords,
         arguments,
         result_binding: dataflow::assigned_binding(call, source),
         consumed_identifiers: dataflow::consumed_identifiers(call, source, call_kinds(language)),
     })
+}
+
+/// Canonical callee digest for any supported call node.
+pub(super) fn call_callee_digest(
+    call: Node<'_>,
+    source: &[u8],
+    language: &str,
+) -> Option<CalleeDigest> {
+    Some(CallCallee::of(call)?.digest(source, language))
+}
+
+/// Hashes a Java `method_invocation`'s optional receiver and method name.
+fn canonical_java_callee(
+    object: Option<Node<'_>>,
+    name: Node<'_>,
+    source: &[u8],
+    language: &str,
+) -> CalleeDigest {
+    let mut hasher = blake3::Hasher::new();
+    Token::Node("method_invocation").feed(&mut hasher);
+    if let Some(receiver) = object {
+        append_node(receiver, source, language, &mut hasher);
+    }
+    append_node(name, source, language, &mut hasher);
+    Token::End.feed(&mut hasher);
+    CalleeDigest(*hasher.finalize().as_bytes())
 }
 
 /// The receiver's calls contribute payload slots, never sequence steps.

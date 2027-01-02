@@ -1,19 +1,19 @@
 {
   "meta": {
     "repo": "Nimblesite/Deslop",
-    "published_at": "2026-11-10T12:21:57Z",
-    "published_at_long": "10th of November 2026, 12pm",
+    "published_at": "2026-12-31T05:18:09Z",
+    "published_at_long": "31st of December 2026, 5am",
     "source_url": "https://github.com/Nimblesite/Deslop/issues",
     "method": "GitHub metadata: the Priority field, lane/* labels, explicit relationships, and cross-references. No AI enrichment.",
     "planning_note": "Indicative only — not a schedule. Relative sequencing uses two parallel tracks per workstream, holds blocked work until every blocker finishes, and takes effort units from the Effort field (high 8, medium 4, low 2) or, when it is unset, the issue type: feature 8, bug 5, task 4."
   },
   "summary": {
-    "open": 130,
+    "open": 82,
     "verify": 0,
-    "showstoppers": 2,
-    "critical": 46,
-    "linked": 76,
-    "relationships": 90
+    "showstoppers": 1,
+    "critical": 28,
+    "linked": 42,
+    "relationships": 54
   },
   "workstreams": [
     {
@@ -21,8 +21,8 @@
       "name": "Accuracy",
       "description": "False positives, false negatives, and correctness of clone claims.",
       "color": "#ff5449",
-      "count": 28,
-      "urgent": 18,
+      "count": 29,
+      "urgent": 13,
       "verify": 0
     },
     {
@@ -30,8 +30,8 @@
       "name": "Detection engine",
       "description": "Parsing, matching, scoring, embeddings, and cluster formation.",
       "color": "#ff8a65",
-      "count": 6,
-      "urgent": 3,
+      "count": 8,
+      "urgent": 2,
       "verify": 0
     },
     {
@@ -39,7 +39,7 @@
       "name": "Performance & live",
       "description": "Incremental analysis, caches, memory, scheduling, and throughput.",
       "color": "#ffd166",
-      "count": 10,
+      "count": 8,
       "urgent": 4,
       "verify": 0
     },
@@ -48,8 +48,8 @@
       "name": "Editor experience",
       "description": "VS Code, JetBrains, diagnostics, panels, hovers, and webviews.",
       "color": "#9bcbff",
-      "count": 10,
-      "urgent": 6,
+      "count": 9,
+      "urgent": 5,
       "verify": 0
     },
     {
@@ -57,8 +57,8 @@
       "name": "CLI, MCP & automation",
       "description": "Command-line, MCP, actions, and agent-facing workflows.",
       "color": "#8bd3c7",
-      "count": 17,
-      "urgent": 7,
+      "count": 7,
+      "urgent": 1,
       "verify": 0
     },
     {
@@ -66,8 +66,8 @@
       "name": "Release & delivery",
       "description": "Packaging, signing, releases, deployment, and platform contracts.",
       "color": "#c6a0f6",
-      "count": 10,
-      "urgent": 2,
+      "count": 4,
+      "urgent": 0,
       "verify": 0
     },
     {
@@ -75,8 +75,8 @@
       "name": "Reporting & metrics",
       "description": "Human-readable reports, metrics, summaries, and documentation.",
       "color": "#89b4fa",
-      "count": 9,
-      "urgent": 3,
+      "count": 7,
+      "urgent": 1,
       "verify": 0
     },
     {
@@ -84,8 +84,8 @@
       "name": "Quality system",
       "description": "Tests, specifications, CI, fixtures, and repository health.",
       "color": "#a6e3a1",
-      "count": 12,
-      "urgent": 5,
+      "count": 8,
+      "urgent": 3,
       "verify": 0
     },
     {
@@ -93,7 +93,7 @@
       "name": "Unassigned",
       "description": "No lane/* label on the issue — triage owes it one.",
       "color": "#8e8b8a",
-      "count": 28,
+      "count": 2,
       "urgent": 0,
       "verify": 0
     }
@@ -105,7 +105,7 @@
       "name": "Showstopper",
       "description": "reserved for regressions on main that haven't been released yet, or recent regressions in a release",
       "color": "#ff5449",
-      "count": 2
+      "count": 1
     },
     {
       "id": "critical",
@@ -113,7 +113,7 @@
       "name": "Critical",
       "description": "seriously impacting accuracy or the usefulness of the tool",
       "color": "#f06292",
-      "count": 46
+      "count": 28
     },
     {
       "id": "normal",
@@ -121,7 +121,7 @@
       "name": "Normal",
       "description": "a problem that impacts the usefulness of the tool",
       "color": "#ffd166",
-      "count": 36
+      "count": 35
     },
     {
       "id": "low",
@@ -129,7 +129,7 @@
       "name": "Low",
       "description": "AKA don't worry about it for now",
       "color": "#a6e3a1",
-      "count": 1
+      "count": 6
     },
     {
       "id": "unset",
@@ -137,42 +137,10 @@
       "name": "No priority set",
       "description": "No Priority value on the issue — triage owes it one.",
       "color": "#8e8b8a",
-      "count": 45
+      "count": 12
     }
   ],
   "issues": [
-    {
-      "number": 522,
-      "title": "Three contradictory severity colour tables, and design.ts comments call the shipped one a defect",
-      "url": "https://github.com/Nimblesite/Deslop/issues/522",
-      "excerpt": "The extension now holds three different sets of rules for what colour a finding gets, they disagree with each other, and the comments sitting right next to them in the file say the one actually being used is a known bug. The Top Offenders list also paints from a completely dif…",
-      "type": "Bug",
-      "labels": [
-        {
-          "name": "spec-violation",
-          "color": "D73A4A",
-          "description": "Code logic does not match an approved spec section"
-        },
-        {
-          "name": "lane/editor",
-          "color": "9bcbff",
-          "description": "VS Code, JetBrains, diagnostics, panels, hovers, webviews"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-09-06T21:24:48Z",
-      "updated_at": "2026-11-10T06:37:00Z",
-      "lifecycle": "active",
-      "priority": "showstopper",
-      "workstream": "editor",
-      "inbound_links": 1,
-      "plan": {
-        "offset": 0,
-        "effort_units": 5,
-        "track": 0
-      }
-    },
     {
       "number": 524,
       "title": "Compare takes four clicks, cannot target the canonical occurrence, and cites a spec rule that does not exist",
@@ -194,7 +162,7 @@
       "assignees": [],
       "milestone": null,
       "created_at": "2026-09-06T21:34:02Z",
-      "updated_at": "2026-11-10T06:36:58Z",
+      "updated_at": "2026-11-30T22:07:34Z",
       "lifecycle": "active",
       "priority": "showstopper",
       "workstream": "editor",
@@ -202,7 +170,7 @@
       "plan": {
         "offset": 0,
         "effort_units": 5,
-        "track": 1
+        "track": 0
       }
     },
     {
@@ -226,7 +194,7 @@
       "assignees": [],
       "milestone": null,
       "created_at": "2026-06-01T10:35:42Z",
-      "updated_at": "2026-11-10T11:11:40Z",
+      "updated_at": "2026-12-14T12:32:27Z",
       "lifecycle": "active",
       "priority": "critical",
       "workstream": "performance",
@@ -258,7 +226,7 @@
       "assignees": [],
       "milestone": null,
       "created_at": "2026-08-14T10:12:23Z",
-      "updated_at": "2026-11-10T11:31:46Z",
+      "updated_at": "2026-11-30T22:01:53Z",
       "lifecycle": "active",
       "priority": "critical",
       "workstream": "quality",
@@ -290,13 +258,45 @@
       "assignees": [],
       "milestone": null,
       "created_at": "2026-08-18T21:44:07Z",
-      "updated_at": "2026-11-10T11:15:24Z",
+      "updated_at": "2026-11-30T21:41:17Z",
       "lifecycle": "active",
       "priority": "critical",
       "workstream": "performance",
-      "inbound_links": 5,
+      "inbound_links": 4,
       "plan": {
         "offset": 5,
+        "effort_units": 5,
+        "track": 0
+      }
+    },
+    {
+      "number": 365,
+      "title": "Embedding presence disables the LSH-only corroboration floors: weaker evidence promotes a pair (false-positive channel)",
+      "url": "https://github.com/Nimblesite/Deslop/issues/365",
+      "excerpt": "Defect survival_decision in crates/deslop-core/src/pair.rs applies the two LSH-only corroboration floors only when a pair has **neither** a structural anchor **nor** any embedding signal: Any non-zero embedding_cos — however small — switches both floors off. That inverts the e…",
+      "type": "Bug",
+      "labels": [
+        {
+          "name": "false-positive",
+          "color": "D93F0B",
+          "description": "A reported cluster is not a real duplicate"
+        },
+        {
+          "name": "lane/accuracy",
+          "color": "ff5449",
+          "description": "False positives, false negatives, and clone-claim correctness"
+        }
+      ],
+      "assignees": [],
+      "milestone": null,
+      "created_at": "2026-08-14T10:12:07Z",
+      "updated_at": "2026-11-30T22:04:30Z",
+      "lifecycle": "active",
+      "priority": "critical",
+      "workstream": "accuracy",
+      "inbound_links": 3,
+      "plan": {
+        "offset": 0,
         "effort_units": 5,
         "track": 0
       }
@@ -326,7 +326,7 @@
       "lifecycle": "active",
       "priority": "critical",
       "workstream": "detection",
-      "inbound_links": 3,
+      "inbound_links": 2,
       "plan": {
         "offset": 0,
         "effort_units": 4,
@@ -334,52 +334,10 @@
       }
     },
     {
-      "number": 359,
-      "title": "Pre-existing accuracy defects carried through the `fused` review: content quorum, call-only literal suppression, ts-mixed-band recall, dict-assert RHS, six VSIX skips",
-      "url": "https://github.com/Nimblesite/Deslop/issues/359",
-      "excerpt": "Findings from the fused branch review that are **not** branch regressions — each was verified present and behaviourally identical on main. They are filed so they survive the branch review document, which is not committed to either branch. None is fixed by fused; none is made w…",
-      "type": "Bug",
-      "labels": [
-        {
-          "name": "false-negative",
-          "color": "B60205",
-          "description": "A real duplicate is not reported"
-        },
-        {
-          "name": "false-positive",
-          "color": "D93F0B",
-          "description": "A reported cluster is not a real duplicate"
-        },
-        {
-          "name": "lane/accuracy",
-          "color": "ff5449",
-          "description": "False positives, false negatives, and clone-claim correctness"
-        },
-        {
-          "name": "critical",
-          "color": "d93f0b",
-          "description": "Must fix soon; a release could still ship"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-08-12T21:35:25Z",
-      "updated_at": "2026-11-10T10:37:24Z",
-      "lifecycle": "active",
-      "priority": "critical",
-      "workstream": "accuracy",
-      "inbound_links": 3,
-      "plan": {
-        "offset": 0,
-        "effort_units": 5,
-        "track": 0
-      }
-    },
-    {
-      "number": 365,
-      "title": "Embedding presence disables the LSH-only corroboration floors: weaker evidence promotes a pair (false-positive channel)",
-      "url": "https://github.com/Nimblesite/Deslop/issues/365",
-      "excerpt": "Defect survival_decision in crates/deslop-core/src/pair.rs applies the two LSH-only corroboration floors only when a pair has **neither** a structural anchor **nor** any embedding signal: Any non-zero embedding_cos — however small — switches both floors off. That inverts the e…",
+      "number": 103,
+      "title": "pytest patterns (monkeypatch.setenv chains, assert dict-access chains, fixture call-sites) cluster as duplication",
+      "url": "https://github.com/Nimblesite/Deslop/issues/103",
+      "excerpt": "Deslop reports normal test code as duplicates. On a Python repo full of pytest tests, once the real copy-paste duplicates are dealt with, most of the top findings are everyday test patterns — repeated environment-variable setup, repeated assertion lines, and calls to helper fu…",
       "type": "Bug",
       "labels": [
         {
@@ -393,16 +351,21 @@
           "description": "False positives, false negatives, and clone-claim correctness"
         }
       ],
-      "assignees": [],
+      "assignees": [
+        {
+          "login": "MelbourneDeveloper",
+          "avatar": "https://avatars.githubusercontent.com/u/16697547?v=4"
+        }
+      ],
       "milestone": null,
-      "created_at": "2026-08-14T10:12:07Z",
-      "updated_at": "2026-11-10T10:57:11Z",
+      "created_at": "2026-05-02T09:14:15Z",
+      "updated_at": "2026-11-30T21:57:24Z",
       "lifecycle": "active",
       "priority": "critical",
       "workstream": "accuracy",
-      "inbound_links": 3,
+      "inbound_links": 2,
       "plan": {
-        "offset": 0,
+        "offset": 4,
         "effort_units": 5,
         "track": 1
       }
@@ -443,11 +406,11 @@
       ],
       "milestone": null,
       "created_at": "2026-08-14T10:36:31Z",
-      "updated_at": "2026-11-10T06:58:59Z",
+      "updated_at": "2026-11-30T21:37:21Z",
       "lifecycle": "active",
       "priority": "critical",
       "workstream": "accuracy",
-      "inbound_links": 3,
+      "inbound_links": 2,
       "plan": {
         "offset": 5,
         "effort_units": 5,
@@ -495,156 +458,13 @@
       ],
       "milestone": null,
       "created_at": "2026-08-14T22:45:18Z",
-      "updated_at": "2026-11-10T10:52:44Z",
+      "updated_at": "2026-11-30T22:01:55Z",
       "lifecycle": "active",
       "priority": "critical",
       "workstream": "accuracy",
       "inbound_links": 3,
       "plan": {
         "offset": 10,
-        "effort_units": 5,
-        "track": 0
-      }
-    },
-    {
-      "number": 429,
-      "title": "SHOWSTOPPER: Deslop cannot analyse flutter/flutter — killed at 30 min with no report, requirement is 600 s",
-      "url": "https://github.com/Nimblesite/Deslop/issues/429",
-      "excerpt": "Deslop cannot finish scanning the Flutter codebase. A full scan was killed after 30 minutes with no report produced at all — the target is under 10 minutes. Memory use also reached 14.6 GB, more than double its 7 GB limit. A tool that can't get through a mainstream open-source…",
-      "type": "Bug",
-      "labels": [
-        {
-          "name": "lane/performance",
-          "color": "ffd166",
-          "description": "Incremental analysis, caches, memory, scheduling, throughput"
-        },
-        {
-          "name": "critical",
-          "color": "d93f0b",
-          "description": "Must fix soon; a release could still ship"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-08-22T09:11:49Z",
-      "updated_at": "2026-11-10T11:15:24Z",
-      "lifecycle": "active",
-      "priority": "critical",
-      "workstream": "performance",
-      "inbound_links": 3,
-      "plan": {
-        "offset": 0,
-        "effort_units": 5,
-        "track": 1
-      }
-    },
-    {
-      "number": 103,
-      "title": "pytest patterns (monkeypatch.setenv chains, assert dict-access chains, fixture call-sites) cluster as duplication",
-      "url": "https://github.com/Nimblesite/Deslop/issues/103",
-      "excerpt": "Deslop reports normal test code as duplicates. On a Python repo full of pytest tests, once the real copy-paste duplicates are dealt with, most of the top findings are everyday test patterns — repeated environment-variable setup, repeated assertion lines, and calls to helper fu…",
-      "type": "Bug",
-      "labels": [
-        {
-          "name": "false-positive",
-          "color": "D93F0B",
-          "description": "A reported cluster is not a real duplicate"
-        },
-        {
-          "name": "lane/accuracy",
-          "color": "ff5449",
-          "description": "False positives, false negatives, and clone-claim correctness"
-        }
-      ],
-      "assignees": [
-        {
-          "login": "MelbourneDeveloper",
-          "avatar": "https://avatars.githubusercontent.com/u/16697547?v=4"
-        }
-      ],
-      "milestone": null,
-      "created_at": "2026-05-02T09:14:15Z",
-      "updated_at": "2026-11-10T12:03:50Z",
-      "lifecycle": "active",
-      "priority": "critical",
-      "workstream": "accuracy",
-      "inbound_links": 2,
-      "plan": {
-        "offset": 5,
-        "effort_units": 5,
-        "track": 1
-      }
-    },
-    {
-      "number": 387,
-      "title": "ts-mixed-band: renamed copy `ledger_c` never surfaces, and three different-evidence clusters all render fused = 1.00",
-      "url": "https://github.com/Nimblesite/Deslop/issues/387",
-      "excerpt": "crates/deslop/tests/fixtures/ts-mixed-band stages five TypeScript files: ledger_a (original), ledger_d/ledger_e (one parenthesis apart from it), ledger_c (a consistently renamed copy), and ledger_b (same shape, identifiers *and* every literal different). A scan on main at --mi…",
-      "type": "Bug",
-      "labels": [
-        {
-          "name": "spec-violation",
-          "color": "D73A4A",
-          "description": "Code logic does not match an approved spec section"
-        },
-        {
-          "name": "false-negative",
-          "color": "B60205",
-          "description": "A real duplicate is not reported"
-        },
-        {
-          "name": "false-positive",
-          "color": "D93F0B",
-          "description": "A reported cluster is not a real duplicate"
-        },
-        {
-          "name": "lane/accuracy",
-          "color": "ff5449",
-          "description": "False positives, false negatives, and clone-claim correctness"
-        },
-        {
-          "name": "critical",
-          "color": "d93f0b",
-          "description": "Must fix soon; a release could still ship"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-08-16T22:33:52Z",
-      "updated_at": "2026-11-10T07:06:37Z",
-      "lifecycle": "active",
-      "priority": "critical",
-      "workstream": "accuracy",
-      "inbound_links": 2,
-      "plan": {
-        "offset": 10,
-        "effort_units": 5,
-        "track": 1
-      }
-    },
-    {
-      "number": 228,
-      "title": "VSIX DUPLICATION panel out of sync with live engine: stale cluster 31b089e ranked #1, absent from CLI + MCP",
-      "url": "https://github.com/Nimblesite/Deslop/issues/228",
-      "excerpt": "Defect: reactive UI shows a stale cluster ranking that diverges from the authoritative engine The VS Code **DUPLICATION** tree-view (LSP-broadcast) is displaying a cluster set / worst-first ranking that does **not** match the live engine. The reactive loop (watcher → scheduler…",
-      "type": "Bug",
-      "labels": [
-        {
-          "name": "lane/integrations",
-          "color": "8bd3c7",
-          "description": "CLI, MCP, actions, and agent-facing workflows"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-06-17T21:44:17Z",
-      "updated_at": "2026-11-10T11:25:27Z",
-      "lifecycle": "active",
-      "priority": "critical",
-      "workstream": "integrations",
-      "inbound_links": 1,
-      "plan": {
-        "offset": 0,
         "effort_units": 5,
         "track": 0
       }
@@ -665,50 +485,13 @@
       "assignees": [],
       "milestone": null,
       "created_at": "2026-07-07T21:47:21Z",
-      "updated_at": "2026-11-10T12:17:28Z",
+      "updated_at": "2026-12-07T12:02:12Z",
       "lifecycle": "active",
       "priority": "critical",
       "workstream": "integrations",
       "inbound_links": 1,
       "plan": {
         "offset": 0,
-        "effort_units": 5,
-        "track": 1
-      }
-    },
-    {
-      "number": 336,
-      "title": "False positive: numeric array literals rank #1 on dotnet/fsharp — data-table classification is Dart-only",
-      "url": "https://github.com/Nimblesite/Deslop/issues/336",
-      "excerpt": "Summary Scanning dotnet/fsharp @ v15.2.302 (ba48c78076ef15cdfef89d0001c538f3f130421b), the **top-ranked cluster in the entire report** is an integer array literal, classified category: \"logic\". CloneCategory::data exists (#190) but its only classifier is crates/deslop-core/src…",
-      "type": "Bug",
-      "labels": [
-        {
-          "name": "false-positive",
-          "color": "D93F0B",
-          "description": "A reported cluster is not a real duplicate"
-        },
-        {
-          "name": "lane/accuracy",
-          "color": "ff5449",
-          "description": "False positives, false negatives, and clone-claim correctness"
-        }
-      ],
-      "assignees": [
-        {
-          "login": "MelbourneDeveloper",
-          "avatar": "https://avatars.githubusercontent.com/u/16697547?v=4"
-        }
-      ],
-      "milestone": null,
-      "created_at": "2026-08-09T04:43:40Z",
-      "updated_at": "2026-11-09T12:51:06Z",
-      "lifecycle": "active",
-      "priority": "critical",
-      "workstream": "accuracy",
-      "inbound_links": 1,
-      "plan": {
-        "offset": 15,
         "effort_units": 5,
         "track": 0
       }
@@ -749,24 +532,29 @@
       ],
       "milestone": null,
       "created_at": "2026-08-12T21:28:34Z",
-      "updated_at": "2026-11-10T10:39:12Z",
+      "updated_at": "2026-11-30T22:05:07Z",
       "lifecycle": "active",
       "priority": "critical",
       "workstream": "accuracy",
       "inbound_links": 1,
       "plan": {
-        "offset": 15,
+        "offset": 9,
         "effort_units": 5,
         "track": 1
       }
     },
     {
-      "number": 380,
-      "title": "[PIPELINE-INCREMENTAL] Cache partition keys on CARGO_PKG_VERSION, which is 0.0.0-dev in every local build: normalisation changes never invalidate the cache",
-      "url": "https://github.com/Nimblesite/Deslop/issues/380",
-      "excerpt": "crates/deslop-core/src/fpcache.rs:38 pins the tool version into the cache directory path: with the stated contract: Tool version pinned into the cache key so a deslop-core bump (grammar pins, normalisation rules, hashing changes) invalidates every previously-cached blob.",
+      "number": 387,
+      "title": "ts-mixed-band: renamed copy `ledger_c` never surfaces, and three different-evidence clusters all render fused = 1.00",
+      "url": "https://github.com/Nimblesite/Deslop/issues/387",
+      "excerpt": "crates/deslop/tests/fixtures/ts-mixed-band stages five TypeScript files: ledger_a (original), ledger_d/ledger_e (one parenthesis apart from it), ledger_c (a consistently renamed copy), and ledger_b (same shape, identifiers *and* every literal different). A scan on main at --mi…",
       "type": "Bug",
       "labels": [
+        {
+          "name": "spec-violation",
+          "color": "D73A4A",
+          "description": "Code logic does not match an approved spec section"
+        },
         {
           "name": "false-negative",
           "color": "B60205",
@@ -781,79 +569,25 @@
           "name": "lane/accuracy",
           "color": "ff5449",
           "description": "False positives, false negatives, and clone-claim correctness"
+        },
+        {
+          "name": "critical",
+          "color": "d93f0b",
+          "description": "Must fix soon; a release could still ship"
         }
       ],
       "assignees": [],
       "milestone": null,
-      "created_at": "2026-08-16T11:20:15Z",
-      "updated_at": "2026-11-10T11:03:20Z",
+      "created_at": "2026-08-16T22:33:52Z",
+      "updated_at": "2026-11-30T21:37:23Z",
       "lifecycle": "active",
       "priority": "critical",
       "workstream": "accuracy",
       "inbound_links": 1,
       "plan": {
-        "offset": 20,
+        "offset": 14,
         "effort_units": 5,
-        "track": 0
-      }
-    },
-    {
-      "number": 383,
-      "title": "[PIPELINE-INCREMENTAL] Analysis is not incremental: 78% of every run is LSH + pair evaluation, recomputed in full however little changed",
-      "url": "https://github.com/Nimblesite/Deslop/issues/383",
-      "excerpt": "deslop re-does the overwhelming majority of its work on every invocation regardless of how much of the corpus changed. The incremental cache ([PIPELINE-INCREMENTAL]) covers the parse stage only, and the parse stage is under a tenth of a run. The spec frames incremental analysi…",
-      "type": "Feature",
-      "labels": [
-        {
-          "name": "lane/detection",
-          "color": "ff8a65",
-          "description": "Parsing, matching, scoring, embeddings, and cluster formation"
-        }
-      ],
-      "assignees": [
-        {
-          "login": "MelbourneDeveloper",
-          "avatar": "https://avatars.githubusercontent.com/u/16697547?v=4"
-        }
-      ],
-      "milestone": null,
-      "created_at": "2026-08-16T11:52:41Z",
-      "updated_at": "2026-11-10T07:12:07Z",
-      "lifecycle": "active",
-      "priority": "critical",
-      "workstream": "detection",
-      "inbound_links": 1,
-      "plan": {
-        "offset": 25,
-        "effort_units": 8,
-        "track": 0
-      }
-    },
-    {
-      "number": 385,
-      "title": "duplication_percent excludes generated code from the numerator but keeps it in the denominator",
-      "url": "https://github.com/Nimblesite/Deslop/issues/385",
-      "excerpt": "duplication_percent = 100 × duplicated_loc / analysed_loc. A file recognised as machine-generated has its occurrences flagged hidden, and hidden occurrences are excluded from duplicated_loc. Its lines stay in analysed_loc. Numerator and denominator therefore describe different…",
-      "type": "Bug",
-      "labels": [
-        {
-          "name": "lane/reporting",
-          "color": "89b4fa",
-          "description": "Human-readable reports, metrics, summaries, documentation"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-08-16T12:20:19Z",
-      "updated_at": "2026-11-10T12:05:12Z",
-      "lifecycle": "active",
-      "priority": "critical",
-      "workstream": "reporting",
-      "inbound_links": 1,
-      "plan": {
-        "offset": 0,
-        "effort_units": 5,
-        "track": 0
+        "track": 1
       }
     },
     {
@@ -877,15 +611,15 @@
       "assignees": [],
       "milestone": null,
       "created_at": "2026-08-18T12:10:37Z",
-      "updated_at": "2026-11-10T10:39:12Z",
+      "updated_at": "2026-11-30T22:03:55Z",
       "lifecycle": "active",
       "priority": "critical",
       "workstream": "accuracy",
       "inbound_links": 1,
       "plan": {
-        "offset": 20,
+        "offset": 15,
         "effort_units": 5,
-        "track": 1
+        "track": 0
       }
     },
     {
@@ -919,15 +653,15 @@
       ],
       "milestone": null,
       "created_at": "2026-08-18T13:04:55Z",
-      "updated_at": "2026-11-10T07:10:41Z",
+      "updated_at": "2026-11-30T21:50:03Z",
       "lifecycle": "active",
       "priority": "critical",
       "workstream": "accuracy",
       "inbound_links": 1,
       "plan": {
-        "offset": 25,
+        "offset": 19,
         "effort_units": 5,
-        "track": 0
+        "track": 1
       }
     },
     {
@@ -956,42 +690,47 @@
       ],
       "milestone": null,
       "created_at": "2026-08-18T13:04:57Z",
-      "updated_at": "2026-11-09T12:11:19Z",
+      "updated_at": "2026-11-30T21:13:12Z",
       "lifecycle": "active",
       "priority": "critical",
       "workstream": "accuracy",
       "inbound_links": 1,
       "plan": {
-        "offset": 30,
+        "offset": 24,
         "effort_units": 5,
         "track": 0
       }
     },
     {
-      "number": 468,
-      "title": "Documented MCP path does not resolve for a VSIX-file install: platform-specific VSIX unpacks to nimblesite.deslop-live-<VERSION> with no -<platform> suffix, and a make lint gate enforces the broken form",
-      "url": "https://github.com/Nimblesite/Deslop/issues/468",
-      "excerpt": "The extension directory path that every doc prints for external MCP clients does not resolve when the VSIX is installed from a file — and a make lint gate enforces the non-resolving form. [DEPLOY-EXTERNAL-MCP-CONSUMER] (docs/specs/deployment.md:126) and AGENTS.md both mandate:",
+      "number": 429,
+      "title": "SHOWSTOPPER: Deslop cannot analyse flutter/flutter — killed at 30 min with no report, requirement is 600 s",
+      "url": "https://github.com/Nimblesite/Deslop/issues/429",
+      "excerpt": "Deslop cannot finish scanning the Flutter codebase. A full scan was killed after 30 minutes with no report produced at all — the target is under 10 minutes. Memory use also reached 14.6 GB, more than double its 7 GB limit. A tool that can't get through a mainstream open-source…",
       "type": "Bug",
       "labels": [
         {
-          "name": "lane/delivery",
-          "color": "c6a0f6",
-          "description": "Packaging, signing, releases, deployment, platform contracts"
+          "name": "lane/performance",
+          "color": "ffd166",
+          "description": "Incremental analysis, caches, memory, scheduling, throughput"
+        },
+        {
+          "name": "critical",
+          "color": "d93f0b",
+          "description": "Must fix soon; a release could still ship"
         }
       ],
       "assignees": [],
       "milestone": null,
-      "created_at": "2026-08-27T11:27:59Z",
-      "updated_at": "2026-11-10T06:52:26Z",
+      "created_at": "2026-08-22T09:11:49Z",
+      "updated_at": "2026-12-14T12:32:25Z",
       "lifecycle": "active",
       "priority": "critical",
-      "workstream": "delivery",
+      "workstream": "performance",
       "inbound_links": 1,
       "plan": {
         "offset": 0,
         "effort_units": 5,
-        "track": 0
+        "track": 1
       }
     },
     {
@@ -1015,13 +754,13 @@
       "assignees": [],
       "milestone": null,
       "created_at": "2026-09-09T11:52:58Z",
-      "updated_at": "2026-11-10T07:02:29Z",
+      "updated_at": "2026-12-15T13:27:07Z",
       "lifecycle": "active",
       "priority": "critical",
       "workstream": "accuracy",
       "inbound_links": 1,
       "plan": {
-        "offset": 25,
+        "offset": 24,
         "effort_units": 5,
         "track": 1
       }
@@ -1042,7 +781,7 @@
       "assignees": [],
       "milestone": null,
       "created_at": "2026-06-01T10:35:44Z",
-      "updated_at": "2026-11-10T12:09:12Z",
+      "updated_at": "2026-11-30T21:42:25Z",
       "lifecycle": "active",
       "priority": "critical",
       "workstream": "quality",
@@ -1074,123 +813,15 @@
       "assignees": [],
       "milestone": null,
       "created_at": "2026-06-02T09:43:31Z",
-      "updated_at": "2026-11-10T07:04:53Z",
+      "updated_at": "2026-11-30T21:53:07Z",
       "lifecycle": "active",
       "priority": "critical",
       "workstream": "editor",
       "inbound_links": 0,
       "plan": {
-        "offset": 5,
-        "effort_units": 5,
-        "track": 0
-      }
-    },
-    {
-      "number": 252,
-      "title": "Deslop MCP transport closes on Codex tool calls",
-      "url": "https://github.com/Nimblesite/Deslop/issues/252",
-      "excerpt": "While starting VSIX dedup work in /Users/christianfindlay/Documents/Code/Deslop, the live Deslop MCP was reachable as a tool namespace but every query failed before returning data. Failed calls: deslop/schema-doc deslop/session-config deslop/top-offenders with n=12 max_occurre…",
-      "type": "Bug",
-      "labels": [
-        {
-          "name": "lane/integrations",
-          "color": "8bd3c7",
-          "description": "CLI, MCP, actions, and agent-facing workflows"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-06-30T11:02:18Z",
-      "updated_at": "2026-11-10T06:56:16Z",
-      "lifecycle": "active",
-      "priority": "critical",
-      "workstream": "integrations",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 5,
-        "effort_units": 5,
-        "track": 0
-      }
-    },
-    {
-      "number": 402,
-      "title": "Deslop MCP unavailable blocks required code-dedup workflow",
-      "url": "https://github.com/Nimblesite/Deslop/issues/402",
-      "excerpt": "The repository code-dedup skill requires live Deslop MCP tools (top-offenders, cluster-by-id, and find-similar) before any deduplication edits. In the current Codex session, the Too Many Cooks MCP is available, but no Deslop MCP tools or resources are exposed. This blocks safe…",
-      "type": "Bug",
-      "labels": [
-        {
-          "name": "lane/integrations",
-          "color": "8bd3c7",
-          "description": "CLI, MCP, actions, and agent-facing workflows"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-08-18T08:26:25Z",
-      "updated_at": "2026-11-10T06:56:17Z",
-      "lifecycle": "active",
-      "priority": "critical",
-      "workstream": "integrations",
-      "inbound_links": 1,
-      "plan": {
-        "offset": 10,
-        "effort_units": 5,
-        "track": 0
-      }
-    },
-    {
-      "number": 298,
-      "title": "Add `out/` (and `.vscode-test/`, `coverage/`) to built-in default excludes — VS Code / TS compile output",
-      "url": "https://github.com/Nimblesite/Deslop/issues/298",
-      "excerpt": "Summary Add **out/** to deslop's built-in default excludes (alongside dist, build, target, node_modules, .venv, __pycache__, .cargo). out/ is the canonical TypeScript compile output directory for **VS Code extensions** — it's what the official yo code extension generator and v…",
-      "type": "Bug",
-      "labels": [
-        {
-          "name": "lane/detection",
-          "color": "ff8a65",
-          "description": "Parsing, matching, scoring, embeddings, and cluster formation"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-07-25T04:43:44Z",
-      "updated_at": "2026-11-10T10:23:11Z",
-      "lifecycle": "active",
-      "priority": "critical",
-      "workstream": "detection",
-      "inbound_links": 0,
-      "plan": {
         "offset": 0,
         "effort_units": 5,
         "track": 1
-      }
-    },
-    {
-      "number": 312,
-      "title": "Flaky: refresh_command_re_evaluates_the_corpus_after_an_edit races the live watcher",
-      "url": "https://github.com/Nimblesite/Deslop/issues/312",
-      "excerpt": "One of our own tests passes on a developer machine but fails randomly on CI. The test edits a file and then asks Deslop to refresh its report, expecting the refresh to show the duplicate disappearing. But Deslop's background file watcher often updates the report first — so by…",
-      "type": "Bug",
-      "labels": [
-        {
-          "name": "lane/quality",
-          "color": "a6e3a1",
-          "description": "Tests, specifications, CI, fixtures, repository health"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-07-28T11:01:02Z",
-      "updated_at": "2026-11-10T10:43:11Z",
-      "lifecycle": "active",
-      "priority": "critical",
-      "workstream": "quality",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 5,
-        "effort_units": 5,
-        "track": 0
       }
     },
     {
@@ -1209,7 +840,7 @@
       "assignees": [],
       "milestone": null,
       "created_at": "2026-08-01T00:00:01Z",
-      "updated_at": "2026-11-10T02:04:10Z",
+      "updated_at": "2026-11-30T21:55:11Z",
       "lifecycle": "active",
       "priority": "critical",
       "workstream": "editor",
@@ -1217,164 +848,14 @@
       "plan": {
         "offset": 5,
         "effort_units": 5,
-        "track": 1
-      }
-    },
-    {
-      "number": 316,
-      "title": "make deployment-verify is unrunnable on Windows checkouts: CRLF line endings and NTFS exec bits fail 3 of 4 node contract suites",
-      "url": "https://github.com/Nimblesite/Deslop/issues/316",
-      "excerpt": "Summary Three of the four node contract suites in make deployment-verify fail on a Windows checkout for environment reasons alone, with no source defect. They pass on CI (ubuntu, LF), so the release contract gate is effectively unavailable on the primary development platform.",
-      "type": "Bug",
-      "labels": [
-        {
-          "name": "lane/delivery",
-          "color": "c6a0f6",
-          "description": "Packaging, signing, releases, deployment, platform contracts"
-        },
-        {
-          "name": "critical",
-          "color": "d93f0b",
-          "description": "Must fix soon; a release could still ship"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-08-01T15:38:59Z",
-      "updated_at": "2026-11-10T11:09:52Z",
-      "lifecycle": "active",
-      "priority": "critical",
-      "workstream": "delivery",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 0,
-        "effort_units": 5,
-        "track": 1
-      }
-    },
-    {
-      "number": 352,
-      "title": "cpu_throttle_knob LSP test is timing-dependent and carries a lint suppression",
-      "url": "https://github.com/Nimblesite/Deslop/issues/352",
-      "excerpt": "One of our own tests is unreliable: it waits a fixed 1.5 seconds for a program to write a startup line to its log, then kills it and checks the log. On a slow moment the line hasn't been written yet, so the test fails with an empty log. It also contains a linter suppression, w…",
-      "type": "Bug",
-      "labels": [
-        {
-          "name": "lane/quality",
-          "color": "a6e3a1",
-          "description": "Tests, specifications, CI, fixtures, repository health"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-08-11T23:36:59Z",
-      "updated_at": "2026-11-10T10:59:29Z",
-      "lifecycle": "active",
-      "priority": "critical",
-      "workstream": "quality",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 5,
-        "effort_units": 5,
-        "track": 1
-      }
-    },
-    {
-      "number": 357,
-      "title": "Duplicate subtrees are not collapsed before ANN indexing (312 attempted / 312 indexed)",
-      "url": "https://github.com/Nimblesite/Deslop/issues/357",
-      "excerpt": "Summary crates/deslop/tests/embedding_perf.rs::duplicate_subtree_embeddings_are_collapsed_before_ann is **RED** and marked #[ignore] for the fused release (ollama-provider test via in-process MockOllama). Reproduce The fixture is written so that many subtrees are byte-identica…",
-      "type": "Bug",
-      "labels": [
-        {
-          "name": "ignored-test",
-          "color": "FBCA04",
-          "description": "Assertion is intact but #[ignore]d — not running in CI"
-        },
-        {
-          "name": "lane/quality",
-          "color": "a6e3a1",
-          "description": "Tests, specifications, CI, fixtures, repository health"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-08-12T21:28:36Z",
-      "updated_at": "2026-11-10T10:39:43Z",
-      "lifecycle": "active",
-      "priority": "critical",
-      "workstream": "quality",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 10,
-        "effort_units": 5,
         "track": 0
       }
     },
     {
-      "number": 363,
-      "title": "Canonical report context documents obsolete CLI defaults and ranking formula",
-      "url": "https://github.com/Nimblesite/Deslop/issues/363",
-      "excerpt": "Bug docs/specs/REPORTING-CONTEXT.md on main is the canonical agent-facing schema text served by schema-doc, but three instructions disagree with the main implementation: It states min-nodes = 15; crates/deslop/src/main.rs defaults --min-nodes to 30. It tells agents to use --fo…",
-      "type": "Bug",
-      "labels": [
-        {
-          "name": "spec-violation",
-          "color": "D73A4A",
-          "description": "Code logic does not match an approved spec section"
-        },
-        {
-          "name": "lane/reporting",
-          "color": "89b4fa",
-          "description": "Human-readable reports, metrics, summaries, documentation"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-08-13T20:19:34Z",
-      "updated_at": "2026-11-10T10:24:43Z",
-      "lifecycle": "active",
-      "priority": "critical",
-      "workstream": "reporting",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 0,
-        "effort_units": 5,
-        "track": 1
-      }
-    },
-    {
-      "number": 416,
-      "title": "dependency_reactivity.rs asserts on unwrap_or_default(): a missing count field reads as 0 and the < 4 bound passes vacuously",
-      "url": "https://github.com/Nimblesite/Deslop/issues/416",
-      "excerpt": "Defect (on main) \\crates/deslop-lsp/tests/dependency_reactivity.rs\\ (main, ~line 108–120): the assertion reads a count out of the notification JSON as .as_u64().unwrap_or_default() < 4 If the field is renamed, absent, or the notification shape changes, \\unwrap_or_default()\\ yi…",
-      "type": "Bug",
-      "labels": [
-        {
-          "name": "lane/performance",
-          "color": "ffd166",
-          "description": "Incremental analysis, caches, memory, scheduling, throughput"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-08-18T21:44:27Z",
-      "updated_at": "2026-11-10T10:55:09Z",
-      "lifecycle": "active",
-      "priority": "critical",
-      "workstream": "performance",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 5,
-        "effort_units": 5,
-        "track": 1
-      }
-    },
-    {
-      "number": 423,
-      "title": "Go implicit interfaces are invisible to [CLONE-NOISE-POLYMORPHIC-CONTRACT], and body_shape misses selector_expression",
-      "url": "https://github.com/Nimblesite/Deslop/issues/423",
-      "excerpt": "Defect Two gaps, one root: the polymorphic-signature suppression cannot see a Go contract. 1. No lexical enclosing type [CLONE-NOISE-POLYMORPHIC-CONTRACT] (crates/deslop-core/src/cluster_filters/contract_index.rs) proves a subject method is contract-forced by resolving the *ne…",
+      "number": 336,
+      "title": "False positive: numeric array literals rank #1 on dotnet/fsharp — data-table classification is Dart-only",
+      "url": "https://github.com/Nimblesite/Deslop/issues/336",
+      "excerpt": "Summary Scanning dotnet/fsharp @ v15.2.302 (ba48c78076ef15cdfef89d0001c538f3f130421b), the **top-ranked cluster in the entire report** is an integer array literal, classified category: \"logic\". CloneCategory::data exists (#190) but its only classifier is crates/deslop-core/src…",
       "type": "Bug",
       "labels": [
         {
@@ -1388,17 +869,54 @@
           "description": "False positives, false negatives, and clone-claim correctness"
         }
       ],
-      "assignees": [],
+      "assignees": [
+        {
+          "login": "MelbourneDeveloper",
+          "avatar": "https://avatars.githubusercontent.com/u/16697547?v=4"
+        }
+      ],
       "milestone": null,
-      "created_at": "2026-08-21T12:28:30Z",
-      "updated_at": "2026-11-10T07:07:54Z",
+      "created_at": "2026-08-09T04:43:40Z",
+      "updated_at": "2026-11-30T21:13:14Z",
       "lifecycle": "active",
       "priority": "critical",
       "workstream": "accuracy",
       "inbound_links": 0,
       "plan": {
-        "offset": 30,
+        "offset": 29,
         "effort_units": 5,
+        "track": 0
+      }
+    },
+    {
+      "number": 383,
+      "title": "[PIPELINE-INCREMENTAL] Analysis is not incremental: 78% of every run is LSH + pair evaluation, recomputed in full however little changed",
+      "url": "https://github.com/Nimblesite/Deslop/issues/383",
+      "excerpt": "deslop re-does the overwhelming majority of its work on every invocation regardless of how much of the corpus changed. The incremental cache ([PIPELINE-INCREMENTAL]) covers the parse stage only, and the parse stage is under a tenth of a run. The spec frames incremental analysi…",
+      "type": "Feature",
+      "labels": [
+        {
+          "name": "lane/detection",
+          "color": "ff8a65",
+          "description": "Parsing, matching, scoring, embeddings, and cluster formation"
+        }
+      ],
+      "assignees": [
+        {
+          "login": "MelbourneDeveloper",
+          "avatar": "https://avatars.githubusercontent.com/u/16697547?v=4"
+        }
+      ],
+      "milestone": null,
+      "created_at": "2026-08-16T11:52:41Z",
+      "updated_at": "2026-11-10T07:12:07Z",
+      "lifecycle": "active",
+      "priority": "critical",
+      "workstream": "detection",
+      "inbound_links": 0,
+      "plan": {
+        "offset": 0,
+        "effort_units": 8,
         "track": 1
       }
     },
@@ -1423,45 +941,13 @@
       "assignees": [],
       "milestone": null,
       "created_at": "2026-09-02T09:21:09Z",
-      "updated_at": "2026-11-10T06:36:23Z",
+      "updated_at": "2026-11-30T21:37:42Z",
       "lifecycle": "active",
       "priority": "critical",
       "workstream": "accuracy",
       "inbound_links": 0,
       "plan": {
-        "offset": 35,
-        "effort_units": 5,
-        "track": 0
-      }
-    },
-    {
-      "number": 538,
-      "title": "Class-nested pytest fixtures are reported as duplicates",
-      "url": "https://github.com/Nimblesite/Deslop/issues/538",
-      "excerpt": "Deslop reports ordinary pytest fixtures as duplicate code whenever they are written inside a test class. It correctly stays quiet about the same fixtures written at the top of a file. Since grouping fixtures into classes is normal Python practice, whole test suites get flagged…",
-      "type": "Bug",
-      "labels": [
-        {
-          "name": "false-positive",
-          "color": "D93F0B",
-          "description": "A reported cluster is not a real duplicate"
-        },
-        {
-          "name": "lane/accuracy",
-          "color": "ff5449",
-          "description": "False positives, false negatives, and clone-claim correctness"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-09-09T22:18:13Z",
-      "updated_at": "2026-11-10T06:51:38Z",
-      "lifecycle": "active",
-      "priority": "critical",
-      "workstream": "accuracy",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 35,
+        "offset": 29,
         "effort_units": 5,
         "track": 1
       }
@@ -1487,170 +973,42 @@
       "assignees": [],
       "milestone": null,
       "created_at": "2026-09-23T12:27:10Z",
-      "updated_at": "2026-11-10T06:56:47Z",
+      "updated_at": "2026-11-30T22:07:01Z",
       "lifecycle": "active",
       "priority": "critical",
       "workstream": "accuracy",
       "inbound_links": 0,
       "plan": {
-        "offset": 40,
+        "offset": 34,
         "effort_units": 5,
         "track": 0
       }
     },
     {
-      "number": 609,
-      "title": "Reloading VS Code shows duplicates that .deslop.toml excludes: the saved-report key ignores the config file",
-      "url": "https://github.com/Nimblesite/Deslop/issues/609",
-      "excerpt": "After you add or edit .deslop.toml, reloading VS Code brings back the duplicates you just excluded. The panel shows them for about a minute and a half, until a fresh analysis quietly replaces them.",
+      "number": 604,
+      "title": "Showstopper: version-compare corpus runs saturate all cores (866% CPU), unniced, concurrent; invalidates every timing on the host",
+      "url": "https://github.com/Nimblesite/Deslop/issues/604",
+      "excerpt": "The version-comparison corpus runs take over every CPU core on the dev machine, two at a time, which ruins every timing measured on that machine.",
       "type": "Bug",
       "labels": [
         {
-          "name": "spec-violation",
-          "color": "D73A4A",
-          "description": "Code logic does not match an approved spec section"
-        },
-        {
-          "name": "lane/editor",
-          "color": "9bcbff",
-          "description": "VS Code, JetBrains, diagnostics, panels, hovers, webviews"
+          "name": "lane/performance",
+          "color": "ffd166",
+          "description": "Incremental analysis, caches, memory, scheduling, throughput"
         }
       ],
       "assignees": [],
       "milestone": null,
-      "created_at": "2026-11-08T08:52:54Z",
-      "updated_at": "2026-11-10T11:59:27Z",
+      "created_at": "2026-11-08T02:49:26Z",
+      "updated_at": "2026-12-09T13:10:25Z",
       "lifecycle": "active",
       "priority": "critical",
-      "workstream": "editor",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 10,
-        "effort_units": 5,
-        "track": 0
-      }
-    },
-    {
-      "number": 610,
-      "title": "Agents read excluded files back from .deslop/cache/live-report.json: the saved report is not rewritten after .deslop.toml changes",
-      "url": "https://github.com/Nimblesite/Deslop/issues/610",
-      "excerpt": "AI agents follow Deslop's own \"for AI\" instructions and read the editor's saved report, but that file is not updated when .deslop.toml changes. Agents therefore see, and may \"fix\", duplicates in files the user has excluded.",
-      "type": "Bug",
-      "labels": [
-        {
-          "name": "spec-violation",
-          "color": "D73A4A",
-          "description": "Code logic does not match an approved spec section"
-        },
-        {
-          "name": "lane/integrations",
-          "color": "8bd3c7",
-          "description": "CLI, MCP, actions, and agent-facing workflows"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-11-08T08:52:57Z",
-      "updated_at": "2026-11-10T12:11:44Z",
-      "lifecycle": "active",
-      "priority": "critical",
-      "workstream": "integrations",
+      "workstream": "performance",
       "inbound_links": 0,
       "plan": {
         "offset": 5,
         "effort_units": 5,
         "track": 1
-      }
-    },
-    {
-      "number": 611,
-      "title": "make test uninstalls Homebrew and curl-installed deslop, so every agent's deslop MCP fails with ENOENT",
-      "url": "https://github.com/Nimblesite/Deslop/issues/611",
-      "excerpt": "Running make test in the Deslop repo uninstalls the Homebrew copy of Deslop and deletes any ~/.local/bin install. Every AI agent set up with the documented Homebrew command then fails to start Deslop's MCP server (\"ENOENT\"), in every project on the machine.",
-      "type": "Bug",
-      "labels": [
-        {
-          "name": "spec-violation",
-          "color": "D73A4A",
-          "description": "Code logic does not match an approved spec section"
-        },
-        {
-          "name": "lane/integrations",
-          "color": "8bd3c7",
-          "description": "CLI, MCP, actions, and agent-facing workflows"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-11-08T08:53:00Z",
-      "updated_at": "2026-11-10T11:06:40Z",
-      "lifecycle": "active",
-      "priority": "critical",
-      "workstream": "integrations",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 10,
-        "effort_units": 5,
-        "track": 1
-      }
-    },
-    {
-      "number": 626,
-      "title": "Unrelated Rust string literals cluster as Similar code because only their escape sequences match",
-      "url": "https://github.com/Nimblesite/Deslop/issues/626",
-      "excerpt": "Deslop reports 16 unrelated Rust string literals as one group of \"Similar code\". They share nothing but being long strings full of \\n and \\\" escapes: a CLI usage message, a JSON version string, a TOML snippet and a dozen embedded test programs.",
-      "type": "Bug",
-      "labels": [
-        {
-          "name": "false-positive",
-          "color": "D93F0B",
-          "description": "A reported cluster is not a real duplicate"
-        },
-        {
-          "name": "lane/accuracy",
-          "color": "ff5449",
-          "description": "False positives, false negatives, and clone-claim correctness"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-11-10T04:34:09Z",
-      "updated_at": "2026-11-10T12:21:27Z",
-      "lifecycle": "active",
-      "priority": "critical",
-      "workstream": "accuracy",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 40,
-        "effort_units": 5,
-        "track": 1
-      }
-    },
-    {
-      "number": 630,
-      "title": "MCP loses its live server when a macOS path alias crosses the socket limit",
-      "url": "https://github.com/Nimblesite/Deslop/issues/630",
-      "excerpt": "The v0.41.0 MCP server says the language server is down when both are running against the same macOS workspace through a shorter symlink path. Opening the same workspace through its resolved path works.",
-      "type": "Bug",
-      "labels": [
-        {
-          "name": "lane/integrations",
-          "color": "8bd3c7",
-          "description": "CLI, MCP, actions, and agent-facing workflows"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-11-10T06:53:39Z",
-      "updated_at": "2026-11-10T12:14:25Z",
-      "lifecycle": "active",
-      "priority": "critical",
-      "workstream": "integrations",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 15,
-        "effort_units": 5,
-        "track": 0
       }
     },
     {
@@ -1674,22 +1032,54 @@
       "assignees": [],
       "milestone": null,
       "created_at": "2026-11-10T10:48:04Z",
-      "updated_at": "2026-11-10T11:05:59Z",
+      "updated_at": "2026-12-15T10:55:26Z",
       "lifecycle": "active",
       "priority": "critical",
       "workstream": "reporting",
       "inbound_links": 0,
       "plan": {
-        "offset": 5,
+        "offset": 0,
         "effort_units": 5,
         "track": 0
       }
     },
     {
-      "number": 634,
-      "title": "Duplication panel rows are dead: clicking a file or folder does not open the file or jump to its cluster",
-      "url": "https://github.com/Nimblesite/Deslop/issues/634",
-      "excerpt": "In the \"Deslop: Duplication\" panel, clicking a file or folder does nothing. A file row should open that file at its duplicates, and a folder row should expand, collapse or show its clusters.",
+      "number": 647,
+      "title": "Live bubble never appears while typing: unsaved files report 0 duplicates (0.42.0)",
+      "url": "https://github.com/Nimblesite/Deslop/issues/647",
+      "excerpt": "In Deslop 0.42.0 for VS Code, typing a copy of existing code shows no warning at all. While the file has unsaved changes, Deslop reports zero duplicates in it, so the live \"you just wrote a copy\" label never appears.",
+      "type": "Bug",
+      "labels": [
+        {
+          "name": "false-negative",
+          "color": "B60205",
+          "description": "A real duplicate is not reported"
+        },
+        {
+          "name": "lane/editor",
+          "color": "9bcbff",
+          "description": "VS Code, JetBrains, diagnostics, panels, hovers, webviews"
+        }
+      ],
+      "assignees": [],
+      "milestone": null,
+      "created_at": "2026-11-15T08:06:10Z",
+      "updated_at": "2026-11-30T21:31:34Z",
+      "lifecycle": "active",
+      "priority": "critical",
+      "workstream": "editor",
+      "inbound_links": 0,
+      "plan": {
+        "offset": 5,
+        "effort_units": 5,
+        "track": 1
+      }
+    },
+    {
+      "number": 682,
+      "title": "Editing .deslop.toml does not refresh the Duplication and Top Offenders panels",
+      "url": "https://github.com/Nimblesite/Deslop/issues/682",
+      "excerpt": "Editing .deslop.toml while VS Code is open does not update the Duplication and Top Offenders panels. The panels keep showing the old figures until something else forces a refresh.",
       "type": "Bug",
       "labels": [
         {
@@ -1700,8 +1090,8 @@
       ],
       "assignees": [],
       "milestone": null,
-      "created_at": "2026-11-10T10:55:01Z",
-      "updated_at": "2026-11-10T11:05:01Z",
+      "created_at": "2026-12-03T21:07:46Z",
+      "updated_at": "2026-12-15T13:03:59Z",
       "lifecycle": "active",
       "priority": "critical",
       "workstream": "editor",
@@ -1709,39 +1099,34 @@
       "plan": {
         "offset": 10,
         "effort_units": 5,
-        "track": 1
+        "track": 0
       }
     },
     {
-      "number": 345,
-      "title": "Doc/code drift around the fused confidence (REPORTING-CONTEXT, mcp.md top-offenders, embeddings default, SPEC.md, corpus gate)",
-      "url": "https://github.com/Nimblesite/Deslop/issues/345",
-      "excerpt": "Drift catalogued in docs/plans/fused-score-rollout.md, Gap 5 — each row is a place the docs promise something the code does not do (or vice versa): 1. docs/specs/REPORTING-CONTEXT.md (shipped to every agent via schema_doc) says FUSED_THRESHOLD = 0.85 is what a pair needs \"to e…",
-      "type": "Task",
+      "number": 698,
+      "title": "Keep worker reassembly and copy-group Kani proofs within their memory budgets",
+      "url": "https://github.com/Nimblesite/Deslop/issues/698",
+      "excerpt": "Two required release checks exited before they could show whether worker reassembly and copy grouping are correct. Both runs reported probable memory exhaustion.",
+      "type": "Bug",
       "labels": [
         {
-          "name": "lane/integrations",
-          "color": "8bd3c7",
-          "description": "CLI, MCP, actions, and agent-facing workflows"
+          "name": "lane/quality",
+          "color": "a6e3a1",
+          "description": "Tests, specifications, CI, fixtures, repository health"
         }
       ],
-      "assignees": [
-        {
-          "login": "MelbourneDeveloper",
-          "avatar": "https://avatars.githubusercontent.com/u/16697547?v=4"
-        }
-      ],
+      "assignees": [],
       "milestone": null,
-      "created_at": "2026-08-10T22:36:47Z",
-      "updated_at": "2026-11-10T10:41:38Z",
+      "created_at": "2026-12-07T12:05:07Z",
+      "updated_at": "2026-12-07T12:05:26Z",
       "lifecycle": "active",
-      "priority": "normal",
-      "workstream": "integrations",
-      "inbound_links": 2,
+      "priority": "critical",
+      "workstream": "quality",
+      "inbound_links": 0,
       "plan": {
-        "offset": 15,
-        "effort_units": 4,
-        "track": 1
+        "offset": 5,
+        "effort_units": 5,
+        "track": 0
       }
     },
     {
@@ -1769,43 +1154,11 @@
       "lifecycle": "active",
       "priority": "normal",
       "workstream": "performance",
-      "inbound_links": 2,
+      "inbound_links": 3,
       "plan": {
         "offset": 10,
         "effort_units": 4,
         "track": 0
-      }
-    },
-    {
-      "number": 422,
-      "title": "Corpus suite cannot run in the PR gate: minutes of wall time and >13 GB peak per repository (blocked on #166)",
-      "url": "https://github.com/Nimblesite/Deslop/issues/422",
-      "excerpt": "Why this exists make test no longer selects any test by name (gh #412). The one suite that still must not run in the release gate is the real-repository corpus gate, and it needs a **stated, tracked reason** rather than a silent filter. This issue is that reason. Every #[ignor…",
-      "type": "Task",
-      "labels": [
-        {
-          "name": "ignored-test",
-          "color": "FBCA04",
-          "description": "Assertion is intact but #[ignore]d — not running in CI"
-        },
-        {
-          "name": "lane/quality",
-          "color": "a6e3a1",
-          "description": "Tests, specifications, CI, fixtures, repository health"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-08-21T09:47:03Z",
-      "updated_at": "2026-11-10T11:18:03Z",
-      "lifecycle": "active",
-      "priority": "normal",
-      "workstream": "quality",
-      "inbound_links": 2,
-      "plan": {
-        "offset": 10,
-        "effort_units": 4,
-        "track": 1
       }
     },
     {
@@ -1836,33 +1189,6 @@
       }
     },
     {
-      "number": 558,
-      "title": "Identify incompatible MCP and editor builds before decoding duplicate findings",
-      "url": "https://github.com/Nimblesite/Deslop/issues/558",
-      "excerpt": "The Deslop duplicate-finding tool cannot return results when its installed tool server and editor engine come from different builds. It reports a version mismatch without identifying either usable build version.",
-      "type": "Bug",
-      "labels": [
-        {
-          "name": "lane/integrations",
-          "color": "8bd3c7",
-          "description": "CLI, MCP, actions, and agent-facing workflows"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-09-23T22:05:06Z",
-      "updated_at": "2026-11-10T11:20:17Z",
-      "lifecycle": "active",
-      "priority": "normal",
-      "workstream": "integrations",
-      "inbound_links": 2,
-      "plan": {
-        "offset": 19,
-        "effort_units": 5,
-        "track": 1
-      }
-    },
-    {
       "number": 111,
       "title": "Tool UX report from heavy MCP-driven dedup session: which tools were useful, which were useless, what blocked progress",
       "url": "https://github.com/Nimblesite/Deslop/issues/111",
@@ -1884,9 +1210,9 @@
       "workstream": "integrations",
       "inbound_links": 1,
       "plan": {
-        "offset": 20,
+        "offset": 0,
         "effort_units": 4,
-        "track": 0
+        "track": 1
       }
     },
     {
@@ -1911,9 +1237,9 @@
       "workstream": "editor",
       "inbound_links": 1,
       "plan": {
-        "offset": 15,
+        "offset": 10,
         "effort_units": 8,
-        "track": 0
+        "track": 1
       }
     },
     {
@@ -1932,7 +1258,7 @@
       "assignees": [],
       "milestone": null,
       "created_at": "2026-06-01T18:27:43Z",
-      "updated_at": "2026-11-10T11:32:37Z",
+      "updated_at": "2026-11-30T21:52:14Z",
       "lifecycle": "active",
       "priority": "normal",
       "workstream": "editor",
@@ -1940,7 +1266,7 @@
       "plan": {
         "offset": 15,
         "effort_units": 5,
-        "track": 1
+        "track": 0
       }
     },
     {
@@ -1965,7 +1291,7 @@
       "workstream": "editor",
       "inbound_links": 1,
       "plan": {
-        "offset": 20,
+        "offset": 18,
         "effort_units": 8,
         "track": 1
       }
@@ -1992,62 +1318,8 @@
       "workstream": "editor",
       "inbound_links": 1,
       "plan": {
-        "offset": 23,
+        "offset": 20,
         "effort_units": 8,
-        "track": 0
-      }
-    },
-    {
-      "number": 393,
-      "title": "RA-06: Win32 path semantics for the VS Code user-data dir are never exercised on Windows",
-      "url": "https://github.com/Nimblesite/Deslop/issues/393",
-      "excerpt": "Split out of the worktree-fused-score-followups regression audit (RA-06, P2). The POSIX socket-path cap and the Windows no-cap rule in clients/vscode/scripts/vscode-test-user-data-dir.mjs are correct, and 23 script tests run through the Ubuntu make lint job. But the injected w…",
-      "type": "Task",
-      "labels": [
-        {
-          "name": "lane/quality",
-          "color": "a6e3a1",
-          "description": "Tests, specifications, CI, fixtures, repository health"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-08-17T11:50:59Z",
-      "updated_at": "2026-11-10T11:09:52Z",
-      "lifecycle": "active",
-      "priority": "normal",
-      "workstream": "quality",
-      "inbound_links": 1,
-      "plan": {
-        "offset": 14,
-        "effort_units": 4,
-        "track": 1
-      }
-    },
-    {
-      "number": 394,
-      "title": "RA-07: no event-matrix regression test for the Dependabot security-gate repair",
-      "url": "https://github.com/Nimblesite/Deslop/issues/394",
-      "excerpt": "Split out of the worktree-fused-score-followups regression audit (RA-07, P3). The actor skips and stale comments are fixed, and scripts/test-release-workflow-contract.mjs covers the staging sweep. Nothing asserts the property the repair was for: a Dependabot **security** PR ta…",
-      "type": "Task",
-      "labels": [
-        {
-          "name": "lane/delivery",
-          "color": "c6a0f6",
-          "description": "Packaging, signing, releases, deployment, platform contracts"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-08-17T11:51:00Z",
-      "updated_at": "2026-11-09T13:12:04Z",
-      "lifecycle": "active",
-      "priority": "normal",
-      "workstream": "delivery",
-      "inbound_links": 1,
-      "plan": {
-        "offset": 5,
-        "effort_units": 4,
         "track": 0
       }
     },
@@ -2073,68 +1345,164 @@
       "workstream": "detection",
       "inbound_links": 1,
       "plan": {
+        "offset": 4,
+        "effort_units": 4,
+        "track": 0
+      }
+    },
+    {
+      "number": 422,
+      "title": "Corpus suite cannot run in the PR gate: minutes of wall time and >13 GB peak per repository (blocked on #166)",
+      "url": "https://github.com/Nimblesite/Deslop/issues/422",
+      "excerpt": "Why this exists make test no longer selects any test by name (gh #412). The one suite that still must not run in the release gate is the real-repository corpus gate, and it needs a **stated, tracked reason** rather than a silent filter. This issue is that reason. Every #[ignor…",
+      "type": "Task",
+      "labels": [
+        {
+          "name": "ignored-test",
+          "color": "FBCA04",
+          "description": "Assertion is intact but #[ignore]d — not running in CI"
+        },
+        {
+          "name": "lane/quality",
+          "color": "a6e3a1",
+          "description": "Tests, specifications, CI, fixtures, repository health"
+        }
+      ],
+      "assignees": [],
+      "milestone": null,
+      "created_at": "2026-08-21T09:47:03Z",
+      "updated_at": "2026-11-10T11:18:03Z",
+      "lifecycle": "active",
+      "priority": "normal",
+      "workstream": "quality",
+      "inbound_links": 1,
+      "plan": {
         "offset": 5,
         "effort_units": 4,
         "track": 1
       }
     },
     {
-      "number": 470,
-      "title": "shipwright.json sanctions PATH and cargo-bin resolution for the bundled deslop CLI and declares no bundled block, contradicting [DEPLOY-VSIX-PACKAGE] and [DEPLOY-EXTERNAL-MCP-CONSUMER]",
-      "url": "https://github.com/Nimblesite/Deslop/issues/470",
-      "excerpt": "shipwright.json declares the deslop CLI as PATH-and-cargo-bin-resolvable with **no bundled block**, while the CLI ships in every VSIX. The manifest sanctions exactly the resolution order AGENTS.md and [DEPLOY-EXTERNAL-MCP-CONSUMER] forbid, and the CLI is never version-verified…",
-      "type": "Bug",
+      "number": 456,
+      "title": "No gate enforces the <20-line function rule, and the repo is far past it",
+      "url": "https://github.com/Nimblesite/Deslop/issues/456",
+      "excerpt": "The repo rule says functions must be under 20 lines, but no check enforces it and roughly 577 functions break it.",
+      "type": "Task",
       "labels": [
         {
-          "name": "spec-violation",
-          "color": "D73A4A",
-          "description": "Code logic does not match an approved spec section"
-        },
-        {
-          "name": "lane/delivery",
-          "color": "c6a0f6",
-          "description": "Packaging, signing, releases, deployment, platform contracts"
+          "name": "lane/quality",
+          "color": "a6e3a1",
+          "description": "Tests, specifications, CI, fixtures, repository health"
         }
       ],
       "assignees": [],
       "milestone": null,
-      "created_at": "2026-08-27T11:28:40Z",
-      "updated_at": "2026-11-10T10:41:39Z",
+      "created_at": "2026-08-26T02:13:28Z",
+      "updated_at": "2026-11-30T21:01:25Z",
       "lifecycle": "active",
       "priority": "normal",
-      "workstream": "delivery",
+      "workstream": "quality",
       "inbound_links": 1,
       "plan": {
-        "offset": 5,
+        "offset": 9,
+        "effort_units": 4,
+        "track": 1
+      }
+    },
+    {
+      "number": 622,
+      "title": "Python literal constant tables with docstrings report as nearly identical",
+      "url": "https://github.com/Nimblesite/Deslop/issues/622",
+      "excerpt": "A Python file of constants, each holding different data and followed by a docstring, is reported as the repo's worst duplication.",
+      "type": "Bug",
+      "labels": [
+        {
+          "name": "false-positive",
+          "color": "D93F0B",
+          "description": "A reported cluster is not a real duplicate"
+        },
+        {
+          "name": "lane/accuracy",
+          "color": "ff5449",
+          "description": "False positives, false negatives, and clone-claim correctness"
+        }
+      ],
+      "assignees": [],
+      "milestone": null,
+      "created_at": "2026-11-10T04:20:51Z",
+      "updated_at": "2026-12-15T13:26:08Z",
+      "lifecycle": "active",
+      "priority": "normal",
+      "workstream": "accuracy",
+      "inbound_links": 1,
+      "plan": {
+        "offset": 34,
         "effort_units": 5,
         "track": 1
       }
     },
     {
-      "number": 566,
-      "title": "Informational grouping judges every pair of a shape family the content gate already refused, 1.6 M measurements for an empty listing",
-      "url": "https://github.com/Nimblesite/Deslop/issues/566",
-      "excerpt": "After #565, a file of 400 look-alike functions still spends 4 s of a 9 s scan judging 1.6 million pairs for the \"same shape, different content\" listing, and every one of those judgements is discarded because no group qualifies. The per-pair work is now genuine content measurem…",
+      "number": 623,
+      "title": "One-line calls to a shared helper (match arms, argument lists) rank as Osprey's top identical clones",
+      "url": "https://github.com/Nimblesite/Deslop/issues/623",
+      "excerpt": "Single-line calls to an already-shared helper are Osprey's top-ranked duplicates, ahead of every real copy.",
       "type": "Bug",
       "labels": [
         {
-          "name": "lane/performance",
-          "color": "ffd166",
-          "description": "Incremental analysis, caches, memory, scheduling, throughput"
+          "name": "false-positive",
+          "color": "D93F0B",
+          "description": "A reported cluster is not a real duplicate"
+        },
+        {
+          "name": "lane/accuracy",
+          "color": "ff5449",
+          "description": "False positives, false negatives, and clone-claim correctness"
         }
       ],
       "assignees": [],
       "milestone": null,
-      "created_at": "2026-09-24T23:21:44Z",
-      "updated_at": "2026-11-10T06:32:21Z",
+      "created_at": "2026-11-10T04:26:43Z",
+      "updated_at": "2026-12-15T13:27:09Z",
       "lifecycle": "active",
       "priority": "normal",
-      "workstream": "performance",
+      "workstream": "accuracy",
       "inbound_links": 1,
       "plan": {
-        "offset": 14,
+        "offset": 39,
         "effort_units": 5,
         "track": 0
+      }
+    },
+    {
+      "number": 625,
+      "title": "Different large string literals and data constructor trees report as nearly identical clones",
+      "url": "https://github.com/Nimblesite/Deslop/issues/625",
+      "excerpt": "Two functions that each return a different big string or data value are reported as nearly identical, with their whole size counted as duplicated.",
+      "type": "Bug",
+      "labels": [
+        {
+          "name": "false-positive",
+          "color": "D93F0B",
+          "description": "A reported cluster is not a real duplicate"
+        },
+        {
+          "name": "lane/accuracy",
+          "color": "ff5449",
+          "description": "False positives, false negatives, and clone-claim correctness"
+        }
+      ],
+      "assignees": [],
+      "milestone": null,
+      "created_at": "2026-11-10T04:26:45Z",
+      "updated_at": "2026-11-30T21:32:41Z",
+      "lifecycle": "active",
+      "priority": "normal",
+      "workstream": "accuracy",
+      "inbound_links": 1,
+      "plan": {
+        "offset": 39,
+        "effort_units": 5,
+        "track": 1
       }
     },
     {
@@ -2159,7 +1527,7 @@
       "workstream": "reporting",
       "inbound_links": 0,
       "plan": {
-        "offset": 5,
+        "offset": 0,
         "effort_units": 8,
         "track": 1
       }
@@ -2186,7 +1554,7 @@
       "workstream": "reporting",
       "inbound_links": 0,
       "plan": {
-        "offset": 10,
+        "offset": 5,
         "effort_units": 4,
         "track": 0
       }
@@ -2213,9 +1581,9 @@
       "workstream": "integrations",
       "inbound_links": 0,
       "plan": {
-        "offset": 24,
+        "offset": 4,
         "effort_units": 8,
-        "track": 0
+        "track": 1
       }
     },
     {
@@ -2240,9 +1608,9 @@
       "workstream": "integrations",
       "inbound_links": 0,
       "plan": {
-        "offset": 24,
+        "offset": 5,
         "effort_units": 4,
-        "track": 1
+        "track": 0
       }
     },
     {
@@ -2267,7 +1635,7 @@
       "workstream": "reporting",
       "inbound_links": 0,
       "plan": {
-        "offset": 13,
+        "offset": 8,
         "effort_units": 4,
         "track": 1
       }
@@ -2294,7 +1662,7 @@
       "workstream": "delivery",
       "inbound_links": 0,
       "plan": {
-        "offset": 9,
+        "offset": 0,
         "effort_units": 4,
         "track": 0
       }
@@ -2321,7 +1689,7 @@
       "workstream": "delivery",
       "inbound_links": 0,
       "plan": {
-        "offset": 10,
+        "offset": 0,
         "effort_units": 4,
         "track": 1
       }
@@ -2348,40 +1716,8 @@
       "workstream": "delivery",
       "inbound_links": 2,
       "plan": {
-        "offset": 14,
+        "offset": 4,
         "effort_units": 4,
-        "track": 0
-      }
-    },
-    {
-      "number": 250,
-      "title": "JetBrains Gradle Java target does not match 2024.3 platform spec",
-      "url": "https://github.com/Nimblesite/Deslop/issues/250",
-      "excerpt": "Spec violation docs/specs/jetbrains.md says the JetBrains plugin runs on the IntelliJ Platform **2024.3 platform line (build 243) and newer** and identifies that as the build baseline in [JETBRAINS-TARGET] / [JETBRAINS-LSP]. Code observed Both JetBrains Gradle modules compile…",
-      "type": "Bug",
-      "labels": [
-        {
-          "name": "spec-violation",
-          "color": "D73A4A",
-          "description": "Code logic does not match an approved spec section"
-        },
-        {
-          "name": "lane/quality",
-          "color": "a6e3a1",
-          "description": "Tests, specifications, CI, fixtures, repository health"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-06-28T22:33:55Z",
-      "updated_at": "2026-11-10T10:50:29Z",
-      "lifecycle": "active",
-      "priority": "normal",
-      "workstream": "quality",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 15,
-        "effort_units": 5,
         "track": 0
       }
     },
@@ -2401,99 +1737,13 @@
       "assignees": [],
       "milestone": null,
       "created_at": "2026-07-15T01:58:26Z",
-      "updated_at": "2026-11-10T11:01:39Z",
+      "updated_at": "2026-11-10T12:33:12Z",
       "lifecycle": "active",
       "priority": "normal",
       "workstream": "performance",
       "inbound_links": 0,
       "plan": {
         "offset": 14,
-        "effort_units": 4,
-        "track": 1
-      }
-    },
-    {
-      "number": 349,
-      "title": "CLI worst-offenders summary shows volatile rank #N as the only cluster handle (no stable slug)",
-      "url": "https://github.com/Nimblesite/Deslop/issues/349",
-      "excerpt": "Summary The CLI worst-offenders summary is the last surface that still hands the user a **volatile rank as the only cluster handle**. The VSIX and MCP were fixed under #149 — the tree row label leads with the 7-hex slug (clusterSlug() in clients/vscode/src/types/report.ts:53),…",
-      "type": "Bug",
-      "labels": [
-        {
-          "name": "lane/integrations",
-          "color": "8bd3c7",
-          "description": "CLI, MCP, actions, and agent-facing workflows"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-08-11T21:25:08Z",
-      "updated_at": "2026-11-10T07:12:09Z",
-      "lifecycle": "active",
-      "priority": "normal",
-      "workstream": "integrations",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 28,
-        "effort_units": 5,
-        "track": 1
-      }
-    },
-    {
-      "number": 350,
-      "title": "Consolidation context-menu action is offered when preconditions already guarantee refusal",
-      "url": "https://github.com/Nimblesite/Deslop/issues/350",
-      "excerpt": "The right-click menu offers \"Consolidate identical duplicates into one canonical definition\" even when Deslop already knows the operation cannot be done. Clicking it just shows a warning — \"the canonical definition is private, the other modules couldn't see it\". An impossible…",
-      "type": "Bug",
-      "labels": [
-        {
-          "name": "lane/reporting",
-          "color": "89b4fa",
-          "description": "Human-readable reports, metrics, summaries, documentation"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-08-11T22:41:52Z",
-      "updated_at": "2026-11-10T07:07:52Z",
-      "lifecycle": "active",
-      "priority": "normal",
-      "workstream": "reporting",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 14,
-        "effort_units": 5,
-        "track": 0
-      }
-    },
-    {
-      "number": 360,
-      "title": "AI autofix plan targets nonexistent MCP modules and prescribes source-text substitution",
-      "url": "https://github.com/Nimblesite/Deslop/issues/360",
-      "excerpt": "Summary docs/plans/autofix-extract-ai-plan.md is stale against the current repository and prescribes an unsafe implementation strategy. This defect already exists on main; it is not a fused regression and should therefore be tracked here rather than block the branch review.",
-      "type": "Task",
-      "labels": [
-        {
-          "name": "spec-violation",
-          "color": "D73A4A",
-          "description": "Code logic does not match an approved spec section"
-        },
-        {
-          "name": "lane/integrations",
-          "color": "8bd3c7",
-          "description": "CLI, MCP, actions, and agent-facing workflows"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-08-12T21:44:12Z",
-      "updated_at": "2026-11-10T11:30:27Z",
-      "lifecycle": "active",
-      "priority": "normal",
-      "workstream": "integrations",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 32,
         "effort_units": 4,
         "track": 0
       }
@@ -2520,43 +1770,16 @@
       "workstream": "detection",
       "inbound_links": 0,
       "plan": {
-        "offset": 9,
+        "offset": 8,
         "effort_units": 4,
-        "track": 1
+        "track": 0
       }
     },
     {
-      "number": 395,
-      "title": "RA-08: fused-score-followups plan marks the same work both open and fixed",
-      "url": "https://github.com/Nimblesite/Deslop/issues/395",
-      "excerpt": "Split out of the worktree-fused-score-followups regression audit (RA-08, P3). docs/plans/fused-score-followups.md carries a status ledger that contradicts its own later sections: the ledger marks #345 partial, all six VSIX tests open and #339 pinned red, while later sections r…",
-      "type": "Task",
-      "labels": [
-        {
-          "name": "lane/detection",
-          "color": "ff8a65",
-          "description": "Parsing, matching, scoring, embeddings, and cluster formation"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-08-17T11:51:01Z",
-      "updated_at": "2026-11-09T10:55:47Z",
-      "lifecycle": "active",
-      "priority": "normal",
-      "workstream": "detection",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 13,
-        "effort_units": 4,
-        "track": 1
-      }
-    },
-    {
-      "number": 511,
-      "title": "Collect-then-assert_eq test idiom is ranked a worst-band duplicate across nine unrelated tests",
-      "url": "https://github.com/Nimblesite/Deslop/issues/511",
-      "excerpt": "Deslop reports the ordinary \"collect a list, then assert it equals the expected list\" test pattern as one of the worst duplicates in its own repository. Nine unrelated tests are grouped as copies of each other because they all build a list and compare it, even though each one…",
+      "number": 493,
+      "title": "Whole-file views weld onto function clones through one-sided rescue pairs and widen the published extent",
+      "url": "https://github.com/Nimblesite/Deslop/issues/493",
+      "excerpt": "A copied function is reported as a copy of the whole file, so imports and export lines that differ are counted as duplicated.",
       "type": "Bug",
       "labels": [
         {
@@ -2572,29 +1795,29 @@
       ],
       "assignees": [],
       "milestone": null,
-      "created_at": "2026-09-04T09:51:59Z",
-      "updated_at": "2026-11-10T07:02:27Z",
+      "created_at": "2026-09-02T10:37:04Z",
+      "updated_at": "2026-11-30T21:35:24Z",
       "lifecycle": "active",
       "priority": "normal",
       "workstream": "accuracy",
       "inbound_links": 0,
       "plan": {
-        "offset": 45,
+        "offset": 44,
         "effort_units": 5,
         "track": 0
       }
     },
     {
-      "number": 573,
-      "title": "Pair compare refuses the joined copied run the report renders",
-      "url": "https://github.com/Nimblesite/Deslop/issues/573",
-      "excerpt": "Paste a long copied run's location from a Deslop report into deslop --compare, and Deslop refuses it with \"unknown pair endpoint\", even though the docs promise that every location a report shows is valid input for the compare command.",
+      "number": 499,
+      "title": "Flutter StatelessWidget boilerplate ranks #2 on the Flutter corpus (1,349 occurrences, mass 40,440)",
+      "url": "https://github.com/Nimblesite/Deslop/issues/499",
+      "excerpt": "In the Flutter source code, Deslop's #2 finding is the standard skeleton every Flutter widget must have — 1,349 copies of code that cannot be removed.",
       "type": "Bug",
       "labels": [
         {
-          "name": "spec-violation",
-          "color": "D73A4A",
-          "description": "Code logic does not match an approved spec section"
+          "name": "false-positive",
+          "color": "D93F0B",
+          "description": "A reported cluster is not a real duplicate"
         },
         {
           "name": "lane/accuracy",
@@ -2604,16 +1827,107 @@
       ],
       "assignees": [],
       "milestone": null,
-      "created_at": "2026-09-28T11:41:11Z",
-      "updated_at": "2026-11-10T06:52:20Z",
+      "created_at": "2026-09-03T07:40:51Z",
+      "updated_at": "2026-11-30T22:20:15Z",
       "lifecycle": "active",
       "priority": "normal",
       "workstream": "accuracy",
       "inbound_links": 0,
       "plan": {
-        "offset": 45,
+        "offset": 44,
         "effort_units": 5,
         "track": 1
+      }
+    },
+    {
+      "number": 502,
+      "title": "Specs document a content_gate config table, [tuning] section and --tune flag that do not exist in code",
+      "url": "https://github.com/Nimblesite/Deslop/issues/502",
+      "excerpt": "The specs describe settings and a command-line flag for tuning one of Deslop's thresholds, but none of them exist — the values are hard-coded.",
+      "type": "Bug",
+      "labels": [
+        {
+          "name": "spec-violation",
+          "color": "D73A4A",
+          "description": "Code logic does not match an approved spec section"
+        },
+        {
+          "name": "lane/detection",
+          "color": "ff8a65",
+          "description": "Parsing, matching, scoring, embeddings, and cluster formation"
+        }
+      ],
+      "assignees": [],
+      "milestone": null,
+      "created_at": "2026-09-03T12:08:04Z",
+      "updated_at": "2026-12-15T13:04:00Z",
+      "lifecycle": "active",
+      "priority": "normal",
+      "workstream": "detection",
+      "inbound_links": 0,
+      "plan": {
+        "offset": 8,
+        "effort_units": 5,
+        "track": 1
+      }
+    },
+    {
+      "number": 563,
+      "title": "rescan is redundant with the incremental index, and its summary reports 0 changes for edits that removed clusters",
+      "url": "https://github.com/Nimblesite/Deslop/issues/563",
+      "excerpt": "The MCP rescan tool says nothing changed even after edits removed duplicates, so agents think their refactor did nothing.",
+      "type": "Bug",
+      "labels": [
+        {
+          "name": "lane/integrations",
+          "color": "8bd3c7",
+          "description": "CLI, MCP, actions, and agent-facing workflows"
+        }
+      ],
+      "assignees": [],
+      "milestone": null,
+      "created_at": "2026-09-24T01:15:04Z",
+      "updated_at": "2026-11-30T21:34:27Z",
+      "lifecycle": "active",
+      "priority": "normal",
+      "workstream": "integrations",
+      "inbound_links": 0,
+      "plan": {
+        "offset": 9,
+        "effort_units": 5,
+        "track": 0
+      }
+    },
+    {
+      "number": 579,
+      "title": "C# named tests already delegate to one helper but still publish as nearly-identical logic",
+      "url": "https://github.com/Nimblesite/Deslop/issues/579",
+      "excerpt": "C# tests that each make a single call to a shared helper are still reported as nearly identical, even though the shared logic has already been extracted.",
+      "type": "Bug",
+      "labels": [
+        {
+          "name": "false-positive",
+          "color": "D93F0B",
+          "description": "A reported cluster is not a real duplicate"
+        },
+        {
+          "name": "lane/accuracy",
+          "color": "ff5449",
+          "description": "False positives, false negatives, and clone-claim correctness"
+        }
+      ],
+      "assignees": [],
+      "milestone": null,
+      "created_at": "2026-10-03T22:05:49Z",
+      "updated_at": "2026-11-30T21:40:43Z",
+      "lifecycle": "active",
+      "priority": "normal",
+      "workstream": "accuracy",
+      "inbound_links": 0,
+      "plan": {
+        "offset": 49,
+        "effort_units": 5,
+        "track": 0
       }
     },
     {
@@ -2638,90 +1952,240 @@
       "workstream": "reporting",
       "inbound_links": 0,
       "plan": {
-        "offset": 17,
+        "offset": 9,
         "effort_units": 8,
-        "track": 1
+        "track": 0
       }
     },
     {
-      "number": 619,
-      "title": "Action cache key collides across jobs of one run, making the warm self-test flaky on main",
-      "url": "https://github.com/Nimblesite/Deslop/issues/619",
-      "excerpt": "The GitHub Action's \"warm cache\" self-test fails on main about one run in three because every job in a workflow run shares one cache entry. Whichever job saves first wins, and the warm run then restores a store that is not the one it was seeded with.",
+      "number": 624,
+      "title": "Test registration lists with distinct names and cases report as nearly identical across files",
+      "url": "https://github.com/Nimblesite/Deslop/issues/624",
+      "excerpt": "Lists of test registrations, each naming a different test, are reported as nearly identical across unrelated test files.",
       "type": "Bug",
       "labels": [
         {
-          "name": "lane/delivery",
-          "color": "c6a0f6",
-          "description": "Packaging, signing, releases, deployment, platform contracts"
+          "name": "false-positive",
+          "color": "D93F0B",
+          "description": "A reported cluster is not a real duplicate"
+        },
+        {
+          "name": "lane/accuracy",
+          "color": "ff5449",
+          "description": "False positives, false negatives, and clone-claim correctness"
         }
       ],
       "assignees": [],
       "milestone": null,
-      "created_at": "2026-11-10T02:19:33Z",
-      "updated_at": "2026-11-10T02:27:38Z",
+      "created_at": "2026-11-10T04:26:44Z",
+      "updated_at": "2026-12-15T13:27:10Z",
       "lifecycle": "active",
       "priority": "normal",
-      "workstream": "delivery",
+      "workstream": "accuracy",
+      "inbound_links": 0,
+      "plan": {
+        "offset": 49,
+        "effort_units": 5,
+        "track": 1
+      }
+    },
+    {
+      "number": 632,
+      "title": "Adjacent named arguments of one record constructor, each decoding a different key, report as nearly identical across files",
+      "url": "https://github.com/Nimblesite/Deslop/issues/632",
+      "excerpt": "Two neighbouring fields inside one record constructor, each reading a different key, are reported as nearly identical across files.",
+      "type": "Bug",
+      "labels": [
+        {
+          "name": "false-positive",
+          "color": "D93F0B",
+          "description": "A reported cluster is not a real duplicate"
+        },
+        {
+          "name": "lane/accuracy",
+          "color": "ff5449",
+          "description": "False positives, false negatives, and clone-claim correctness"
+        }
+      ],
+      "assignees": [],
+      "milestone": null,
+      "created_at": "2026-11-10T10:17:45Z",
+      "updated_at": "2026-11-30T21:33:02Z",
+      "lifecycle": "active",
+      "priority": "normal",
+      "workstream": "accuracy",
+      "inbound_links": 0,
+      "plan": {
+        "offset": 54,
+        "effort_units": 5,
+        "track": 0
+      }
+    },
+    {
+      "number": 659,
+      "title": "Text report: clusters headed mass=0 occurrences=1 list two occurrences (0.41.0)",
+      "url": "https://github.com/Nimblesite/Deslop/issues/659",
+      "excerpt": "The text report shows clusters headed \"1 occurrence, weight 0\" that list two occurrences in different files.",
+      "type": "Bug",
+      "labels": [
+        {
+          "name": "lane/reporting",
+          "color": "89b4fa",
+          "description": "Human-readable reports, metrics, summaries, documentation"
+        }
+      ],
+      "assignees": [],
+      "milestone": null,
+      "created_at": "2026-11-24T07:59:03Z",
+      "updated_at": "2026-12-15T13:03:57Z",
+      "lifecycle": "active",
+      "priority": "normal",
+      "workstream": "reporting",
+      "inbound_links": 0,
+      "plan": {
+        "offset": 12,
+        "effort_units": 5,
+        "track": 1
+      }
+    },
+    {
+      "number": 660,
+      "title": "No way to mark a deliberate clone: depth/permutation tests are counted toward the gate",
+      "url": "https://github.com/Nimblesite/Deslop/issues/660",
+      "excerpt": "There is no way to mark a duplicate as deliberate, so tests that must repeat code push a repo over its duplication limit.",
+      "type": "Feature",
+      "labels": [
+        {
+          "name": "lane/reporting",
+          "color": "89b4fa",
+          "description": "Human-readable reports, metrics, summaries, documentation"
+        }
+      ],
+      "assignees": [],
+      "milestone": null,
+      "created_at": "2026-11-24T07:59:05Z",
+      "updated_at": "2026-11-30T21:05:36Z",
+      "lifecycle": "active",
+      "priority": "normal",
+      "workstream": "reporting",
+      "inbound_links": 0,
+      "plan": {
+        "offset": 17,
+        "effort_units": 8,
+        "track": 0
+      }
+    },
+    {
+      "number": 661,
+      "title": "Embedding pass: ~14% of /api/embed calls still rejected with 'input length exceeds the context length' in v0.45.0 (follow-up to #82)",
+      "url": "https://github.com/Nimblesite/Deslop/issues/661",
+      "excerpt": "About 1 in 7 embedding requests still fail because code snippets are too long for the model, and the report never mentions it.",
+      "type": "Bug",
+      "labels": [
+        {
+          "name": "lane/detection",
+          "color": "ff8a65",
+          "description": "Parsing, matching, scoring, embeddings, and cluster formation"
+        }
+      ],
+      "assignees": [],
+      "milestone": null,
+      "created_at": "2026-11-25T07:28:37Z",
+      "updated_at": "2026-11-30T22:03:32Z",
+      "lifecycle": "active",
+      "priority": "normal",
+      "workstream": "detection",
+      "inbound_links": 0,
+      "plan": {
+        "offset": 12,
+        "effort_units": 5,
+        "track": 0
+      }
+    },
+    {
+      "number": 696,
+      "title": "Optimise steady-state deslop-lsp memory footprint across multi-window sessions",
+      "url": "https://github.com/Nimblesite/Deslop/issues/696",
+      "excerpt": "The live editor background server is no longer leaking memory, but it still holds more RAM at rest than it needs — roughly 166–854 MB per open repository window (~2 GB combined across five windows).",
+      "type": "Task",
+      "labels": [
+        {
+          "name": "lane/performance",
+          "color": "ffd166",
+          "description": "Incremental analysis, caches, memory, scheduling, throughput"
+        }
+      ],
+      "assignees": [
+        {
+          "login": "MelbourneDeveloper",
+          "avatar": "https://avatars.githubusercontent.com/u/16697547?v=4"
+        }
+      ],
+      "milestone": null,
+      "created_at": "2026-12-06T04:18:24Z",
+      "updated_at": "2026-12-22T09:41:28Z",
+      "lifecycle": "active",
+      "priority": "normal",
+      "workstream": "performance",
       "inbound_links": 0,
       "plan": {
         "offset": 14,
-        "effort_units": 5,
+        "effort_units": 4,
         "track": 1
       }
     },
     {
-      "number": 628,
-      "title": "MCP advertises resource subscriptions but rejects subscribe and unsubscribe",
-      "url": "https://github.com/Nimblesite/Deslop/issues/628",
-      "excerpt": "The released Deslop MCP server advertises live report subscriptions, then rejects both subscribe and unsubscribe. It still sends report-update messages after rejecting the subscription.",
-      "type": "Bug",
+      "number": 455,
+      "title": "ci.yml is 833 lines — over the 500-line limit",
+      "url": "https://github.com/Nimblesite/Deslop/issues/455",
+      "excerpt": "The main CI workflow file is 833 lines, well over the repo's 500-line limit per file.",
+      "type": "Task",
       "labels": [
         {
-          "name": "lane/integrations",
-          "color": "8bd3c7",
-          "description": "CLI, MCP, actions, and agent-facing workflows"
+          "name": "lane/quality",
+          "color": "a6e3a1",
+          "description": "Tests, specifications, CI, fixtures, repository health"
         }
       ],
       "assignees": [],
       "milestone": null,
-      "created_at": "2026-11-10T06:49:26Z",
-      "updated_at": "2026-11-10T12:15:14Z",
+      "created_at": "2026-08-26T02:08:37Z",
+      "updated_at": "2026-11-30T21:01:18Z",
       "lifecycle": "active",
-      "priority": "normal",
-      "workstream": "integrations",
-      "inbound_links": 0,
+      "priority": "low",
+      "workstream": "quality",
+      "inbound_links": 1,
       "plan": {
-        "offset": 33,
-        "effort_units": 5,
-        "track": 1
-      }
-    },
-    {
-      "number": 629,
-      "title": "MCP resource template discovery returns method not implemented",
-      "url": "https://github.com/Nimblesite/Deslop/issues/629",
-      "excerpt": "The v0.41.0 MCP server returns “method not implemented” when a client asks for resource templates. It should return an empty list so the client can complete discovery.",
-      "type": "Bug",
-      "labels": [
-        {
-          "name": "lane/integrations",
-          "color": "8bd3c7",
-          "description": "CLI, MCP, actions, and agent-facing workflows"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-11-10T06:49:33Z",
-      "updated_at": "2026-11-10T12:15:15Z",
-      "lifecycle": "active",
-      "priority": "normal",
-      "workstream": "integrations",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 36,
-        "effort_units": 5,
+        "offset": 10,
+        "effort_units": 4,
         "track": 0
+      }
+    },
+    {
+      "number": 451,
+      "title": "Feature: Automated/CLI false-positive reporting",
+      "url": "https://github.com/Nimblesite/Deslop/issues/451",
+      "excerpt": "Users want a way to report a false positive straight from the VS Code extension or the CLI, with an option to keep their code private.",
+      "type": "Feature",
+      "labels": [
+        {
+          "name": "lane/integrations",
+          "color": "8bd3c7",
+          "description": "CLI, MCP, actions, and agent-facing workflows"
+        }
+      ],
+      "assignees": [],
+      "milestone": null,
+      "created_at": "2026-08-25T11:17:24Z",
+      "updated_at": "2026-11-30T21:01:10Z",
+      "lifecycle": "active",
+      "priority": "low",
+      "workstream": "integrations",
+      "inbound_links": 0,
+      "plan": {
+        "offset": 12,
+        "effort_units": 8,
+        "track": 1
       }
     },
     {
@@ -2744,78 +2208,84 @@
       "lifecycle": "active",
       "priority": "low",
       "workstream": "quality",
-      "inbound_links": 1,
+      "inbound_links": 0,
       "plan": {
-        "offset": 18,
+        "offset": 13,
         "effort_units": 4,
         "track": 1
       }
     },
     {
-      "number": 439,
-      "title": "type2_recall is blind: the only curated Type-2 recall check passes with the curated duplicate deleted",
-      "url": "https://github.com/Nimblesite/Deslop/issues/439",
-      "excerpt": "The defect [crates/deslop-test-support/src/corpus_confidence.rs:357](https://github.com/Nimblesite/Deslop/blob/main/crates/deslop-test-support/src/corpus_confidence.rs#L357) — check_one_curated_type2 — is the only assertion guarding Type-2 rename recall on real-repository grou…",
+      "number": 489,
+      "title": "embedding_perf: ANN representative collapse loses the byte-verbatim proof on the published cluster",
+      "url": "https://github.com/Nimblesite/Deslop/issues/489",
+      "excerpt": "When embeddings are on, a cluster of eight exact copies loses the proof that the copies are byte-for-byte identical.",
       "type": "Bug",
       "labels": [
         {
-          "name": "false-negative",
-          "color": "B60205",
-          "description": "A real duplicate is not reported"
+          "name": "ignored-test",
+          "color": "FBCA04",
+          "description": "Assertion is intact but #[ignore]d — not running in CI"
         },
         {
-          "name": "lane/accuracy",
-          "color": "ff5449",
-          "description": "False positives, false negatives, and clone-claim correctness"
+          "name": "lane/detection",
+          "color": "ff8a65",
+          "description": "Parsing, matching, scoring, embeddings, and cluster formation"
         }
       ],
       "assignees": [],
       "milestone": null,
-      "created_at": "2026-08-23T07:01:31Z",
-      "updated_at": "2026-11-10T10:44:49Z",
+      "created_at": "2026-09-02T08:56:26Z",
+      "updated_at": "2026-11-30T22:01:57Z",
       "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "accuracy",
-      "inbound_links": 2,
+      "priority": "low",
+      "workstream": "detection",
+      "inbound_links": 0,
       "plan": {
-        "offset": 50,
+        "offset": 13,
+        "effort_units": 5,
+        "track": 1
+      }
+    },
+    {
+      "number": 491,
+      "title": "embedding_route_invariance: embeddings on welds the byte-identical ledger_d/ledger_e whole-file pair into the ts-mixed-band near-miss family",
+      "url": "https://github.com/Nimblesite/Deslop/issues/491",
+      "excerpt": "Turning embeddings on makes Deslop merge an exact two-file copy into a bigger, looser group, so the exact copy is no longer reported on its own.",
+      "type": "Bug",
+      "labels": [
+        {
+          "name": "ignored-test",
+          "color": "FBCA04",
+          "description": "Assertion is intact but #[ignore]d — not running in CI"
+        },
+        {
+          "name": "lane/detection",
+          "color": "ff8a65",
+          "description": "Parsing, matching, scoring, embeddings, and cluster formation"
+        }
+      ],
+      "assignees": [],
+      "milestone": null,
+      "created_at": "2026-09-02T09:57:19Z",
+      "updated_at": "2026-11-30T22:17:26Z",
+      "lifecycle": "active",
+      "priority": "low",
+      "workstream": "detection",
+      "inbound_links": 0,
+      "plan": {
+        "offset": 17,
         "effort_units": 5,
         "track": 0
       }
     },
     {
-      "number": 455,
-      "title": "ci.yml is 833 lines — over the 500-line limit",
-      "url": "https://github.com/Nimblesite/Deslop/issues/455",
-      "excerpt": ".github/workflows/ci.yml is 833 lines, against the repo's hard limit of 500 (AGENTS.md, *Universal rules*). It grew past the limit before the current branch and has kept growing: the coverage-completeness guard added on fixes is 20 more lines. Every addition has been individua…",
-      "type": "Unclassified",
-      "labels": [],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-08-26T02:08:37Z",
-      "updated_at": "2026-08-26T02:08:37Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "unassigned",
-      "inbound_links": 2,
-      "plan": {
-        "offset": 0,
-        "effort_units": 4,
-        "track": 0
-      }
-    },
-    {
-      "number": 463,
-      "title": "Spec contradicts spec: [DEPLOY-EXTERNAL-MCP-CONSUMER] says brew/scoop are the only PATH channels, [DEPLOY-DOCS-INSTALLER-FAILCLOSED] mandates a curl installer that adds two more",
-      "url": "https://github.com/Nimblesite/Deslop/issues/463",
-      "excerpt": "docs/specs/deployment.md contradicts itself about how many PATH install channels Deslop supports. Two sections of the same file cannot both be true, and the disagreement has already produced a real five-minor-version binary skew on a developer machine. The contradiction",
-      "type": "Unclassified",
+      "number": 576,
+      "title": "Publish the official `deslop` CLI binary on PyPI",
+      "url": "https://github.com/Nimblesite/Deslop/issues/576",
+      "excerpt": "Publish the Deslop CLI on PyPI as deslop-cli so Python users can install it with uv tool install or pipx.",
+      "type": "Feature",
       "labels": [
-        {
-          "name": "spec-violation",
-          "color": "D73A4A",
-          "description": "Code logic does not match an approved spec section"
-        },
         {
           "name": "lane/delivery",
           "color": "c6a0f6",
@@ -2824,228 +2294,16 @@
       ],
       "assignees": [],
       "milestone": null,
-      "created_at": "2026-08-27T11:26:22Z",
-      "updated_at": "2026-11-10T10:53:40Z",
+      "created_at": "2026-09-29T23:18:09Z",
+      "updated_at": "2026-11-30T21:03:10Z",
       "lifecycle": "active",
-      "priority": "unset",
+      "priority": "low",
       "workstream": "delivery",
-      "inbound_links": 2,
-      "plan": {
-        "offset": 18,
-        "effort_units": 4,
-        "track": 0
-      }
-    },
-    {
-      "number": 584,
-      "title": "VSIX upgrade leaves the agent's deslop-mcp pinned to the old build, so every agent call fails against the new deslop-lsp",
-      "url": "https://github.com/Nimblesite/Deslop/issues/584",
-      "excerpt": "After the VSIX upgrades from one build to another, the agent's Deslop tools stop working. The agent's tool registration still points at the old extension folder, so the old deslop-mcp talks to the new deslop-lsp and refuses every reply. The error says \"reinstall the Deslop VSI…",
-      "type": "Unclassified",
-      "labels": [
-        {
-          "name": "lane/integrations",
-          "color": "8bd3c7",
-          "description": "CLI, MCP, actions, and agent-facing workflows"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-10-06T03:27:35Z",
-      "updated_at": "2026-11-10T06:52:23Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "integrations",
-      "inbound_links": 2,
-      "plan": {
-        "offset": 38,
-        "effort_units": 4,
-        "track": 1
-      }
-    },
-    {
-      "number": 456,
-      "title": "No gate enforces the <20-line function rule, and the repo is far past it",
-      "url": "https://github.com/Nimblesite/Deslop/issues/456",
-      "excerpt": "AGENTS.md sets a hard limit of **functions under 20 lines**, and nothing enforces it. make lint checks formatting, clippy, and the contract tests; none of them measure function length. A static AST sweep by the branch reviewer puts the current violation count at roughly **577…",
-      "type": "Unclassified",
-      "labels": [],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-08-26T02:13:28Z",
-      "updated_at": "2026-08-26T02:13:28Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "unassigned",
-      "inbound_links": 1,
-      "plan": {
-        "offset": 0,
-        "effort_units": 4,
-        "track": 1
-      }
-    },
-    {
-      "number": 465,
-      "title": "Docs tell users a bare `deslop-mcp` is \"the right value for a checked-in .mcp.json or shared team config\" — VSIX installs have nothing on PATH by design (en + zh)",
-      "url": "https://github.com/Nimblesite/Deslop/issues/465",
-      "excerpt": "Two published docs pages tell readers that a bare deslop-mcp is the correct value for a **checked-in, shared** MCP config. It is not, and the same page contradicts itself three lines later. The violation site/src/docs/ai-integration.md:105: The same \"command\": \"deslop-mcp\" for…",
-      "type": "Unclassified",
-      "labels": [
-        {
-          "name": "spec-violation",
-          "color": "D73A4A",
-          "description": "Code logic does not match an approved spec section"
-        },
-        {
-          "name": "lane/reporting",
-          "color": "89b4fa",
-          "description": "Human-readable reports, metrics, summaries, documentation"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-08-27T11:26:55Z",
-      "updated_at": "2026-11-10T10:24:43Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "reporting",
-      "inbound_links": 1,
-      "plan": {
-        "offset": 19,
-        "effort_units": 4,
-        "track": 0
-      }
-    },
-    {
-      "number": 467,
-      "title": "False negative: literal-variation filter hides the python-issue-71 REST endpoint clone — 24 of 30 lines report as 0.0% duplicated",
-      "url": "https://github.com/Nimblesite/Deslop/issues/467",
-      "excerpt": "Summary [CLONE-NOISE-LITERAL-VARIATION-CALLS] suppresses the python-issue-71-rest-endpoint-shape family. I believe that is a **false negative**: the repeated unit is a five-line HTTP invocation plus a status assertion, repeated four times, with **no helper extracted anywhere i…",
-      "type": "Unclassified",
-      "labels": [
-        {
-          "name": "false-negative",
-          "color": "B60205",
-          "description": "A real duplicate is not reported"
-        },
-        {
-          "name": "lane/accuracy",
-          "color": "ff5449",
-          "description": "False positives, false negatives, and clone-claim correctness"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-08-27T11:27:33Z",
-      "updated_at": "2026-11-10T12:02:16Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "accuracy",
-      "inbound_links": 1,
-      "plan": {
-        "offset": 50,
-        "effort_units": 4,
-        "track": 1
-      }
-    },
-    {
-      "number": 469,
-      "title": "Documented VSIX MCP path resolves to nothing for `--install-extension <file>.vsix`; the docs contract test enforces the wrong premise",
-      "url": "https://github.com/Nimblesite/Deslop/issues/469",
-      "excerpt": "Summary #315 fixed the documented MCP path for **Marketplace** installs and, in doing so, broke it for **VSIX-file** installs — then locked the half-truth in with a green contract test. The extension directory carries the -<platform> suffix **only when VS Code knows the VSIX's…",
-      "type": "Unclassified",
-      "labels": [
-        {
-          "name": "spec-violation",
-          "color": "D73A4A",
-          "description": "Code logic does not match an approved spec section"
-        },
-        {
-          "name": "lane/delivery",
-          "color": "c6a0f6",
-          "description": "Packaging, signing, releases, deployment, platform contracts"
-        },
-        {
-          "name": "critical",
-          "color": "d93f0b",
-          "description": "Must fix soon; a release could still ship"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-08-27T11:28:39Z",
-      "updated_at": "2026-11-10T06:52:27Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "delivery",
-      "inbound_links": 1,
-      "plan": {
-        "offset": 19,
-        "effort_units": 4,
-        "track": 1
-      }
-    },
-    {
-      "number": 622,
-      "title": "Python literal constant tables with docstrings report as nearly identical",
-      "url": "https://github.com/Nimblesite/Deslop/issues/622",
-      "excerpt": "False positive Module-level constants that hold different literal data, each followed by a docstring, report as nearly identical. The top four clusters in the osprey repo had mass 7180 and 3×5075. They are all from src/osprey/packages/gguf/tests/expected.py lines 42–508, which…",
-      "type": "Unclassified",
-      "labels": [],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-11-10T04:20:51Z",
-      "updated_at": "2026-11-10T06:59:36Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "unassigned",
-      "inbound_links": 1,
+      "inbound_links": 0,
       "plan": {
         "offset": 4,
-        "effort_units": 4,
-        "track": 0
-      }
-    },
-    {
-      "number": 623,
-      "title": "One-line calls to a shared helper (match arms, argument lists) rank as Osprey's top identical clones",
-      "url": "https://github.com/Nimblesite/Deslop/issues/623",
-      "excerpt": "False positive A single line that calls an already-shared helper is reported as an \"Identical\" or \"Nearly identical\" clone. The repetition is the call site, and there is nothing left to extract. In the osprey repo (Deslop 0.41.0) these are the #1 and #2 Osprey clusters, and th…",
-      "type": "Unclassified",
-      "labels": [],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-11-10T04:26:43Z",
-      "updated_at": "2026-11-10T12:19:42Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "unassigned",
-      "inbound_links": 1,
-      "plan": {
-        "offset": 4,
-        "effort_units": 4,
+        "effort_units": 8,
         "track": 1
-      }
-    },
-    {
-      "number": 625,
-      "title": "Different large string literals and data constructor trees report as nearly identical clones",
-      "url": "https://github.com/Nimblesite/Deslop/issues/625",
-      "excerpt": "False positive Two functions that each return a different large string literal, or construct a different large data value, are reported as nearly identical with mass equal to their whole size: dc5cc3f9b6f38123 (mass 1783): src/osprey/workbench/tests/imported.ospml:372 vs :378.…",
-      "type": "Unclassified",
-      "labels": [],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-11-10T04:26:45Z",
-      "updated_at": "2026-11-10T06:59:41Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "unassigned",
-      "inbound_links": 1,
-      "plan": {
-        "offset": 8,
-        "effort_units": 4,
-        "track": 0
       }
     },
     {
@@ -3070,36 +2328,9 @@
       "workstream": "quality",
       "inbound_links": 0,
       "plan": {
-        "offset": 20,
+        "offset": 14,
         "effort_units": 4,
         "track": 0
-      }
-    },
-    {
-      "number": 441,
-      "title": "ensure_rfc8089_uri rejects all percent-encoding, so make ci is red in any checkout path containing a space",
-      "url": "https://github.com/Nimblesite/Deslop/issues/441",
-      "excerpt": "ensure_rfc8089_uri rejects every percent-encoding, so make ci is red in any checkout whose path contains a space. Symptom Cause crates/deslop-core/tests/refactor_merge.rs:241 The check is broader than the contract it enforces. It names exactly three defects — %3A, %5C, %3F — b…",
-      "type": "Bug",
-      "labels": [
-        {
-          "name": "lane/quality",
-          "color": "a6e3a1",
-          "description": "Tests, specifications, CI, fixtures, repository health"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-08-24T09:19:51Z",
-      "updated_at": "2026-11-10T12:16:33Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "quality",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 22,
-        "effort_units": 5,
-        "track": 1
       }
     },
     {
@@ -3128,7 +2359,7 @@
       "assignees": [],
       "milestone": null,
       "created_at": "2026-08-24T10:56:17Z",
-      "updated_at": "2026-11-10T12:20:23Z",
+      "updated_at": "2026-11-30T21:36:16Z",
       "lifecycle": "active",
       "priority": "unset",
       "workstream": "accuracy",
@@ -3136,69 +2367,6 @@
       "plan": {
         "offset": 54,
         "effort_units": 5,
-        "track": 1
-      }
-    },
-    {
-      "number": 451,
-      "title": "Feature: Automated/CLI false-positive reporting",
-      "url": "https://github.com/Nimblesite/Deslop/issues/451",
-      "excerpt": "Hey! As discussed on X, it would be useful for users to help drive false-positives and other improvements by being able to submit them from either the extension or a CLI to flag false positives or other issues. Given tools are often used in both private/company codebases as we…",
-      "type": "Unclassified",
-      "labels": [],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-08-25T11:17:24Z",
-      "updated_at": "2026-11-10T11:02:21Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "unassigned",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 8,
-        "effort_units": 4,
-        "track": 1
-      }
-    },
-    {
-      "number": 457,
-      "title": "deslop-mcp's orphan-exit test is twinned across two files, and cli.rs is 2902 lines",
-      "url": "https://github.com/Nimblesite/Deslop/issues/457",
-      "excerpt": "Two things in crates/deslop-mcp/tests/ that one refactor fixes. The orphan-exit test exists twice.** cli.rs::exits_when_launching_parent_disappears_with_stdio_open and orphan_exit.rs::exits_when_launching_parent_disappears_with_stdio_open_issue_102 drive the same scenario: spa…",
-      "type": "Unclassified",
-      "labels": [],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-08-26T02:20:51Z",
-      "updated_at": "2026-11-10T11:00:13Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "unassigned",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 12,
-        "effort_units": 4,
-        "track": 0
-      }
-    },
-    {
-      "number": 461,
-      "title": "[CLONE-NOISE-*] spec/code/test join key is broken in 7 places — the two IDs decided for #434 are pinned by no test at all",
-      "url": "https://github.com/Nimblesite/Deslop/issues/461",
-      "excerpt": "Spec/code/test agreement sweep over the whole [CLONE-NOISE-*] family, run against docs/specs/noise.md snapshot md5 71c387d071f360d6ecfa427eb845bd8d taken **2026-08-27 11:19:50 UTC** on branch accuracy-ordered-overlap-bound. Line numbers below are from that snapshot — noise.md…",
-      "type": "Unclassified",
-      "labels": [],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-08-27T11:24:11Z",
-      "updated_at": "2026-11-09T13:58:15Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "unassigned",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 12,
-        "effort_units": 4,
         "track": 1
       }
     },
@@ -3229,60 +2397,7 @@
       "workstream": "accuracy",
       "inbound_links": 0,
       "plan": {
-        "offset": 55,
-        "effort_units": 4,
-        "track": 0
-      }
-    },
-    {
-      "number": 477,
-      "title": "duplication_percent understates: analysed_loc counts comments and blanks the numerator can never reach — 100% reads as 57% when comments move above the def",
-      "url": "https://github.com/Nimblesite/Deslop/issues/477",
-      "excerpt": "Summary analysed_loc counts raw physical lines, comments and blanks included. duplicated_loc counts only lines a clone's AST range spans. Comment and blank lines above a declaration can therefore only ever appear in the **denominator**, never the numerator — so duplication_per…",
-      "type": "Unclassified",
-      "labels": [
-        {
-          "name": "lane/accuracy",
-          "color": "ff5449",
-          "description": "False positives, false negatives, and clone-claim correctness"
-        },
-        {
-          "name": "lane/reporting",
-          "color": "89b4fa",
-          "description": "Human-readable reports, metrics, summaries, documentation"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-08-27T11:30:28Z",
-      "updated_at": "2026-11-10T12:04:32Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "accuracy",
-      "inbound_links": 0,
-      "plan": {
         "offset": 59,
-        "effort_units": 4,
-        "track": 0
-      }
-    },
-    {
-      "number": 487,
-      "title": "f844ccf's pre-closure content gate starves the [CLONE-NOISE-VERBATIM-SUBGROUP] arbitration: noise families cannot assemble, their cores publish as false positives",
-      "url": "https://github.com/Nimblesite/Deslop/issues/487",
-      "excerpt": "The conflict [FUSED-CONTENT-GATE] (added by f844ccf) rejects cross-file token-saturated pairs whose content support is below 0.70 **before transitive closure**. [CLONE-NOISE-VERBATIM-SUBGROUP] (noise.md) is designed to receive exactly those pairs **after closure**: a literal-v…",
-      "type": "Unclassified",
-      "labels": [],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-09-01T13:06:38Z",
-      "updated_at": "2026-11-10T07:10:38Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "unassigned",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 16,
         "effort_units": 4,
         "track": 0
       }
@@ -3320,111 +2435,6 @@
       }
     },
     {
-      "number": 489,
-      "title": "embedding_perf: ANN representative collapse loses the byte-verbatim proof on the published cluster",
-      "url": "https://github.com/Nimblesite/Deslop/issues/489",
-      "excerpt": "Failing test crates/deslop/tests/embedding_perf.rs::duplicate_subtree_embeddings_are_collapsed_before_ann The ANN collapse finds all eight byte-identical copies, but has_verbatim_pair on the published cluster is false: the cluster that survives the collapse is not the byte-ide…",
-      "type": "Unclassified",
-      "labels": [],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-09-02T08:56:26Z",
-      "updated_at": "2026-11-10T10:39:43Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "unassigned",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 16,
-        "effort_units": 4,
-        "track": 1
-      }
-    },
-    {
-      "number": 491,
-      "title": "embedding_route_invariance: embeddings on welds the byte-identical ledger_d/ledger_e whole-file pair into the ts-mixed-band near-miss family",
-      "url": "https://github.com/Nimblesite/Deslop/issues/491",
-      "excerpt": "Symptom embedding_route_invariance::embeddings_on_reports_every_file_set_embeddings_off_reported fails on ts-mixed-band (--min-nodes 12). With embeddings off the report publishes three views: the whole-file near-miss family [ledger_a, ledger_c, ledger_d, ledger_e], the byte-id…",
-      "type": "Unclassified",
-      "labels": [],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-09-02T09:57:19Z",
-      "updated_at": "2026-11-10T10:39:12Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "unassigned",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 20,
-        "effort_units": 4,
-        "track": 0
-      }
-    },
-    {
-      "number": 493,
-      "title": "Whole-file views weld onto function clones through one-sided rescue pairs and widen the published extent",
-      "url": "https://github.com/Nimblesite/Deslop/issues/493",
-      "excerpt": "Symptom crates/deslop/tests/fixtures/js-mjs-cjs-family (--min-nodes 8): 0.32.0 published the three reconcileInventory copies at function extent (lines 3–17 in each file). The current tip publishes whole files (1–17, 1–17, 1–19), so the differing import specifiers and the modul…",
-      "type": "Unclassified",
-      "labels": [],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-09-02T10:37:04Z",
-      "updated_at": "2026-11-09T12:51:52Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "unassigned",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 20,
-        "effort_units": 4,
-        "track": 1
-      }
-    },
-    {
-      "number": 499,
-      "title": "Flutter StatelessWidget boilerplate ranks #2 on the Flutter corpus (1,349 occurrences, mass 40,440)",
-      "url": "https://github.com/Nimblesite/Deslop/issues/499",
-      "excerpt": "What On .corpus/flutter-3.38.9, the rank-2 cluster is Flutter's mandated StatelessWidget skeleton: 1,349 visible occurrences of a 30-node shape, mass 40,440. First occurrence dev/a11y_assessments/lib/common/dynamic_title.dart:7-17: Flutter requires every StatelessWidget to dec…",
-      "type": "Unclassified",
-      "labels": [],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-09-03T07:40:51Z",
-      "updated_at": "2026-11-10T10:46:15Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "unassigned",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 24,
-        "effort_units": 4,
-        "track": 0
-      }
-    },
-    {
-      "number": 502,
-      "title": "Specs document a content_gate config table, [tuning] section and --tune flag that do not exist in code",
-      "url": "https://github.com/Nimblesite/Deslop/issues/502",
-      "excerpt": "docs/specs/exclusion.md and docs/specs/fused.md describe a content_gate configuration table, a [tuning] config section and a --tune <table>.<key>=<value> CLI flag. None of them exist in the code. Searched the whole tree (crates/, not just deslop-core): content_gate — zero occu…",
-      "type": "Unclassified",
-      "labels": [],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-09-03T12:08:04Z",
-      "updated_at": "2026-11-10T10:37:56Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "unassigned",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 24,
-        "effort_units": 4,
-        "track": 1
-      }
-    },
-    {
       "number": 505,
       "title": "Cross-file occurrence extents disagree: one file's widest sibling window wins alone, padding a cluster with a package prologue and an unmatched type declaration",
       "url": "https://github.com/Nimblesite/Deslop/issues/505",
@@ -3450,7 +2460,7 @@
       "assignees": [],
       "milestone": null,
       "created_at": "2026-09-03T21:39:38Z",
-      "updated_at": "2026-11-10T06:44:51Z",
+      "updated_at": "2026-11-10T12:33:56Z",
       "lifecycle": "active",
       "priority": "unset",
       "workstream": "accuracy",
@@ -3458,80 +2468,6 @@
       "plan": {
         "offset": 63,
         "effort_units": 4,
-        "track": 0
-      }
-    },
-    {
-      "number": 519,
-      "title": "Python test-dict-literal filter hides a duplicated test whose asserts compare against computed calls",
-      "url": "https://github.com/Nimblesite/Deslop/issues/519",
-      "excerpt": "Defect cluster_filters::python::is_test_dict_literal_cluster convicts a cluster whenever every member sits inside a test_* function, the reported range encloses exactly one dictionary literal, and the members' top-level key sets differ. It never looks at what else the range ho…",
-      "type": "Unclassified",
-      "labels": [],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-09-06T12:35:29Z",
-      "updated_at": "2026-11-10T06:51:36Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "unassigned",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 28,
-        "effort_units": 4,
-        "track": 0
-      }
-    },
-    {
-      "number": 535,
-      "title": "[CLONE-NOISE-CONSTANT-TABLE] Per-language const tables in lang/*.rs are reported as the repo's worst duplication",
-      "url": "https://github.com/Nimblesite/Deslop/issues/535",
-      "excerpt": "Defect Deslop reports its own crates/deslop-core/src/lang/ modules as a top-worst-band duplication family. These are false positives: the clusters are per-language **constant tables**, and there is nothing to extract. | cluster id | rank | kind | occurrences | |---|---|---|---|",
-      "type": "Unclassified",
-      "labels": [],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-09-09T21:58:48Z",
-      "updated_at": "2026-11-10T07:02:31Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "unassigned",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 28,
-        "effort_units": 4,
-        "track": 1
-      }
-    },
-    {
-      "number": 540,
-      "title": "data_table_rank reads two fields the report never emits: every cluster reports 0 occurrences and the demotion exemption is dead",
-      "url": "https://github.com/Nimblesite/Deslop/issues/540",
-      "excerpt": "One of the accuracy checks reports a wrong number and cannot tell whether the problem it complains about has been fixed. It says a finding has 0 copies when that finding has 34, and it looks for a label the report never puts on anything — so it would keep failing even after so…",
-      "type": "Bug",
-      "labels": [
-        {
-          "name": "spec-violation",
-          "color": "D73A4A",
-          "description": "Code logic does not match an approved spec section"
-        },
-        {
-          "name": "lane/quality",
-          "color": "a6e3a1",
-          "description": "Tests, specifications, CI, fixtures, repository health"
-        }
-      ],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-09-10T05:11:15Z",
-      "updated_at": "2026-11-10T01:54:12Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "quality",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 24,
-        "effort_units": 5,
         "track": 0
       }
     },
@@ -3568,312 +2504,166 @@
       }
     },
     {
-      "number": 563,
-      "title": "rescan is redundant with the incremental index, and its summary reports 0 changes for edits that removed clusters",
-      "url": "https://github.com/Nimblesite/Deslop/issues/563",
-      "excerpt": "Summary With the incremental index working, rescan is redundant — and its summary delta is misleading, because by the time it runs the index has already absorbed the edits, so it reports **zero** change for edits that removed clusters. Evidence (one session, real edits)",
+      "number": 584,
+      "title": "VSIX upgrade leaves the agent's deslop-mcp pinned to the old build, so every agent call fails against the new deslop-lsp",
+      "url": "https://github.com/Nimblesite/Deslop/issues/584",
+      "excerpt": "After the VSIX upgrades from one build to another, the agent's Deslop tools stop working. The agent's tool registration still points at the old extension folder, so the old deslop-mcp talks to the new deslop-lsp and refuses every reply. The error says \"reinstall the Deslop VSI…",
       "type": "Unclassified",
-      "labels": [],
+      "labels": [
+        {
+          "name": "lane/integrations",
+          "color": "8bd3c7",
+          "description": "CLI, MCP, actions, and agent-facing workflows"
+        }
+      ],
       "assignees": [],
       "milestone": null,
-      "created_at": "2026-09-24T01:15:04Z",
-      "updated_at": "2026-11-10T06:52:18Z",
+      "created_at": "2026-10-06T03:27:35Z",
+      "updated_at": "2026-12-15T13:18:46Z",
       "lifecycle": "active",
       "priority": "unset",
-      "workstream": "unassigned",
+      "workstream": "integrations",
       "inbound_links": 0,
       "plan": {
-        "offset": 32,
+        "offset": 14,
         "effort_units": 4,
         "track": 0
       }
     },
     {
-      "number": 571,
-      "title": "flutter corpus scan aborts: 618M structural pair-evidence records, 24 GiB allocation fails (regression from 7.9 GB)",
-      "url": "https://github.com/Nimblesite/Deslop/issues/571",
-      "excerpt": "What happens corpus_flutter_dart aborts before writing a report. The scan of flutter/flutter at the pinned commit 67323de285b0 dies with: Exit code 0xC0000409 (Windows fail-fast abort). The failing request is a single 24 GiB allocation. Measured (Windows 11, 32 GB RAM, 24 logi…",
+      "number": 709,
+      "title": "Record field-by-field equality chains (a.x == b.x && a.y == b.y …) report as nearly_identical clones with token_jaccard 1.0 across different record types (deslop 0.52.3)",
+      "url": "https://github.com/Nimblesite/Deslop/issues/709",
+      "excerpt": "False positive — deslop 0.52.3, CLI:** record field-by-field equality chains (a.x == b.x && a.y == b.y && …) are reported as nearly_identical clones with token_jaccard = 1.0, even when the two chains compare **different fields of different record types** and share no logic.",
       "type": "Unclassified",
       "labels": [
         {
-          "name": "lane/performance",
-          "color": "ffd166",
-          "description": "Incremental analysis, caches, memory, scheduling, throughput"
+          "name": "false-positive",
+          "color": "D93F0B",
+          "description": "A reported cluster is not a real duplicate"
         },
         {
-          "name": "critical",
-          "color": "d93f0b",
-          "description": "Must fix soon; a release could still ship"
+          "name": "lane/accuracy",
+          "color": "ff5449",
+          "description": "False positives, false negatives, and clone-claim correctness"
         }
       ],
       "assignees": [],
       "milestone": null,
-      "created_at": "2026-09-27T03:18:19Z",
-      "updated_at": "2026-11-10T11:15:24Z",
+      "created_at": "2026-12-10T10:57:05Z",
+      "updated_at": "2026-12-15T10:37:22Z",
       "lifecycle": "active",
       "priority": "unset",
-      "workstream": "performance",
+      "workstream": "accuracy",
       "inbound_links": 0,
       "plan": {
-        "offset": 18,
-        "effort_units": 4,
-        "track": 1
-      }
-    },
-    {
-      "number": 575,
-      "title": "Add `.pre-commit-hooks.yaml` for `pre-commit` and `prek`",
-      "url": "https://github.com/Nimblesite/Deslop/issues/575",
-      "excerpt": "Summary Add a .pre-commit-hooks.yaml file at the repository root so Deslop can be used directly as a remote hook with [pre-commit](https://pre-commit.com/) and compatible tools such as [prek](https://github.com/j178/prek). The manifest should expose a deslop hook that runs a r…",
-      "type": "Unclassified",
-      "labels": [],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-09-29T23:11:46Z",
-      "updated_at": "2026-11-09T10:48:03Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "unassigned",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 32,
-        "effort_units": 4,
-        "track": 1
-      }
-    },
-    {
-      "number": 576,
-      "title": "Publish the official `deslop` CLI binary on PyPI",
-      "url": "https://github.com/Nimblesite/Deslop/issues/576",
-      "excerpt": "Summary Publish the official deslop CLI binary on PyPI so it can be installed with Python tool installers in addition to the existing Homebrew, Scoop, and direct-download methods. The PyPI project name deslop is already used by an unrelated package, so publish the official dis…",
-      "type": "Unclassified",
-      "labels": [],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-09-29T23:18:09Z",
-      "updated_at": "2026-09-29T23:18:09Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "unassigned",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 36,
+        "offset": 67,
         "effort_units": 4,
         "track": 0
       }
     },
     {
-      "number": 578,
-      "title": "CLI 0.36.0 scan bursts across 8–11 cores; expose a consistent worker budget",
-      "url": "https://github.com/Nimblesite/Deslop/issues/578",
-      "excerpt": "Released CLI 0.36.0 can briefly consume 8–11 logical cores when scanning DataProvider. A supported CLI-wide concurrency limit is needed for safe use alongside an IDE/build. This is active-scan evidence, not a claim of an idle loop or OOM. Reproduction and provenance",
-      "type": "Unclassified",
-      "labels": [],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-10-03T21:53:13Z",
-      "updated_at": "2026-11-10T10:24:43Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "unassigned",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 36,
-        "effort_units": 4,
-        "track": 1
-      }
-    },
-    {
-      "number": 579,
-      "title": "C# named tests already delegate to one helper but still publish as nearly-identical logic",
-      "url": "https://github.com/Nimblesite/Deslop/issues/579",
-      "excerpt": "After consolidating 38 expression tests onto one shared parse/evaluate/assert helper, released Deslop 0.36.0 still publishes the one-call named test cases as nearly_identical. These cases exercise different behavior (ASCII case conversion, Unicode identity, invalid-date fallba…",
-      "type": "Unclassified",
-      "labels": [],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-10-03T22:05:49Z",
-      "updated_at": "2026-11-10T12:13:17Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "unassigned",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 40,
-        "effort_units": 4,
-        "track": 0
-      }
-    },
-    {
-      "number": 581,
-      "title": "Different multiline SQL queries score perfect similarity and inflate duplicated LOC",
-      "url": "https://github.com/Nimblesite/Deslop/issues/581",
-      "excerpt": "Problem Deslop 0.36.0 reports different PostgreSQL catalog queries as nearly_identical, scores their token overlap and fused similarity as 1.0, and includes the entire multiline SQL literal in duplicated LOC. The common scaffolding is assigning CommandText and binding two para…",
-      "type": "Unclassified",
-      "labels": [],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-10-03T23:10:40Z",
-      "updated_at": "2026-11-10T12:06:02Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "unassigned",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 40,
-        "effort_units": 4,
-        "track": 1
-      }
-    },
-    {
-      "number": 604,
-      "title": "Showstopper: version-compare corpus runs saturate all cores (866% CPU), unniced, concurrent; invalidates every timing on the host",
-      "url": "https://github.com/Nimblesite/Deslop/issues/604",
-      "excerpt": "Showstopper: version-compare corpus runs take every core on the dev machine, are not niced, and run two at once Observed (2026-11-08 13:30, macOS arm64) Two corpus-score measure runs were active at the same time, both launched from Claude sessions: | PID | Command | CPU | RSS |",
-      "type": "Unclassified",
-      "labels": [],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-11-08T02:49:26Z",
-      "updated_at": "2026-11-10T11:29:24Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "unassigned",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 44,
-        "effort_units": 4,
-        "track": 0
-      }
-    },
-    {
-      "number": 616,
-      "title": "deslop-lsp re-runs whole-workspace pair discovery on every edit: 2.5 minutes of 2+ cores per keystroke batch on osprey, busy for hours while agents edit",
-      "url": "https://github.com/Nimblesite/Deslop/issues/616",
-      "excerpt": "On a large workspace, every saved edit makes deslop-lsp redo the whole workspace's duplicate search, which takes minutes of several cores. While AI agents edit the repository all evening, the language server never goes quiet: a machine watchdog found two copies at 250% and 85%…",
+      "number": 710,
+      "title": "Table-driven test cases calling one expect/readings helper with different inputs and expected vectors report as nearly_identical (deslop 0.52.3)",
+      "url": "https://github.com/Nimblesite/Deslop/issues/710",
+      "excerpt": "False positive — deslop 0.52.3, CLI:** table-driven test cases that call the same expect/readings helper with **different inputs and different expected vectors** are reported as nearly_identical clones with token_jaccard = 1.0. Each line is one test case: a function under test…",
       "type": "Unclassified",
       "labels": [
         {
-          "name": "lane/performance",
-          "color": "ffd166",
-          "description": "Incremental analysis, caches, memory, scheduling, throughput"
+          "name": "false-positive",
+          "color": "D93F0B",
+          "description": "A reported cluster is not a real duplicate"
+        },
+        {
+          "name": "lane/accuracy",
+          "color": "ff5449",
+          "description": "False positives, false negatives, and clone-claim correctness"
         }
       ],
       "assignees": [],
       "milestone": null,
-      "created_at": "2026-11-09T12:07:05Z",
-      "updated_at": "2026-11-10T12:10:07Z",
+      "created_at": "2026-12-10T10:57:16Z",
+      "updated_at": "2026-12-15T10:37:24Z",
       "lifecycle": "active",
       "priority": "unset",
-      "workstream": "performance",
+      "workstream": "accuracy",
       "inbound_links": 0,
       "plan": {
-        "offset": 19,
-        "effort_units": 4,
-        "track": 0
-      }
-    },
-    {
-      "number": 620,
-      "title": "exclude pattern ending in \"/\" excludes nothing, unlike gitignore",
-      "url": "https://github.com/Nimblesite/Deslop/issues/620",
-      "excerpt": "Bug A .deslop.toml exclude pattern ending in / excludes nothing. [EXCLUSION-CONFIG] says patterns use ignore::gitignore syntax, where dir/ drops everything under the directory. Reproduction (osprey repo, deslop built from main 415b74c2) metrics.per_file still lists src/toolcha…",
-      "type": "Unclassified",
-      "labels": [],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-11-10T04:20:48Z",
-      "updated_at": "2026-11-10T11:54:38Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "unassigned",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 44,
+        "offset": 67,
         "effort_units": 4,
         "track": 1
       }
     },
     {
-      "number": 621,
-      "title": "tree-sitter's generated parser.c and src/tree_sitter headers are analysed as hand-written C",
-      "url": "https://github.com/Nimblesite/Deslop/issues/621",
-      "excerpt": "False positive tree-sitter's generated src/parser.c carries no generator banner. Deslop therefore analyses it as hand-written C, and it swamps every report from a repository that ships a grammar. In the osprey repo, src/toolchain/tree-sitter-osprey-ml/src/parser.c (164k lines)…",
+      "number": 711,
+      "title": "match arms that each rebuild a different constructor (ui::Rect/Disc/Glyphs, RecordedNote/PerformingNote…) report as nearly_identical clones (deslop 0.52.3)",
+      "url": "https://github.com/Nimblesite/Deslop/issues/711",
+      "excerpt": "False positive — deslop 0.52.3, CLI:** match arms that each rebuild a **different constructor** of the matched type are reported as nearly_identical clones (structural ≈ 1.0, token_jaccard ≈ 0.96–1.0). When a type has several constructors (ui::Rect, ui::Disc, ui::Sprite, ui::G…",
       "type": "Unclassified",
-      "labels": [],
+      "labels": [
+        {
+          "name": "false-positive",
+          "color": "D93F0B",
+          "description": "A reported cluster is not a real duplicate"
+        },
+        {
+          "name": "lane/accuracy",
+          "color": "ff5449",
+          "description": "False positives, false negatives, and clone-claim correctness"
+        }
+      ],
       "assignees": [],
       "milestone": null,
-      "created_at": "2026-11-10T04:20:50Z",
-      "updated_at": "2026-11-10T06:59:35Z",
+      "created_at": "2026-12-10T10:57:18Z",
+      "updated_at": "2026-12-15T10:37:26Z",
       "lifecycle": "active",
       "priority": "unset",
-      "workstream": "unassigned",
+      "workstream": "accuracy",
       "inbound_links": 0,
       "plan": {
-        "offset": 48,
+        "offset": 71,
         "effort_units": 4,
         "track": 0
       }
     },
     {
-      "number": 624,
-      "title": "Test registration lists with distinct names and cases report as nearly identical across files",
-      "url": "https://github.com/Nimblesite/Deslop/issues/624",
-      "excerpt": "False positive A list of test registrations, each naming a different case, is reported as nearly identical code across unrelated test files: (tests/core/gpu/gamedev.test.osp:433), clustered with (tests/core/gpu/quant_products.test.osp:73). Clusters 10f9fd08fe77d71f (15 occurre…",
+      "number": 712,
+      "title": "False positive: a test oracle that restates a production formula with its own variable names reports as nearly_identical (deslop 0.52.3)",
+      "url": "https://github.com/Nimblesite/Deslop/issues/712",
+      "excerpt": "A test that deliberately restates a production formula as an independent oracle (same operators, renamed variables, literal_fraction 0.0) reports as a nearly_identical clone and counts against the release gate (deslop 0.52.3). Another reproduction from Nimblesite/Perception (s…",
       "type": "Unclassified",
       "labels": [],
       "assignees": [],
       "milestone": null,
-      "created_at": "2026-11-10T04:26:44Z",
-      "updated_at": "2026-11-10T06:59:39Z",
+      "created_at": "2026-12-10T11:23:22Z",
+      "updated_at": "2026-12-15T10:37:27Z",
       "lifecycle": "active",
       "priority": "unset",
       "workstream": "unassigned",
       "inbound_links": 0,
       "plan": {
-        "offset": 48,
-        "effort_units": 4,
-        "track": 1
-      }
-    },
-    {
-      "number": 631,
-      "title": "deslop-lsp balloons to 2.3–5.3 GB RSS within seconds–minutes on the osprey workspace (target/ not ignored?)",
-      "url": "https://github.com/Nimblesite/Deslop/issues/631",
-      "excerpt": "Summary deslop-lsp (VS Code extension nimblesite.deslop-live-0.41.0-darwin-arm64) grows to multiple GB of RSS within minutes of opening the Nimblesite/osprey workspace. On a 14-core macOS dev machine this pushed swap to 15.2/16 GB. Other workspaces stay at 3–24 MB.",
-      "type": "Unclassified",
-      "labels": [],
-      "assignees": [],
-      "milestone": null,
-      "created_at": "2026-11-10T09:49:49Z",
-      "updated_at": "2026-11-10T11:32:58Z",
-      "lifecycle": "active",
-      "priority": "unset",
-      "workstream": "unassigned",
-      "inbound_links": 0,
-      "plan": {
-        "offset": 52,
+        "offset": 0,
         "effort_units": 4,
         "track": 0
       }
     },
     {
-      "number": 632,
-      "title": "Adjacent named arguments of one record constructor, each decoding a different key, report as nearly identical across files",
-      "url": "https://github.com/Nimblesite/Deslop/issues/632",
-      "excerpt": "False positive Two adjacent named arguments of one record constructor, each decoding a different key, report as nearly identical code across files. In the osprey repo (0.41.0 CLI), seven clusters of 24–25 copies each come from these windows, spread over 10 files:",
+      "number": 723,
+      "title": "Osprey ML doc comments inflate duplicated LOC without changing the clone",
+      "url": "https://github.com/Nimblesite/Deslop/issues/723",
+      "excerpt": "Deslop 0.53.2 on macOS arm64 reports the same Osprey ML cluster before and after documentation-only edits, but adds every doc-comment line to metrics.duplicated_loc. Reproduction Make two files named first.ospml and second.ospml in a fresh directory. Give them this body, chang…",
       "type": "Unclassified",
       "labels": [],
       "assignees": [],
       "milestone": null,
-      "created_at": "2026-11-10T10:17:45Z",
-      "updated_at": "2026-11-10T10:47:12Z",
+      "created_at": "2026-12-18T10:53:07Z",
+      "updated_at": "2026-12-18T10:53:07Z",
       "lifecycle": "active",
       "priority": "unset",
       "workstream": "unassigned",
       "inbound_links": 0,
       "plan": {
-        "offset": 52,
+        "offset": 0,
         "effort_units": 4,
         "track": 1
       }
@@ -3946,39 +2736,9 @@
       "kind": "blocks"
     },
     {
-      "source": 252,
-      "target": 402,
-      "kind": "blocks"
-    },
-    {
-      "source": 276,
-      "target": 228,
-      "kind": "reference"
-    },
-    {
-      "source": 316,
-      "target": 393,
-      "kind": "blocks"
-    },
-    {
       "source": 344,
       "target": 103,
       "kind": "blocks"
-    },
-    {
-      "source": 359,
-      "target": 367,
-      "kind": "sub_issue"
-    },
-    {
-      "source": 359,
-      "target": 387,
-      "kind": "sub_issue"
-    },
-    {
-      "source": 363,
-      "target": 345,
-      "kind": "reference"
     },
     {
       "source": 365,
@@ -4002,11 +2762,6 @@
     },
     {
       "source": 367,
-      "target": 359,
-      "kind": "reference"
-    },
-    {
-      "source": 367,
       "target": 365,
       "kind": "reference"
     },
@@ -4027,11 +2782,6 @@
     },
     {
       "source": 369,
-      "target": 359,
-      "kind": "reference"
-    },
-    {
-      "source": 369,
       "target": 365,
       "kind": "reference"
     },
@@ -4051,16 +2801,6 @@
       "kind": "reference"
     },
     {
-      "source": 379,
-      "target": 380,
-      "kind": "reference"
-    },
-    {
-      "source": 380,
-      "target": 383,
-      "kind": "blocks"
-    },
-    {
       "source": 383,
       "target": 379,
       "kind": "reference"
@@ -4073,11 +2813,6 @@
     {
       "source": 387,
       "target": 367,
-      "kind": "reference"
-    },
-    {
-      "source": 395,
-      "target": 345,
       "kind": "reference"
     },
     {
@@ -4136,53 +2871,13 @@
       "kind": "reference"
     },
     {
-      "source": 439,
-      "target": 422,
-      "kind": "reference"
-    },
-    {
-      "source": 441,
-      "target": 394,
+      "source": 455,
+      "target": 456,
       "kind": "reference"
     },
     {
       "source": 456,
       "target": 455,
-      "kind": "reference"
-    },
-    {
-      "source": 457,
-      "target": 455,
-      "kind": "reference"
-    },
-    {
-      "source": 457,
-      "target": 456,
-      "kind": "reference"
-    },
-    {
-      "source": 465,
-      "target": 463,
-      "kind": "reference"
-    },
-    {
-      "source": 467,
-      "target": 359,
-      "kind": "reference"
-    },
-    {
-      "source": 473,
-      "target": 467,
-      "kind": "reference"
-    },
-    {
-      "source": 477,
-      "target": 344,
-      "kind": "reference"
-    },
-    {
-      "source": 477,
-      "target": 385,
       "kind": "reference"
     },
     {
@@ -4201,23 +2896,8 @@
       "kind": "reference"
     },
     {
-      "source": 488,
-      "target": 439,
-      "kind": "reference"
-    },
-    {
-      "source": 524,
-      "target": 522,
-      "kind": "reference"
-    },
-    {
       "source": 534,
       "target": 397,
-      "kind": "reference"
-    },
-    {
-      "source": 540,
-      "target": 439,
       "kind": "reference"
     },
     {
@@ -4226,32 +2906,7 @@
       "kind": "reference"
     },
     {
-      "source": 566,
-      "target": 414,
-      "kind": "reference"
-    },
-    {
-      "source": 566,
-      "target": 429,
-      "kind": "reference"
-    },
-    {
-      "source": 571,
-      "target": 166,
-      "kind": "reference"
-    },
-    {
-      "source": 571,
-      "target": 429,
-      "kind": "reference"
-    },
-    {
-      "source": 571,
-      "target": 480,
-      "kind": "reference"
-    },
-    {
-      "source": 581,
+      "source": 579,
       "target": 534,
       "kind": "reference"
     },
@@ -4261,63 +2916,8 @@
       "kind": "reference"
     },
     {
-      "source": 584,
-      "target": 468,
-      "kind": "reference"
-    },
-    {
-      "source": 584,
-      "target": 469,
-      "kind": "reference"
-    },
-    {
-      "source": 584,
-      "target": 558,
-      "kind": "reference"
-    },
-    {
-      "source": 610,
-      "target": 558,
-      "kind": "reference"
-    },
-    {
-      "source": 610,
-      "target": 584,
-      "kind": "reference"
-    },
-    {
-      "source": 611,
-      "target": 463,
-      "kind": "reference"
-    },
-    {
-      "source": 611,
-      "target": 465,
-      "kind": "reference"
-    },
-    {
-      "source": 611,
-      "target": 470,
-      "kind": "reference"
-    },
-    {
-      "source": 611,
-      "target": 584,
-      "kind": "reference"
-    },
-    {
-      "source": 616,
-      "target": 566,
-      "kind": "reference"
-    },
-    {
       "source": 625,
       "target": 622,
-      "kind": "reference"
-    },
-    {
-      "source": 626,
-      "target": 336,
       "kind": "reference"
     },
     {
@@ -4328,6 +2928,16 @@
     {
       "source": 632,
       "target": 625,
+      "kind": "reference"
+    },
+    {
+      "source": 696,
+      "target": 166,
+      "kind": "reference"
+    },
+    {
+      "source": 696,
+      "target": 379,
       "kind": "reference"
     }
   ]

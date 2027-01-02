@@ -14,11 +14,8 @@
 /// Shared fixture helpers, declared once for every suite below.
 mod common;
 
-#[path = "languages/c.rs"]
-mod c_language;
-
-#[path = "languages/osprey.rs"]
-mod osprey_language;
+#[path = "languages/labels.rs"]
+mod language_labels;
 
 #[path = "transport/workspace_paths.rs"]
 mod transport_workspace_paths;

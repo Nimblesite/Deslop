@@ -54,7 +54,7 @@ A tree-sitter parser produces an AST for every file in the repo. From that tree 
 
 Normalization is language-specific because grammars represent identifiers, literals, and boilerplate differently. The normalized trees then enter the shared fingerprinting, clustering, and ranking pipeline.
 
-Today that covers C, C#, Rust, Python, Dart, JavaScript, TypeScript/TSX, PHP, F#, Go and Osprey. Adding a language means adding its grammar and its normalization rules; the rest of the pipeline is shared.
+Today that covers [every language listed here](/docs/languages/). Adding a language means adding its grammar and its normalization rules; the rest of the pipeline is shared.
 
 ## A small example
 

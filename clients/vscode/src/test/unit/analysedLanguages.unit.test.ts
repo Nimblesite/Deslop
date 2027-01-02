@@ -28,6 +28,7 @@ import { extensionPackage } from "./package.helpers";
 // registry id must appear verbatim in ANALYSED_LANGUAGE_IDS.
 const EDITOR_GRAMMAR_ID: Record<string, string> = {
   tsx: "typescriptreact",
+  bash: "shellscript",
 };
 
 /** Activation-event suffixes for a given prefix, e.g. every `onLanguage:` id. */
@@ -58,6 +59,18 @@ suite("analysed language registry covers F#, PHP, Go and C", () => {
       "c must be an analysed language or the LSP never syncs .c/.h buffers, " +
         "which kills the live loop, the hover card and the inlay bubble for C",
     );
+    assert.ok(
+      ANALYSED_LANGUAGE_IDS.includes("cpp"),
+      "cpp must be an analysed language or the LSP never syncs C++ buffers",
+    );
+    assert.ok(
+      ANALYSED_LANGUAGE_IDS.includes("java"),
+      "java must be an analysed language or the LSP never syncs .java buffers",
+    );
+    assert.ok(
+      ANALYSED_LANGUAGE_IDS.includes("shellscript"),
+      "shellscript must be an analysed language or the LSP never syncs .sh/.bash buffers",
+    );
   });
 
   test("F#, PHP, Go and C source extensions resolve to their language id", () => {
@@ -68,6 +81,12 @@ suite("analysed language registry covers F#, PHP, Go and C", () => {
     assert.equal(languageForPath("/repo/cmd/server/MAIN.GO"), "go");
     assert.equal(languageForPath("/repo/src/main.c"), "c");
     assert.equal(languageForPath("/repo/include/ENGINE.H"), "c");
+    assert.equal(languageForPath("/repo/src/engine.cpp"), "cpp");
+    assert.equal(languageForPath("/repo/include/ENGINE.HPP"), "cpp");
+    assert.equal(languageForPath("/repo/src/Main.java"), "java");
+    assert.equal(languageForPath("/repo/src/MAIN.JAVA"), "java");
+    assert.equal(languageForPath("/repo/scripts/deploy.sh"), "bash");
+    assert.equal(languageForPath("/repo/scripts/DEPLOY.BASH"), "bash");
   });
 
   test("F#, PHP, Go and C carry human display names", () => {
@@ -75,6 +94,9 @@ suite("analysed language registry covers F#, PHP, Go and C", () => {
     assert.equal(languageDisplayName("php"), "PHP");
     assert.equal(languageDisplayName("go"), "Go");
     assert.equal(languageDisplayName("c"), "C");
+    assert.equal(languageDisplayName("cpp"), "C++");
+    assert.equal(languageDisplayName("java"), "Java");
+    assert.equal(languageDisplayName("bash"), "Bash");
   });
 
   test("Go and C are offered as filter options in the report webview", () => {
@@ -87,6 +109,18 @@ suite("analysed language registry covers F#, PHP, Go and C", () => {
     assert.ok(
       LANGUAGES.includes("c"),
       `C must be a filterable language, got ${JSON.stringify(LANGUAGES)}`,
+    );
+    assert.ok(
+      LANGUAGES.includes("cpp"),
+      `C++ must be a filterable language, got ${JSON.stringify(LANGUAGES)}`,
+    );
+    assert.ok(
+      LANGUAGES.includes("java"),
+      `Java must be a filterable language, got ${JSON.stringify(LANGUAGES)}`,
+    );
+    assert.ok(
+      LANGUAGES.includes("bash"),
+      `Bash must be a filterable language, got ${JSON.stringify(LANGUAGES)}`,
     );
   });
 

@@ -21,7 +21,8 @@ Reference material for agents. Read it when you need to locate something — it 
 | `docs/specs/SPEC.md` | Full research + design spec. |
 | `docs/plans/` | Remaining work in five grouped files: [accuracy](plans/accuracy.md) (rename recall, embedding pairs, tuning levers), [corpus](plans/corpus.md) (gate and clone register), [performance](plans/performance.md) (Flutter, lspkit), [clients](plans/clients.md) (VSIX, JetBrains, LSP wire, MCP) and [features](plans/features.md) (literals, AI extract, languages, TUI). Finished work leaves the plans; it lives in specs and tests. |
 | `docs/snippets/agents-md-recipe.md` | Paste-ready Rule-zero recipe for other repos. |
-| `.claude/skills/` | Agent workflows: ci-prep, clone-register-prepare, code-dedup, fix-bug, judge-clone-pairs, log-issue, spec-check, submit-pr, triage, upgrade-packages, website-audit. |
+| `.agents/rules/` | Tight rules per area, loaded by path. `.claude/rules` is a git symlink to it. |
+| `.agents/skills/` | `.claude/skills` is a git symlink to it. Agent workflows: ci-prep, clone-register-prepare, code-dedup, fix-bug, judge-clone-pairs, log-issue, spec-check, submit-pr, triage, upgrade-packages, website-audit. |
 | `.github/coverage-thresholds.json` | Single source of truth for coverage. |
 | `Cargo.toml` | Workspace + strict lints. |
 | `.github/workflows/ci.yml` · `.devcontainer/` | CI and the dev container that mirrors it. Both install tools with `scripts/ci/install-tools.sh`; `make ci-linux` runs `ci.yml`'s Linux jobs in the container. |
@@ -33,7 +34,7 @@ Reference material for agents. Read it when you need to locate something — it 
 - **Fingerprinting** operates on AST subtrees, not lines. Minimum node count is configurable.
 - **Ranking** weights clone size × clone count × spanned LOC, worst offenders first.
 
-Languages: C, C#, Rust, Python, Dart, JavaScript, TypeScript/TSX, PHP, F#, Go, and all three Osprey flavors (`.osp`, native `.ospml`, and explicitly selected `.py`). Ordinary `.py` remains Python. All three Osprey identities have CLI and real LSP/MCP language-label coverage. See [language contracts](specs/languages.md), the [user guide](../site/src/docs/osprey.md) and [launch article](../site/src/blog/osprey-first-class.md) for selection rules and delivery constraints. Detection and ranking ship today; dedup actions are roadmap.
+Languages: C, C++, C#, Rust, Python, Dart, JavaScript, TypeScript/TSX, PHP, F#, Go, Java, Bash, and all three Osprey flavors (`.osp`, native `.ospml`, and explicitly selected `.py`). Ordinary `.py` remains Python. All three Osprey identities, C, C++, Java and Bash have CLI and real LSP/MCP language-label coverage. See [language contracts](specs/languages.md), the [user guide](../site/src/docs/osprey.md) and [launch article](../site/src/blog/osprey-first-class.md) for selection rules and delivery constraints. Detection and ranking ship today; dedup actions are roadmap.
 
 ## Migration to `lspkit`
 

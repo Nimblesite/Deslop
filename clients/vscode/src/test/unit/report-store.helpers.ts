@@ -28,6 +28,7 @@ export function emptyReport(overrides: Partial<Report> = {}): Report {
     min_nodes: 30,
     files_analysed: 0,
     files_skipped: [],
+    files_misread: [],
     clusters_hidden: 0,
     cache_stats: { hits: 0, misses: 0 },
     metrics: metrics(),

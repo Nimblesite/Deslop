@@ -158,7 +158,7 @@ jobs:
       - name: Verify grammar pins
         run: |
           set -euo pipefail
-          for dep in tree-sitter tree-sitter-c-sharp tree-sitter-rust tree-sitter-python tree-sitter-dart tree-sitter-typescript tree-sitter-javascript tree-sitter-php tree-sitter-fsharp tree-sitter-go tree-sitter-c; do
+          for dep in tree-sitter tree-sitter-c-sharp tree-sitter-rust tree-sitter-python tree-sitter-dart tree-sitter-typescript tree-sitter-javascript tree-sitter-php tree-sitter-fsharp tree-sitter-go tree-sitter-c tree-sitter-java tree-sitter-bash; do
             line=$(grep -E "^${dep} = " Cargo.toml || true)
             if [ -z "${line}" ]; then
               echo "MISSING PIN: ${dep} must appear in workspace.dependencies"
@@ -166,6 +166,18 @@ jobs:
             fi
             if ! echo "${line}" | grep -qE '"=[0-9]+\.[0-9]+\.[0-9]+"'; then
               echo "LOOSE PIN: ${dep} must use an exact =x.y.z constraint, got: ${line}"
+              exit 1
+            fi
+            echo "OK: ${line}"
+          done
+          for dep in tree-sitter-cpp tree-sitter-osprey tree-sitter-osprey-ml; do
+            line=$(grep -E "^${dep} = " Cargo.toml || true)
+            if [ -z "${line}" ]; then
+              echo "MISSING PIN: ${dep} must appear in workspace.dependencies"
+              exit 1
+            fi
+            if ! echo "${line}" | grep -qE 'rev = "[0-9a-f]{40}"'; then
+              echo "LOOSE PIN: ${dep} must pin an immutable 40-char git rev, got: ${line}"
               exit 1
             fi
             echo "OK: ${line}"

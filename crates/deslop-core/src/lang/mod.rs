@@ -23,6 +23,7 @@ use crate::{
     state::FileId,
 };
 
+pub mod bash;
 pub mod c;
 pub mod csharp;
 mod csharp_merge;
@@ -30,6 +31,7 @@ pub mod dart;
 pub(crate) mod ecmascript;
 pub mod fsharp;
 pub mod go;
+pub mod java;
 pub mod javascript;
 mod merge_emit;
 pub mod operators;
@@ -91,6 +93,29 @@ pub struct LanguageSpec {
 }
 
 impl LanguageSpec {
+    /// Builds a [`LanguageSpec`] with no opening prologue kind and no
+    /// language-specific refactor tables ([PIPELINE-LANG-TRAIT]).
+    #[must_use]
+    pub const fn plain(
+        id: &'static str,
+        file_extensions: &'static [&'static str],
+        grammar: fn() -> Language,
+        comment_kinds: &'static [&'static str],
+        identifier_kinds: &'static [&'static str],
+        literal_kinds: &'static [&'static str],
+    ) -> Self {
+        Self {
+            id,
+            file_extensions,
+            grammar,
+            comment_kinds,
+            identifier_kinds,
+            literal_kinds,
+            prologue_kinds: &[],
+            refactor: None,
+        }
+    }
+
     /// Whether `kind` names one of this grammar's comment nodes — the
     /// trivia [`LanguageParser::parse_and_normalize`] drops. The report
     /// reads a file's opening comments through it
@@ -226,17 +251,22 @@ pub trait LanguageParser: std::fmt::Debug + Send + Sync {
     ) -> Result<NormalizedNode, CoreError> {
         let spec = self.spec();
         let tree = shared::parse_source(spec.id, &(spec.grammar)(), source)?;
-        self.normalize(&tree, file_id)
+        self.normalize(&tree, source, file_id)
     }
 
-    /// The normalised AST of an already-parsed `tree`.
+    /// The normalised AST of an already-parsed `tree` of `source`.
     ///
     /// # Errors
     ///
     /// Returns [`CoreError::AstTooDeep`] for a tree nested past the depth
     /// limit, and [`CoreError::ParseFailed`] when nothing in it is intact.
-    fn normalize(&self, tree: &Tree, file_id: FileId) -> Result<NormalizedNode, CoreError> {
-        shared::build_normalised_root(tree, file_id, self.spec())
+    fn normalize(
+        &self,
+        tree: &Tree,
+        source: &[u8],
+        file_id: FileId,
+    ) -> Result<NormalizedNode, CoreError> {
+        shared::build_normalised_root(tree, shared::Walk::new(source, file_id, self.spec()))
     }
 
     /// The language's refactor tables, when it has any. The single source

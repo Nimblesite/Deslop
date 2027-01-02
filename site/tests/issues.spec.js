@@ -2,7 +2,7 @@ import { expect, fetchIssuesReport, test } from "./helpers/issues.js";
 import { expectNoHorizontalOverflow } from "./helpers/layout.js";
 import { contrastRatio, READABLE_CONTRAST } from "./helpers/contrast.js";
 
-const DOCS_LINK_COUNT = 13;
+const DOCS_LINK_COUNT = 14;
 const PHONE_VIEWPORT = { width: 390, height: 844 };
 const DESKTOP_VIEWPORT = { width: 1440, height: 900 };
 const DOCS_CLUSTER_PANEL_ROUTE = "/docs/vscode-cluster-panel/";

@@ -184,6 +184,7 @@ export function report(
     tool_version: "v",
     files_analysed: 5,
     files_skipped: [],
+    files_misread: [],
     cache_stats: { hits: 1, misses: 2 },
     metrics: metrics({ clusters_total: clusters.length, ...metricsOverride }),
     schema_doc: "docs",

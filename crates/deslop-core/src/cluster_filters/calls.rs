@@ -287,24 +287,30 @@ fn walk_argument_children(call: Node<'_>, walk: &Walk<'_>, out: &mut Vec<CallSha
 }
 
 /// Compares call sequence shape, ignoring literal payloads.
-fn same_call_headers(calls: &[CallShape], expected: &[CallShape]) -> bool {
+fn same_call_headers(calls: &[CallShape], expected: &[CallShape], language: &str) -> bool {
     calls.len() == expected.len()
-        && calls.iter().zip(expected).all(|(call, base)| {
-            same_callee_where_it_matters(call, base)
-                && call.arity == base.arity
-                && call.keywords == base.keywords
-        })
+        && calls
+            .iter()
+            .zip(expected)
+            .all(|(call, base)| same_sequence_call_header(call, base, language))
 }
 
-/// A literal-bearing position must name one callee — "the same helper
-/// called with different data" is the scaffold. A literal-free position
-/// is plumbing, and its callee may differ between members
-/// (`generateRust` in one scenario, `generateTypeScript` in another): it
-/// still has to be the bound-and-consumed adapter the sequence rule
-/// demands of every invariant position
+/// A literal-bearing position must name one callee, arity and keyword set —
+/// "the same helper called with different data" is the scaffold. A
+/// literal-free position is plumbing whose callee may differ between members
+/// (`generateRust` in one scenario, `generateTypeScript` in another), and in
+/// Java may also differ in chained-receiver arity (`doc.body().html()` vs
+/// `Jsoup.parse(html).toString()`): it still has to be the bound-and-consumed
+/// adapter the sequence rule demands of every invariant position
 /// ([CLONE-NOISE-LITERAL-VARIATION-CALLS]).
-fn same_callee_where_it_matters(call: &CallShape, base: &CallShape) -> bool {
-    call.callee == base.callee || (!call.carries_string_literal() && !base.carries_string_literal())
+fn same_sequence_call_header(call: &CallShape, base: &CallShape, language: &str) -> bool {
+    let both_literal_free = !call.carries_string_literal() && !base.carries_string_literal();
+    if both_literal_free && language == "java" {
+        return true;
+    }
+    (call.callee == base.callee || both_literal_free)
+        && call.arity == base.arity
+        && call.keywords == base.keywords
 }
 
 /// Returns true when `index` has intentional literal variation across
@@ -341,6 +347,7 @@ const fn call_kinds(language: &str) -> &'static [&'static str] {
         // `fused 0.86`, and a run of `expect(x).toContain("…")` lines
         // rendered `identical` at `1.00`.
         b"dart" | b"javascript" | b"typescript" | b"tsx" => &["call_expression"],
+        b"java" => &["method_invocation"],
         _ => &[],
     }
 }

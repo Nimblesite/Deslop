@@ -26,7 +26,13 @@ import {
 
 const STRING_TYPE_NAME = "string";
 const EMBEDDING_MODEL_LABEL = "Embedding model";
-const SESSION_ROW_COUNT = 5;
+const MISREAD_FILES_LABEL = "C++ files partly read";
+/** Every Session row of a loaded report, in the order the panel lists them
+ *  ([LANG-CAND-CPP-MISREAD]: the panel counts the C++ files read in part). */
+const SESSION_ROW_LABELS = [EMBEDDING_MODEL_LABEL, "Cache", "Files analysed", "Files skipped", MISREAD_FILES_LABEL, "State"];
+const SESSION_ROW_COUNT = SESSION_ROW_LABELS.length;
+/** The unit report names no misread file, so the row counts none. */
+const NO_MISREAD_FILES = "0";
 const LEADING_SCAN_ROW_COUNT = 1;
 
 /** No LSP client resolved — the panel reports a stopped session. */
@@ -46,7 +52,7 @@ function rowNamed(nodes: vscode.TreeItem[], label: string): vscode.TreeItem | un
 }
 
 suite("SessionProvider", () => {
-  test("renders four session rows when a report is loaded", () => {
+  test("renders every session row when a report is loaded", () => {
     const provider = sessionPanel(treeStore([cluster("a", 1, "/f")]), NO_CLIENT);
     const nodes = provider.getChildren();
     assert.equal(nodes.length, SESSION_ROW_COUNT);
@@ -56,11 +62,12 @@ suite("SessionProvider", () => {
   test("omits internal report format fields from the human session panel (#118)", () => {
     const nodes = sessionPanel(treeStore([cluster("a", 1, "/f")]), NO_CLIENT).getChildren();
     const labels = nodes.map(labelText);
-    assert.deepEqual(labels, [EMBEDDING_MODEL_LABEL, "Cache", "Files analysed", "Files skipped", "State"]);
+    assert.deepEqual(labels, SESSION_ROW_LABELS);
     assert.equal(nodes.length, SESSION_ROW_COUNT);
     assert.ok(labels.includes(EMBEDDING_MODEL_LABEL));
     assert.ok(labels.includes("Files analysed"));
     assert.ok(labels.includes("State"));
+    assert.equal(rowDescription(treeStore([cluster("a", 1, "/f")]), MISREAD_FILES_LABEL), NO_MISREAD_FILES);
     assert.ok(!labels.some((label) => /schema/i.test(label)));
   });
 
@@ -105,7 +112,7 @@ suite("SessionProvider", () => {
     const labels = bare.map((n) => (typeof n.label === STRING_TYPE_NAME ? n.label : ""));
     assert.deepEqual(
       labels.slice(LEADING_SCAN_ROW_COUNT),
-      [EMBEDDING_MODEL_LABEL, "Cache", "Files analysed", "Files skipped", "State"],
+      SESSION_ROW_LABELS,
       "every session row stays beneath the update row in order",
     );
   });

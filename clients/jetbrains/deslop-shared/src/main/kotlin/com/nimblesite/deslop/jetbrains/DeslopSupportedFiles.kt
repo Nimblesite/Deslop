@@ -30,6 +30,9 @@ object DeslopSupportedFiles {
         "fsharp" to LanguageInfo("F#", setOf("fs", "fsx")),
         "go" to LanguageInfo("Go", setOf("go")),
         "c" to LanguageInfo("C", setOf("c", "h")),
+        "cpp" to LanguageInfo("C++", setOf("cpp", "cc", "cxx", "hpp", "hh", "hxx", "ipp", "tpp", "ixx", "cppm")),
+        "java" to LanguageInfo("Java", setOf("java")),
+        "bash" to LanguageInfo("Bash", setOf("sh", "bash")),
     )
 
     /** Display name for a path whose extension is not one Deslop analyses. */

@@ -82,6 +82,7 @@ fn facts(source: &[u8]) -> SourceFacts {
     SourceFacts {
         code_lines: CodeLines::outside(&[], source),
         generated: false,
+        misread: false,
     }
 }
 

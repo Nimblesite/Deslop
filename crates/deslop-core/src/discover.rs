@@ -377,6 +377,33 @@ fn collect_discovered<S: BuildHasher>(
     })
 }
 
+/// Whether `fallback` and `extension` require inspecting source bytes to pick
+/// the final parser id (Osprey flavor selection or C/C++ `.h` header routing).
+fn needs_source_language(fallback: &str, extension: &str) -> bool {
+    matches!(fallback, "osprey" | "osprey-ml" | "python")
+        || crate::lang::c::is_shared_header(fallback, extension)
+}
+
+/// Resolves the final parser identity for `path` from its extension-mapped
+/// `fallback` and source bytes, shared by batch discovery and live edits
+/// ([LANG-CAND-OSPREY], [LANG-CAND-CPP-HEADER]).
+pub(crate) fn resolve_language(
+    path: &Path,
+    source: &[u8],
+    fallback: &'static str,
+    projects: &OspreyProjects,
+) -> Result<&'static str, CoreError> {
+    if matches!(fallback, "osprey" | "osprey-ml" | "python") {
+        return projects.language(path, source, fallback);
+    }
+    if lowercase_extension(path)
+        .is_some_and(|extension| crate::lang::c::is_shared_header(fallback, &extension))
+    {
+        return Ok(crate::lang::c::header_language(source));
+    }
+    Ok(fallback)
+}
+
 /// Applies the same file, extension, language, and config gates to every walk.
 fn eligible_file<S: BuildHasher>(
     entry: ignore::DirEntry,
@@ -390,8 +417,9 @@ fn eligible_file<S: BuildHasher>(
     if config.is_excluded(&path, None) {
         return Ok(None);
     }
-    let language = if matches!(fallback, "osprey" | "osprey-ml" | "python") {
-        projects.language(&path, &crate::pipeline::read_source(&path)?, fallback)?
+    let language = if needs_source_language(fallback, &extension) {
+        let bytes = crate::pipeline::read_source(&path)?;
+        resolve_language(&path, &bytes, fallback, projects)?
     } else {
         fallback
     };

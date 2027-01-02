@@ -47,6 +47,7 @@ function report(clusters: ReportCluster[] = [cluster()]): Report {
     tool_version: "test",
     files_analysed: 2,
     files_skipped: [],
+    files_misread: [],
     metrics: repoMetrics({ clusters_total: clusters.length }),
     clusters,
   });

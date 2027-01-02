@@ -77,7 +77,19 @@ pub(super) const MAGIC: u32 = 0xC0DE_D182;
 ///   `__literal__`, putting their text in the content frontier.
 /// - 8: [LANG-CAND-OSPREY] the Osprey v0.42.0 grammars name and nest nodes
 ///   differently, and a discipline line's text is a literal.
-pub(super) const SEMANTIC_EPOCH: u32 = 8;
+/// - 9: [LANG-CAND-BASH] zero-width literal leaves are dropped and a named
+///   operator kind or a named childless node in an `operator` field becomes
+///   an operator leaf.
+/// - 10: [LANG-CAND-CPP-PROTOTYPE] a C++ object built inside a function body
+///   normalises to `object_declaration` and is fingerprinted.
+/// - 11: [PIPELINE-NORMALIZE-AST] only empty Bash heredoc text is dropped;
+///   every other zero-width literal leaf is kept again, so an emptied string
+///   keeps the shape of the string it was copied from.
+/// - 12: [LANG-CAND-CPP-MISREAD] the facts flag word records whether the
+///   grammar could not fully read the file.
+/// - 13: [LANG-CAND-C] a C or C++ `sized_type_specifier` (`unsigned long`)
+///   is one identifier leaf, as `int` is.
+pub(super) const SEMANTIC_EPOCH: u32 = 13;
 
 /// Bytes of blob header preceding the payload: the magic plus the
 /// 32-byte binding digest.

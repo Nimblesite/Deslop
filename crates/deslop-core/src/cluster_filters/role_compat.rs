@@ -118,6 +118,13 @@ const fn type_kinds(language: &str) -> &'static [&'static str] {
             "enum_declaration",
             "extension_declaration",
         ],
+        b"java" => &[
+            "class_declaration",
+            "interface_declaration",
+            "enum_declaration",
+            "record_declaration",
+            "annotation_type_declaration",
+        ],
         _ => &[],
     }
 }

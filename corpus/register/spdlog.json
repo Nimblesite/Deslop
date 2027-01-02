@@ -1,0 +1,290 @@
+{
+  "name": "spdlog",
+  "language": "cpp",
+  "url": "https://github.com/gabime/spdlog.git",
+  "sha": "c8143c8df9ba3c3034be0e8f7b0a48409d1914d1",
+  "protocol": {
+    "spec": "docs/specs/corpus.md",
+    "spec_section": "[CORPUS-REGISTER]",
+    "judging_skill": ".agents/skills/judge-clone-pairs/SKILL.md",
+    "preparer_skill": ".agents/skills/clone-register-prepare/SKILL.md"
+  },
+  "clearly_in": [
+    {
+      "why": "Same two-digit time formatter class stamped out again with another class name and another time field.",
+      "verified": "Diff of both ranges, whitespace/comments/blank lines ignored: 25 vs 25 real lines, 18 unchanged, 7 edited block(s), longest identical run 4. Token comparison, line breaks ignored: 178 vs 178 tokens one for one. Only d_formatter->M_formatter, H_formatter->S_formatter, I_formatter->e_formatter, tm_mday->tm_min, tm_hour->tm_sec.",
+      "type": "Type II",
+      "occurrences": [
+        "include/spdlog/pattern_formatter-inl.h:308-340",
+        "include/spdlog/pattern_formatter-inl.h:350-382"
+      ]
+    },
+    {
+      "why": "Two tests format the same message and check the colour range; only the expected numbers differ.",
+      "verified": "Diff of both ranges, whitespace/comments/blank lines ignored: 6 vs 6 real lines, 4 unchanged, 1 edited block(s), longest identical run 4. Token comparison, line breaks ignored: 63 vs 63 tokens one for one. Only the literals 0->2 and 2->0 in the last two lines.",
+      "type": "Type II",
+      "occurrences": [
+        "tests/test_pattern_formatter.cpp:301-306",
+        "tests/test_pattern_formatter.cpp:291-296"
+      ]
+    },
+    {
+      "why": "'discard policy' and 'discard policy discard_new' are the same test with the overflow policy changed. The whole body — queue size, message count, thread pool, logger construction, the for-loop, the first REQUIRE — is identical apart from overrun_oldest→discard_new. The second range carries one extra trailing REQUIRE that is just the boundary running one line past the first range.",
+      "verified": "diff test_async.cpp:35-44 vs 51-61: 10 vs 11 lines; line 6 differs only by async_overflow_policy::overrun_oldest→discard_new; line 61 (REQUIRE(tp->discard_counter() > 0)) is one-sided. Core test_async.cpp:35-44 vs 51-60: 9 real lines each, single identifier rename, everything else byte-identical.",
+      "occurrences": [
+        "tests/test_async.cpp:35-44",
+        "tests/test_async.cpp:51-61"
+      ]
+    },
+    {
+      "why": "The rounding step for one digit subsegment is repeated for the next one with a different variable and bounds.",
+      "verified": "Diff of both ranges, whitespace/comments/blank lines ignored: 14 vs 14 real lines, 10 unchanged, 3 edited block(s), longest identical run 5. Token comparison, line breaks ignored: 93 vs 93 tokens one for one. Only 9->18, second_third_subsegments->third_subsegment, 5000000000ULL->5.",
+      "type": "Type II",
+      "occurrences": [
+        "include/spdlog/fmt/bundled/format.h:3362-3380",
+        "include/spdlog/fmt/bundled/format.h:3399-3419"
+      ]
+    },
+    {
+      "why": "The wide-string logging methods are the narrow ones repeated; the left range just runs a few lines further.",
+      "verified": "Diff of both ranges, whitespace/comments/blank lines ignored: 26 vs 23 real lines, 17 unchanged, 7 edited block(s), longest identical run 3. Core: 208-235 vs 132-159, 23 real lines one for one, only wformat_string_t->format_string_t. Lines 236-239 on the left (closing brace, #endif, next template) are outside the right range.",
+      "occurrences": [
+        "include/spdlog/logger.h:208-239",
+        "include/spdlog/logger.h:132-159"
+      ]
+    },
+    {
+      "why": "The same parse function pasted into two chrono formatters.",
+      "verified": "Diff of both ranges, whitespace/comments/blank lines ignored: 9 vs 9 real lines, 9 unchanged, 0 edited block(s), longest identical run 9. Identical over all 9 real lines.",
+      "type": "Type I",
+      "occurrences": [
+        "include/spdlog/fmt/bundled/chrono.h:1963-1971",
+        "include/spdlog/fmt/bundled/chrono.h:1911-1919"
+      ]
+    },
+    {
+      "why": "The colour-stop formatter is the colour-start formatter with the names changed.",
+      "verified": "Diff of both ranges, whitespace/comments/blank lines ignored: 8 vs 8 real lines, 5 unchanged, 3 edited block(s), longest identical run 2. Token comparison, line breaks ignored: 59 vs 59 tokens one for one. Only color_stop_formatter->color_start_formatter and color_range_end->color_range_start.",
+      "type": "Type II",
+      "occurrences": [
+        "include/spdlog/pattern_formatter-inl.h:649-657",
+        "include/spdlog/pattern_formatter-inl.h:639-647"
+      ]
+    },
+    {
+      "why": "Both sinks rebuild the filename queue in reverse order, calculate the next rotation and recover the current filename on deletion failure.",
+      "verified": "Source line diff (left→right, ∅ for gaps) 98-99→∅, 108-109→146-147, 112-113→150-151, 125→163-164, 127→166-167, 133→173, 149-150→189-190, ∅→197-198, 158→∅. 100–107 and 138–145 match exactly, as do 138–148 and 178–188. The first includes flush and file_helper_. The second makes filename a const new_filename, steps 24 hours instead of 1, reads now internally, sets configured hours and minutes, changes the throw helper and message and includes both rotation fields. 27 unchanged statements including declarations and 9 edited blocks.",
+      "type": "Type III",
+      "occurrences": [
+        "include/spdlog/sinks/hourly_file_sink.h:98-158",
+        "include/spdlog/sinks/daily_file_sink.h:138-199"
+      ]
+    },
+    {
+      "why": "The wide-string logging methods are the narrow ones repeated.",
+      "verified": "Diff of both ranges, whitespace/comments/blank lines ignored: 25 vs 25 real lines, 18 unchanged, 7 edited block(s), longest identical run 3. Token comparison, line breaks ignored: 349 vs 349 tokens one for one. Only wstring_view_t->string_view_t and wformat_string_t->format_string_t.",
+      "type": "Type II",
+      "occurrences": [
+        "include/spdlog/logger.h:206-236",
+        "include/spdlog/logger.h:130-160"
+      ]
+    },
+    {
+      "why": "The same switch cases for the alternative numeric system as for the standard one.",
+      "verified": "Diff of both ranges, whitespace/comments/blank lines ignored: 8 vs 10 real lines, 4 unchanged, 4 edited block(s), longest identical run 2. Token comparison, line breaks ignored: 68 vs 68 tokens one for one. Only numeric_system::standard->numeric_system::alternative.",
+      "type": "Type II",
+      "occurrences": [
+        "include/spdlog/fmt/bundled/chrono.h:686-694",
+        "include/spdlog/fmt/bundled/chrono.h:740-749"
+      ]
+    },
+    {
+      "why": "The two println(text_style…) overloads are the two print(text_style…) overloads with `println` substituted for `print` everywhere: the FILE* overload forwarding to vprintln instead of vprint, and the stdout overload forwarding to println(stdout, …) instead of print(stdout, …). Same template heads, same parameter lists, same bodies apart from that one name.",
+      "verified": "diff color.h:512-529 vs 548-565: 18 lines each (8 real, the rest doc comments); 4 real lines differ, each only by print→println (function name ×2, vprint→vprintln, print(stdout→println(stdout)); template lines and closing braces byte-identical. Statements line up one for one.",
+      "type": "Type II",
+      "occurrences": [
+        "include/spdlog/fmt/bundled/color.h:512-529",
+        "include/spdlog/fmt/bundled/color.h:548-565"
+      ]
+    },
+    {
+      "why": "Both sinks carry the same format-the-payload and clamp-the-length code.",
+      "verified": "Diff of both ranges, whitespace/comments/blank lines ignored: 14 vs 15 real lines, 12 unchanged, 2 edited block(s), longest identical run 12. Core: 50-63 vs 43-56, 12 real lines, identical. Around it: \"int err;\" and the identifier line on the left only; the function signature, ::syslog call and closing brace on the right only.",
+      "occurrences": [
+        "include/spdlog/sinks/systemd_sink.h:49-65",
+        "include/spdlog/sinks/syslog_sink.h:42-59"
+      ]
+    },
+    {
+      "why": "Both benchmarks run the same series of loggers and finish with identical disabled-level benchmarks, with and without backtracing.",
+      "verified": "Source line diff (left→right, ∅ for gaps) 40→79, 42-43→81-82, 46-51→85-90, 54→93, 56-60→95-99, 63-67→102-106, ∅→112. 69–77 and 108–117 differ only by a blank line. The single-thread version changes the signature and banner, replaces mt names, files and factories with st variants, uses bench without threads instead of bench_mt and omits the basic backtrace enable call. 12 unchanged statements and 6 edited line blocks.",
+      "type": "Type III",
+      "occurrences": [
+        "bench/bench.cpp:40-77",
+        "bench/bench.cpp:79-117"
+      ]
+    },
+    {
+      "why": "The hourly and daily sinks share the entire write and cleanup sequence and much of the queue and rotation code. The hourly sink also removes its initial file.",
+      "verified": "Source line diff (left→right, ∅ for gaps) 79-85→122-124, 87→∅, 108-109→146-147, 112-113→150-151, 125→163-164, 127→166-167, 133→173, 149-150→189-190. 88–107 and 126–145 match exactly, as do 138–148 and 178–188. The daily version drops initial file removal and reset, uses const new_filename, gets now inside next_rotation_tp_, sets configured hours and minutes, changes both hour steps to 24 and changes the throw helper and message. 35 unchanged statements including declarations and 8 edited blocks.",
+      "type": "Type III",
+      "occurrences": [
+        "include/spdlog/sinks/hourly_file_sink.h:75-156",
+        "include/spdlog/sinks/daily_file_sink.h:118-196"
+      ]
+    },
+    {
+      "why": "Same clone-the-formatter test pasted with a different pattern.",
+      "verified": "Diff of both ranges, whitespace/comments/blank lines ignored: 12 vs 12 real lines, 9 unchanged, 2 edited block(s), longest identical run 9. Core: 501-513 vs 515-527, 11 real lines one for one, only the test name and the pattern literal differ; 503-513 vs 517-527 is identical. Over the full ranges only the title string of the next test also differs. The two candidate ranges share line 515; the core ranges do not overlap.",
+      "type": "Type II",
+      "occurrences": [
+        "tests/test_pattern_formatter.cpp:501-515",
+        "tests/test_pattern_formatter.cpp:515-529"
+      ]
+    }
+  ],
+  "clearly_out": [],
+  "not_clear": [
+    {
+      "why": "These are three short callbacks that do nothing but report unsupported formatting.",
+      "occurrences": [
+        "include/spdlog/fmt/bundled/chrono.h:781-783",
+        "include/spdlog/fmt/bundled/chrono.h:810-812"
+      ]
+    },
+    {
+      "why": "Only two unsupported callbacks are present on each side.",
+      "occurrences": [
+        "include/spdlog/fmt/bundled/chrono.h:778-779",
+        "include/spdlog/fmt/bundled/chrono.h:797-800"
+      ]
+    },
+    {
+      "why": "A two-line `duration_cast<seconds>(msg.time.time_since_epoch())` idiom, byte-identical in cached_datetime_formatter::format and pattern_formatter::format. Two lines is well under the bar.",
+      "occurrences": [
+        "include/spdlog/pattern_formatter-inl.h:1058-1059",
+        "include/spdlog/pattern_formatter-inl.h:964-965"
+      ]
+    },
+    {
+      "why": "The trace and debug guards recur, but each ordinary logger macro splits into two different rate-limited interfaces.",
+      "occurrences": [
+        "include/spdlog/spdlog.h:302-318",
+        "include/spdlog/rate_limit.h:111-141"
+      ]
+    },
+    {
+      "why": "The period lookup is a short series of unit cases with a special encoding choice for microseconds.",
+      "occurrences": [
+        "include/spdlog/fmt/bundled/chrono.h:577-581",
+        "include/spdlog/fmt/bundled/chrono.h:586-589"
+      ]
+    },
+    {
+      "why": "Each wrapper only forwards a file pointer to a single platform routine.",
+      "occurrences": [
+        "include/spdlog/fmt/bundled/format-inl.h:1483-1485",
+        "include/spdlog/fmt/bundled/format-inl.h:1488-1490"
+      ]
+    },
+    {
+      "why": "A three-line for-loop writing ten messages plus a flush() call, from two rotating-logger tests. Four real lines, byte-identical apart from a blank line — under the bar.",
+      "occurrences": [
+        "tests/test_file_logging.cpp:98-101",
+        "tests/test_file_logging.cpp:74-78"
+      ]
+    },
+    {
+      "why": "The wide-char debug() method set against the narrow-char warn() method. Three lines each; the method name, the level and the format type all differ. This is not the aligned twin (that is candidates 11/22) and it is three lines.",
+      "occurrences": [
+        "include/spdlog/logger.h:213-215",
+        "include/spdlog/logger.h:147-149"
+      ]
+    },
+    {
+      "why": "The template head of format_to(locale_ref…) set against the template head of format_to_n(size_t n…). The shared lines are `}`, `template <typename OutputIt, typename... T,` and the FMT_ENABLE_IF line — fmt's standard SFINAE boilerplate — and the signatures themselves are different functions with different parameters. Four real lines, three of them boilerplate.",
+      "occurrences": [
+        "include/spdlog/fmt/bundled/format.h:4340-4344",
+        "include/spdlog/fmt/bundled/base.h:2833-2843"
+      ]
+    },
+    {
+      "why": "These are just the address length and getsockname check.",
+      "occurrences": [
+        "tests/test_tcp_client.cpp:87-88",
+        "tests/test_tcp_client.cpp:51-52"
+      ]
+    },
+    {
+      "why": "Two adjacent REQUIRE lines on logger levels from two cfg tests. Byte-identical but two lines, and the surrounding tests differ.",
+      "occurrences": [
+        "tests/test_cfg.cpp:138-139",
+        "tests/test_cfg.cpp:194-195"
+      ]
+    },
+    {
+      "why": "The three callbacks all delegate immediately to unsupported.",
+      "occurrences": [
+        "include/spdlog/fmt/bundled/chrono.h:818-820",
+        "include/spdlog/fmt/bundled/chrono.h:780-782"
+      ]
+    },
+    {
+      "why": "The three-line `template <typename FormatContext> auto format(X, FormatContext& ctx) const -> decltype(ctx.out()) {` head of two different formatter specialisations. The parameter type differs; this is the fmt formatter-signature idiom. Three lines.",
+      "occurrences": [
+        "include/spdlog/fmt/bundled/format.h:4079-4081",
+        "include/spdlog/fmt/bundled/std.h:802-804"
+      ]
+    },
+    {
+      "why": "The ranges consist of five empty callbacks each.",
+      "occurrences": [
+        "include/spdlog/fmt/bundled/chrono.h:861-865",
+        "include/spdlog/fmt/bundled/chrono.h:840-844"
+      ]
+    },
+    {
+      "why": "Only five one-line unsupported callbacks appear in each range.",
+      "occurrences": [
+        "include/spdlog/fmt/bundled/chrono.h:782-786",
+        "include/spdlog/fmt/bundled/chrono.h:815-819"
+      ]
+    },
+    {
+      "why": "Only two assignments for extracting digits recur.",
+      "occurrences": [
+        "include/spdlog/fmt/bundled/format.h:3315-3316",
+        "include/spdlog/fmt/bundled/format.h:3328-3329"
+      ]
+    },
+    {
+      "why": "Three lines from the discard-policy tests: `auto test_sink = …; test_sink->set_delay(…); size_t queue_size = 4;`. Byte-identical but three lines of standard fixture.",
+      "occurrences": [
+        "tests/test_async.cpp:49-51",
+        "tests/test_async.cpp:33-35"
+      ]
+    },
+    {
+      "why": "Both fragments end at the opening brace of a two-line formatter signature.",
+      "occurrences": [
+        "include/spdlog/fmt/bundled/std.h:710-711",
+        "include/spdlog/fmt/bundled/std.h:466-467"
+      ]
+    },
+    {
+      "why": "The color checks and output assertion take only four statements.",
+      "occurrences": [
+        "tests/test_pattern_formatter.cpp:247-250",
+        "tests/test_pattern_formatter.cpp:282-286"
+      ]
+    },
+    {
+      "why": "The two short callback lists cover slightly different sets of time fields.",
+      "occurrences": [
+        "include/spdlog/fmt/bundled/chrono.h:1480-1484",
+        "include/spdlog/fmt/bundled/chrono.h:853-857"
+      ]
+    }
+  ],
+  "clearly_out_status": "NONE FOUND. 3 judges ruled independently on 40 candidates at this commit and no pair was called CLEARLY OUT by all of them. 0 pair(s) drew a CLEARLY OUT from one judge and a different verdict from another; those are listed in docs/reports/verdict-merge.md and assert nothing."
+}

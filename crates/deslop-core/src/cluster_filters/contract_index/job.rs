@@ -145,14 +145,21 @@ mod tests {
     use super::ContractBuildJob;
     use crate::{cluster_filters::snippets::ParseCache, state::FileRegistry};
 
+    fn build_and_verify_reuse(
+        job: &ContractBuildJob,
+        sources: &HashMap<crate::state::FileId, Vec<u8>>,
+    ) -> Arc<crate::cluster_filters::contract_index::ContractIndex> {
+        let cache = ParseCache::new();
+        let first = job.help_and_wait(sources, "python", &cache);
+        let second = job.help_and_wait(sources, "python", &cache);
+        assert!(Arc::ptr_eq(&first, &second));
+        first
+    }
+
     #[test]
     fn empty_job_publishes_empty_index_immediately() {
         let job = ContractBuildJob::new(Vec::new());
-        let sources = HashMap::new();
-        let cache = ParseCache::new();
-        let first = job.help_and_wait(&sources, "python", &cache);
-        let second = job.help_and_wait(&sources, "python", &cache);
-        assert!(Arc::ptr_eq(&first, &second));
+        let first = build_and_verify_reuse(&job, &HashMap::new());
         assert!(!first.declares(&[b"Base".to_vec()], b"work"));
     }
 
@@ -165,10 +172,7 @@ mod tests {
             b"class Base:\n    def record_entry(self):\n        pass\n".to_vec(),
         )]);
         let job = ContractBuildJob::new(vec![file_id]);
-        let cache = ParseCache::new();
-        let first = job.help_and_wait(&sources, "python", &cache);
-        let second = job.help_and_wait(&sources, "python", &cache);
-        assert!(Arc::ptr_eq(&first, &second));
+        let first = build_and_verify_reuse(&job, &sources);
         assert!(first.declares(&[b"Base".to_vec()], b"record_entry"));
         assert!(!first.declares(&[b"Base".to_vec()], b"other"));
     }

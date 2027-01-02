@@ -4,9 +4,14 @@
 import * as assert from "node:assert/strict";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { openFixture, openVisibleCloneFixture, sleep, waitFor, activateExtension, deleteRange } from "./helpers";
+import {
+  openFixture, openVisibleCloneFixture, waitFor, waitForCluster, waitForClusterHolding, activateExtension, deleteRange,
+} from "./helpers";
 
 const SHIPPING_FILE = "Shipping.cs";
+const ALPHA_FILE = "Alpha.cs";
+const ALPHA_EDIT_LINE = 2;
+const ALPHA_INSERTED_LINE = "    var extra = 42;\n";
 const SHIPPING_KIND_TITLE = "Nearly identical code";
 const SHIPPING_FIRST_LINE = 8;
 const SHIPPING_SECOND_LINE = 20;
@@ -126,14 +131,38 @@ suite("live bubble (real LSP)", () => {
   });
 
   test("editing a duplicated range triggers re-analysis", async () => {
-    const editor = await openFixture("Alpha.cs");
-
-    await editor.edit((builder) =>
-      builder.insert(new vscode.Position(2, 0), "    var extra = 42;\n"),
-    );
-    // 250ms debounce + LSP re-analysis budget; the real binary must complete in <1s.
-    await sleep(2000);
-
+    const api = await activateExtension();
+    assert.ok(api.client, "extension must expose the real LanguageClient");
+    const holdsAlpha = (occurrence: { path: string }): boolean => path.basename(occurrence.path) === ALPHA_FILE;
+    const before = await waitForClusterHolding(api.client, ALPHA_FILE);
+    const endBefore = before.occurrences.find(holdsAlpha)?.end_byte;
+    assert.ok(endBefore !== undefined, "the report locates the copy in Alpha.cs before the edit");
+    const editor = await openFixture(ALPHA_FILE);
+    await editor.edit((builder) => builder.insert(new vscode.Position(ALPHA_EDIT_LINE, 0), ALPHA_INSERTED_LINE));
+    try {
+      // [LIVE-OPEN-BUFFERS] The copy ends later only once the engine has
+      // analysed the unsaved line, so this is the re-analysis itself.
+      const edited = await waitForCluster(
+        api.client,
+        (candidate) => candidate.occurrences.some((occurrence) => holdsAlpha(occurrence) && occurrence.end_byte > endBefore),
+        "the report never moved the Alpha.cs copy after the edit",
+      );
+      assert.equal(
+        edited.occurrences.find(holdsAlpha)?.end_byte,
+        endBefore + ALPHA_INSERTED_LINE.length,
+        "the copy grew by exactly the inserted line",
+      );
+    } finally {
+      // Leave the fixture as the next suite expects to find it: the edit
+      // undone, saved, and the report back on the unedited copy.
+      await deleteRange(editor, ALPHA_EDIT_LINE, 0, ALPHA_EDIT_LINE + 1, 0);
+      await editor.document.save();
+      await waitForCluster(
+        api.client,
+        (candidate) => candidate.occurrences.some((occurrence) => holdsAlpha(occurrence) && occurrence.end_byte === endBefore),
+        "the report never returned to the unedited Alpha.cs copy",
+      );
+    }
     const commands = await vscode.commands.getCommands(true);
     assert.ok(commands.includes("deslop.bubble.dismiss"));
     assert.ok(commands.includes("deslop.bubble.dismissCluster"));

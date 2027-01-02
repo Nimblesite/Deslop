@@ -1,0 +1,57 @@
+---
+layout: layouts/docs.njk
+title: Supported Languages — File Extensions and Language Notes
+description: Every language Deslop checks for duplicate code, the file extensions it reads and what to expect in C, C++, Java and Bash projects.
+eleventyNavigation:
+  key: Languages
+  order: 5.5
+icon: code
+docsGroup: reference
+---
+{#- [SITE-DOCS-LANGUAGES] The table is generated from _data/languages.js, the
+    same registry the extension ships, so this page cannot list a language the
+    product does not read. The notes restate docs/specs/languages.md. -#}
+<h1>Supported languages</h1>
+<p>Deslop finds duplicate code in every language below. The file extension decides how a file is read, and one scan covers every language in the repository.</p>
+
+<div class="key-table">
+<table>
+  <thead><tr><th>Language</th><th>Config id</th><th>File extensions</th></tr></thead>
+  <tbody>
+    {% for language in languages %}
+    <tr><td><strong>{{ language.name }}</strong></td><td><code>{{ language.id }}</code></td><td>{% for extension in language.extensions %}<code>{{ extension }}</code> {% endfor %}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+
+<p>The config id names a language in <a href="/docs/configuration/#exclude-vs-report_hide"><code>[language.&lt;id&gt;]</code></a> sections of <code>.deslop.toml</code>. Osprey has two more ids, <code>osprey-ml</code> for <code>.ospml</code> files and <code>osprey-python</code> for Python files a project opts into Osprey; see <a href="/blog/osprey-first-class/">Osprey support</a>.</p>
+
+<p>In every language, renaming a variable, function or type does not hide a copy, and neither does changing a literal value or a comment. Imports and other file headers are never counted as duplicates on their own. <a href="/docs/how-it-works/">How It Works</a> explains the comparison.</p>
+
+<h2 id="c-and-cpp">C and C++</h2>
+<p>C and C++ share one set of rules, so they behave the same wherever the languages overlap.</p>
+<ul>
+  <li><strong><code>.h</code> files can be either language.</strong> Deslop reads each <code>.h</code> file as C first. If that leaves syntax errors and reading it as C++ leaves fewer, the file is C++. A tie stays C. The choice depends only on the file's contents, so it is the same on every run.</li>
+  <li><strong>Declarations without a body are not duplicates.</strong> Function prototypes, <code>#include</code>, <code>#define</code>, <code>using</code> declarations and C++ classes made only of method declarations are skipped. Two headers that list the same number of unrelated functions are not copies of each other. The function bodies are compared instead.</li>
+  <li><strong>Macros are not expanded.</strong> Two macros with the same body are not reported. This is a known miss.</li>
+  <li><strong>C++ files that use macros in declarations may be misread.</strong> A line like <code>class LIB_API Widget : public Base {</code> does not parse cleanly, so a copy inside that file can go unreported. Deslop still analyses the file, and the terminal summary, the text and HTML reports, the VS Code Session panel and MCP responses name every C++ file this may affect. A file with an ordinary syntax error is listed too.</li>
+</ul>
+
+<h2 id="java">Java</h2>
+<ul>
+  <li>Swapping a primitive type, such as <code>int</code> for <code>long</code>, does not hide a copy.</li>
+  <li><code>package</code> and <code>import</code> lines, interface and abstract method signatures, and plain fields, constructors, getters and setters are not reported as duplicates. An interface with <code>default</code> or <code>static</code> method bodies is compared like any other code.</li>
+  <li>A setter that does more than store a value, such as <code>this.total += amount</code>, is logic and is compared.</li>
+</ul>
+
+<h2 id="bash">Bash and shell scripts</h2>
+<ul>
+  <li><code>.sh</code> and <code>.bash</code> files are read as Bash, which covers POSIX shell. zsh-only syntax is not supported.</li>
+  <li>Two scripts that run the same steps with different commands are at most a near copy, never an identical one: <code>rm -rf "$dir"</code> and <code>cp -r "$dir"</code> differ.</li>
+  <li>Operators keep their meaning. <code>[ -f "$path" ]</code> and <code>[ -d "$path" ]</code> are different checks, and so are <code>&amp;&amp;</code> and <code>||</code>, <code>&gt;</code> and <code>&gt;&gt;</code>, and <code>while</code> and <code>until</code>.</li>
+  <li>Layout does not matter. A loop written on one line matches the same loop written on three.</li>
+</ul>
+
+<h2 id="not-supported">Not supported yet</h2>
+<p>Files in any other language, Kotlin and zsh included, are skipped. Ask for a language by <a href="https://github.com/Nimblesite/Deslop/issues">opening an issue</a>.</p>

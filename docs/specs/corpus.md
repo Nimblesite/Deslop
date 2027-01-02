@@ -296,7 +296,7 @@ A register with no entries scores **nothing**, never 100%. Being asked no questi
 
 ### [CORPUS-SCORE-GATE-SLICE] The default gate covers every register judging 50+ pairs
 
-The default `score-gate.sh` slice is exactly the registers that judge at least 50 pairs CLEARLY IN or CLEARLY OUT — today fifteen, covering JavaScript, TypeScript, C#, F#, Go, Rust, Dart, PHP, Python and C. A register under 50 judgments is scored by `make compare` and `make _score-corpus` but does not gate CI: too few verdicts score an engine on luck. A register that reaches 50 joins the slice; `scripts/repository/score-gate-source.test.mjs` fails until it does, and fails if a thinner register is added. `--list-default-targets` prints each target's URL, exact judged commit and language directly from its register without building or scanning.
+The default `score-gate.sh` slice is exactly the registers that judge at least 50 pairs CLEARLY IN or CLEARLY OUT — today eighteen, covering JavaScript, TypeScript, C#, F#, Go, Rust, Dart, PHP, Python, C, Java, C++ and Bash. A register under 50 judgments is scored by `make compare` and `make _score-corpus` but does not gate CI: too few verdicts score an engine on luck. A register that reaches 50 joins the slice; `scripts/repository/score-gate-source.test.mjs` fails until it does, and fails if a thinner register is added. `--list-default-targets` prints each target's URL, exact judged commit and language directly from its register without building or scanning.
 
 ### [CORPUS-SCORE-GATE-SHARD] CI scores each gate repository in parallel
 

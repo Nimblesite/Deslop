@@ -44,6 +44,9 @@ judge next.
 | dart | bloc, dio | more passes on dio |
 | php | guzzle, composer | more passes on composer |
 | fsharp | FSharp.Data, giraffe (no agreed CLEARLY IN yet) | another pass on giraffe, which is still queued |
+| java | gson, jsoup | another pass on gson, whose first was short |
+| cpp | spdlog, yaml-cpp | another pass on spdlog, whose first was short and agreed no CLEARLY OUT |
+| bash | acme.sh, bash-it | another pass on acme.sh, whose first was short and agreed no CLEARLY OUT |
 | osprey | none | a first pass on the Osprey repository, queued; it also yields C pairs from the runtime |
 | c | none | first passes on jq and hiredis, both queued at visibly different sizes |
 

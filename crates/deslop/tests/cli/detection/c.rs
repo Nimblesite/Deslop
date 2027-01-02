@@ -1,17 +1,7 @@
 //! [LANG-CAND-C] C goes through the same CLI as every language.
 
-use super::*;
+use super::{java::assert_pair_kind, *};
 
-const SMALL_FIXTURE: &str = "c-small";
-const SMALL_MIN_NODES: &str = "10";
-const SMALL_FIRST: &str = "alpha.c";
-const SMALL_SECOND: &str = "beta.c";
-const TYPE3_FIXTURE: &str = "c-type3";
-const TYPE3_MIN_NODES: &str = "8";
-const TYPE3_FIRST: &str = "delta.c";
-const TYPE3_SECOND: &str = "epsilon.c";
-const DISSIMILAR_FIXTURE: &str = "c-dissimilar-functions";
-const DISSIMILAR_MIN_NODES: &str = "8";
 const PROLOGUE_FIXTURE: &str = "c-prologue-false-positive";
 const PROLOGUE_MIN_NODES: &str = "15";
 const PROLOGUE_FILE_COUNT: u64 = 6;
@@ -27,10 +17,12 @@ const CLEANUP_FIXTURE: &str = "c-error-cleanup";
 const CLEANUP_MIN_NODES: &str = "12";
 const CLEANUP_FIRST: &str = "frame_reader.c";
 const CLEANUP_SECOND: &str = "sample_loader.c";
-/// `frame_open` and `sample_load` share a copied "cannot open" error path:
-/// log, free the struct, return `NULL`.
-const CLEANUP_OPEN_FAILURE_FIRST: (u64, u64) = (17, 22);
-const CLEANUP_OPEN_FAILURE_SECOND: (u64, u64) = (20, 25);
+/// `frame_open` and `sample_load` share a copied error ladder, read from the
+/// two sources: the allocation check, the "cannot open" path (log, free the
+/// struct, return `NULL`) and the out-of-memory path. `sizeof(short)` names a
+/// type as `length` names a value, so the ladder is one span, not three.
+const CLEANUP_OPEN_FAILURE_FIRST: (u64, u64) = (13, 28);
+const CLEANUP_OPEN_FAILURE_SECOND: (u64, u64) = (16, 32);
 /// The short-read error path and `frame_close` free the same resources in
 /// the same order inside one file.
 const CLEANUP_TAIL_FIRST: (u64, u64) = (32, 34);
@@ -45,46 +37,6 @@ const POINTERS_TABLE: (u64, u64) = (3, 6);
 const LANGUAGE_LABEL: &str = "C";
 const LANGUAGE_ID: &str = "c";
 const NO_CLUSTERS: &[Value] = &[];
-
-// [LANG-CAND-C] Type-2: the same function with every identifier renamed.
-#[test]
-fn detects_type2_clone_in_c_fixture() -> Result<()> {
-    let json = run_min_nodes(SMALL_FIXTURE, SMALL_MIN_NODES)?;
-    let cluster = require_type2_cluster(&json, SMALL_FIRST, SMALL_SECOND)?;
-    for occurrence in require_array(&cluster, "/occurrences", "C Type-2 cluster")? {
-        assert_eq!(
-            occurrence.get("language").and_then(Value::as_str),
-            Some(LANGUAGE_ID),
-            "every occurrence carries the C parser identity: {occurrence}"
-        );
-    }
-    Ok(())
-}
-
-// [FUSED-SIGNALS-THREE-LAYER] Type-3: `delta.c` runs two accumulator
-// updates per iteration, `epsilon.c` one. The shared loop body surfaces
-// as a cross-file cluster that is not byte-identical.
-#[test]
-fn detects_type3_clone_in_c_fixture() -> Result<()> {
-    let json = run_min_nodes(TYPE3_FIXTURE, TYPE3_MIN_NODES)?;
-    let scan_root = fixture(TYPE3_FIXTURE);
-    let clusters = report_clusters(&json)?;
-    assert_eq!(
-        files_analysed(&json)?,
-        TYPE2_EXPECTED_FILES_ANALYSED,
-        "the c-type3 fixture is a two-file pair"
-    );
-    let cluster = require_cluster_spanning(&clusters, TYPE3_FIRST, TYPE3_SECOND)?;
-    assert_type3_signals(&scan_root, cluster, LANGUAGE_LABEL)
-}
-
-// Zero-false-positive guard: `tally()` counts into an array inside a
-// loop; `describe()` is a chain of early returns. Never paired.
-#[test]
-fn dissimilar_c_functions_across_files_stay_in_separate_clusters() -> Result<()> {
-    let json = run_min_nodes(DISSIMILAR_FIXTURE, DISSIMILAR_MIN_NODES)?;
-    assert_every_cluster_single_file(&json, LANGUAGE_LABEL)
-}
 
 // [LANG-CAND-C-PREPROC] [PIPELINE-BOILERPLATE-FILTER] Six files share the
 // same `#include` block and `#define` constants and nothing else. The
@@ -142,7 +94,7 @@ fn c_headers_are_analysed_without_manufacturing_clusters() -> Result<()> {
 }
 
 /// Every `(start_line, end_line)` span the cluster reports for `file`.
-fn spans_in(cluster: &Value, file: &str) -> Vec<(u64, u64)> {
+pub(super) fn spans_in(cluster: &Value, file: &str) -> Vec<(u64, u64)> {
     occurrences_in(cluster, file)
         .iter()
         .map(|occurrence| occurrence_line_span(occurrence))
@@ -150,7 +102,7 @@ fn spans_in(cluster: &Value, file: &str) -> Vec<(u64, u64)> {
 }
 
 /// Fails unless some cluster reports both spans, each in its named file.
-fn require_cluster_with_spans(
+pub(super) fn require_cluster_with_spans(
     clusters: &[Value],
     first: (&str, (u64, u64)),
     second: (&str, (u64, u64)),
@@ -319,6 +271,31 @@ fn a_c_file_copied_whole_is_one_identical_cluster_without_its_includes() -> Resu
                 );
             }
         }
+    }
+    Ok(())
+}
+
+/// A loop copied with its names changed and every `int` widened.
+const WIDTH_COPIES: [(&str, &str, &str); 2] = [
+    ("c-type-widths", "alpha.c", "beta.c"),
+    ("cpp-type-widths", "alpha.cpp", "beta.cpp"),
+];
+const WIDTH_MIN_NODES: &str = "10";
+
+// [LANG-CAND-C] [LANG-CAND-CPP] gh #734: `unsigned long`, `long int` and
+// `short` name a type exactly as `int` does, so a copy that changes only
+// names and widths is the same renamed copy in both languages.
+#[test]
+fn a_copy_with_wider_types_is_a_renamed_copy() -> Result<()> {
+    for (fixture, first, second) in WIDTH_COPIES {
+        drop(assert_pair_kind(
+            fixture,
+            WIDTH_MIN_NODES,
+            first,
+            second,
+            "nearly_identical",
+            "changing names and type widths is a rename",
+        )?);
     }
     Ok(())
 }

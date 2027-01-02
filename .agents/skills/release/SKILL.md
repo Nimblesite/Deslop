@@ -53,7 +53,7 @@ A full review of `main` HEAD against the last tag, with the corpus comparison. E
 ### 6. Loop or tag
 
 - **Regressions:** branch off `main`, fix each by root cause with a pinning test (accuracy defects go through the quarantine), and go back to step 1.
-- **Clean on the exact HEAD:** 🛑 collect every sign-off on that HEAD (at least 2), then bump from `gh release view --json tagName -q .tagName` (minor for features, patch for fixes only), then `git tag vX.Y.Z && git push origin vX.Y.Z`. Watch `release.yml` as in step 3.
+- **Clean on the exact HEAD:** 🛑 collect every sign-off on that HEAD (at least 2), then bump from `gh release view --json tagName -q .tagName` (minor for features, patch for fixes only), then `git tag vX.Y.Z && git push origin vX.Y.Z`. Where tags can't be pushed, such as a cloud session, start the same workflow by hand: it refuses a tag that exists, tags `main`'s commit and releases it ([RELEASE-DISPATCH], `scripts/release/tag-release.sh`): `gh api -X POST repos/Nimblesite/Deslop/actions/workflows/release.yml/dispatches -f ref=main -f 'inputs[tag]=vX.Y.Z'`, while `main` is still the signed-off commit. Watch `release.yml` as in step 3.
 
 ### 7. `verify-release`
 
@@ -61,7 +61,7 @@ A full review of `main` HEAD against the last tag, with the corpus comparison. E
 
 Offload bounded legwork. **You own every line.**
 
-- **Models:** `zai/glm-5.4` and `kimi-coding/k3.1-pro` only. Run `pi auth check --model <id>` first; on a 429, switch models.
+- **Model:** `zai/glm-5.4` only. Run `pi auth check --model zai/glm-5.4` first; on a 429, wait or do the work yourself.
 - **Leash:** one file-scoped task per pi, run under `timeout`, and read its log. ❌ commits, pushes, stash/reset/checkout, `.deslop.toml` or threshold edits, suppressions, deleting or weakening tests.
 - **TMC:** it registers as `DeslopPi<N>` (repo, harness, number), locks before editing and posts its status. A silent pi, or one editing unlocked files: kill it, revert its work, relaunch narrower.
 - **Review the whole diff:**

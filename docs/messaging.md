@@ -149,14 +149,15 @@ one entity are worse than none.
 **Never count the languages, and never hardcode the list in copy.** A count or a
 fixed list goes stale the moment a parser ships. The one source of truth is
 `site/src/_data/languages.js`, rendered on the homepage language panel
-(`https://deslop.live/#languages`).
+(`https://deslop.live/#languages`) and the languages reference
+(`https://deslop.live/docs/languages/`).
 
 - The README, the VS Code listing, the extension `description` and the agent
   blurbs link to that panel instead of naming languages.
 - Generated surfaces (page titles, meta descriptions, `SoftwareApplication`
   JSON-LD, marketplace keywords) may name languages only when they are generated
   from `languages.js`.
-- Java and C++ are roadmap languages, not shipping ones.
+- Kotlin and zsh are not supported; never imply they are.
 
 ## The agent message
 

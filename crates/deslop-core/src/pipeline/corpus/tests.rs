@@ -311,6 +311,7 @@ impl crate::lang::LanguageParser for PanickingParser {
     fn normalize(
         &self,
         tree: &tree_sitter::Tree,
+        _source: &[u8],
         _file_id: crate::state::FileId,
     ) -> Result<crate::ast::NormalizedNode, crate::CoreError> {
         assert!(

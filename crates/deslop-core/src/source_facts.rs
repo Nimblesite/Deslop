@@ -9,7 +9,7 @@ use crate::{
     ast::{ByteRange, NormalizedNode},
     config::opens_with_generated_banner,
     error::CoreError,
-    lang::{shared::parse_source, LanguageParser},
+    lang::{c::is_misread, shared::parse_source, LanguageParser},
     state::FileId,
 };
 
@@ -30,7 +30,7 @@ pub fn parse_with_facts(
     file_id: FileId,
 ) -> Result<(NormalizedNode, SourceFacts), CoreError> {
     let tree = parse_source(parser.id(), &parser.grammar(), source)?;
-    let normalized = parser.normalize(&tree, file_id)?;
+    let normalized = parser.normalize(&tree, source, file_id)?;
     Ok((normalized, SourceFacts::of(&tree, source, parser)))
 }
 
@@ -41,6 +41,9 @@ pub struct SourceFacts {
     pub code_lines: CodeLines,
     /// Whether the file opens with a generator's banner.
     pub generated: bool,
+    /// Whether the grammar could not fully read the file
+    /// ([LANG-CAND-CPP-MISREAD]).
+    pub misread: bool,
 }
 
 impl SourceFacts {
@@ -50,6 +53,7 @@ impl SourceFacts {
         Self {
             code_lines: CodeLines::outside(&comment_ranges(tree, parser), source),
             generated: opens_with_generated_banner(tree.root_node(), source, parser),
+            misread: is_misread(parser.id(), tree.root_node()),
         }
     }
 }

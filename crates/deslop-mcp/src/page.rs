@@ -87,6 +87,7 @@ pub fn build_page(
         generation,
         files_analysed: report.files_analysed,
         files_skipped: report.files_skipped.clone(),
+        files_misread: report.files_misread.clone(),
         min_nodes: report.min_nodes,
         clusters_hidden,
         embedding_provenance: report.embedding_provenance.clone(),

@@ -265,6 +265,7 @@ pub fn render_report_with_hidden<S: BuildHasher + Sync>(
             .exclusion
             .resolve_kind_threshold(row.kind, row.duplication_percent);
     }
+    let files_misread = misread_files(&inputs);
     let boilerplate_hints = build_boilerplate_hints(
         inputs.boilerplate_ranges,
         inputs.registry,
@@ -284,6 +285,7 @@ pub fn render_report_with_hidden<S: BuildHasher + Sync>(
             tool_version: crate::version().to_owned(),
             min_nodes: inputs.min_nodes,
             files_analysed: inputs.files_analysed,
+            files_misread,
             files_skipped: inputs.files_skipped,
             clusters_hidden,
             cache_stats: inputs.cache_stats,
@@ -314,6 +316,28 @@ fn analysed_files<'a, S: BuildHasher>(
         path: inputs.registry.path(*file_id),
         language: inputs.file_languages.get(file_id).copied().unwrap_or(""),
     })
+}
+
+/// [LANG-CAND-CPP-MISREAD] The analysed files the grammar could not fully
+/// read, relative to the scan root and in path order.
+fn misread_files<S: BuildHasher>(inputs: &ReportInputs<'_, S>) -> Vec<String> {
+    let mut paths: Vec<String> = analysed_files(inputs)
+        .filter(|file| {
+            inputs
+                .analysed
+                .get(&file.id)
+                .is_some_and(|facts| facts.misread)
+        })
+        .filter_map(|file| file.path)
+        .map(|path| {
+            path.strip_prefix(inputs.scan_root)
+                .unwrap_or(path)
+                .display()
+                .to_string()
+        })
+        .collect();
+    paths.sort_unstable();
+    paths
 }
 
 /// [LANG-CAND-OSPREY] File labels follow the parser used by this generation.

@@ -35,6 +35,7 @@ const LANGUAGE_TILES = [
   ["Osprey", ".osp .ospml"], ["C#", ".cs"], ["Rust", ".rs"], ["Python", ".py"], ["Dart", ".dart"],
   ["JavaScript", ".js .mjs .cjs .jsx"], ["TypeScript", ".ts"], ["TSX", ".tsx"], ["F#", ".fs .fsx"],
   ["PHP", ".php"], ["Go", ".go"], ["C", ".c .h"],
+  ["C++", ".cpp .cc .cxx .hpp .hh .hxx .ipp .tpp .ixx .cppm"], ["Java", ".java"], ["Bash", ".sh .bash"],
 ];
 const MIN_ICON_PX = 32;
 const LANGUAGE_PANEL = {
@@ -64,6 +65,38 @@ test("homepage lists every supported language with its icon and a worked duplica
       .map(script => JSON.parse(script.textContent)).find(data => data["@type"] === "SoftwareApplication").keywords);
     expect(keywords).toContain(panel.keyword);
     for (const [name] of LANGUAGE_TILES.filter(([name]) => name !== "TSX")) expect(keywords, name).toContain(name);
+  }
+});
+
+// [SITE-HOME-LANGUAGES] Tiles sit in full, even rows: no tile is taller or wider than its neighbours.
+const TILES_PER_DESKTOP_ROW = 5;
+test("language tiles form even rows on desktop", async ({ page }) => {
+  await page.goto("/");
+  const boxes = await page.locator("#languages .lang-tile").evaluateAll(tiles => tiles.map(tile => {
+    const { top, width, height } = tile.getBoundingClientRect();
+    return { top: Math.round(top), width: Math.round(width), height: Math.round(height) };
+  }));
+  const rows = Map.groupBy(boxes, box => box.top);
+  expect([...rows.values()].map(row => row.length)).toEqual(Array(LANGUAGE_TILES.length / TILES_PER_DESKTOP_ROW).fill(TILES_PER_DESKTOP_ROW));
+  expect(new Set(boxes.map(box => box.width)).size, "every tile has the same width").toBe(1);
+  for (const row of rows.values()) expect(new Set(row.map(box => box.height)).size, "one height per row").toBe(1);
+});
+
+// [SITE-DOCS-LANGUAGES] The reference page lists the same languages, ids and extensions as the homepage.
+const LANGUAGE_REFERENCE = { "/docs/languages/": "Supported languages", "/zh/docs/languages/": "支持的语言" };
+test("the languages reference lists every supported language and is in the docs menu", async ({ page }) => {
+  for (const [route, heading] of Object.entries(LANGUAGE_REFERENCE)) {
+    await page.goto(route);
+    await expect(page.locator("main h1")).toHaveText(heading);
+    const rows = page.locator(".key-table tbody tr");
+    await expect(rows).toHaveCount(LANGUAGE_TILES.length);
+    for (const [index, [name, extensions]] of LANGUAGE_TILES.entries()) {
+      await expect(rows.nth(index).locator("td").first()).toHaveText(name);
+      await expect(rows.nth(index).locator("td").nth(1).locator("code")).toHaveCount(1);
+      await expect(rows.nth(index).locator("td").nth(2).locator("code")).toHaveText(extensions.split(" "));
+    }
+    for (const anchor of ["c-and-cpp", "java", "bash", "not-supported"]) await expect(page.locator(`h2#${anchor}`)).toHaveCount(1);
+    await expect(page.locator(`.docs-sidebar a[href="${route}"]`)).toHaveAttribute("aria-current", "page");
   }
 });
 

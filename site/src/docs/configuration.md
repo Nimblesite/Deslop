@@ -130,7 +130,7 @@ split_by_language = false
 
 </div>
 
-Both keys go under `[defaults]` or `[language.<name>]`, along with `boilerplate.imports`. `suppress` drops import-only clones; `report` turns them into a low-severity hint. Language overlays **extend** the defaults. Language ids: `csharp`, `rust`, `python`, `dart`, `javascript`, `typescript`, `tsx`, `php`, `fsharp`, `go`, `c`.
+Both keys go under `[defaults]` or `[language.<name>]`, along with `boilerplate.imports`. `suppress` drops import-only clones; `report` turns them into a low-severity hint. Language overlays **extend** the defaults. Every language id is listed under [Supported languages](/docs/languages/).
 
 ### Built-in rules
 

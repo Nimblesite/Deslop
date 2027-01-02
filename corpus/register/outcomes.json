@@ -2,6 +2,240 @@
   "spec": "docs/specs/corpus.md [CORPUS-SCORE-OUTCOMES]",
   "pairs": [
     {
+      "repo": "acme.sh",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "acme.sh:2495-2500",
+        "deploy/zyxel_gs1900.sh:347-354"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "acme.sh",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "acme.sh:350-382",
+        "acme.sh:384-415"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "acme.sh",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "deploy/haproxy.sh:244-287",
+        "deploy/lighttpd.sh:191-247"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "acme.sh",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "deploy/ssh.sh:336-352",
+        "deploy/ssh.sh:380-396"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "acme.sh",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "deploy/truenas_websocat.sh:116-126",
+        "deploy/truenas_ws.sh:215-223"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "acme.sh",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "dnsapi/dns_autodns.sh:38-56",
+        "dnsapi/dns_schlundtech.sh:74-92"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "acme.sh",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "dnsapi/dns_bunny.sh:3-69",
+        "dnsapi/dns_dgon.sh:3-66"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "acme.sh",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "dnsapi/dns_clouddns.sh:22-42",
+        "dnsapi/dns_pointhq.sh:18-38"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "acme.sh",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "dnsapi/dns_ddnss.sh:12-89",
+        "dnsapi/dns_duckdns.sh:11-88"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "acme.sh",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "dnsapi/dns_df.sh:3-62",
+        "dnsapi/dns_nm.sh:3-69"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "acme.sh",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "dnsapi/dns_gcore.sh:64-73",
+        "dnsapi/dns_websupport.sh:52-61"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "acme.sh",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "dnsapi/dns_ionos.sh:135-170",
+        "dnsapi/dns_ionos_cloud.sh:120-147"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "acme.sh",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "dnsapi/dns_misaka.sh:16-135",
+        "dnsapi/dns_nsone.sh:17-138"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "acme.sh",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "dnsapi/dns_namesilo.sh:112-126",
+        "dnsapi/dns_nsone.sh:121-136"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "acme.sh",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "dnsapi/dns_nexdns.sh:33-42",
+        "dnsapi/dns_nexdns.sh:60-69"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "acme.sh",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "dnsapi/dns_njalla.sh:123-153",
+        "dnsapi/dns_websupport.sh:121-151"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "acme.sh",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "dnsapi/dns_openprovider.sh:113-171",
+        "dnsapi/dns_openprovider.sh:36-86"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "acme.sh",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "notify/slack.sh:23-31",
+        "notify/slack_app.sh:14-22"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
       "repo": "axios",
       "verdict": "clearly_in",
       "occurrences": [
@@ -792,6 +1026,1202 @@
       "since": "2026-10-22T21:05:36.093Z",
       "engine": "deslop (binary a8ddd29da036)",
       "commit": "4e7c7df5ebee54d42509113c83d0ac9670460781",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "aliases/available/directory.aliases.bash:2-19",
+        "aliases/available/general.aliases.bash:3-19"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "completion/available/docker-compose.completion.bash:236-251",
+        "completion/available/docker-compose.completion.bash:303-318"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "completion/available/docker-compose.completion.bash:406-421",
+        "completion/available/docker-compose.completion.bash:493-508"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "completion/available/docker.completion.bash:10-32",
+        "completion/available/svn.completion.bash:20-42"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "completion/available/git.completion.bash:3-14",
+        "completion/available/svn.completion.bash:3-14"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "completion/available/git.completion.bash:30-44",
+        "completion/available/svn.completion.bash:28-42"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "completion/available/git_flow.completion.bash:120-143",
+        "completion/available/git_flow.completion.bash:145-167"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "completion/available/git_flow_avh.completion.bash:132-148",
+        "completion/available/git_flow_avh.completion.bash:169-185"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "completion/available/git_flow_avh.completion.bash:173-193",
+        "completion/available/git_flow_avh.completion.bash:247-267"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "completion/available/git_flow_avh.completion.bash:200-284",
+        "completion/available/git_flow_avh.completion.bash:286-368"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "completion/available/herdr.completion.bash:2-13",
+        "completion/available/op.completion.bash:2-13"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "completion/available/pip.completion.bash:3-25",
+        "completion/available/pip3.completion.bash:3-25"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "completion/available/salt.completion.bash:146-165",
+        "completion/available/salt.completion.bash:233-249"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "completion/available/salt.completion.bash:147-172",
+        "completion/available/salt.completion.bash:234-256"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "completion/available/salt.completion.bash:186-193",
+        "completion/available/salt.completion.bash:209-216"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "completion/available/salt.completion.bash:232-249",
+        "completion/available/salt.completion.bash:49-71"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "completion/available/salt.completion.bash:246-256",
+        "completion/available/salt.completion.bash:294-304"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "completion/available/vagrant.completion.bash:136-143",
+        "completion/available/vagrant.completion.bash:70-76"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "completion/available/virtualbox.completion.bash:49-63",
+        "completion/available/virtualbox.completion.bash:65-80"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "install.sh:177-188",
+        "install.sh:208-219"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "lib/battery.bash:20-34",
+        "lib/battery.bash:4-18"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "lib/log.bash:69-78",
+        "lib/log.bash:91-100"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "plugins/available/gif.plugin.bash:132-142",
+        "plugins/available/gif.plugin.bash:279-289"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "plugins/available/javascript.plugin.bash:18-28",
+        "plugins/available/javascript.plugin.bash:30-41"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "plugins/available/jekyll.plugin.bash:126-143",
+        "plugins/available/jekyll.plugin.bash:153-170"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "plugins/available/jekyll.plugin.bash:186-216",
+        "plugins/available/jekyll.plugin.bash:218-249"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "plugins/available/jekyll.plugin.bash:218-249",
+        "plugins/available/jekyll.plugin.bash:251-284"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "plugins/available/jgitflow.plugin.bash:19-31",
+        "plugins/available/jgitflow.plugin.bash:50-62"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "plugins/available/nginx.plugin.bash:23-36",
+        "plugins/available/nginx.plugin.bash:8-21"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "plugins/available/osx-timemachine.plugin.bash:29-43",
+        "plugins/available/osx-timemachine.plugin.bash:45-60"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "plugins/available/pack.plugin.bash:250-294",
+        "plugins/available/pack.plugin.bash:296-340"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "plugins/available/pack.plugin.bash:253-263",
+        "plugins/available/pack.plugin.bash:299-309"
+      ],
+      "outcome": "fail",
+      "since": "2027-01-02T10:40:36.051Z",
+      "engine": "deslop@a24516af173c",
+      "commit": "a24516af173c46c972c02fd66d3da4f9537e0e5f",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "plugins/available/pack.plugin.bash:330-338",
+        "plugins/available/pack.plugin.bash:362-370"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "plugins/available/pack.plugin.bash:330-338",
+        "plugins/available/pack.plugin.bash:506-514"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "plugins/available/pack.plugin.bash:343-353",
+        "plugins/available/pack.plugin.bash:519-529"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "plugins/available/pack.plugin.bash:345-355",
+        "plugins/available/pack.plugin.bash:521-531"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "plugins/available/pack.plugin.bash:349-357",
+        "plugins/available/pack.plugin.bash:499-507"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "plugins/available/pack.plugin.bash:363-371",
+        "plugins/available/pack.plugin.bash:568-576"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "plugins/available/pack.plugin.bash:398-406",
+        "plugins/available/pack.plugin.bash:429-437"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "plugins/available/pack.plugin.bash:440-464",
+        "plugins/available/pack.plugin.bash:466-490"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "plugins/available/pack.plugin.bash:453-461",
+        "plugins/available/pack.plugin.bash:566-574"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "plugins/available/pack.plugin.bash:479-487",
+        "plugins/available/pack.plugin.bash:505-513"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "plugins/available/proxy.plugin.bash:352-360",
+        "plugins/available/proxy.plugin.bash:362-370"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/agnoster/agnoster.theme.bash:101-113",
+        "themes/agnoster/agnoster.theme.bash:115-127"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/agnoster/agnoster.theme.bash:132-148",
+        "themes/agnoster/agnoster.theme.bash:303-319"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/agnoster/agnoster.theme.bash:158-174",
+        "themes/agnoster/agnoster.theme.bash:325-342"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/agnoster/agnoster.theme.bash:161-181",
+        "themes/agnoster/agnoster.theme.bash:329-349"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/axin/axin.theme.bash:6-30",
+        "themes/sexy/sexy.theme.bash:15-39"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/bakke/bakke.theme.bash:7-15",
+        "themes/bobby/bobby.theme.bash:7-15"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/bobby/bobby.theme.bash:7-14",
+        "themes/emperor/emperor.theme.bash:7-14"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/cooperkid/cooperkid.theme.bash:9-15",
+        "themes/mbriggs/mbriggs.theme.bash:10-16"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/cupcake/cupcake.theme.bash:16-23",
+        "themes/inretio/inretio.theme.bash:12-19"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/cupcake/cupcake.theme.bash:16-80",
+        "themes/metal/metal.theme.bash:18-84"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/cupcake/cupcake.theme.bash:21-26",
+        "themes/metal/metal.theme.bash:23-28"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/doubletime_multiline/doubletime_multiline.theme.bash:4-17",
+        "themes/doubletime_multiline_pyonly/doubletime_multiline_pyonly.theme.bash:4-17"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/gitline/gitline.theme.bash:40-55",
+        "themes/redline/redline.theme.bash:33-47"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/gitline/powerline.base.bash:225-256",
+        "themes/powerline/powerline.base.bash:210-243"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/gitline/powerline.base.bash:258-294",
+        "themes/powerline/powerline.base.bash:237-280"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/gitline/powerline.base.bash:301-312",
+        "themes/powerline/powerline.base.bash:289-305"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/gitline/powerline.base.bash:304-312",
+        "themes/powerline/powerline.base.bash:290-305"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/gitline/powerline.base.bash:305-318",
+        "themes/powerline/powerline.base.bash:298-314"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/mairan/mairan.theme.bash:41-56",
+        "themes/zork/zork.theme.bash:8-23"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/mairan/mairan.theme.bash:42-58",
+        "themes/rjorgenson/rjorgenson.theme.bash:16-32"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/mairan/mairan.theme.bash:42-58",
+        "themes/zork/zork.theme.bash:9-25"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/mairan/mairan.theme.bash:69-90",
+        "themes/zork/zork.theme.bash:36-61"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/modern-t/modern-t.theme.bash:17-29",
+        "themes/modern/modern.theme.bash:10-22"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/modern-t/modern-t.theme.bash:18-29",
+        "themes/modern-time/modern-time.theme.bash:14-25"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/nwinkler/nwinkler.theme.bash:19-47",
+        "themes/nwinkler_random_colors/nwinkler_random_colors.theme.bash:87-112"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/powerline-multiline/powerline-multiline.theme.bash:16-34",
+        "themes/powerline/powerline.theme.bash:12-30"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/powerline-multiline/powerline-multiline.theme.bash:32-37",
+        "themes/powerline-naked/powerline-naked.theme.bash:27-32"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/powerline-multiline/powerline-multiline.theme.bash:33-38",
+        "themes/powerline-naked/powerline-naked.theme.bash:28-33"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/powerline-multiline/powerline-multiline.theme.bash:4-110",
+        "themes/powerline-plain/powerline-plain.theme.bash:5-104"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/powerline-multiline/powerline-multiline.theme.bash:58-69",
+        "themes/powerline/powerline.theme.bash:54-65"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/powerline-multiline/powerline-multiline.theme.bash:94-107",
+        "themes/powerline/powerline.theme.bash:90-103"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/powerline-naked/powerline-naked.theme.bash:39-45",
+        "themes/powerline-plain/powerline-plain.theme.bash:41-47"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/powerline-naked/powerline-naked.theme.bash:42-59",
+        "themes/powerline/powerline.theme.bash:43-60"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/powerline-naked/powerline-naked.theme.bash:89-102",
+        "themes/powerline-plain/powerline-plain.theme.bash:91-104"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/powerline-plain/powerline-plain.theme.bash:44-50",
+        "themes/powerline/powerline.theme.bash:43-49"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/ramses/ramses.theme.bash:63-98",
+        "themes/zork/zork.theme.bash:63-87"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/ramses/ramses.theme.bash:9-48",
+        "themes/zork/zork.theme.bash:9-48"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "themes/slick/slick.theme.bash:10-34",
+        "themes/zork/zork.theme.bash:9-40"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_out",
+      "occurrences": [
+        "completion/available/knife.completion.bash:191-196",
+        "lib/helpers.bash:113-128"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T10:40:36.051Z",
+      "engine": "deslop@a24516af173c",
+      "commit": "a24516af173c46c972c02fd66d3da4f9537e0e5f",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_out",
+      "occurrences": [
+        "plugins/available/pack.plugin.bash:359-364",
+        "plugins/available/pack.plugin.bash:553-558"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_out",
+      "occurrences": [
+        "themes/base.theme.bash:71-81",
+        "themes/rana/rana.theme.bash:50-59"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_out",
+      "occurrences": [
+        "themes/codeword/codeword.theme.bash:14-16",
+        "themes/cooperkid/cooperkid.theme.bash:9-11"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_out",
+      "occurrences": [
+        "themes/cooperkid/cooperkid.theme.bash:9-11",
+        "themes/dulcie/dulcie.theme.bash:52-54"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_out",
+      "occurrences": [
+        "themes/cooperkid/cooperkid.theme.bash:9-11",
+        "themes/zork/zork.theme.bash:65-69"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_out",
+      "occurrences": [
+        "themes/doubletime/doubletime.theme.bash:6-8",
+        "themes/dulcie/dulcie.theme.bash:52-54"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_out",
+      "occurrences": [
+        "themes/dulcie/dulcie.theme.bash:52-54",
+        "themes/gallifrey/gallifrey.theme.bash:9-11"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_out",
+      "occurrences": [
+        "themes/iterate/iterate.theme.bash:20-30",
+        "themes/tokyonight/tokyonight.theme.bash:77-86"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_out",
+      "occurrences": [
+        "themes/luan/luan.theme.bash:23-25",
+        "themes/mbriggs/mbriggs.theme.bash:10-12"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_out",
+      "occurrences": [
+        "themes/luan/luan.theme.bash:23-25",
+        "themes/ramses/ramses.theme.bash:65-69"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
       "version": null
     },
     {
@@ -10883,6 +12313,201 @@
       "version": null
     },
     {
+      "repo": "gson",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "extras/src/main/java/com/google/gson/typeadapters/RuntimeTypeAdapterFactory.java:166-241",
+        "gson/src/test/java/com/google/gson/functional/RuntimeTypeAdapterFactoryFunctionalTest.java:108-161"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "gson",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "extras/src/main/java/com/google/gson/typeadapters/UtcDateTypeAdapter.java:242-280",
+        "gson/src/main/java/com/google/gson/internal/bind/util/ISO8601Utils.java:346-384"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "gson",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "gson/src/main/java/com/google/gson/ReflectionAccessFilter.java:174-187",
+        "gson/src/main/java/com/google/gson/ReflectionAccessFilter.java:206-219"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "gson",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "gson/src/main/java/com/google/gson/internal/bind/JavaTimeTypeAdapterFactory.java:160-199",
+        "gson/src/main/java/com/google/gson/internal/bind/JavaTimeTypeAdapterFactory.java:255-294"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "gson",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "gson/src/main/java/com/google/gson/internal/bind/JdkOptionalTypeAdapters.java:110-143",
+        "gson/src/main/java/com/google/gson/internal/bind/JdkOptionalTypeAdapters.java:180-216"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "gson",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "gson/src/main/java/com/google/gson/internal/sql/SqlDateTypeAdapter.java:40-89",
+        "gson/src/main/java/com/google/gson/internal/sql/SqlTimeTypeAdapter.java:41-90"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "gson",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "gson/src/main/java/com/google/gson/stream/JsonReader.java:604-615",
+        "gson/src/main/java/com/google/gson/stream/JsonReader.java:624-635"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "gson",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/ExposeAnnotationExclusionStrategyTest.java:32-64",
+        "gson/src/test/java/com/google/gson/InnerClassExclusionStrategyTest.java:33-65"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "gson",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/GsonBuilderTest.java:72-122",
+        "gson/src/test/java/com/google/gson/GsonTest.java:478-541"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "gson",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/common/TestTypes.java:112-177",
+        "metrics/src/main/java/com/google/gson/metrics/BagOfPrimitives.java:25-96"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "gson",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:152-170",
+        "gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:174-190"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "gson",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/functional/Java17RecordTest.java:48-79",
+        "gson/src/test/java/com/google/gson/functional/SerializedNameTest.java:25-49"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "gson",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/functional/JavaTimeTest.java:300-315",
+        "gson/src/test/java/com/google/gson/functional/JavaTimeTest.java:332-345"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "gson",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:430-439",
+        "gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:508-517"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "gson",
+      "verdict": "clearly_out",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/functional/ParameterizedTypesTest.java:92-93",
+        "gson/src/test/java/com/google/gson/functional/PrettyPrintingTest.java:136-137"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
       "repo": "guzzle",
       "verdict": "clearly_in",
       "occurrences": [
@@ -13142,6 +14767,708 @@
       "since": "2026-11-14T22:15:54.674Z",
       "engine": "deslop@4e2261957f12",
       "commit": "4e2261957f123dbc0dc3bad9376d97b4a1ecf216",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/main/java/org/jsoup/nodes/Comment.java:18-37",
+        "src/main/java/org/jsoup/nodes/DataNode.java:15-39"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/main/java/org/jsoup/nodes/Element.java:1421-1426",
+        "src/main/java/org/jsoup/nodes/Element.java:1522-1527"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/main/java/org/jsoup/nodes/Element.java:484-499",
+        "src/main/java/org/jsoup/select/Elements.java:738-749"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/main/java/org/jsoup/parser/HtmlTreeBuilderState.java:660-670",
+        "src/main/java/org/jsoup/parser/HtmlTreeBuilderState.java:729-739"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1318-1424",
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1425-1491"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1319-1357",
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1540-1578"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1339-1344",
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1377-1382"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1339-1355",
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1598-1614"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1345-1355",
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1566-1576"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1359-1396",
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1580-1617"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1359-1452",
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1580-1673"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1453-1645",
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1646-1712"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/main/java/org/jsoup/parser/TokeniserState.java:177-190",
+        "src/main/java/org/jsoup/parser/TokeniserState.java:813-826"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/main/java/org/jsoup/parser/TokeniserState.java:319-346",
+        "src/main/java/org/jsoup/parser/TokeniserState.java:347-377"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/main/java/org/jsoup/parser/TokeniserState.java:436-462",
+        "src/main/java/org/jsoup/parser/TokeniserState.java:463-492"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/main/java/org/jsoup/parser/TokeniserState.java:511-554",
+        "src/main/java/org/jsoup/parser/TokeniserState.java:604-646"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/main/java/org/jsoup/parser/TokeniserState.java:688-722",
+        "src/main/java/org/jsoup/parser/TokeniserState.java:723-757"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/main/java/org/jsoup/select/Evaluator.java:1125-1149",
+        "src/main/java/org/jsoup/select/Evaluator.java:1154-1178"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/main/java/org/jsoup/select/Evaluator.java:1125-1149",
+        "src/main/java/org/jsoup/select/Evaluator.java:1184-1208"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/main/java/org/jsoup/select/Evaluator.java:371-386",
+        "src/main/java/org/jsoup/select/Evaluator.java:477-492"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/main/java/org/jsoup/select/Evaluator.java:393-415",
+        "src/main/java/org/jsoup/select/Evaluator.java:446-467"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/main/java/org/jsoup/select/Evaluator.java:497-513",
+        "src/main/java/org/jsoup/select/Evaluator.java:516-532"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/main/java/org/jsoup/select/Evaluator.java:706-717",
+        "src/main/java/org/jsoup/select/Evaluator.java:886-897"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/main/java/org/jsoup/select/StructuralEvaluator.java:122-129",
+        "src/main/java/org/jsoup/select/StructuralEvaluator.java:282-289"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/test/java/org/jsoup/helper/HttpConnectionTest.java:108-113",
+        "src/test/java/org/jsoup/helper/HttpConnectionTest.java:94-99"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/test/java/org/jsoup/helper/ValidateTest.java:167-191",
+        "src/test/java/org/jsoup/helper/ValidateTest.java:210-234"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/test/java/org/jsoup/integration/ConnectIT.java:259-291",
+        "src/test/java/org/jsoup/integration/ConnectIT.java:293-315"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/test/java/org/jsoup/integration/ConnectTest.java:192-204",
+        "src/test/java/org/jsoup/integration/ConnectTest.java:206-219"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/DocumentTest.java:379-392",
+        "src/test/java/org/jsoup/nodes/DocumentTest.java:394-407"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/ElementTest.java:2733-2755",
+        "src/test/java/org/jsoup/nodes/NodeTest.java:580-600"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/ElementTest.java:3310-3326",
+        "src/test/java/org/jsoup/nodes/ElementTest.java:3343-3359"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/NodeIteratorTest.java:189-199",
+        "src/test/java/org/jsoup/nodes/NodeIteratorTest.java:203-213"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/NodeTest.java:466-481",
+        "src/test/java/org/jsoup/select/ElementsTest.java:305-320"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/HtmlParserTest.java:1741-1752",
+        "src/test/java/org/jsoup/parser/HtmlParserTest.java:1756-1764"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/HtmlParserTest.java:1743-1751",
+        "src/test/java/org/jsoup/parser/HtmlParserTest.java:1757-1765"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/HtmlParserTest.java:2740-2752",
+        "src/test/java/org/jsoup/parser/HtmlParserTest.java:2766-2778"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/HtmlParserTest.java:717-723",
+        "src/test/java/org/jsoup/parser/HtmlParserTest.java:725-731"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/HtmlTreeBuilderTest.java:554-564",
+        "src/test/java/org/jsoup/parser/HtmlTreeBuilderTest.java:572-582"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/ParserIT.java:51-80",
+        "src/test/java/org/jsoup/parser/ParserIT.java:82-114"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/ParserTest.java:78-85",
+        "src/test/java/org/jsoup/parser/ParserTest.java:88-93"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/PositionTest.java:589-613",
+        "src/test/java/org/jsoup/parser/PositionTest.java:615-641"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/PositionTest.java:673-689",
+        "src/test/java/org/jsoup/parser/PositionTest.java:696-712"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/PositionTest.java:815-821",
+        "src/test/java/org/jsoup/parser/PositionTest.java:845-854"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/TagSetTest.java:17-27",
+        "src/test/java/org/jsoup/parser/TagSetTest.java:41-51"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/XmlTreeBuilderTest.java:487-496",
+        "src/test/java/org/jsoup/parser/XmlTreeBuilderTest.java:511-520"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/SelectorTest.java:1046-1063",
+        "src/test/java/org/jsoup/select/WebDomQueryTest.java:583-600"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/SelectorTest.java:176-186",
+        "src/test/java/org/jsoup/select/SelectorTest.java:191-201"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/TraversorTest.java:108-127",
+        "src/test/java/org/jsoup/select/TraversorTest.java:45-64"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/TraversorTest.java:376-397",
+        "src/test/java/org/jsoup/select/TraversorTest.java:399-421"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_out",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/DocumentTest.java:247-249",
+        "src/test/java/org/jsoup/select/SelectorTest.java:1256-1258"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_out",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/DocumentTest.java:258-260",
+        "src/test/java/org/jsoup/nodes/ElementTest.java:3140-3142"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_out",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/DocumentTest.java:258-260",
+        "src/test/java/org/jsoup/nodes/FormElementTest.java:173-175"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_out",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/ElementTest.java:1439-1441",
+        "src/test/java/org/jsoup/select/SelectorTest.java:1256-1258"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "jsoup",
+      "verdict": "clearly_out",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/ElementTest.java:3392-3402",
+        "src/test/java/org/jsoup/parser/HtmlTreeBuilderStateTest.java:109-121"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T10:40:36.051Z",
+      "engine": "deslop@a24516af173c",
+      "commit": "a24516af173c46c972c02fd66d3da4f9537e0e5f",
       "version": null
     },
     {
@@ -18020,6 +20347,201 @@
       "version": null
     },
     {
+      "repo": "spdlog",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "bench/bench.cpp:40-77",
+        "bench/bench.cpp:79-117"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "spdlog",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "include/spdlog/fmt/bundled/chrono.h:1911-1919",
+        "include/spdlog/fmt/bundled/chrono.h:1963-1971"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "spdlog",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "include/spdlog/fmt/bundled/chrono.h:686-694",
+        "include/spdlog/fmt/bundled/chrono.h:740-749"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "spdlog",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "include/spdlog/fmt/bundled/color.h:512-529",
+        "include/spdlog/fmt/bundled/color.h:548-565"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "spdlog",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "include/spdlog/fmt/bundled/format.h:3362-3380",
+        "include/spdlog/fmt/bundled/format.h:3399-3419"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "spdlog",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "include/spdlog/logger.h:130-160",
+        "include/spdlog/logger.h:206-236"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "spdlog",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "include/spdlog/logger.h:132-159",
+        "include/spdlog/logger.h:208-239"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "spdlog",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "include/spdlog/pattern_formatter-inl.h:308-340",
+        "include/spdlog/pattern_formatter-inl.h:350-382"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "spdlog",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "include/spdlog/pattern_formatter-inl.h:639-647",
+        "include/spdlog/pattern_formatter-inl.h:649-657"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "spdlog",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "include/spdlog/sinks/daily_file_sink.h:118-196",
+        "include/spdlog/sinks/hourly_file_sink.h:75-156"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "spdlog",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "include/spdlog/sinks/daily_file_sink.h:138-199",
+        "include/spdlog/sinks/hourly_file_sink.h:98-158"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "spdlog",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "include/spdlog/sinks/syslog_sink.h:42-59",
+        "include/spdlog/sinks/systemd_sink.h:49-65"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "spdlog",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "tests/test_async.cpp:35-44",
+        "tests/test_async.cpp:51-61"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "spdlog",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "tests/test_pattern_formatter.cpp:291-296",
+        "tests/test_pattern_formatter.cpp:301-306"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "spdlog",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "tests/test_pattern_formatter.cpp:501-515",
+        "tests/test_pattern_formatter.cpp:515-529"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
       "repo": "tokio",
       "verdict": "clearly_in",
       "occurrences": [
@@ -19772,6 +22294,1280 @@
       "since": "2026-11-08T06:47:26.057Z",
       "engine": "deslop@1dc218c8774f",
       "commit": "1dc218c8774f4f74611228a46fcd85e2e8909bfe",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "include/yaml-cpp/emitterstyle.h:1-26",
+        "include/yaml-cpp/node/type.h:1-26"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "include/yaml-cpp/exceptions.h:217-227",
+        "include/yaml-cpp/exceptions.h:274-283"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "include/yaml-cpp/node/convert.h:358-381",
+        "include/yaml-cpp/node/convert.h:384-407"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "include/yaml-cpp/node/detail/node.h:169-176",
+        "include/yaml-cpp/node/detail/node_ref.h:95-102"
+      ],
+      "outcome": "fail",
+      "since": "2027-01-02T10:40:36.051Z",
+      "engine": "deslop@a24516af173c",
+      "commit": "a24516af173c46c972c02fd66d3da4f9537e0e5f",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "include/yaml-cpp/traits.h:45-53",
+        "include/yaml-cpp/traits.h:53-61"
+      ],
+      "outcome": "fail",
+      "since": "2027-01-02T10:40:36.051Z",
+      "engine": "deslop@a24516af173c",
+      "commit": "a24516af173c46c972c02fd66d3da4f9537e0e5f",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/contrib/dragonbox.h:1010-1040",
+        "src/contrib/dragonbox.h:1051-1083"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/contrib/dragonbox.h:1031-1058",
+        "src/contrib/dragonbox.h:989-1017"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/contrib/dragonbox.h:1032-1061",
+        "src/contrib/dragonbox.h:990-1020"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/contrib/dragonbox.h:2573-2597",
+        "src/contrib/dragonbox.h:2597-2621"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/contrib/dragonbox.h:2575-2597",
+        "src/contrib/dragonbox.h:2599-2621"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/contrib/dragonbox.h:2773-2781",
+        "src/contrib/dragonbox.h:2803-2811"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/contrib/dragonbox.h:3559-3574",
+        "src/contrib/dragonbox.h:3699-3714"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/contrib/dragonbox.h:51-59",
+        "src/contrib/dragonbox.h:96-104"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/regex_yaml.h:161-182",
+        "src/regex_yaml.h:200-221"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/regex_yaml.h:174-189",
+        "src/regex_yaml.h:269-284"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "src/scantoken.cpp:108-119",
+        "src/scantoken.cpp:135-147"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/create-emitter-tests.py:59-65",
+        "test/create-emitter-tests.py:78-84"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/fptostring_test.cpp:100-111",
+        "test/fptostring_test.cpp:205-216"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googlemock/include/gmock/gmock-matchers.h:1032-1060",
+        "test/googletest-1.16.0/googlemock/include/gmock/gmock-matchers.h:1086-1114"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googlemock/include/gmock/gmock-matchers.h:1032-1062",
+        "test/googletest-1.16.0/googlemock/include/gmock/gmock-matchers.h:1086-1116"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googlemock/include/gmock/gmock-matchers.h:1303-1310",
+        "test/googletest-1.16.0/googlemock/include/gmock/gmock-matchers.h:1422-1429"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googlemock/include/gmock/gmock-matchers.h:1914-1928",
+        "test/googletest-1.16.0/googlemock/include/gmock/gmock-matchers.h:3948-3955"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googlemock/include/gmock/gmock-matchers.h:2376-2381",
+        "test/googletest-1.16.0/googlemock/include/gmock/gmock-matchers.h:2431-2437"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googlemock/include/gmock/gmock-matchers.h:3982-3987",
+        "test/googletest-1.16.0/googlemock/include/gmock/gmock-matchers.h:4026-4031"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googlemock/include/gmock/gmock-nice-strict.h:148-185",
+        "test/googletest-1.16.0/googlemock/include/gmock/gmock-nice-strict.h:231-269"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googlemock/include/gmock/gmock-nice-strict.h:149-186",
+        "test/googletest-1.16.0/googlemock/include/gmock/gmock-nice-strict.h:232-270"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googlemock/include/gmock/gmock-nice-strict.h:151-187",
+        "test/googletest-1.16.0/googlemock/include/gmock/gmock-nice-strict.h:234-271"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googlemock/include/gmock/gmock-spec-builders.h:260-269",
+        "test/googletest-1.16.0/googlemock/include/gmock/gmock-spec-builders.h:742-751"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googlemock/src/gmock-matchers.cc:306-320",
+        "test/googletest-1.16.0/googlemock/src/gmock-matchers.cc:347-361"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googlemock/test/gmock-matchers-arithmetic_test.cc:1209-1263",
+        "test/googletest-1.16.0/googlemock/test/gmock-matchers-arithmetic_test.cc:1320-1376"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googlemock/test/gmock-matchers-arithmetic_test.cc:331-363",
+        "test/googletest-1.16.0/googlemock/test/gmock-matchers-arithmetic_test.cc:367-399"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googlemock/test/gmock-more-actions_test.cc:124-147",
+        "test/googletest-1.16.0/googlemock/test/gmock-more-actions_test.cc:173-196"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googlemock/test/gmock_test_utils.py:60-77",
+        "test/googletest-1.16.0/googletest/test/gtest_test_utils.py:177-194"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/include/gtest/gtest-matchers.h:493-513",
+        "test/googletest-1.16.0/googletest/include/gtest/gtest-matchers.h:543-567"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/include/gtest/gtest-matchers.h:494-529",
+        "test/googletest-1.16.0/googletest/include/gtest/gtest-matchers.h:539-595"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/include/gtest/gtest-printers.h:1136-1146",
+        "test/googletest-1.16.0/googletest/include/gtest/gtest-printers.h:1152-1162"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/include/gtest/gtest.h:1536-1544",
+        "test/googletest-1.16.0/googletest/include/gtest/gtest.h:1544-1552"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/include/gtest/internal/gtest-port.h:1612-1628",
+        "test/googletest-1.16.0/googletest/include/gtest/internal/gtest-port.h:1816-1831"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/include/gtest/internal/gtest-port.h:2503-2508",
+        "test/googletest-1.16.0/googletest/include/gtest/internal/gtest-port.h:2516-2521"
+      ],
+      "outcome": "fail",
+      "since": "2027-01-02T10:40:36.051Z",
+      "engine": "deslop@a24516af173c",
+      "commit": "a24516af173c46c972c02fd66d3da4f9537e0e5f",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/googletest-break-on-failure-unittest.py:90-195",
+        "test/googletest-1.16.0/googletest/test/googletest-throw-on-failure-test.py:84-166"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/googletest-catch-exceptions-test_.cc:195-206",
+        "test/googletest-1.16.0/googletest/test/googletest-catch-exceptions-test_.cc:246-257"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/googletest-failfast-unittest.py:135-149",
+        "test/googletest-1.16.0/googletest/test/googletest-failfast-unittest.py:151-165"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/googletest-failfast-unittest.py:226-232",
+        "test/googletest-1.16.0/googletest/test/googletest-failfast-unittest.py:234-240"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/googletest-failfast-unittest.py:269-289",
+        "test/googletest-1.16.0/googletest/test/googletest-failfast-unittest.py:291-311"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/googletest-failfast-unittest.py:347-362",
+        "test/googletest-1.16.0/googletest/test/googletest-failfast-unittest.py:442-457"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/googletest-failfast-unittest.py:383-400",
+        "test/googletest-1.16.0/googletest/test/googletest-failfast-unittest.py:421-438"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/googletest-failfast-unittest.py:80-89",
+        "test/googletest-1.16.0/googletest/test/googletest-filter-unittest.py:176-189"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/googletest-failfast-unittest.py:83-89",
+        "test/googletest-1.16.0/googletest/test/googletest-filter-unittest.py:183-189"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/googletest-filter-unittest.py:183-189",
+        "test/googletest-1.16.0/googletest/test/gtest_test_utils.py:56-62"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/googletest-json-outfiles-test.py:119-149",
+        "test/googletest-1.16.0/googletest/test/gtest_xml_outfiles_test.py:84-114"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/googletest-json-outfiles-test.py:154-167",
+        "test/googletest-1.16.0/googletest/test/gtest_xml_outfiles_test.py:119-132"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/googletest-json-output-unittest.py:105-113",
+        "test/googletest-1.16.0/googletest/test/googletest-json-output-unittest.py:182-190"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/googletest-json-output-unittest.py:175-190",
+        "test/googletest-1.16.0/googletest/test/googletest-json-output-unittest.py:98-113"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/googletest-json-output-unittest.py:182-190",
+        "test/googletest-1.16.0/googletest/test/googletest-json-output-unittest.py:229-237"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/googletest-json-output-unittest.py:446-461",
+        "test/googletest-1.16.0/googletest/test/googletest-json-output-unittest.py:483-498"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/googletest-json-output-unittest.py:706-713",
+        "test/googletest-1.16.0/googletest/test/gtest_xml_output_unittest.py:282-289"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/googletest-json-output-unittest.py:750-764",
+        "test/googletest-1.16.0/googletest/test/gtest_xml_output_unittest.py:323-342"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/googletest-json-output-unittest.py:771-796",
+        "test/googletest-1.16.0/googletest/test/gtest_xml_output_unittest.py:344-369"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/googletest-json-output-unittest.py:799-832",
+        "test/googletest-1.16.0/googletest/test/gtest_xml_output_unittest.py:372-405"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/googletest-json-output-unittest.py:848-883",
+        "test/googletest-1.16.0/googletest/test/gtest_xml_output_unittest.py:435-476"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/googletest-param-test-invalid-name1-test.py:31-63",
+        "test/googletest-1.16.0/googletest/test/googletest-param-test-invalid-name2-test.py:31-63"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/googletest-printers-test.cc:360-377",
+        "test/googletest-1.16.0/googletest/test/googletest-printers-test.cc:408-427"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/gtest_pred_impl_unittest.cc:1116-1189",
+        "test/googletest-1.16.0/googletest/test/gtest_pred_impl_unittest.cc:966-1035"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/gtest_pred_impl_unittest.cc:1350-1422",
+        "test/googletest-1.16.0/googletest/test/gtest_pred_impl_unittest.cc:1506-1578"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/gtest_pred_impl_unittest.cc:154-222",
+        "test/googletest-1.16.0/googletest/test/gtest_pred_impl_unittest.cc:302-370"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/gtest_pred_impl_unittest.cc:1765-1837",
+        "test/googletest-1.16.0/googletest/test/gtest_pred_impl_unittest.cc:1921-1995"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/gtest_pred_impl_unittest.cc:1773-1845",
+        "test/googletest-1.16.0/googletest/test/gtest_pred_impl_unittest.cc:1929-2003"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/gtest_pred_impl_unittest.cc:1822-1897",
+        "test/googletest-1.16.0/googletest/test/gtest_pred_impl_unittest.cc:1980-2057"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/gtest_pred_impl_unittest.cc:226-298",
+        "test/googletest-1.16.0/googletest/test/gtest_pred_impl_unittest.cc:374-446"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/test/gtest_unittest.cc:5855-5888",
+        "test/googletest-1.16.0/googletest/test/gtest_unittest.cc:6016-6051"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/integration/gen_emitter_test.cpp:1245-1251",
+        "test/integration/gen_emitter_test.cpp:1349-1355"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/integration/gen_emitter_test.cpp:1747-1754",
+        "test/integration/gen_emitter_test.cpp:3304-3311"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/integration/gen_emitter_test.cpp:2061-2245",
+        "test/integration/gen_emitter_test.cpp:4333-4517"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/integration/gen_emitter_test.cpp:2099-2106",
+        "test/integration/gen_emitter_test.cpp:2274-2281"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/integration/gen_emitter_test.cpp:2272-2452",
+        "test/integration/gen_emitter_test.cpp:4544-4724"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/integration/gen_emitter_test.cpp:2369-2376",
+        "test/integration/gen_emitter_test.cpp:2417-2424"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/integration/gen_emitter_test.cpp:2671-2684",
+        "test/integration/gen_emitter_test.cpp:2686-2699"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/integration/gen_emitter_test.cpp:2761-2776",
+        "test/integration/gen_emitter_test.cpp:2778-2793"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/integration/gen_emitter_test.cpp:3283-3299",
+        "test/integration/gen_emitter_test.cpp:3301-3317"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/integration/gen_emitter_test.cpp:3756-3940",
+        "test/integration/gen_emitter_test.cpp:5212-5396"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/integration/gen_emitter_test.cpp:3877-3885",
+        "test/integration/gen_emitter_test.cpp:5333-5341"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/integration/gen_emitter_test.cpp:3980-4094",
+        "test/integration/gen_emitter_test.cpp:844-958"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/integration/gen_emitter_test.cpp:5542-5547",
+        "test/integration/gen_emitter_test.cpp:5563-5568"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/integration/gen_emitter_test.cpp:5561-5727",
+        "test/integration/gen_emitter_test.cpp:7818-7984"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/integration/gen_emitter_test.cpp:5741-5748",
+        "test/integration/gen_emitter_test.cpp:5902-5909"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/integration/gen_emitter_test.cpp:5752-5934",
+        "test/integration/gen_emitter_test.cpp:8009-8191"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/integration/gen_emitter_test.cpp:6231-6239",
+        "test/integration/gen_emitter_test.cpp:6256-6264"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/integration/gen_emitter_test.cpp:6612-6814",
+        "test/integration/gen_emitter_test.cpp:8869-9071"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/integration/gen_emitter_test.cpp:7301-7531",
+        "test/integration/gen_emitter_test.cpp:9558-9788"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/integration/gen_emitter_test.cpp:7330-7560",
+        "test/integration/gen_emitter_test.cpp:9587-9817"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/integration/gen_emitter_test.cpp:7464-7471",
+        "test/integration/gen_emitter_test.cpp:7667-7674"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/integration/gen_emitter_test.cpp:8151-8159",
+        "test/integration/gen_emitter_test.cpp:9855-9863"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/integration/handler_test.cpp:118-128",
+        "test/integration/handler_test.cpp:84-94"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/integration/load_node_test.cpp:512-525",
+        "test/integration/load_node_test.cpp:527-540"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/node/node_test.cpp:601-606",
+        "test/node/node_test.cpp:699-704"
+      ],
+      "outcome": "fail",
+      "since": "2027-01-02T10:40:36.051Z",
+      "engine": "deslop@a24516af173c",
+      "commit": "a24516af173c46c972c02fd66d3da4f9537e0e5f",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_out",
+      "occurrences": [
+        "include/yaml-cpp/eventhandler.h:28-35",
+        "test/googletest-1.16.0/googletest/include/gtest/gtest.h:926-942"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_out",
+      "occurrences": [
+        "src/contrib/dragonbox.h:225-234",
+        "test/googletest-1.16.0/googlemock/test/gmock_link_test.h:129-134"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_out",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/include/gtest/gtest.h:2299-2301",
+        "test/googletest-1.16.0/googletest/include/gtest/gtest_pred_impl.h:236-238"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T07:37:13.158Z",
+      "engine": "deslop (binary a8ee32ff14b2)",
+      "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
       "version": null
     },
     {
