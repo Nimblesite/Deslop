@@ -91,6 +91,27 @@
       "sha": "f5e0d74f8472e1088ee9c9b116da1e1ef609fe75",
       "language": "bash",
       "why": "Bash has no register. acme.sh is one large POSIX shell program beside well over a hundred DNS and deploy hooks written to one template by different authors: real copies next to scripts that only share a shape."
+    },
+    {
+      "name": "jsoup",
+      "url": "https://github.com/jhy/jsoup.git",
+      "sha": "d90d57521d931db7bf7ee464a4c0a1a9293db088",
+      "language": "java",
+      "why": "Second Java repository beside gson: an HTML parser, DOM tree and CSS selector engine with stateful tokenisers, node visitors and `@Override` hierarchies rather than JSON type adapters."
+    },
+    {
+      "name": "yaml-cpp",
+      "url": "https://github.com/jbeder/yaml-cpp.git",
+      "sha": "fce6a3c2ead8ac4146e7f6345f8e34b63f989311",
+      "language": "cpp",
+      "why": "Second C++ repository beside spdlog: a parser and emitter library split across `.cpp` sources and over a hundred `.h` headers, testing `.h` grammar routing and classic class/member declarations at a visibly larger scale."
+    },
+    {
+      "name": "bash-it",
+      "url": "https://github.com/Bash-it/bash-it.git",
+      "sha": "de438bd69b8cbf2aaaf54479a3f35d6524957b27",
+      "language": "bash",
+      "why": "Second Bash repository beside acme.sh: over three hundred modular `.bash` plugins, completions, aliases and themes using idiomatic Bash constructs rather than POSIX DNS hook scripts."
     }
   ]
 }
