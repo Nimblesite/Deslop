@@ -100,3 +100,29 @@ fn a_header_is_read_by_the_grammar_that_can_read_it() -> Result<()> {
     }
     Ok(())
 }
+
+/// Eight lock guards copied into a second function: each file whole.
+const GUARD_COPIES: [(&str, u64, u64); COPIES] = [("billing.cpp", 1, 10), ("telemetry.cpp", 1, 10)];
+
+// [LANG-CAND-CPP-PROTOTYPE] Inside a function body `LockGuard guard(mutex);`
+// builds an object. The grammar spells it like a prototype, but it is the same
+// code as `LockGuard guard{mutex};`, the control, and is reported the same way.
+#[test]
+fn cpp_objects_built_in_a_body_are_not_prototypes() -> Result<()> {
+    let case = |folder, why| Copied {
+        folder,
+        min_nodes: MIN_NODES_VALUE,
+        occurrences: GUARD_COPIES,
+        why,
+    };
+    assert_copies_reported(
+        "cpp-guarded-update",
+        &[
+            case("braced", "objects built with braces are statements"),
+            case(
+                "copied",
+                "objects built with parentheses are statements too",
+            ),
+        ],
+    )
+}

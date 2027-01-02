@@ -252,3 +252,27 @@ fn java_constructors_holding_logic_are_still_clones() -> Result<()> {
     }
     Ok(())
 }
+
+/// Six one-line mutators copied into a second class with the class and the
+/// parameter renamed: rows 1-32 of each file, whole.
+const MUTATOR_COPIES: [(&str, u64, u64); COPIES] = [("Ledger.java", 1, 32), ("Meter.java", 1, 32)];
+
+// [LANG-CAND-JAVA] [CLONE-NOISE-PHP-ACCESSORS] `this.total += amount` computes;
+// only `this.total = amount` stores. The `called` control differs from `copied`
+// by one call per mutator, and both are the same copy.
+#[test]
+fn java_compound_assignments_are_logic_and_their_copy_is_reported() -> Result<()> {
+    let case = |folder, why| Copied {
+        folder,
+        min_nodes: MIN_NODES_VALUE,
+        occurrences: MUTATOR_COPIES,
+        why,
+    };
+    assert_copies_reported(
+        "java-compound-mutators",
+        &[
+            case("called", "mutators that call a function are logic"),
+            case("copied", "mutators that add, scale or mask are logic too"),
+        ],
+    )
+}

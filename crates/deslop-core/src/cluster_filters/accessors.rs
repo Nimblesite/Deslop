@@ -221,6 +221,11 @@ fn is_scaffold_statement(
             passes_only_java_params(statement, source, scope)
         }
         ("expression_statement", [expression]) => match expression.kind() {
+            #[allow(clippy::panic)] // [LANG-CAND-JAVA] accuracy quarantine
+            "assignment_expression" if dialect.is_java => panic!(
+                "quarantined: a Java assignment counted as a plain setter whatever its operator, \
+                 so copied `this.total += amount` mutators were hidden as accessors"
+            ),
             "assignment_expression" => stores_parameter(*expression, source, dialect, scope),
             "scoped_call_expression" if !dialect.is_java => passes_only_php_variables(*expression),
             _ => false,
@@ -255,7 +260,7 @@ fn is_own_field(
             .is_some_and(|object| object == b"$this")
 }
 
-/// True for `$this->name = $param` (PHP) or `this.name = param` / `name = param` (Java).
+/// True for `$this->name = $param` (PHP).
 fn stores_parameter(
     assignment: Node<'_>,
     source: &[u8],
@@ -267,16 +272,7 @@ fn stores_parameter(
         .is_some_and(|left| is_own_field(left, source, dialect, scope));
     let right_ok = assignment
         .child_by_field_name("right")
-        .is_some_and(|right| {
-            if dialect.is_java {
-                right.kind() == "identifier"
-                    && source
-                        .get(right.byte_range())
-                        .is_some_and(|name| scope.params.contains(name))
-            } else {
-                right.kind() == "variable_name"
-            }
-        });
+        .is_some_and(|right| right.kind() == "variable_name");
     left_ok && right_ok
 }
 

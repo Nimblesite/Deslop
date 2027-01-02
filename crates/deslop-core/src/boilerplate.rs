@@ -238,6 +238,12 @@ fn is_language_specific_boilerplate_subtree(language: &str, node: &NormalizedNod
         "python" => is_python_prologue_subtree(node),
         "javascript" | "typescript" | "tsx" => is_ecmascript_reexport(node),
         "php" => is_php_prologue_statement(node),
+        #[allow(clippy::panic)] // [LANG-CAND-CPP-PROTOTYPE] accuracy quarantine
+        "cpp" if node.kind == "declaration" && is_c_prototype(node) => panic!(
+            "quarantined: every C++ `declaration` with a function declarator was dropped as a \
+             prototype, so `LockGuard guard(mutex);` in a body vanished and copies of it were \
+             never reported"
+        ),
         "c" | "cpp" => is_c_prototype(node),
         "java" => is_java_prototype_subtree(node),
         _ => false,
