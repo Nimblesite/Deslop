@@ -250,6 +250,10 @@ Rank changes as other clusters change; the ID does not, as long as the cloned co
 
 `.deslop.toml` sits at the repository root. [`exclude`](/docs/configuration/) removes files before analysis. `report_hide` keeps files in the analysis but hides their occurrences, so a copy of generated code is still reported. Built-in rules already skip dependency folders, build output and files with a generator banner. `[threshold] max_duplication_percent` makes the CLI exit `3` above a ceiling; it does not change what counts as a clone. Change configuration only when the user asks.
 
+## GitHub Action versions
+
+Pin the [GitHub Action](/docs/github-action/) to an exact release tag, such as `Nimblesite/Deslop@vX.Y.Z`: the action installs the CLI of that same version. There is no "unpinned" mode. A branch such as `@main` or a commit SHA works only with an exact `version: X.Y.Z` input, and fails without one. Do not write `@v1`, `@latest`, `version: latest` or a partial version such as `X.Y`: none of them resolves to a release. Find the newest version on the [releases page](https://github.com/Nimblesite/Deslop/releases/latest), and let Dependabot raise it.
+
 ## Operating rules
 
 - Call `find-similar` before writing any code unit longer than a few lines. On a match, reuse the existing code.
