@@ -13,9 +13,9 @@ paths:
 
 # CI, make targets and distribution
 
-🏗 Three phases: build, analyze, cache → parallel tests with coverage on the cached build → coverage gate  
-⏱ Aim for test jobs ≤ 15 min, whole run ≤ 20. Over → fix CI speed or split the suite, ❌ raise the timeout  
-🛡 ❌ Weaken a gate (rulesets, `if:`, timeouts), ❌ merge red, ❌ rerun a flake: fix it  
+🏗 Build, analyze, cache → parallel tests with coverage on that build → coverage gate  
+⏱ Aim for test jobs ≤ 15 min, whole run ≤ 20. Over → speed up or split the suite, don't raise the timeout  
+🛡 Never weaken a gate, merge red or rerun a flake: fix it  
 💰 Cache downloads, keep runner minutes low  
-📌 Versions in sync across `Cargo.toml`, `.github/workflows/ci.yml`, `.devcontainer/`; `make lint` fails on Rust drift ([DEPLOY-RUST-PIN])  
-📦 VSIX only, plus Homebrew/Scoop for the CLI. Build output under `target/`. ❌ `cargo install --path crates/deslop-*`
+📌 Versions in sync across `Cargo.toml`, `.github/workflows/ci.yml`, `.devcontainer/` ([DEPLOY-RUST-PIN])  
+📦 Ship the VSIX only, plus Homebrew/Scoop for the CLI. Build into `target/`, never `cargo install --path crates/deslop-*`

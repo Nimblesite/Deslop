@@ -11,10 +11,9 @@ paths:
 
 # Editor clients, LSP and MCP
 
-🧩 VSIX first; IntelliJ and other plugins in progress. Panel consistency is critical  
-🔗 One shared function renders each text or link (clusters, occurrences), reused everywhere  
+🧩 VSIX first; IntelliJ and others in progress. Keep panels consistent  
+🔗 One shared function renders each text or link (clusters, occurrences)  
 🖱 Context menus always include "Copy Context For AI"  
-🦀 ❌ Duplication maths here: clients show what Rust calculated  
-📐 Wire models are generated from typeDiagram, ❌ hand-written or committed  
-🤖 Raw JSON reports target AI: complete enough to reconstruct the human view  
-🔄 "Deslop.live" = the whole reactive loop: watcher → scheduler → session → broadcast → UI refresh
+🦀 No duplication maths here: show what Rust calculated  
+🤖 Raw JSON reports target AI: complete enough to rebuild the human view  
+🔄 "Deslop.live" = the reactive loop: watcher → scheduler → session → broadcast → UI refresh

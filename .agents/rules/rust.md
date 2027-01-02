@@ -12,12 +12,9 @@ paths:
 # Rust
 
 💥 Errors are `Result<T, E>`: `thiserror` in `deslop-core`, `anyhow` in the `deslop` binary  
-❌ `unwrap()`/`expect()` in production; tests may `expect` with a message  
-❌ `panic!`/`todo!`/`unimplemented!`/`unreachable!`, except the accuracy quarantine's `panic!`  
-❌ `unsafe {}` (`unsafe_code = "deny"`)  
-📖 `///` docs on public items (`missing_docs = "deny"`)  
+❌ `unwrap()`, `expect()`, `panic!`, `todo!`, `unimplemented!`, `unreachable!`, `unsafe`. Exceptions: `expect` with a message in tests, the quarantine's `panic!`  
+📖 `///` docs on public items  
 ✨ Pattern matching over casting, expressions over statements, iterator chains over loops, early return with `?`. Single-letter names only in closures  
 🌐 Global state only in `crates/deslop-core/src/state.rs`  
-🪵 Log through `tracing` only, ❌ `println!`/`eprintln!`; the sink is configuration. Fields (`tracing::info!(file_count = 42)`) at entry/exit of significant operations: counts and hashes, ❌ file contents, user paths, secrets  
-📤 Reports are output (stdout or `--output <path>`), not logs  
+🪵 Log through `tracing`, never `println!`/`eprintln!`. Fields at entry/exit of significant operations: counts and hashes, never file contents, user paths or secrets. Reports go to stdout or `--output <path>`  
 📌 One exact Rust version everywhere ([DEPLOY-RUST-PIN])
