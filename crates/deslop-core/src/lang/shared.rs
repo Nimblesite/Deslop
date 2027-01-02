@@ -14,6 +14,7 @@ use crate::{
     ast::{ByteRange, NormalizedNode},
     error::CoreError,
     lang::{
+        bash::is_empty_heredoc_text,
         c::contextual_kind,
         operators::{named_operator_leaf, operator_field_leaf},
         LanguageSpec,
@@ -156,7 +157,7 @@ fn retained_span(children: &[NormalizedNode]) -> Option<ByteRange> {
 /// Recursively normalises one tree-sitter [`Node`] at nesting `depth`,
 /// classifying kinds through `spec`. Returns `Ok(None)` when the spec
 /// drops the node (trivia / comments / per-language noise) or the node is
-/// a literal spanning no bytes, and
+/// heredoc text spanning no bytes ([`is_empty_heredoc_text`]), and
 /// [`CoreError::AstTooDeep`] when `depth` exceeds [`MAX_AST_DEPTH`] — the
 /// depth guard bounds every downstream recursive walk by rejecting the
 /// file at its single construction chokepoint.
@@ -175,11 +176,11 @@ pub(super) fn normalise_node(
         return Ok(None);
     };
     let kind = contextual_kind(walk.spec.id, node, kind);
-    if kind == LITERAL_KIND && node.byte_range().is_empty() {
-        // A literal spanning no bytes holds no content: `tree-sitter-bash`
-        // closes every heredoc that ends on an expansion with an empty
-        // `heredoc_content`. Keeping it would publish a node no source row
-        // backs ([PIPELINE-NORMALIZE-AST]).
+    if is_empty_heredoc_text(node) {
+        // `tree-sitter-bash` closes every heredoc that ends on an expansion
+        // with an empty `heredoc_content`. Every other empty literal stays:
+        // an emptied string keeps the shape of the string it was copied
+        // from ([PIPELINE-NORMALIZE-AST]).
         return Ok(None);
     }
     let children = normalise_children(node, kind, walk, depth)?;

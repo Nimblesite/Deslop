@@ -82,7 +82,10 @@ pub(super) const MAGIC: u32 = 0xC0DE_D182;
 ///   an operator leaf.
 /// - 10: [LANG-CAND-CPP-PROTOTYPE] a C++ object built inside a function body
 ///   normalises to `object_declaration` and is fingerprinted.
-pub(super) const SEMANTIC_EPOCH: u32 = 10;
+/// - 11: [PIPELINE-NORMALIZE-AST] only empty Bash heredoc text is dropped;
+///   every other zero-width literal leaf is kept again, so an emptied string
+///   keeps the shape of the string it was copied from.
+pub(super) const SEMANTIC_EPOCH: u32 = 11;
 
 /// Bytes of blob header preceding the payload: the magic plus the
 /// 32-byte binding digest.

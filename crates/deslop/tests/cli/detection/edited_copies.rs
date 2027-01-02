@@ -2,7 +2,8 @@
 //! "these are unrelated" from a single difference between members, so one
 //! edited value, one added keyword or one renamed field hid the whole copy
 //! ([CLONE-NOISE-CONSTANT-TABLE], [CLONE-NOISE-PY-KWARGS-CTOR],
-//! [CLONE-NOISE-TS-DATA-SHAPE]).
+//! [CLONE-NOISE-TS-DATA-SHAPE]). Emptying a string is one edited value too:
+//! an empty literal is still a literal ([PIPELINE-NORMALIZE-AST]).
 
 use super::*;
 
@@ -12,7 +13,7 @@ const FIXTURE: &str = "edited-copies";
 const SMALL_MIN_NODES: &str = "10";
 const TABLE_MIN_NODES: &str = "30";
 
-const EDITED: [Copied; 3] = [
+const EDITED: [Copied; 4] = [
     Copied {
         folder: "rust-table",
         min_nodes: TABLE_MIN_NODES,
@@ -33,6 +34,12 @@ const EDITED: [Copied; 3] = [
         min_nodes: SMALL_MIN_NODES,
         occurrences: [("checkout_props.ts", 2, 15), ("payment_props.ts", 2, 15)],
         why: "an interface copied with one field renamed is a copy",
+    },
+    Copied {
+        folder: "go-empty-raw-string",
+        min_nodes: TABLE_MIN_NODES,
+        occurrences: [("base_name_test.go", 4, 15), ("base_test.go", 4, 15)],
+        why: "a test table copied with one expected string emptied is a copy",
     },
 ];
 

@@ -27,6 +27,8 @@
 //!
 //! Shared walking / interning plumbing lives in [`super::shared`].
 
+use tree_sitter::Node;
+
 use crate::lang::{LanguageSpec, SpecParser};
 
 /// What the Bash plugin is made of ([PIPELINE-LANG-TRAIT]): the grammar and
@@ -62,3 +64,13 @@ static SPEC: LanguageSpec = LanguageSpec {
 
 /// The Bash implementation of [`LanguageParser`](crate::lang::LanguageParser).
 pub static PARSER: SpecParser = SpecParser(&SPEC);
+
+/// The kinds holding a heredoc's text.
+const HEREDOC_TEXT_KINDS: [&str; 2] = ["heredoc_content", "heredoc_body"];
+
+/// [PIPELINE-NORMALIZE-AST] Whether `node` is heredoc text spanning no
+/// bytes. The grammar closes every heredoc that ends on an expansion with
+/// one, so it says nothing the expansion before it has not said.
+pub(super) fn is_empty_heredoc_text(node: Node<'_>) -> bool {
+    HEREDOC_TEXT_KINDS.contains(&node.kind()) && node.byte_range().is_empty()
+}
