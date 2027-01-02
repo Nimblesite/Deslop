@@ -139,7 +139,7 @@ split_by_language = false
 
 </div>
 
-这两个键与 `boilerplate.imports` 一起写在 `[defaults]` 或 `[language.<name>]` 下。`suppress` 丢弃仅由 import 构成的克隆；`report` 把它们变成低严重度提示。语言覆盖项会**扩展**默认值。语言 id：`csharp`、`rust`、`python`、`dart`、`javascript`、`typescript`、`tsx`、`php`、`fsharp`、`go`、`c`。
+这两个键与 `boilerplate.imports` 一起写在 `[defaults]` 或 `[language.<name>]` 下。`suppress` 丢弃仅由 import 构成的克隆；`report` 把它们变成低严重度提示。语言覆盖项会**扩展**默认值。全部语言 id 见[支持的语言](/zh/docs/languages/)。
 
 <span id="built-in-rules"></span>
 

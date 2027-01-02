@@ -29,7 +29,7 @@ Modules:
 - **`deslop-shared`** — binary resolution, settings, the `deslop-lsp` command line, and the shared report UI. Compiled against IntelliJ IDEA Community 2024.3 (the declared `since-build` floor) using only `com.intellij.modules.platform` APIs, so it loads in every IDE family. Owns the tests.
 - **`deslop-lsp4ij`** — registers a `com.redhat.devtools.lsp4ij.LanguageServerFactory` mapped to the parser extension set, plus the **Deslop** tool window.
 
-The surface starts `deslop-lsp` for C#, Rust, Python, Dart, JavaScript, TypeScript/TSX, PHP, F#, Go, and Osprey files, resolves the binary from the bundled plugin `bin/<platform>/` directory first (then `PATH`), and launches with embeddings off until a settings page and picker land. `DESLOP_BINARY_DIR` (host binary) and `DESLOP_LSP_BUNDLE_DIR` (all-platform release layout) are build-time staging variables, not runtime resolver sources.
+The surface starts `deslop-lsp` for every [supported language](https://deslop.live/docs/languages/) (the `DeslopSupportedFiles` table), resolves the binary from the bundled plugin `bin/<platform>/` directory first (then `PATH`), and launches with embeddings off until a settings page and picker land. `DESLOP_BINARY_DIR` (host binary) and `DESLOP_LSP_BUNDLE_DIR` (all-platform release layout) are build-time staging variables, not runtime resolver sources.
 
 Build and verify the plugin zip (the CI/release packaging gate):
 

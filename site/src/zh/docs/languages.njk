@@ -1,0 +1,57 @@
+---
+layout: layouts/docs.njk
+title: 支持的语言 — 文件扩展名与各语言说明
+description: Deslop 检查重复代码的全部语言、读取的文件扩展名，以及在 C、C++、Java 和 Bash 项目中会看到什么。
+eleventyNavigation:
+  key: 语言
+  order: 5.5
+icon: translate
+docsGroup: reference
+lang: zh
+---
+{#- [SITE-DOCS-LANGUAGES] The table is generated from _data/languages.js, the
+    same registry the extension ships. The notes restate docs/specs/languages.md. -#}
+<h1>支持的语言</h1>
+<p>Deslop 在下列每种语言中查找重复代码。文件扩展名决定文件按哪种语言读取，一次扫描覆盖仓库中的所有语言。</p>
+
+<div class="key-table">
+<table>
+  <thead><tr><th>语言</th><th>配置 id</th><th>文件扩展名</th></tr></thead>
+  <tbody>
+    {% for language in languages %}
+    <tr><td><strong>{{ language.name }}</strong></td><td><code>{{ language.id }}</code></td><td>{% for extension in language.extensions %}<code>{{ extension }}</code> {% endfor %}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+
+<p>配置 id 用于 <code>.deslop.toml</code> 中的 <a href="/zh/docs/configuration/#exclude-vs-report_hide"><code>[language.&lt;id&gt;]</code></a> 配置段。Osprey 另有两个 id：<code>osprey-ml</code> 对应 <code>.ospml</code> 文件，<code>osprey-python</code> 对应项目选择按 Osprey 处理的 Python 文件；详见 <a href="/zh/blog/osprey-first-class/">Osprey 支持</a>。</p>
+
+<p>在任何语言中，重命名变量、函数或类型都不会隐藏副本，修改字面量或注释也不会。导入语句和其他文件头不会单独算作重复。比较方式见<a href="/zh/docs/how-it-works/">工作原理</a>。</p>
+
+<h2 id="c-and-cpp">C 与 C++</h2>
+<p>C 和 C++ 共用一套规则，因此在两种语言重叠的地方表现一致。</p>
+<ul>
+  <li><strong><code>.h</code> 文件可能是任意一种语言。</strong>Deslop 先把每个 <code>.h</code> 文件按 C 读取。如果这样会留下语法错误，而按 C++ 读取的错误更少，该文件就是 C++；错误数相同则仍是 C。这个选择只取决于文件内容，所以每次运行结果相同。</li>
+  <li><strong>没有函数体的声明不算重复。</strong>函数原型、<code>#include</code>、<code>#define</code>、<code>using</code> 声明，以及只由方法声明组成的 C++ 类都会被跳过。两个头文件即使列出数量相同的无关函数，也不是彼此的副本；比较的是函数体。</li>
+  <li><strong>宏不会被展开。</strong>两个宏体相同的宏不会被报告。这是已知的漏报。</li>
+  <li><strong>在声明中使用宏的 C++ 文件可能被误读。</strong>像 <code>class LIB_API Widget : public Base {</code> 这样的行无法被干净地解析，所以该文件中的副本可能不会被报告。Deslop 仍会分析该文件，并且终端摘要、文本和 HTML 报告、VS Code 的 Session 面板以及 MCP 响应都会列出每个可能受影响的 C++ 文件。带有普通语法错误的文件也会被列出。</li>
+</ul>
+
+<h2 id="java">Java</h2>
+<ul>
+  <li>替换基本类型（例如把 <code>int</code> 换成 <code>long</code>）不会隐藏副本。</li>
+  <li><code>package</code> 和 <code>import</code> 行、接口和抽象方法签名，以及普通的字段、构造函数、getter 和 setter 不会被报告为重复。带有 <code>default</code> 或 <code>static</code> 方法体的接口与其他代码一样参与比较。</li>
+  <li>不只是存值的 setter（例如 <code>this.total += amount</code>）属于逻辑，会参与比较。</li>
+</ul>
+
+<h2 id="bash">Bash 与 shell 脚本</h2>
+<ul>
+  <li><code>.sh</code> 和 <code>.bash</code> 文件按 Bash 读取，涵盖 POSIX shell。不支持 zsh 专有语法。</li>
+  <li>两个脚本用不同的命令执行相同的步骤时，最多算近似副本，绝不会算完全相同：<code>rm -rf "$dir"</code> 和 <code>cp -r "$dir"</code> 是不同的。</li>
+  <li>运算符保留其含义。<code>[ -f "$path" ]</code> 和 <code>[ -d "$path" ]</code> 是不同的检查，<code>&amp;&amp;</code> 与 <code>||</code>、<code>&gt;</code> 与 <code>&gt;&gt;</code>、<code>while</code> 与 <code>until</code> 也是。</li>
+  <li>排版不影响结果。写成一行的循环与写成三行的同一个循环是匹配的。</li>
+</ul>
+
+<h2 id="not-supported">暂不支持</h2>
+<p>其他语言的文件（包括 Kotlin 和 zsh）会被跳过。想要支持某种语言，请<a href="https://github.com/Nimblesite/Deslop/issues">提交 issue</a>。</p>
