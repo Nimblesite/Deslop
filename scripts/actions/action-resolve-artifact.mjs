@@ -41,16 +41,17 @@ export function releaseArtifact(runnerOs, runnerArch) {
 
 /**
  * Returns the CLI version to install: the explicit input when given, otherwise
- * the tag this action was pinned to. A commit-SHA pin carries no version, so it
- * fails loudly rather than silently resolving to "latest".
+ * the tag this action was pinned to. Either must name one exact release: a
+ * commit SHA, a branch, "latest" and "0.54" all fail here, by name, rather than
+ * resolving to "latest" or to an archive that does not exist.
  *
  * @param {string} versionInput
  * @param {string} actionRef `github.action_ref`
  * @returns {string}
  */
 export function resolveVersion(versionInput, actionRef) {
-  const explicit = stripLeadingV(versionInput.trim());
-  if (explicit) return explicit;
+  const requested = versionInput.trim();
+  if (requested) return exactVersion(requested);
   const derived = stripLeadingV(actionRef.trim());
   if (isSemver(derived)) return derived;
   throw new Error(
@@ -77,6 +78,15 @@ export function resolveRelease(runnerOs, runnerArch, versionInput, actionRef) {
   return { version, artifact, archive, stage, url, checksumUrl: `${url}.sha256` };
 }
 
+function exactVersion(requested) {
+  const version = stripLeadingV(requested);
+  if (isSemver(version)) return version;
+  throw new Error(
+    `the \`version\` input "${requested}" is not an exact release — ` +
+      "use MAJOR.MINOR.PATCH, as listed on https://github.com/Nimblesite/Deslop/releases",
+  );
+}
+
 function archiveExtension(artifact) {
   return artifact.startsWith("windows") ? "zip" : "tar.gz";
 }
@@ -86,11 +96,23 @@ function stripLeadingV(value) {
 }
 
 // Deliberately hand-parsed rather than regex-matched: this repo prohibits regex
-// over structured data, and a MAJOR.MINOR.PATCH check needs no more than this.
+// over structured data, and a MAJOR.MINOR.PATCH[-PRERELEASE] check needs no more.
 function isSemver(candidate) {
-  const [core] = candidate.split("-", 1);
+  const [core, ...prerelease] = candidate.split("-");
   const parts = core.split(".");
-  return parts.length === 3 && parts.every(isNonNegativeInteger);
+  return parts.length === 3 && parts.every(isNonNegativeInteger) && isPrerelease(prerelease);
+}
+
+function isPrerelease(segments) {
+  return segments.every((segment) => segment.split(".").every(isAlphanumeric));
+}
+
+function isAlphanumeric(identifier) {
+  return identifier.length > 0 && [...identifier.toLowerCase()].every(isLetterOrDigit);
+}
+
+function isLetterOrDigit(character) {
+  return (character >= "a" && character <= "z") || (character >= "0" && character <= "9");
 }
 
 function isNonNegativeInteger(part) {

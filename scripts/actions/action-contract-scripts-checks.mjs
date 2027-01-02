@@ -59,6 +59,26 @@ check("an explicit version input overrides the pinned ref", () => {
   assert.equal(resolveVersion("v0.2.0", "v0.1.0"), "0.2.0");
 });
 
+// [ACTION-VERSION] An explicit version names one exact release. Anything else
+// has no archive, so it must fail here by name, not later as a download 404.
+check("an explicit version that names no exact release is refused", () => {
+  const inexact = ["latest", "vlatest", "main", "0.54", "v0", "0.54.x", "^0.54.0", "0.54.0.1", "0..1", "v", "0.54.0-", "0.54.0/../v0.1.0", "0.54.0-rc/1"];
+  for (const version of inexact) {
+    for (const ref of ["v0.1.0", "main", ""]) {
+      assert.throws(
+        () => resolveRelease("Linux", "X64", version, ref),
+        (error) => error.message.includes(`"${version}"`) && error.message.includes("exact release"),
+        `version "${version}" with ref "${ref}" must be refused by name`,
+      );
+    }
+  }
+  for (const ref of ["main", "", "8f4b7c2e9a1d3f5b6c8e0a2d4f6b8c0e2a4d6f80"]) {
+    assert.equal(resolveVersion(" v0.54.0 ", ref), "0.54.0");
+    assert.equal(resolveVersion("1.2.3-rc.1", ref), "1.2.3-rc.1");
+  }
+  assert.equal(resolveVersion("  ", "v0.1.0"), "0.1.0", "a blank input still derives from the ref");
+});
+
 expectThrows(
   "a SHA-pinned action demands an explicit version instead of guessing latest",
   () => resolveVersion("", "8f4b7c2e9a1d3f5b6c8e0a2d4f6b8c0e2a4d6f80"),
