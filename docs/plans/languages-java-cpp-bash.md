@@ -79,5 +79,5 @@ The C set is the template: `<lang>-small` (a real copy is reported with exact fi
 - [x] Bash contract with fixtures
 - [x] Java contract with fixtures: bodiless methods, accessors, `@Override`
 - [x] Docs: languages.md, pipeline.md, for-ai.md, repo-index.md, site language pages, icons
-- [ ] One judged corpus repository per language ([CORPUS-REPORT])
+- [x] One judged corpus repository per language ([CORPUS-REPORT]) — two each: `gson` & `jsoup` (Java, 100%), `spdlog` (100%) & `yaml-cpp` (95.9%, 0 FPs) (C++), `acme.sh` (100%) & `bash-it` (98.9%, 0 FPs) (Bash)
 - [ ] `make ci` green

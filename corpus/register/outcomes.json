@@ -1435,6 +1435,19 @@
       "repo": "bash-it",
       "verdict": "clearly_in",
       "occurrences": [
+        "plugins/available/pack.plugin.bash:253-263",
+        "plugins/available/pack.plugin.bash:299-309"
+      ],
+      "outcome": "fail",
+      "since": "2027-01-02T10:40:36.051Z",
+      "engine": "deslop@a24516af173c",
+      "commit": "a24516af173c46c972c02fd66d3da4f9537e0e5f",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_in",
+      "occurrences": [
         "plugins/available/pack.plugin.bash:330-338",
         "plugins/available/pack.plugin.bash:362-370"
       ],
@@ -2066,6 +2079,19 @@
       "since": "2027-01-02T07:37:13.158Z",
       "engine": "deslop (binary a8ee32ff14b2)",
       "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "bash-it",
+      "verdict": "clearly_out",
+      "occurrences": [
+        "completion/available/knife.completion.bash:191-196",
+        "lib/helpers.bash:113-128"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T10:40:36.051Z",
+      "engine": "deslop@a24516af173c",
+      "commit": "a24516af173c46c972c02fd66d3da4f9537e0e5f",
       "version": null
     },
     {
@@ -15433,6 +15459,19 @@
       "version": null
     },
     {
+      "repo": "jsoup",
+      "verdict": "clearly_out",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/ElementTest.java:3392-3402",
+        "src/test/java/org/jsoup/parser/HtmlTreeBuilderStateTest.java:109-121"
+      ],
+      "outcome": "pass",
+      "since": "2027-01-02T10:40:36.051Z",
+      "engine": "deslop@a24516af173c",
+      "commit": "a24516af173c46c972c02fd66d3da4f9537e0e5f",
+      "version": null
+    },
+    {
       "repo": "mocktail",
       "verdict": "clearly_in",
       "occurrences": [
@@ -22300,6 +22339,32 @@
       "repo": "yaml-cpp",
       "verdict": "clearly_in",
       "occurrences": [
+        "include/yaml-cpp/node/detail/node.h:169-176",
+        "include/yaml-cpp/node/detail/node_ref.h:95-102"
+      ],
+      "outcome": "fail",
+      "since": "2027-01-02T10:40:36.051Z",
+      "engine": "deslop@a24516af173c",
+      "commit": "a24516af173c46c972c02fd66d3da4f9537e0e5f",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "include/yaml-cpp/traits.h:45-53",
+        "include/yaml-cpp/traits.h:53-61"
+      ],
+      "outcome": "fail",
+      "since": "2027-01-02T10:40:36.051Z",
+      "engine": "deslop@a24516af173c",
+      "commit": "a24516af173c46c972c02fd66d3da4f9537e0e5f",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
         "src/contrib/dragonbox.h:1010-1040",
         "src/contrib/dragonbox.h:1051-1083"
       ],
@@ -22723,6 +22788,19 @@
       "since": "2027-01-02T07:37:13.158Z",
       "engine": "deslop (binary a8ee32ff14b2)",
       "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/googletest-1.16.0/googletest/include/gtest/internal/gtest-port.h:2503-2508",
+        "test/googletest-1.16.0/googletest/include/gtest/internal/gtest-port.h:2516-2521"
+      ],
+      "outcome": "fail",
+      "since": "2027-01-02T10:40:36.051Z",
+      "engine": "deslop@a24516af173c",
+      "commit": "a24516af173c46c972c02fd66d3da4f9537e0e5f",
       "version": null
     },
     {
@@ -23438,6 +23516,19 @@
       "since": "2027-01-02T07:37:13.158Z",
       "engine": "deslop (binary a8ee32ff14b2)",
       "commit": "fa0942b99fc819ae7cdb670be4c6c42bd1a593e2",
+      "version": null
+    },
+    {
+      "repo": "yaml-cpp",
+      "verdict": "clearly_in",
+      "occurrences": [
+        "test/node/node_test.cpp:601-606",
+        "test/node/node_test.cpp:699-704"
+      ],
+      "outcome": "fail",
+      "since": "2027-01-02T10:40:36.051Z",
+      "engine": "deslop@a24516af173c",
+      "commit": "a24516af173c46c972c02fd66d3da4f9537e0e5f",
       "version": null
     },
     {
