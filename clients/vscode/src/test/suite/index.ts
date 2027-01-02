@@ -8,7 +8,9 @@ import Mocha from "mocha";
 export async function run(): Promise<void> {
   const mocha = new Mocha({ ui: "tdd", color: true, timeout: 60_000 });
   const testsRoot = path.resolve(__dirname);
-  const files = globSync("**/*.e2e.test.js", { cwd: testsRoot, absolute: true });
+  // `glob` promises no order, and an upgrade of it reordered the suites:
+  // sorted, the run order is the same on every machine and every version.
+  const files = globSync("**/*.e2e.test.js", { cwd: testsRoot, absolute: true }).sort();
   for (const file of files) mocha.addFile(file);
   await new Promise<void>((resolveP, reject) => {
     mocha.run((failures) => (failures > 0 ? reject(new Error(`${failures} failed`)) : resolveP()));
