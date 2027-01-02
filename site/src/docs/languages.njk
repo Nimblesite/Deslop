@@ -35,7 +35,7 @@ docsGroup: reference
   <li><strong><code>.h</code> files can be either language.</strong> Deslop reads each <code>.h</code> file as C first. If that leaves syntax errors and reading it as C++ leaves fewer, the file is C++. A tie stays C. The choice depends only on the file's contents, so it is the same on every run.</li>
   <li><strong>Declarations without a body are not duplicates.</strong> Function prototypes, <code>#include</code>, <code>#define</code>, <code>using</code> declarations and C++ classes made only of method declarations are skipped. Two headers that list the same number of unrelated functions are not copies of each other. The function bodies are compared instead.</li>
   <li><strong>Macros are not expanded.</strong> Two macros with the same body are not reported. This is a known miss.</li>
-  <li><strong>C++ files that use macros in declarations may be misread.</strong> A line like <code>class LIB_API Widget : public Base {</code> does not parse cleanly, so a copy inside that file can go unreported. Deslop still analyses the file, and the terminal summary, the text and HTML reports, the VS Code Session panel and MCP responses name every C++ file this may affect. A file with an ordinary syntax error is listed too.</li>
+  <li><strong>C++ files that use macros in declarations may be misread.</strong> A line like <code>class LIB_API Widget : public Base {</code> does not parse cleanly, so a copy inside that file can go unreported. Deslop still analyses the rest of the file.</li>
 </ul>
 
 <h2 id="java">Java</h2>

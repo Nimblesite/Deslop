@@ -35,7 +35,7 @@ lang: zh
   <li><strong><code>.h</code> 文件可能是任意一种语言。</strong>Deslop 先把每个 <code>.h</code> 文件按 C 读取。如果这样会留下语法错误，而按 C++ 读取的错误更少，该文件就是 C++；错误数相同则仍是 C。这个选择只取决于文件内容，所以每次运行结果相同。</li>
   <li><strong>没有函数体的声明不算重复。</strong>函数原型、<code>#include</code>、<code>#define</code>、<code>using</code> 声明，以及只由方法声明组成的 C++ 类都会被跳过。两个头文件即使列出数量相同的无关函数，也不是彼此的副本；比较的是函数体。</li>
   <li><strong>宏不会被展开。</strong>两个宏体相同的宏不会被报告。这是已知的漏报。</li>
-  <li><strong>在声明中使用宏的 C++ 文件可能被误读。</strong>像 <code>class LIB_API Widget : public Base {</code> 这样的行无法被干净地解析，所以该文件中的副本可能不会被报告。Deslop 仍会分析该文件，并且终端摘要、文本和 HTML 报告、VS Code 的 Session 面板以及 MCP 响应都会列出每个可能受影响的 C++ 文件。带有普通语法错误的文件也会被列出。</li>
+  <li><strong>在声明中使用宏的 C++ 文件可能被误读。</strong>像 <code>class LIB_API Widget : public Base {</code> 这样的行无法被干净地解析，所以该文件中的副本可能不会被报告。Deslop 仍会分析该文件的其余部分。</li>
 </ul>
 
 <h2 id="java">Java</h2>
