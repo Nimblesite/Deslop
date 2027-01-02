@@ -190,5 +190,60 @@ fn eager_call_sequence_reference(snippets: &[super::super::super::Snippet<'_>]) 
     else {
         return false;
     };
-    super::super::sequence::sequence_is_scenario_scaffolding(&sequences)
+    let language = snippets.first().map_or(PYTHON, |snippet| snippet.language);
+    super::super::sequence::sequence_is_scenario_scaffolding(&sequences, language)
+}
+
+/// Regression pins caught on the 53-repo corpus audit against v0.54.0:
+/// - JS `if (...) { console.error('a' + 'b'); }` copies with different
+///   continuation indentation must never be convicted as literal variation;
+/// - Rust helpers whose literal-free setup call differs in arity
+///   (`parse_with_flavor(a, b)` vs `parse(a)`) must not lose arity matching;
+/// - Java multi-line `+`-concatenated copies differing only in continuation
+///   indentation carry identical payload bytes and must stay published.
+#[test]
+fn concat_whitespace_and_non_java_adapter_arity_never_hide_real_clones() {
+    let cases: &[(&str, &str, [&str; 2])] = &[
+        (
+            "javascript",
+            "JS if-guarded console.error concat copy differing only in indentation",
+            [
+                "if (!seen) {\n  console.error(\n    'first part ' +\n      'second part.',\n  );\n  seen = true;\n}\n",
+                "if (!seen) {\n    console.error(\n      'first part ' +\n          'second part.',\n    );\n    seen = true;\n}\n",
+            ],
+        ),
+        (
+            "rust",
+            "Rust helper whose setup call differs in arity across files",
+            [
+                "fn compile(src: &str) -> String {\n    let parsed = parse_with_flavor(src, Flavor::Default);\n    assert!(parsed.errors.is_empty(), \"{:?}\", parsed.errors);\n    compile_program(&parsed.program).expect(\"codegen should succeed\")\n}\n",
+                "fn compile(source: &str) -> String {\n    let parsed = parse(source);\n    assert!(parsed.errors.is_empty(), \"{:?}\", parsed.errors);\n    compile_program(&parsed.program).expect(\"codegen\")\n}\n",
+            ],
+        ),
+        (
+            "java",
+            "Java multi-line concat assertion copy differing only in continuation indentation",
+            [
+                "class A {\n  void check(Document doc) {\n    String out = doc.body().html();\n    assertEquals(\"<table>\\n\" +\n        \"</table>\", out);\n  }\n}\n",
+                "class B {\n  void check(Document doc) {\n    String out = doc.body().html();\n    assertEquals(\"<table>\\n\" +\n            \"</table>\", out);\n  }\n}\n",
+            ],
+        ),
+    ];
+    for &(language, label, bodies) in cases {
+        let mut corpus = corpus::Corpus::new(language);
+        for body in bodies {
+            corpus = corpus.member(
+                body,
+                ByteRange {
+                    start: 0,
+                    end: body.len(),
+                },
+            );
+        }
+        assert_eq!(
+            corpus.verdict(),
+            None,
+            "{label} must never be convicted by the noise bank"
+        );
+    }
 }

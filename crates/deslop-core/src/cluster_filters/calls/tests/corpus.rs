@@ -5,7 +5,7 @@ use super::*;
 /// The member corpus: registered sources plus one whole-member
 /// fingerprint apiece, mirroring the whole-filter harness the
 /// polymorphic and dict-assert pins use.
-struct Corpus {
+pub(super) struct Corpus {
     registry: FileRegistry,
     sources: Vec<(FileId, &'static str)>,
     members: Vec<Fingerprint>,
@@ -13,7 +13,7 @@ struct Corpus {
 }
 
 impl Corpus {
-    fn new(language: &'static str) -> Self {
+    pub(super) fn new(language: &'static str) -> Self {
         Self {
             registry: FileRegistry::new(),
             sources: Vec::new(),
@@ -23,7 +23,7 @@ impl Corpus {
     }
 
     /// Registers `source` and offers `byte_range` of it as one member.
-    fn member(mut self, source: &'static str, byte_range: ByteRange) -> Self {
+    pub(super) fn member(mut self, source: &'static str, byte_range: ByteRange) -> Self {
         let file_id = self.registry.register(PathBuf::from(MEMBER_PATH));
         self.sources.push((file_id, source));
         self.members.push(Fingerprint {
@@ -36,7 +36,7 @@ impl Corpus {
     }
 
     /// Runs the whole noise bank over the members.
-    fn verdict(self) -> Option<NoiseFilter> {
+    pub(super) fn verdict(self) -> Option<NoiseFilter> {
         let sources: HashMap<FileId, Vec<u8>> = self
             .sources
             .iter()

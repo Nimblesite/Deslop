@@ -287,26 +287,30 @@ fn walk_argument_children(call: Node<'_>, walk: &Walk<'_>, out: &mut Vec<CallSha
 }
 
 /// Compares call sequence shape, ignoring literal payloads.
-fn same_call_headers(calls: &[CallShape], expected: &[CallShape]) -> bool {
+fn same_call_headers(calls: &[CallShape], expected: &[CallShape], language: &str) -> bool {
     calls.len() == expected.len()
         && calls
             .iter()
             .zip(expected)
-            .all(|(call, base)| same_sequence_call_header(call, base))
+            .all(|(call, base)| same_sequence_call_header(call, base, language))
 }
 
-/// A literal-bearing position must match callee, arity and keywords —
+/// A literal-bearing position must name one callee, arity and keyword set —
 /// "the same helper called with different data" is the scaffold. A
-/// literal-free position is plumbing, so its callee and parameter list may
-/// differ between members (`doc.body().html()` in one scenario,
-/// `Jsoup.parse(html).toString()` in another): it still has to be the
-/// bound-and-consumed adapter the sequence rule demands of every invariant
-/// position ([CLONE-NOISE-LITERAL-VARIATION-CALLS]).
-fn same_sequence_call_header(call: &CallShape, base: &CallShape) -> bool {
-    if !call.carries_string_literal() && !base.carries_string_literal() {
+/// literal-free position is plumbing whose callee may differ between members
+/// (`generateRust` in one scenario, `generateTypeScript` in another), and in
+/// Java may also differ in chained-receiver arity (`doc.body().html()` vs
+/// `Jsoup.parse(html).toString()`): it still has to be the bound-and-consumed
+/// adapter the sequence rule demands of every invariant position
+/// ([CLONE-NOISE-LITERAL-VARIATION-CALLS]).
+fn same_sequence_call_header(call: &CallShape, base: &CallShape, language: &str) -> bool {
+    let both_literal_free = !call.carries_string_literal() && !base.carries_string_literal();
+    if both_literal_free && language == "java" {
         return true;
     }
-    call.callee == base.callee && call.arity == base.arity && call.keywords == base.keywords
+    (call.callee == base.callee || both_literal_free)
+        && call.arity == base.arity
+        && call.keywords == base.keywords
 }
 
 /// Returns true when `index` has intentional literal variation across

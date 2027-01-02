@@ -19,6 +19,9 @@ pub(super) fn is_literal_variation_call_sequence(
     snippets: &[Snippet<'_>],
     cache: &ParseCache,
 ) -> bool {
+    let Some(first_language) = snippets.first().map(|snippet| snippet.language) else {
+        return false;
+    };
     let Some(cells) = compatible_call_sequences(snippets, cache) else {
         return false;
     };
@@ -26,7 +29,7 @@ pub(super) fn is_literal_variation_call_sequence(
         cells.iter().map(|cell| cell.shapes.as_deref()).collect();
     let asserts_result = cells.iter().all(|cell| cell.asserts_result);
     sequences.is_some_and(|sequences| {
-        sequence_is_scenario_scaffolding(&sequences)
+        sequence_is_scenario_scaffolding(&sequences, first_language)
             && !(asserts_result && sequence_varies_interpolation(&sequences))
     })
 }
@@ -45,7 +48,7 @@ fn compatible_call_sequences(
     for snippet in rest {
         let cell = cache.call_sequence(snippet, || Some(call_sequence(snippet)))?;
         let head = leading_call(&cell)?;
-        if !same_call_headers(head, first_head) {
+        if !same_call_headers(head, first_head, first_snippet.language) {
             return None;
         }
         cells.push(cell);
@@ -69,7 +72,7 @@ fn shared_len(sequences: &[&[CallShape]]) -> usize {
 
 /// True when the members share one ordered call header and every invariant
 /// position is only a bound adapter into a later varying position.
-pub(super) fn sequence_is_scenario_scaffolding(sequences: &[&[CallShape]]) -> bool {
+pub(super) fn sequence_is_scenario_scaffolding(sequences: &[&[CallShape]], language: &str) -> bool {
     let Some(first) = sequences.first() else {
         return false;
     };
@@ -90,7 +93,7 @@ pub(super) fn sequence_is_scenario_scaffolding(sequences: &[&[CallShape]]) -> bo
         let Some(sequence_header) = sequence.get(..shared_len) else {
             return false;
         };
-        if !same_call_headers(sequence_header, first_header) {
+        if !same_call_headers(sequence_header, first_header, language) {
             return false;
         }
     }

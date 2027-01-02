@@ -41,8 +41,10 @@ pub(super) fn arg_shape(node: Node<'_>, source: &[u8], language: &str) -> ArgSha
     if let Some(bytes) = string_literal_bytes(inner, source) {
         return ArgShape::StringLiteral(bytes, is_interpolated(inner));
     }
-    if let Some(bytes) = plain_string_concat_bytes(inner, source) {
-        return ArgShape::StringLiteral(bytes, false);
+    if language == "java" {
+        if let Some(bytes) = plain_string_concat_bytes(inner, source) {
+            return ArgShape::StringLiteral(bytes, false);
+        }
     }
     if let Some(bytes) = literal_collection_bytes(inner, source, language) {
         return ArgShape::StringLiteral(bytes, false);
@@ -231,14 +233,32 @@ fn string_literal_bytes(node: Node<'_>, source: &[u8]) -> Option<Vec<u8>> {
     kind_bytes(node, source, is_string_kind)
 }
 
-/// Raw bytes of a `+`-concatenated chain of plain, non-interpolated string
-/// literals — e.g. Java's multi-line `"<table>\n" + "</table>"` idiom
-/// ([CLONE-NOISE-LITERAL-VARIATION-CALLS]). Any non-`+` operator, identifier,
-/// call, or interpolation disqualifies the chain.
+/// Concatenated leaf bytes of a `+`-joined chain of plain, non-interpolated
+/// string literals — Java's multi-line `"<table>\n" + "</table>"` idiom
+/// ([CLONE-NOISE-LITERAL-VARIATION-CALLS]). Inter-line whitespace and `+`
+/// tokens are excluded so identical multi-line strings indented differently
+/// still compare equal; any non-`+` operator, identifier, call, or
+/// interpolation disqualifies the chain.
 fn plain_string_concat_bytes(node: Node<'_>, source: &[u8]) -> Option<Vec<u8>> {
-    is_plain_string_concat(node, source)
-        .then(|| node_bytes(node, source))
-        .flatten()
+    if !is_plain_string_concat(node, source) {
+        return None;
+    }
+    let mut leaves = Vec::new();
+    collect_plain_string_leaves(node, source, &mut leaves)?;
+    Some(leaves)
+}
+
+/// Appends the source bytes of every plain string literal leaf in a validated
+/// `+`-concatenation chain in left-to-right order.
+fn collect_plain_string_leaves(node: Node<'_>, source: &[u8], out: &mut Vec<u8>) -> Option<()> {
+    if is_string_kind(node.kind()) {
+        out.extend_from_slice(source.get(node.start_byte()..node.end_byte())?);
+        return Some(());
+    }
+    let left = node.child_by_field_name("left")?;
+    let right = node.child_by_field_name("right")?;
+    collect_plain_string_leaves(left, source, out)?;
+    collect_plain_string_leaves(right, source, out)
 }
 
 /// True when `node` is a `+` `binary_expression` whose left and right
