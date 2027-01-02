@@ -238,12 +238,6 @@ fn is_language_specific_boilerplate_subtree(language: &str, node: &NormalizedNod
         "python" => is_python_prologue_subtree(node),
         "javascript" | "typescript" | "tsx" => is_ecmascript_reexport(node),
         "php" => is_php_prologue_statement(node),
-        #[allow(clippy::panic)] // [LANG-CAND-CPP-PROTOTYPE] accuracy quarantine
-        "cpp" if node.kind == "declaration" && is_c_prototype(node) => panic!(
-            "quarantined: every C++ `declaration` with a function declarator was dropped as a \
-             prototype, so `LockGuard guard(mutex);` in a body vanished and copies of it were \
-             never reported"
-        ),
         "c" | "cpp" => is_c_prototype(node),
         "java" => is_java_prototype_subtree(node),
         _ => false,
@@ -291,7 +285,10 @@ const C_FUNCTION_BODY_KINDS: [&str; 2] = ["compound_statement", "try_statement"]
 /// spelled as a `field_declaration`. C has no such form: a struct member
 /// holding a function pointer is parenthesised and stays evidence. A
 /// `function_definition` with no body is C++'s `= default`, `= delete` or
-/// `= 0`: it computes nothing either, and C always writes the body.
+/// `= 0`: it computes nothing either, and C always writes the body. An
+/// object built inside a function body never reaches here as a `declaration`:
+/// normalisation gives it its own kind
+/// ([`contextual_kind`](crate::lang::c::contextual_kind)).
 fn is_c_prototype(node: &NormalizedNode) -> bool {
     match node.kind {
         "declaration" | "field_declaration" => node.children().iter().any(is_c_function_declarator),

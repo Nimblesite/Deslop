@@ -80,7 +80,9 @@ pub(super) const MAGIC: u32 = 0xC0DE_D182;
 /// - 9: [LANG-CAND-BASH] zero-width literal leaves are dropped and a named
 ///   operator kind or a named childless node in an `operator` field becomes
 ///   an operator leaf.
-pub(super) const SEMANTIC_EPOCH: u32 = 9;
+/// - 10: [LANG-CAND-CPP-PROTOTYPE] a C++ object built inside a function body
+///   normalises to `object_declaration` and is fingerprinted.
+pub(super) const SEMANTIC_EPOCH: u32 = 10;
 
 /// Bytes of blob header preceding the payload: the magic plus the
 /// 32-byte binding digest.

@@ -35,9 +35,14 @@
 //!
 //! Shared walking / interning plumbing lives in [`super::shared`].
 
+use std::iter::successors;
+
 use tree_sitter::{Language, Node};
 
-use crate::lang::{shared::parse_source, LanguageSpec, SpecParser};
+use crate::{
+    ast::named_children,
+    lang::{shared::parse_source, LanguageSpec, SpecParser},
+};
 
 /// Trivia both grammars drop.
 const COMMENT_KINDS: &[&str] = &["comment"];
@@ -102,6 +107,38 @@ static CPP_SPEC: LanguageSpec = family_spec(
     ],
     || tree_sitter_cpp::LANGUAGE.into(),
 );
+
+/// The kind a C++ object built inside a function body normalises to.
+const OBJECT_DECLARATION_KIND: &str = "object_declaration";
+
+/// [LANG-CAND-CPP-PROTOTYPE] The normalised kind of `node`, whose own kind
+/// is `kind`. C++ spells `LockGuard guard(mutex);` and a prototype the same
+/// way, and only the place tells them apart: inside a function body the
+/// declaration runs, so it is evidence and never a prototype.
+pub(super) fn contextual_kind(language: &str, node: Node<'_>, kind: &'static str) -> &'static str {
+    let built_in_body = language == CPP_SPEC.id
+        && kind == "declaration"
+        && declares_function(node)
+        && successors(node.parent(), Node::parent)
+            .any(|outer| outer.kind() == "compound_statement");
+    if built_in_body {
+        OBJECT_DECLARATION_KIND
+    } else {
+        kind
+    }
+}
+
+/// Whether the grammar read one of `node`'s declarators as a function,
+/// behind a pointer or a reference included.
+fn declares_function(node: Node<'_>) -> bool {
+    named_children(node)
+        .into_iter()
+        .any(|child| match child.kind() {
+            "function_declarator" => true,
+            "pointer_declarator" | "reference_declarator" => declares_function(child),
+            _ => false,
+        })
+}
 
 /// The extension both languages write headers in ([LANG-CAND-CPP-HEADER]).
 const SHARED_HEADER_EXTENSION: &str = "h";

@@ -221,12 +221,10 @@ fn is_scaffold_statement(
             passes_only_java_params(statement, source, scope)
         }
         ("expression_statement", [expression]) => match expression.kind() {
-            #[allow(clippy::panic)] // [LANG-CAND-JAVA] accuracy quarantine
-            "assignment_expression" if dialect.is_java => panic!(
-                "quarantined: a Java assignment counted as a plain setter whatever its operator, \
-                 so copied `this.total += amount` mutators were hidden as accessors"
-            ),
-            "assignment_expression" => stores_parameter(*expression, source, dialect, scope),
+            "assignment_expression" if dialect.is_java => {
+                stores_java_parameter(*expression, source, dialect, scope)
+            }
+            "assignment_expression" => stores_php_variable(*expression, source, dialect, scope),
             "scoped_call_expression" if !dialect.is_java => passes_only_php_variables(*expression),
             _ => false,
         },
@@ -260,20 +258,48 @@ fn is_own_field(
             .is_some_and(|object| object == b"$this")
 }
 
-/// True for `$this->name = $param` (PHP).
-fn stores_parameter(
+/// True for `$this->name = $param` (PHP), whose grammar gives a compound
+/// assignment a kind of its own.
+fn stores_php_variable(
     assignment: Node<'_>,
     source: &[u8],
     dialect: &AccessorDialect,
     scope: &JavaScope<'_>,
 ) -> bool {
-    let left_ok = assignment
-        .child_by_field_name("left")
-        .is_some_and(|left| is_own_field(left, source, dialect, scope));
-    let right_ok = assignment
-        .child_by_field_name("right")
-        .is_some_and(|right| right.kind() == "variable_name");
-    left_ok && right_ok
+    field_matches(assignment, "left", |left| {
+        is_own_field(left, source, dialect, scope)
+    }) && field_matches(assignment, "right", |right| right.kind() == "variable_name")
+}
+
+/// True for `this.name = param` / `name = param` (Java). Every Java
+/// assignment is one grammar kind, so the operator has to be read: `+=` and
+/// its siblings compute a value and are logic, never a store.
+fn stores_java_parameter(
+    assignment: Node<'_>,
+    source: &[u8],
+    dialect: &AccessorDialect,
+    scope: &JavaScope<'_>,
+) -> bool {
+    field_matches(assignment, "operator", |operator| operator.kind() == "=")
+        && field_matches(assignment, "left", |left| {
+            is_own_field(left, source, dialect, scope)
+        })
+        && field_matches(assignment, "right", |right| {
+            is_java_param(right, source, scope)
+        })
+}
+
+/// True when `node` has a child in `field` and `accepts` holds for it.
+fn field_matches(node: Node<'_>, field: &str, accepts: impl FnOnce(Node<'_>) -> bool) -> bool {
+    node.child_by_field_name(field).is_some_and(accepts)
+}
+
+/// True when `node` names a parameter of the current Java method.
+fn is_java_param(node: Node<'_>, source: &[u8], scope: &JavaScope<'_>) -> bool {
+    node.kind() == "identifier"
+        && source
+            .get(node.byte_range())
+            .is_some_and(|name| scope.params.contains(name))
 }
 
 /// True when a PHP `parent::__construct(...)` call passes only plain variables.
@@ -290,11 +316,8 @@ fn passes_only_java_params(invocation: Node<'_>, source: &[u8], scope: &JavaScop
     invocation
         .child_by_field_name("arguments")
         .is_some_and(|arguments| {
-            named_children(arguments).into_iter().all(|argument| {
-                argument.kind() == "identifier"
-                    && source
-                        .get(argument.byte_range())
-                        .is_some_and(|name| scope.params.contains(name))
-            })
+            named_children(arguments)
+                .into_iter()
+                .all(|argument| is_java_param(argument, source, scope))
         })
 }

@@ -14,6 +14,7 @@ use crate::{
     ast::{ByteRange, NormalizedNode},
     error::CoreError,
     lang::{
+        c::contextual_kind,
         operators::{named_operator_leaf, operator_field_leaf},
         LanguageSpec,
     },
@@ -173,6 +174,7 @@ pub(super) fn normalise_node(
     let Some(kind) = walk.spec.normalise_kind(node.kind()) else {
         return Ok(None);
     };
+    let kind = contextual_kind(walk.spec.id, node, kind);
     if kind == LITERAL_KIND && node.byte_range().is_empty() {
         // A literal spanning no bytes holds no content: `tree-sitter-bash`
         // closes every heredoc that ends on an expansion with an empty
