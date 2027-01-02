@@ -429,7 +429,7 @@ fn the_blob_format_revisions_are_pinned() {
          superseded values must stay rejected, never reused"
     );
     assert_eq!(
-        SEMANTIC_EPOCH, 12,
+        SEMANTIC_EPOCH, 13,
         "the semantic epoch changes when parse/normalise/fingerprint/signature \
          *meaning* changes without moving a byte — the case the `0.0.0-dev` \
          directory partition cannot invalidate. 7 is C# raw strings as \

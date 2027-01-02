@@ -87,7 +87,9 @@ pub(super) const MAGIC: u32 = 0xC0DE_D182;
 ///   keeps the shape of the string it was copied from.
 /// - 12: [LANG-CAND-CPP-MISREAD] the facts flag word records whether the
 ///   grammar could not fully read the file.
-pub(super) const SEMANTIC_EPOCH: u32 = 12;
+/// - 13: [LANG-CAND-C] a C or C++ `sized_type_specifier` (`unsigned long`)
+///   is one identifier leaf, as `int` is.
+pub(super) const SEMANTIC_EPOCH: u32 = 13;
 
 /// Bytes of blob header preceding the payload: the magic plus the
 /// 32-byte binding digest.

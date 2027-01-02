@@ -15,7 +15,7 @@ use crate::{
     error::CoreError,
     lang::{
         bash::is_empty_heredoc_text,
-        c::contextual_kind,
+        c::{contextual_kind, is_whole_type_name},
         operators::{named_operator_leaf, operator_field_leaf},
         LanguageSpec,
     },
@@ -183,7 +183,11 @@ pub(super) fn normalise_node(
         // from ([PIPELINE-NORMALIZE-AST]).
         return Ok(None);
     }
-    let children = normalise_children(node, kind, walk, depth)?;
+    let children = if is_whole_type_name(node.kind()) {
+        Vec::new()
+    } else {
+        normalise_children(node, kind, walk, depth)?
+    };
     Ok(Some(NormalizedNode::new(
         kind,
         children,

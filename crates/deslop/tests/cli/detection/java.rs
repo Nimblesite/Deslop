@@ -49,7 +49,7 @@ fn java_package_and_import_prologue_never_becomes_a_cluster() -> Result<()> {
 
 /// Runs `fixture` at `min_nodes`, asserts a cluster spans `first` and
 /// `second` with `expected_kind`, and returns `(report, clusters)`.
-fn assert_pair_kind(
+pub(super) fn assert_pair_kind(
     fixture: &str,
     min_nodes: &str,
     first: &str,

@@ -10,14 +10,13 @@
 //!
 //! - Identifier leaves — `identifier`, `field_identifier`,
 //!   `type_identifier`, `statement_identifier` (goto labels),
-//!   `primitive_type`, and C++'s `namespace_identifier`, `operator_name`
+//!   `primitive_type`, `sized_type_specifier` (`unsigned long`, `short int`),
+//!   and C++'s `namespace_identifier`, `operator_name`
 //!   and `auto` — collapse to `"__ident__"`, so a renamed function, struct
 //!   member, typedef, label or namespace, or an `int` swapped for a
 //!   `double`, fingerprints identically (parity with C#'s
 //!   `predefined_type` and Rust's `primitive_type`). `operator==` and
 //!   `operator<` are names, told apart by content like any two names.
-//!   `long` and `unsigned` are a `sized_type_specifier` and stay
-//!   structural (gh #734).
 //! - Constant leaves collapse to `"__literal__"`: `number_literal`,
 //!   `character`, `string_content`, `escape_sequence`, `system_lib_string`,
 //!   the `true` / `false` / `null` value leaves (`nullptr` is `null`), and
@@ -55,6 +54,7 @@ const IDENTIFIER_KINDS: &[&str] = &[
     "type_identifier",
     "statement_identifier",
     "primitive_type",
+    SIZED_TYPE_KIND,
     "namespace_identifier",
     "operator_name",
     "auto",
@@ -107,6 +107,16 @@ static CPP_SPEC: LanguageSpec = family_spec(
     ],
     || tree_sitter_cpp::LANGUAGE.into(),
 );
+
+/// The type C spells in several words: `unsigned long`, `short int`.
+const SIZED_TYPE_KIND: &str = "sized_type_specifier";
+
+/// [LANG-CAND-C] Whether the raw `kind` is one type name whatever the
+/// grammar nests in it: `long int` holds a `primitive_type`, `long` holds
+/// nothing, and both are the same leaf `int` is.
+pub(super) fn is_whole_type_name(kind: &str) -> bool {
+    kind == SIZED_TYPE_KIND
+}
 
 /// The kind a C++ object built inside a function body normalises to.
 const OBJECT_DECLARATION_KIND: &str = "object_declaration";

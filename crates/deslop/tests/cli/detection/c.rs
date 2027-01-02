@@ -1,6 +1,6 @@
 //! [LANG-CAND-C] C goes through the same CLI as every language.
 
-use super::*;
+use super::{java::assert_pair_kind, *};
 
 const PROLOGUE_FIXTURE: &str = "c-prologue-false-positive";
 const PROLOGUE_MIN_NODES: &str = "15";
@@ -17,10 +17,12 @@ const CLEANUP_FIXTURE: &str = "c-error-cleanup";
 const CLEANUP_MIN_NODES: &str = "12";
 const CLEANUP_FIRST: &str = "frame_reader.c";
 const CLEANUP_SECOND: &str = "sample_loader.c";
-/// `frame_open` and `sample_load` share a copied "cannot open" error path:
-/// log, free the struct, return `NULL`.
-const CLEANUP_OPEN_FAILURE_FIRST: (u64, u64) = (17, 22);
-const CLEANUP_OPEN_FAILURE_SECOND: (u64, u64) = (20, 25);
+/// `frame_open` and `sample_load` share a copied error ladder, read from the
+/// two sources: the allocation check, the "cannot open" path (log, free the
+/// struct, return `NULL`) and the out-of-memory path. `sizeof(short)` names a
+/// type as `length` names a value, so the ladder is one span, not three.
+const CLEANUP_OPEN_FAILURE_FIRST: (u64, u64) = (13, 28);
+const CLEANUP_OPEN_FAILURE_SECOND: (u64, u64) = (16, 32);
 /// The short-read error path and `frame_close` free the same resources in
 /// the same order inside one file.
 const CLEANUP_TAIL_FIRST: (u64, u64) = (32, 34);
@@ -269,6 +271,31 @@ fn a_c_file_copied_whole_is_one_identical_cluster_without_its_includes() -> Resu
                 );
             }
         }
+    }
+    Ok(())
+}
+
+/// A loop copied with its names changed and every `int` widened.
+const WIDTH_COPIES: [(&str, &str, &str); 2] = [
+    ("c-type-widths", "alpha.c", "beta.c"),
+    ("cpp-type-widths", "alpha.cpp", "beta.cpp"),
+];
+const WIDTH_MIN_NODES: &str = "10";
+
+// [LANG-CAND-C] [LANG-CAND-CPP] gh #734: `unsigned long`, `long int` and
+// `short` name a type exactly as `int` does, so a copy that changes only
+// names and widths is the same renamed copy in both languages.
+#[test]
+fn a_copy_with_wider_types_is_a_renamed_copy() -> Result<()> {
+    for (fixture, first, second) in WIDTH_COPIES {
+        drop(assert_pair_kind(
+            fixture,
+            WIDTH_MIN_NODES,
+            first,
+            second,
+            "nearly_identical",
+            "changing names and type widths is a rename",
+        )?);
     }
     Ok(())
 }

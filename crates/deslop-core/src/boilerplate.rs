@@ -238,7 +238,7 @@ fn is_language_specific_boilerplate_subtree(language: &str, node: &NormalizedNod
         "python" => is_python_prologue_subtree(node),
         "javascript" | "typescript" | "tsx" => is_ecmascript_reexport(node),
         "php" => is_php_prologue_statement(node),
-        "c" | "cpp" => is_c_prototype(node),
+        "c" | "cpp" => is_c_prototype(node) || is_c_scaffold_wrapper(language, node),
         "java" => is_java_prototype_subtree(node),
         _ => false,
     }
@@ -299,6 +299,24 @@ fn is_c_prototype(node: &NormalizedNode) -> bool {
         "class_specifier" | "struct_specifier" => is_declaration_only_class(node),
         _ => false,
     }
+}
+
+/// What C and C++ wrap around a header's declarations: an include guard, a
+/// namespace and its braces.
+const C_WRAPPER_KINDS: [&str; 3] = ["preproc_ifdef", "namespace_definition", "declaration_list"];
+
+/// [LANG-CAND-C-PROTOTYPE] A wrapper adds only its own name, so one holding
+/// nothing but scaffolding is scaffolding: a guarded header that lists
+/// prototypes is no more evidence than the prototypes are.
+fn is_c_scaffold_wrapper(language: &str, node: &NormalizedNode) -> bool {
+    let mut held = node
+        .children()
+        .iter()
+        .filter(|child| child.kind != IDENTIFIER_KIND)
+        .peekable();
+    C_WRAPPER_KINDS.contains(&node.kind)
+        && held.peek().is_some()
+        && held.all(|child| is_import_boilerplate_only_subtree(language, child))
 }
 
 /// [LANG-CAND-CPP-PROTOTYPE] A class whose member list holds nothing but
