@@ -12,6 +12,9 @@ paths:
 
 # Tests
 
+💥 No test that cannot fail: break the code and see it go red. No swallowed errors, no expected value computed by the code under test  
+🥇 Say where each expected value comes from. Deslop's own output is not the truth about a repo  
+🎯 No behaviour keyed on a test input to make a check pass  
 🎭 Black-box E2E: drive the CLI against fixture repos, assert on rendered reports. Unit tests only to isolate one function  
 🏋 Many inputs, interactions and assertions per test. Expand an existing test before adding a file  
 🔍 Every confirmed false positive/negative earns a fixture that would have caught it  

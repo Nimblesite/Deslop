@@ -11,6 +11,7 @@ paths:
 
 # Editor clients, LSP and MCP
 
+📐 **Wire models are generated from [typeDiagram](https://typediagram.dev/docs/language-reference.html)**, never hand-written or committed  
 🧩 VSIX first; IntelliJ and others in progress. Keep panels consistent  
 🔗 One shared function renders each text or link (clusters, occurrences)  
 🖱 Context menus always include "Copy Context For AI"  

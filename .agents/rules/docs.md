@@ -9,7 +9,7 @@ paths:
 
 # Specs and docs
 
-🧵 Spec IDs are hierarchical, non-numeric and unique per section; same group sits adjacent. Only explicit regression tests cite issue numbers  
+🧵 One hierarchical spec ID per section (`[GROUP-TOPIC-DETAIL]`, no numbers) threads spec, plan, code and test. Same group sits adjacent. Only explicit regression tests cite issue numbers  
 🧑 Humans first. Jargon goes in a separate "For AI" section. Cut fluff, don't hard-wrap prose  
 📐 [typeDiagram](https://typediagram.dev/docs/language-reference.html) for data types, else mermaid. No ASCII art  
 📣 User-facing text: read [messaging.md](../../docs/messaging.md) first  

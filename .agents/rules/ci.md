@@ -18,4 +18,5 @@ paths:
 🛡 Never weaken a gate, merge red or rerun a flake: fix it  
 💰 Cache downloads, keep runner minutes low  
 📌 Versions in sync across `Cargo.toml`, `.github/workflows/ci.yml`, `.devcontainer/` ([DEPLOY-RUST-PIN])  
-📦 Ship the VSIX only, plus Homebrew/Scoop for the CLI. Build into `target/`, never `cargo install --path crates/deslop-*`
+📦 Ship the VSIX only, plus Homebrew/Scoop for the CLI. Build into `target/`, never `cargo install --path crates/deslop-*`  
+🚧 Every agent answers for regressions, whoever wrote them: [release sign-off](../skills/release/SKILL.md)

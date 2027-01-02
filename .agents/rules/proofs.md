@@ -11,8 +11,9 @@ paths:
   - ".github/formal-verification-ratchet.json"
 ---
 
-# Proofs
+# Proofs [PROOF-GUARD]
 
+📐 A proof covers shipped code or it is deleted, with every claim resting on it  
 🔁 A hand-written copy or model counts for nothing until a test replays its printed cases on the shipped function. Delete a fake, don't relabel it "a model"  
 ⏳ An unfinished Kani harness is `pending`, never a proof  
 ⚖ Spec and proof agree, code doesn't → investigate the code before touching the proof  
