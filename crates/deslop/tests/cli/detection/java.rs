@@ -147,6 +147,28 @@ fn java_increment_and_decrement_never_report_as_identical() -> Result<()> {
     Ok(())
 }
 
+/// Runs `fixture` at `min_nodes`, asserts `expected_files` were analysed and
+/// zero actionable clusters were counted, and returns the parsed report.
+pub(super) fn assert_zero_actionable_clusters(
+    fixture: &str,
+    min_nodes: &str,
+    expected_files: u64,
+    context: &str,
+) -> Result<Value> {
+    let (_scan_root, report) = run_with_args(fixture, &[MIN_NODES_FLAG, min_nodes])?;
+    assert_eq!(
+        require_u64(&report, "/files_analysed", "report")?,
+        expected_files,
+        "{context}: all files must be analysed: {report:#?}"
+    );
+    assert_eq!(
+        require_u64(&report, "/metrics/clusters_total", "report")?,
+        0,
+        "{context}: must count zero actionable clusters: {report:#?}"
+    );
+    Ok(report)
+}
+
 // [LANG-CAND-JAVA] [CLONE-NOISE-POLYMORPHIC-CONTRACT] Two unrelated Java
 // interfaces with matching bodiless method shapes (`MetricCodec` vs
 // `RoutePlanner`) and two distinct `@Override` implementations of
@@ -155,18 +177,12 @@ fn java_increment_and_decrement_never_report_as_identical() -> Result<()> {
 // files are analysed.
 #[test]
 fn java_interfaces_and_distinct_implementations_produce_no_clusters() -> Result<()> {
-    let (_scan_root, report) =
-        run_with_args(INTERFACES_FIXTURE, &[MIN_NODES_FLAG, INTERFACES_MIN_NODES])?;
-    assert_eq!(
-        require_u64(&report, "/files_analysed", "report")?,
+    let report = assert_zero_actionable_clusters(
+        INTERFACES_FIXTURE,
+        INTERFACES_MIN_NODES,
         INTERFACES_FILE_COUNT,
-        "all four Java interface/implementation files must be analysed: {report:#?}"
-    );
-    assert_eq!(
-        require_u64(&report, "/metrics/clusters_total", "report")?,
-        0,
-        "bodiless interfaces and distinct @Override bodies must count zero clusters: {report:#?}"
-    );
+        "bodiless Java interfaces and distinct @Override bodies",
+    )?;
     assert_eq!(
         require_u64(&report, "/metrics/duplicated_loc", "report")?,
         0,
@@ -290,20 +306,12 @@ const CONCAT_ASSERT_MIN_NODES: &str = "30";
 // identifier expression, must stay reported.
 #[test]
 fn java_concatenated_string_assertions_filter_distinct_payloads_but_keep_copies() -> Result<()> {
-    let (_scan_root, report) = run_with_args(
+    drop(assert_zero_actionable_clusters(
         CONCAT_ASSERT_FIXTURE,
-        &[MIN_NODES_FLAG, CONCAT_ASSERT_MIN_NODES],
-    )?;
-    assert_eq!(
-        require_u64(&report, "/files_analysed", "report")?,
+        CONCAT_ASSERT_MIN_NODES,
         TYPE2_EXPECTED_FILES_ANALYSED,
-        "both Java concat-assertion files must be analysed: {report:#?}"
-    );
-    assert_eq!(
-        require_u64(&report, "/metrics/clusters_total", "report")?,
-        0,
-        "distinct multi-line string assertions must not count as clones: {report:#?}"
-    );
+        "distinct multi-line string assertions",
+    )?);
     drop(assert_pair_kind(
         CONCAT_ASSERT_COPY_FIXTURE,
         CONCAT_ASSERT_MIN_NODES,
