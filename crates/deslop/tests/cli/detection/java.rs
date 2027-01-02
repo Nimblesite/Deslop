@@ -276,3 +276,51 @@ fn java_compound_assignments_are_logic_and_their_copy_is_reported() -> Result<()
         ],
     )
 }
+
+const CONCAT_ASSERT_FIXTURE: &str = "java-concat-assertion";
+const CONCAT_ASSERT_COPY_FIXTURE: &str = "java-concat-assertion-copy";
+const CONCAT_ASSERT_EXPR_FIXTURE: &str = "java-concat-assertion-expr";
+const CONCAT_ASSERT_MIN_NODES: &str = "30";
+
+// [LANG-CAND-JAVA] [CLONE-NOISE-LITERAL-VARIATION-CALLS] Multi-line `+`-joined
+// plain string literals in `assertEquals("<table>\n" + ..., out)` vs
+// `assertEquals("<html>\n" + ..., rendered)` are differing literal payloads,
+// and the bound adapter call feeding the assertion may differ in callee and
+// arity. A copy with the same concatenated string, or a chain mixing an
+// identifier expression, must stay reported.
+#[test]
+fn java_concatenated_string_assertions_filter_distinct_payloads_but_keep_copies() -> Result<()> {
+    let (_scan_root, report) = run_with_args(
+        CONCAT_ASSERT_FIXTURE,
+        &[MIN_NODES_FLAG, CONCAT_ASSERT_MIN_NODES],
+    )?;
+    assert_eq!(
+        require_u64(&report, "/files_analysed", "report")?,
+        TYPE2_EXPECTED_FILES_ANALYSED,
+        "both Java concat-assertion files must be analysed: {report:#?}"
+    );
+    assert_eq!(
+        require_u64(&report, "/metrics/clusters_total", "report")?,
+        0,
+        "distinct multi-line string assertions must not count as clones: {report:#?}"
+    );
+    drop(assert_pair_kind(
+        CONCAT_ASSERT_COPY_FIXTURE,
+        CONCAT_ASSERT_MIN_NODES,
+        "FirstTableTest.java",
+        "SecondTableTest.java",
+        "nearly_identical",
+        "identical concatenated expected string with renamed variables is a real copy",
+    )?);
+    let (_expr_root, expr_report) = run_with_args(
+        CONCAT_ASSERT_EXPR_FIXTURE,
+        &[MIN_NODES_FLAG, CONCAT_ASSERT_MIN_NODES],
+    )?;
+    let expr_clusters = require_array(&expr_report, "/clusters", "report")?;
+    let _expr_cluster = require_cluster_spanning(
+        expr_clusters,
+        "FirstDynamicTest.java",
+        "SecondDynamicTest.java",
+    )?;
+    Ok(())
+}

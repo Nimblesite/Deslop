@@ -118,6 +118,7 @@
 //! source bytes) falls through unchanged.
 
 mod accessors;
+mod bash;
 mod body_shape;
 mod calls;
 mod carried;
@@ -371,6 +372,7 @@ fn language_specific_noise(
 ) -> Option<NoiseFilter> {
     let generic = NoiseFilter::LanguageSpecific;
     match language {
+        "bash" => bash::is_bash_case_dispatch_cluster(snippets).then_some(generic),
         "dart" => (dart::is_dart_class_field_declaration_cluster(snippets, cache)
             || dart::is_dart_widget_scaffold_cluster(snippets))
         .then_some(generic),

@@ -289,22 +289,24 @@ fn walk_argument_children(call: Node<'_>, walk: &Walk<'_>, out: &mut Vec<CallSha
 /// Compares call sequence shape, ignoring literal payloads.
 fn same_call_headers(calls: &[CallShape], expected: &[CallShape]) -> bool {
     calls.len() == expected.len()
-        && calls.iter().zip(expected).all(|(call, base)| {
-            same_callee_where_it_matters(call, base)
-                && call.arity == base.arity
-                && call.keywords == base.keywords
-        })
+        && calls
+            .iter()
+            .zip(expected)
+            .all(|(call, base)| same_sequence_call_header(call, base))
 }
 
-/// A literal-bearing position must name one callee — "the same helper
-/// called with different data" is the scaffold. A literal-free position
-/// is plumbing, and its callee may differ between members
-/// (`generateRust` in one scenario, `generateTypeScript` in another): it
-/// still has to be the bound-and-consumed adapter the sequence rule
-/// demands of every invariant position
-/// ([CLONE-NOISE-LITERAL-VARIATION-CALLS]).
-fn same_callee_where_it_matters(call: &CallShape, base: &CallShape) -> bool {
-    call.callee == base.callee || (!call.carries_string_literal() && !base.carries_string_literal())
+/// A literal-bearing position must match callee, arity and keywords —
+/// "the same helper called with different data" is the scaffold. A
+/// literal-free position is plumbing, so its callee and parameter list may
+/// differ between members (`doc.body().html()` in one scenario,
+/// `Jsoup.parse(html).toString()` in another): it still has to be the
+/// bound-and-consumed adapter the sequence rule demands of every invariant
+/// position ([CLONE-NOISE-LITERAL-VARIATION-CALLS]).
+fn same_sequence_call_header(call: &CallShape, base: &CallShape) -> bool {
+    if !call.carries_string_literal() && !base.carries_string_literal() {
+        return true;
+    }
+    call.callee == base.callee && call.arity == base.arity && call.keywords == base.keywords
 }
 
 /// Returns true when `index` has intentional literal variation across

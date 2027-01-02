@@ -41,6 +41,9 @@ pub(super) fn arg_shape(node: Node<'_>, source: &[u8], language: &str) -> ArgSha
     if let Some(bytes) = string_literal_bytes(inner, source) {
         return ArgShape::StringLiteral(bytes, is_interpolated(inner));
     }
+    if let Some(bytes) = plain_string_concat_bytes(inner, source) {
+        return ArgShape::StringLiteral(bytes, false);
+    }
     if let Some(bytes) = literal_collection_bytes(inner, source, language) {
         return ArgShape::StringLiteral(bytes, false);
     }
@@ -68,9 +71,12 @@ fn carries_statements(node: Node<'_>) -> bool {
 fn is_interpolated(node: Node<'_>) -> bool {
     use crate::ast::named_children;
 
-    named_children(node)
-        .iter()
-        .any(|child| matches!(child.kind(), "interpolation" | "template_substitution"))
+    named_children(node).iter().any(|child| {
+        matches!(
+            child.kind(),
+            "interpolation" | "template_substitution" | "string_interpolation"
+        )
+    })
 }
 
 /// Raw bytes of an argument that is a **pure literal collection
@@ -156,7 +162,10 @@ fn node_bytes(node: Node<'_>, source: &[u8]) -> Option<Vec<u8>> {
 /// interpolation is code choosing data, and wrapping it in a constructor
 /// does not turn it back into a parameterisable family's payload.
 fn subtree_is_interpolated(node: Node<'_>) -> bool {
-    if matches!(node.kind(), "interpolation" | "template_substitution") {
+    if matches!(
+        node.kind(),
+        "interpolation" | "template_substitution" | "string_interpolation"
+    ) {
         return true;
     }
     named_children(node)
@@ -220,6 +229,37 @@ fn keyword_name(node: Node<'_>, source: &[u8]) -> Option<Vec<u8>> {
 /// count as literal variation.
 fn string_literal_bytes(node: Node<'_>, source: &[u8]) -> Option<Vec<u8>> {
     kind_bytes(node, source, is_string_kind)
+}
+
+/// Raw bytes of a `+`-concatenated chain of plain, non-interpolated string
+/// literals — e.g. Java's multi-line `"<table>\n" + "</table>"` idiom
+/// ([CLONE-NOISE-LITERAL-VARIATION-CALLS]). Any non-`+` operator, identifier,
+/// call, or interpolation disqualifies the chain.
+fn plain_string_concat_bytes(node: Node<'_>, source: &[u8]) -> Option<Vec<u8>> {
+    is_plain_string_concat(node, source)
+        .then(|| node_bytes(node, source))
+        .flatten()
+}
+
+/// True when `node` is a `+` `binary_expression` whose left and right
+/// operands are plain non-interpolated string literals or nested `+`-chains.
+fn is_plain_string_concat(node: Node<'_>, source: &[u8]) -> bool {
+    if node.kind() != "binary_expression" {
+        return false;
+    }
+    let plus = node
+        .child_by_field_name("operator")
+        .and_then(|op| source.get(op.start_byte()..op.end_byte()))
+        == Some(b"+");
+    let left = node.child_by_field_name("left");
+    let right = node.child_by_field_name("right");
+    plus && left.is_some_and(|side| is_plain_string_operand(side, source))
+        && right.is_some_and(|side| is_plain_string_operand(side, source))
+}
+
+/// One leaf or nested `+`-concatenation inside a plain string chain.
+fn is_plain_string_operand(node: Node<'_>, source: &[u8]) -> bool {
+    (is_string_kind(node.kind()) && !is_interpolated(node)) || is_plain_string_concat(node, source)
 }
 
 /// Tree-sitter node kinds that spell a string literal in one of the

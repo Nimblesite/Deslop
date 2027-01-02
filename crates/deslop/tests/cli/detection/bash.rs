@@ -73,3 +73,61 @@ fn a_reformatted_shell_function_is_still_the_same_function() -> Result<()> {
     );
     Ok(())
 }
+
+const CASE_DISPATCH_FIXTURE: &str = "bash-case-dispatch";
+const CASE_DISPATCH_COPY_FIXTURE: &str = "bash-case-dispatch-copy";
+const CASE_LOGIC_ARMS_FIXTURE: &str = "bash-case-logic-arms";
+const CASE_DISPATCH_MIN_NODES: &str = "20";
+
+// [LANG-CAND-BASH] [CLONE-NOISE-BASH-CASE-DISPATCH] Two unrelated Bash `case`
+// tables mapping distinct keys to distinct string literals (plus differing
+// wildcard fallbacks) are dispatch tables, not clones; a copied dispatch table
+// with the same keys or copied command logic arms must stay reported.
+#[test]
+fn bash_case_dispatch_tables_stay_silent_while_copied_cases_report() -> Result<()> {
+    let (_scan_root, report) = run_with_args(
+        CASE_DISPATCH_FIXTURE,
+        &[MIN_NODES_FLAG, CASE_DISPATCH_MIN_NODES],
+    )?;
+    assert_eq!(
+        require_u64(&report, "/files_analysed", "report")?,
+        TYPE2_EXPECTED_FILES_ANALYSED,
+        "both Bash case-dispatch files must be analysed: {report:#?}"
+    );
+    assert_eq!(
+        require_u64(&report, "/metrics/clusters_total", "report")?,
+        0,
+        "distinct key->literal Bash case tables must not report as clones: {report:#?}"
+    );
+    let (_copy_root, copy_report) = run_with_args(
+        CASE_DISPATCH_COPY_FIXTURE,
+        &[MIN_NODES_FLAG, CASE_DISPATCH_MIN_NODES],
+    )?;
+    let copy_clusters = require_array(&copy_report, "/clusters", "report")?;
+    let copy =
+        require_cluster_spanning(copy_clusters, "first_dispatch.bash", "second_dispatch.bash")?;
+    assert!(
+        copy.get("kind")
+            .and_then(Value::as_str)
+            .is_some_and(|kind| DUPLICATE_KINDS.contains(&kind)),
+        "copied case dispatch with identical keys must still report: {copy:#}"
+    );
+    let (_logic_root, logic_report) = run_with_args(
+        CASE_LOGIC_ARMS_FIXTURE,
+        &[MIN_NODES_FLAG, CASE_DISPATCH_MIN_NODES],
+    )?;
+    let logic_clusters = require_array(&logic_report, "/clusters", "report")?;
+    let logic = require_cluster_spanning(
+        logic_clusters,
+        "first_completion.bash",
+        "second_completion.bash",
+    )?;
+    assert!(
+        logic
+            .get("kind")
+            .and_then(Value::as_str)
+            .is_some_and(|kind| DUPLICATE_KINDS.contains(&kind)),
+        "copied multi-statement case completion arms must still report: {logic:#}"
+    );
+    Ok(())
+}
