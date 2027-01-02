@@ -87,8 +87,6 @@
       "latestStable": "Latest stable",
       "prerelease": "Prerelease",
       "assetCount": "Artifacts",
-      "assets": "Assets",
-      "moreAssets": "more",
       "viewRelease": "View release",
       "empty": "Release metadata was unavailable during this build. GitHub remains the source of truth."
     },
@@ -206,8 +204,6 @@
       "latestStable": "最新稳定版",
       "prerelease": "预发布",
       "assetCount": "发布文件",
-      "assets": "发布文件",
-      "moreAssets": "更多",
       "viewRelease": "查看发布",
       "empty": "本次构建无法获取发布元数据。GitHub 仍是发布信息的权威来源。"
     },
