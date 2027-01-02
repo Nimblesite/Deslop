@@ -1,0 +1,299 @@
+{
+  "name": "acme.sh",
+  "language": "bash",
+  "url": "https://github.com/acmesh-official/acme.sh.git",
+  "sha": "f5e0d74f8472e1088ee9c9b116da1e1ef609fe75",
+  "protocol": {
+    "spec": "docs/specs/corpus.md",
+    "spec_section": "[CORPUS-REGISTER]",
+    "judging_skill": ".agents/skills/judge-clone-pairs/SKILL.md",
+    "preparer_skill": ".agents/skills/clone-register-prepare/SKILL.md"
+  },
+  "clearly_in": [
+    {
+      "why": "dns_openprovider_add and dns_openprovider_rm in the same file share the whole 'detect root zone, page through existing records, filter allowed types' block. The rm version is the add version with a 4-line 'skip acme records' filter inserted after the counter increment. Everything else is the same code, including the long sed expressions.",
+      "verified": "diff <(sed -n 36,86p) <(sed -n 113,171p) on dnsapi/dns_openprovider.sh: the only non-comment difference is 4 added lines (if ! echo \"$item\" | grep -v \"$fulldomain\"; then _debug \"acme record, skipping\"; continue; fi) present only in rm. Core 36-65 vs 113-143: byte-identical apart from one comment. Core 66-86 vs 149-171: identical apart from one comment's letter case and blank lines. ~40 real lines line up; 1 inserted block.",
+      "type": "Type III",
+      "occurrences": [
+        "dnsapi/dns_openprovider.sh:36-86",
+        "dnsapi/dns_openprovider.sh:113-171"
+      ]
+    },
+    {
+      "why": "_ionos_rest (dns_ionos.sh) and _ionos_cloud_rest (dns_ionos_cloud.sh) are the same function. Same method/route/data arguments, same ': >\"$HTTP_HEADER\"', same GET-vs-POST branch, same _code extraction, same '\"Error $route: $_response\"' message, same two _debug2 lines. The API base is renamed $IONOS_API to $IONOS_CLOUD_API throughout; the auth header differs (X-API-Key built from prefix.secret vs Authorization: Bearer) and _ionos_rest additionally exports _H2/_H3 Accept headers.",
+      "verified": "diff -B <(sed -n 135,170p dnsapi/dns_ionos.sh) <(sed -n 120,147p dnsapi/dns_ionos_cloud.sh): differences are the function name, the two auth-header lines, IONOS_API->IONOS_CLOUD_API in the _post/_get URLs, and four 'export _H2/_H3' lines present only in dns_ionos.sh. Lines 156-170 vs 133-147 are identical after the IONOS_API->IONOS_CLOUD_API rename (11 real lines). ~17 statements line up; 2 edited blocks.",
+      "type": "Type III",
+      "occurrences": [
+        "dnsapi/dns_ionos.sh:135-170",
+        "dnsapi/dns_ionos_cloud.sh:120-147"
+      ]
+    },
+    {
+      "why": "The CA-file deployment block is the certificate deployment block with the file variables swapped.",
+      "verified": "Diff of both ranges, whitespace/comments/blank lines ignored: 16 vs 16 real lines, 10 unchanged, 3 edited block(s), longest identical run 6. 16 real lines each, one for one. Differences are only names/literals: DEPLOY_SSH_CERTFILE->DEPLOY_SSH_CAFILE, DEPLOY_SSH_KEYFILE->DEPLOY_SSH_CERTFILE, _ckey->_ccert, _ccert->_cca, _local_cert_file->_local_ca_file, \"certificate\"->\"CA file\". 347-352 vs 391-396 is identical.",
+      "type": "Type II",
+      "occurrences": [
+        "deploy/ssh.sh:336-352",
+        "deploy/ssh.sh:380-396"
+      ]
+    },
+    {
+      "why": "Two _get_root loops that line up statement for statement: walk the domain labels with cut, bail on empty, _contains check against the zone list, set _sub_domain/_domain and return 0, advance p and i. Only the loop variable is renamed (h to host), the _contains pattern is the provider-specific literal, and the loop head differs (while true vs a bounded while).",
+      "verified": "diff -B <(sed -n 121,136p dnsapi/dns_nsone.sh) <(sed -n 112,126p dnsapi/dns_namesilo.sh): 14 real lines each; differing lines are 'while true; do' vs 'while [ \"$i\" -le \"$numfields\" ]; do', h->host on 4 lines, the _contains literal, and a dropped '#not valid' comment. Core 122-136 vs 113-126 (13 real lines) differs only by the h->host rename and the _contains literal.",
+      "type": "Type III",
+      "occurrences": [
+        "dnsapi/dns_nsone.sh:121-136",
+        "dnsapi/dns_namesilo.sh:112-126"
+      ]
+    },
+    {
+      "why": "Read a setting, save it if present, then again for a second setting: the same block under different variable names.",
+      "verified": "Diff of both ranges, whitespace/comments/blank lines ignored: 8 vs 8 real lines, 2 unchanged, 2 edited block(s), longest identical run 1. 8 real lines each, one for one. Only SLACK_APP_CHANNEL->SLACK_CHANNEL and SLACK_APP_TOKEN->SLACK_USERNAME, applied throughout.",
+      "type": "Type II",
+      "occurrences": [
+        "notify/slack_app.sh:14-22",
+        "notify/slack.sh:23-31"
+      ]
+    },
+    {
+      "why": "_debug/_secure_debug and _debug2/_secure_debug2 in acme.sh are level-1 and level-2 twins of the same logging routines: same three-level LOG_LEVEL / SYS_LOG / DEBUG checks, same OUTPUT_INSECURE branching, same _log/_syslog/_printargs calls. Every difference is the level-1 to level-2 name change.",
+      "verified": "diff -B <(sed -n 384,415p acme.sh) <(sed -n 350,382p acme.sh): 31 real lines each; after renaming _debug2->_debug, _secure_debug2->_secure_debug, LOG_LEVEL_2->LOG_LEVEL_1, SYSLOG_LEVEL_DEBUG_2->SYSLOG_LEVEL_DEBUG, DEBUG_LEVEL_2->DEBUG_LEVEL_1 the only remaining difference is one comment line ('#output the sensitive messages').",
+      "type": "Type II",
+      "occurrences": [
+        "acme.sh:384-415",
+        "acme.sh:350-382"
+      ]
+    },
+    {
+      "why": "The body of one provider's add function and the sibling provider's rm function are the same lines with a different helper and messages.",
+      "verified": "Diff of both ranges, whitespace/comments/blank lines ignored: 14 vs 14 real lines, 10 unchanged, 3 edited block(s), longest identical run 5. 14 real lines each, one for one. Only _autodns_zone_update->_autodns_zone_cleanup and message literals differ (\"invalid domain\"->\"zone not found\", \"Adding\"->\"Delete\", \"Added\"->\"Deleted\").",
+      "type": "Type II",
+      "occurrences": [
+        "dnsapi/dns_autodns.sh:38-56",
+        "dnsapi/dns_schlundtech.sh:74-92"
+      ]
+    },
+    {
+      "why": "The same TrueNAS hostname and protocol defaults pasted into two deploy scripts.",
+      "verified": "Diff of both ranges, whitespace/comments/blank lines ignored: 8 vs 8 real lines, 8 unchanged, 0 edited block(s), longest identical run 8. Identical over all 8 real lines; only comments and blank lines differ.",
+      "type": "Type I",
+      "occurrences": [
+        "deploy/truenas_websocat.sh:116-126",
+        "deploy/truenas_ws.sh:215-223"
+      ]
+    },
+    {
+      "why": "Same result handling after adding a record; only the provider's \"already exists\" text differs.",
+      "verified": "Diff of both ranges, whitespace/comments/blank lines ignored: 10 vs 10 real lines, 9 unchanged, 1 edited block(s), longest identical run 6. 10 real lines each, one for one; one line differs (67 vs 55), in a string literal. 68-73 vs 56-61 is identical.",
+      "type": "Type II",
+      "occurrences": [
+        "dnsapi/dns_gcore.sh:64-73",
+        "dnsapi/dns_websupport.sh:52-61"
+      ]
+    },
+    {
+      "why": "The hooks share the key validation, base-domain lookup and final error handling. They build different requests in between.",
+      "verified": "Source line diff (left→right, ∅ for gaps) 3-5→3-5, 7-9→7-8, 17→16, 21-26→20-25, 30→29, 35→34, 37→36, 44→∅, 46-51→44-48, 56→53, 58→55. 17–43 and 16–42 change provider names, key, messages and comments. 61–69 and 58–66 match exactly. Metadata, domain-ID logging, headers, URL, body and explicit PUT arguments differ. 19 unchanged statements and 8 edited blocks.",
+      "type": "Type III",
+      "occurrences": [
+        "dnsapi/dns_bunny.sh:3-69",
+        "dnsapi/dns_dgon.sh:3-66"
+      ]
+    },
+    {
+      "why": "The hooks validate the email with the same two error messages and save the first credential immediately afterward.",
+      "verified": "Source line diff (left→right, ∅ for gaps) 18→∅, ∅→23, 21-27→25-33, 30-32→36-37, 36-38→41-42. 28–38 and 34–42 match with email and key renamed and comments changed. The start trades a domain assignment for logging. CloudDNS reads, tests and resets three credentials instead of two and gives one setup error instead of two. 4 unchanged statements and 4 edited blocks.",
+      "type": "Type III",
+      "occurrences": [
+        "dnsapi/dns_pointhq.sh:18-38",
+        "dnsapi/dns_clouddns.sh:22-42"
+      ]
+    },
+    {
+      "why": "_get_root in dns_njalla.sh and dns_websupport.sh is the same function: same domain=$1 / i=1 / p=1 setup, same while-loop scaffold, same REST-call-and-bail, same _contains / extract-id / set _sub_domain,_domain / return 0 tail, same p=$i / i=$(_math ...) advance. Only the REST call, the _contains literal, the _egrep_o regex and the extracted-variable name differ.",
+      "verified": "diff -B <(sed -n 123,153p dnsapi/dns_njalla.sh) <(sed -n 121,151p dnsapi/dns_websupport.sh): 27 real lines each; 4 lines differ (_njalla_rest '{...}' vs _ws_rest GET '/v1/user/self/zone', _contains literal, _egrep_o regex, _domain_returned vs _domain_id). Core 123-134 vs 121-132 byte-identical (10 real lines); core 142-153 vs 140-151 identical after _domain_returned->_domain_id (12 real lines).",
+      "type": "Type III",
+      "occurrences": [
+        "dnsapi/dns_njalla.sh:123-153",
+        "dnsapi/dns_websupport.sh:121-151"
+      ]
+    },
+    {
+      "why": "The add, remove and zone lookup routines share long stretches of control flow and even the same typo in the key instructions. Misaka appends instead of rebuilding the answer list.",
+      "verified": "Source line diff (left→right, ∅ for gaps) 17→16, 21-23→20-22, 29→28, 31→30, 40→39, 42→41, 47→46, 52-53→51-53, 55→∅, 65-66→∅, 68-69→65-66, 81→78, 93→90, 95→92, 100→97, 118→115, 129→126. Core 114–138 and 111–135 changes the REST helper, zones limit and zone/name match. 82–92 and 79–89 are identical. Elsewhere provider and key names, logging, routes, response fields, counts, verbs and payloads change. Misaka adds response logging and omits prev_txt extraction and logging. 55 unchanged statements and 12 edited blocks.",
+      "type": "Type III",
+      "occurrences": [
+        "dnsapi/dns_nsone.sh:17-138",
+        "dnsapi/dns_misaka.sh:16-135"
+      ]
+    },
+    {
+      "why": "_zyxel_upload_pkcs12 in deploy/zyxel_gs1900.sh is a stripped copy of acme.sh's _post: the http-method defaulting and the _debug $httpmethod / _debug \"_post_url\" / _debug2 lines are the same, using _post's own variable names (_post_url, _postContentType), and the surrounding _inithttp/curl/wget error handling matches too. The last _debug2 logs bodyfilename instead of body, and the zyxel range has an extra _postContentType assignment.",
+      "verified": "diff -w <(sed -n 347,354p deploy/zyxel_gs1900.sh) <(sed -n 2495,2500p acme.sh): zyxel has one extra line (_postContentType=\"multipart/form-data; boundary=...\") and the last line differs by bodyfilename->body. Core 349-354 vs 2495-2500: 6 real lines, 5 byte-identical, 1 a bodyfilename->body rename.",
+      "type": "Type III",
+      "occurrences": [
+        "deploy/zyxel_gs1900.sh:347-354",
+        "acme.sh:2495-2500"
+      ]
+    },
+    {
+      "why": "Both providers implement the add and remove hooks in lockstep, down to the subdomain warning and nested failure messages.",
+      "verified": "Source line diff (left→right, ∅ for gaps) 12→11, 14→13, 16-17→15-16, 21-25→20-24, 30→29, 32→31, 34→33, 36→35, 40→39, 42-44→41-43, 59→58, 63-67→62-66, 71→70, 75→74, 77-79→76-78. DDNSS names become DuckDNS names in the API constant, functions, token, domain and messages. The endpoint and both GET string arguments change from key/host/txtm to domains/token/txt with clear on removal. Updated 1 hostname. becomes OK in both tests. Remaining differences are comments.",
+      "type": "Type II",
+      "occurrences": [
+        "dnsapi/dns_ddnss.sh:12-89",
+        "dnsapi/dns_duckdns.sh:11-88"
+      ]
+    },
+    {
+      "why": "The opening of rm and add in the same file is the same zone detection block.",
+      "verified": "Diff of both ranges, whitespace/comments/blank lines ignored: 9 vs 9 real lines, 8 unchanged, 1 edited block(s), longest identical run 8. 9 real lines each; the first 8 (60-67 vs 33-40) identical, the last differs only in its message literal (\"Removing\"->\"Adding\").",
+      "type": "Type II",
+      "occurrences": [
+        "dnsapi/dns_nexdns.sh:60-69",
+        "dnsapi/dns_nexdns.sh:33-42"
+      ]
+    },
+    {
+      "why": "dns_nm.sh and dns_df.sh are the same author's file with the provider swapped: same dns_*_add (read user+secret, 'No auth details provided. Please set user credentials using the $X and $Y environment variables.', save, _get, 'Success, TXT Added, OK', 'error Adding ... erg: ...', '_debug \"ok Auto ...\"'), and identical dns_*_rm stubs down to the 'TXT enrty' typo. NM_user/NM_sha256->DF_user/DF_password; nm adds a _get_root block, df a domain= line, and the URL literals differ.",
+      "verified": "Comment-stripped diff -w of 3-69 (dns_nm.sh, 51 real lines) vs 3-62 (dns_df.sh, 48 real lines) after NM_user->DF_user, NM_sha256->DF_password, namemaster_api->dyndnsfree_api, dns_nm_->dns_df_: remaining differences are info-block literals, nm-only _get_root block (5 statements), df-only 'domain=' line, the get= URL literal, '_debug \"Save user and hash\"' vs '...password', and 'Success' vs 'success'. dns_*_rm (61-69 vs 54-62) identical after rename.",
+      "type": "Type III",
+      "occurrences": [
+        "dnsapi/dns_nm.sh:3-69",
+        "dnsapi/dns_df.sh:3-62"
+      ]
+    },
+    {
+      "why": "The OCSP stapling update block was copied between the haproxy and lighttpd deploy hooks; the right range just runs on further.",
+      "verified": "Diff of both ranges, whitespace/comments/blank lines ignored: 33 vs 43 real lines, 32 unchanged, 2 edited block(s), longest identical run 19. Core: 244-267 vs 191-214 (19 real lines) and 269-287 vs 216-234 (13 real lines), identical; between them only _haproxy_ocsp_request->_lighttpd_ocsp_request. Lines 237-247 (10 real lines) exist on the right only.",
+      "type": "Type III",
+      "occurrences": [
+        "deploy/haproxy.sh:244-287",
+        "deploy/lighttpd.sh:191-247"
+      ]
+    }
+  ],
+  "clearly_out": [],
+  "not_clear": [
+    {
+      "why": "A single-line JSON '\"id\"' extraction pipeline repeated with a different left-hand variable. One real line.",
+      "occurrences": [
+        "dnsapi/dns_huaweicloud.sh:193-193",
+        "dnsapi/dns_huaweicloud.sh:226-226"
+      ]
+    },
+    {
+      "why": "Both dispatch HTTP requests, but Ali extends the URL and sets a form content type. The debug calls also sit on opposite sides of the request.",
+      "occurrences": [
+        "dnsapi/dns_optidata.sh:364-374",
+        "dnsapi/dns_ali.sh:78-90"
+      ]
+    },
+    {
+      "why": "A single identical line (the grep '^HTTP' $HTTP_HEADER status-code idiom). One real line.",
+      "occurrences": [
+        "dnsapi/dns_nederhost.sh:124-124",
+        "dnsapi/dns_leaseweb.sh:131-131"
+      ]
+    },
+    {
+      "why": "The shared idiom is a response test followed by a single field extraction.",
+      "occurrences": [
+        "acme.sh:4854-4855",
+        "dnsapi/dns_infoblox_uddi.sh:179-181"
+      ]
+    },
+    {
+      "why": "They share the suffix cut and empty check. One then requests a page of zones while the other filters a list already in memory.",
+      "occurrences": [
+        "dnsapi/dns_nexdns.sh:128-141",
+        "dnsapi/dns_connbyte.sh:135-144"
+      ]
+    },
+    {
+      "why": "One treats an absent ID as successful cleanup. The other requires a successful add and parses a numeric ID. Only the short empty-ID check really lines up.",
+      "occurrences": [
+        "dnsapi/dns_la.sh:98-108",
+        "dnsapi/dns_bh.sh:46-57"
+      ]
+    },
+    {
+      "why": "Four identical lines (fulldomain/txtvalue plus the DPI_Id/DPI_Key readaccountconf idiom) shared by dns_dpi_add and dns_dpi_rm. Under six real lines.",
+      "occurrences": [
+        "dnsapi/dns_dpi.sh:17-21",
+        "dnsapi/dns_dpi.sh:46-50"
+      ]
+    },
+    {
+      "why": "Three identical lines (if not GET then _secure_debug2 data; _post) differing only in $ep vs $path. Under six real lines.",
+      "occurrences": [
+        "dnsapi/dns_desec.sh:151-153",
+        "dnsapi/dns_vercel.sh:128-130"
+      ]
+    },
+    {
+      "why": "The resemblance stops at three configuration lookups.",
+      "occurrences": [
+        "dnsapi/dns_acmeproxy.sh:45-47",
+        "dnsapi/dns_cpanel_uapi.sh:119-121"
+      ]
+    },
+    {
+      "why": "There are just two adjacent JSON field extractions in each hook.",
+      "occurrences": [
+        "dnsapi/dns_hestiacp.sh:192-193",
+        "deploy/proxmoxmg.sh:110-111"
+      ]
+    },
+    {
+      "why": "This is a single repeated extraction from the same error response.",
+      "occurrences": [
+        "acme.sh:4855-4855",
+        "acme.sh:4856-4856"
+      ]
+    },
+    {
+      "why": "Only three argument assignments, a debug call and an authorization header are present.",
+      "occurrences": [
+        "dnsapi/dns_variomedia.sh:126-131",
+        "dnsapi/dns_neodigit.sh:158-163"
+      ]
+    },
+    {
+      "why": "Two lines of the Vault write idiom (_post JSON body to $URL/...; if nonzero return 1) with different body variable and path. Under six real lines.",
+      "occurrences": [
+        "deploy/vault.sh:185-186",
+        "deploy/vault.sh:124-125"
+      ]
+    },
+    {
+      "why": "The whole fragment is the request string and its signature assignment.",
+      "occurrences": [
+        "dnsapi/dns_websupport.sh:163-164",
+        "dnsapi/dns_active24.sh:171-172"
+      ]
+    },
+    {
+      "why": "Four identical lines of the _get_root scaffold (h=$(printf|cut), if [ -z \"$h\" ], return 1, fi). Under six real lines.",
+      "occurrences": [
+        "dnsapi/dns_gd.sh:156-160",
+        "dnsapi/dns_dp.sh:112-116"
+      ]
+    },
+    {
+      "why": "Cutting a candidate zone, rejecting an empty value and logging it takes just five code lines here.",
+      "occurrences": [
+        "dnsapi/dns_opnsense.sh:148-153",
+        "dnsapi/dns_cloudns.sh:167-173"
+      ]
+    },
+    {
+      "why": "The two user-selecting UAPI branches are alike but occupy only five lines.",
+      "occurrences": [
+        "deploy/cpanel_uapi.sh:168-172",
+        "deploy/cpanel_uapi.sh:142-146"
+      ]
+    }
+  ],
+  "clearly_out_status": "NONE FOUND. 3 judges ruled independently on 40 candidates at this commit and no pair was called CLEARLY OUT by all of them. 4 pair(s) drew a CLEARLY OUT from one judge and a different verdict from another; those are listed in docs/reports/verdict-merge.md and assert nothing."
+}

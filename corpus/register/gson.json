@@ -1,0 +1,271 @@
+{
+  "name": "gson",
+  "language": "java",
+  "url": "https://github.com/google/gson.git",
+  "sha": "e44a74aa314719656369f5f6773fe0d358f8a8cd",
+  "protocol": {
+    "spec": "docs/specs/corpus.md",
+    "spec_section": "[CORPUS-REGISTER]",
+    "judging_skill": ".agents/skills/judge-clone-pairs/SKILL.md",
+    "preparer_skill": ".agents/skills/clone-register-prepare/SKILL.md"
+  },
+  "clearly_in": [
+    {
+      "why": "The SQL adapters repeat the same factory, synchronized parsing, time-zone restoration and write path.",
+      "verified": "Source line diff (left→right, ∅ for gaps) 40→41, 46-47→47-48, 52→53, 54→55, 57→58, 66-67→67-68, 70→71, 72→73, 78→79, 83→84, 85→86, 87→88. SqlDateTypeAdapter becomes SqlTimeTypeAdapter, java.sql.Date becomes Time, utilDate becomes date and dateString becomes timeString. The format changes from MMM d, yyyy to hh:mm:ss a and the parse error names SQL Time. A restore comment is shorter.",
+      "type": "Type II",
+      "occurrences": [
+        "gson/src/main/java/com/google/gson/internal/sql/SqlDateTypeAdapter.java:40-89",
+        "gson/src/main/java/com/google/gson/internal/sql/SqlTimeTypeAdapter.java:41-90"
+      ]
+    },
+    {
+      "why": "The second test is the first one copied with the last serialise call and assertion changed.",
+      "verified": "Diff of both ranges, whitespace/comments/blank lines ignored: 17 vs 19 real lines, 15 unchanged, 2 edited block(s), longest identical run 15. Core: 174-188 vs 153-167, 15 real lines, identical. Then toJson(b, Base.class) vs toJson(b), and a different asserted text; signature and closing brace are in the right range only.",
+      "type": "Type III",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:174-190",
+        "gson/src/test/java/com/google/gson/functional/CustomTypeAdaptersTest.java:152-170"
+      ]
+    },
+    {
+      "why": "The record test repeats the class-based SerializedName tests with the record type and adjusted JSON strings.",
+      "verified": "Diff of both ranges, whitespace/comments/blank lines ignored: 18 vs 25 real lines, 12 unchanged, 3 edited block(s), longest identical run 4. Token comparison, line breaks ignored: 168 vs 168 tokens one for one; only MyClass->RecordWithCustomNames and four JSON string literals differ. Core with the rename alone: 25-36 vs 48-59.",
+      "type": "Type II",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/functional/SerializedNameTest.java:25-49",
+        "gson/src/test/java/com/google/gson/functional/Java17RecordTest.java:48-79"
+      ]
+    },
+    {
+      "why": "BLOCK_ALL_PLATFORM and BLOCK_ALL_ANDROID are sibling anonymous-class constants in the same interface: same 'new ReflectionAccessFilter() { @Override public FilterResult check(Class<?> rawClass) { return ReflectionAccessFilterHelper.X(rawClass) ? FilterResult.BLOCK_ALL : FilterResult.INDECISIVE; } @Override public String toString() { return \"ReflectionAccessFilter#NAME\"; } }'. Three lines differ, each a name or literal.",
+      "verified": "diff of ReflectionAccessFilter.java 206-219 vs 174-187 (13 real lines each): lines 1, 5 and 12 differ (BLOCK_ALL_PLATFORM/ANDROID, isAnyPlatformType/isAndroidType, the toString literal); after sed 's/BLOCK_ALL_PLATFORM/BLOCK_ALL_ANDROID/g; s/isAnyPlatformType/isAndroidType/' the ranges are identical.",
+      "type": "Type II",
+      "occurrences": [
+        "gson/src/main/java/com/google/gson/ReflectionAccessFilter.java:206-219",
+        "gson/src/main/java/com/google/gson/ReflectionAccessFilter.java:174-187"
+      ]
+    },
+    {
+      "why": "Both tests build the same timestamp and expected JSON up to the zone representation. The custom adapter writes the zone as a string.",
+      "verified": "Source line diff (left→right, ∅ for gaps) ∅→300, 342→311, 344-345→313-315. 332–341 and 301–310 are identical. Two literal pieces wrap the ID in an object in the second. Its roundTrip drops customGson and the class argument, and it includes the method boundaries. 3 unchanged statements and 2 edited blocks grouping the JSON and call together.",
+      "type": "Type III",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/functional/JavaTimeTest.java:332-345",
+        "gson/src/test/java/com/google/gson/functional/JavaTimeTest.java:300-315"
+      ]
+    },
+    {
+      "why": "metrics' BagOfPrimitives is the test fixture BagOfPrimitives copied into another module: same DEFAULT_VALUE, same four public fields, same two constructors, same getIntValue(), same Eclipse-style hashCode() (prime = 31, 1231 : 1237, the long xor-shift) and same toString() format string. getExpectedJson() was rewritten with StringBuilder and equals() has two lines changed.",
+      "verified": "diff -w of metrics BagOfPrimitives.java 25-96 vs TestTypes.java 112-177: 25-45 vs 112-132 identical except 'public class' vs 'public static class' (18 real lines); hashCode 64-73 vs 145-154 identical; toString 90-96 vs 171-177 identical; getExpectedJson body (14 lines vs 8 lines) replaced; equals has 'intValue == that.intValue' vs 'getIntValue() == that.getIntValue()' and 'Objects.equal' vs 'Objects.equals'.",
+      "type": "Type III",
+      "occurrences": [
+        "metrics/src/main/java/com/google/gson/metrics/BagOfPrimitives.java:25-96",
+        "gson/src/test/java/com/google/gson/common/TestTypes.java:112-177"
+      ]
+    },
+    {
+      "why": "The between-elements switch for objects is the one for arrays with the closing bracket changed.",
+      "verified": "Diff of both ranges, whitespace/comments/blank lines ignored: 12 vs 12 real lines, 9 unchanged, 2 edited block(s), longest identical run 6. 12 real lines one for one, 44 vs 44 tokens. Only '}'->']', PEEKED_END_OBJECT->PEEKED_END_ARRAY and \"Unterminated object\"->\"Unterminated array\".",
+      "type": "Type II",
+      "occurrences": [
+        "gson/src/main/java/com/google/gson/stream/JsonReader.java:624-635",
+        "gson/src/main/java/com/google/gson/stream/JsonReader.java:604-615"
+      ]
+    },
+    {
+      "why": "Both factories implement the same two subtype registrations, including duplicate checks and both map updates.",
+      "verified": "Source line diff (left→right, ∅ for gaps) 108-113→166-168, ∅→170-173, 116-121→175-221, ∅→223-229, 124-161→231-241. 138–161 and 218–241 match apart from indentation. Extras makes the constructor private, adds and stores maintainType, adds an of overload, passes false in the other factories and adds recognizeSubtypes. Javadoc changes too. 12 unchanged statements and 4 edited blocks ignoring documentation and indentation.",
+      "type": "Type III",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/functional/RuntimeTypeAdapterFactoryFunctionalTest.java:108-161",
+        "extras/src/main/java/com/google/gson/typeadapters/RuntimeTypeAdapterFactory.java:166-241"
+      ]
+    },
+    {
+      "why": "The same checkOffset and parseInt helpers in two files; only the error message differs.",
+      "verified": "Diff of both ranges, whitespace/comments/blank lines ignored: 28 vs 28 real lines, 26 unchanged, 2 edited block(s), longest identical run 14. Core: 346-370 vs 242-266, 14 real lines, identical; 372-377 vs 268-273 and 379-384 vs 275-280 also identical. Edits: lines 371 and 378 append value.substring(beginIndex, endIndex), the right side appends value.",
+      "type": "Type III",
+      "occurrences": [
+        "gson/src/main/java/com/google/gson/internal/bind/util/ISO8601Utils.java:346-384",
+        "extras/src/main/java/com/google/gson/typeadapters/UtcDateTypeAdapter.java:242-280"
+      ]
+    },
+    {
+      "why": "Same test body pasted; only the last assertion changes.",
+      "verified": "Diff of both ranges, whitespace/comments/blank lines ignored: 9 vs 9 real lines, 8 unchanged, 1 edited block(s), longest identical run 8. Core: 430-438 vs 508-516, 8 real lines, identical. Then isEqualTo(Integer.valueOf(1)) vs isNull().",
+      "type": "Type III",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:430-439",
+        "gson/src/test/java/com/google/gson/functional/JsonAdapterAnnotationOnFieldsTest.java:508-517"
+      ]
+    },
+    {
+      "why": "OPTIONAL_DOUBLE and OPTIONAL_INT in JdkOptionalTypeAdapters are sibling anonymous TypeAdapters: same read() with the isPresent/value switch and 'return isPresent ? X.of(value) : X.empty()', same write() emitting isPresent and value with orElse(0), same .nullSafe(). Every difference is OptionalDouble to OptionalInt, double to int, nextDouble to nextInt.",
+      "verified": "Comment-stripped diff of JdkOptionalTypeAdapters.java 180-216 vs 110-143 (33 real lines each): 8 lines differ; after sed 's/OPTIONAL_DOUBLE/OPTIONAL_INT/g; s/OptionalDouble/OptionalInt/g; s/double value/int value/; s/in.nextDouble()/in.nextInt()/' the ranges are identical. The DOUBLE version's extra NaN comment is comment-only.",
+      "type": "Type II",
+      "occurrences": [
+        "gson/src/main/java/com/google/gson/internal/bind/JdkOptionalTypeAdapters.java:180-216",
+        "gson/src/main/java/com/google/gson/internal/bind/JdkOptionalTypeAdapters.java:110-143"
+      ]
+    },
+    {
+      "why": "localDateTime(Gson) and offsetTime(Gson) are two of the factory's composite java.time adapters, built from the same template: fetch two component adapters, return an anonymous TypeAdapter whose read() walks an object with a name switch (two cases delegating to the component adapters, default skipValue with the '// Ignore other fields.' comment) and ends 'return X.of(requireNonNullField(a, \"...\", in), requireNonNullField(b, \"...\", in))', whose write() emits the two components, then .nullSafe(). The component pair is swapped in order throughout (LocalDate/LocalTime vs LocalTime/ZoneOffset) and toLocalDate() becomes getOffset().",
+      "verified": "diff of JavaTimeTypeAdapterFactory.java 160-199 vs 255-294 (38 real lines each): statement sets match after the rotation rename localDate->zoneOffset, localDateAdapter->zoneOffsetAdapter, \"date\"->\"offset\", toLocalDate()->getOffset(), but the component pairs are in reversed order everywhere (sub-adapter lookups, variable declarations, switch cases, requireNonNullField args, write() calls). Lines 169-171 vs 264-266 identical; lines 178-184 vs 273-279 identical after LocalDateTime->OffsetTime (6 real lines).",
+      "type": "Type III",
+      "occurrences": [
+        "gson/src/main/java/com/google/gson/internal/bind/JavaTimeTypeAdapterFactory.java:160-199",
+        "gson/src/main/java/com/google/gson/internal/bind/JavaTimeTypeAdapterFactory.java:255-294"
+      ]
+    },
+    {
+      "why": "Both tests install the same three customizations and check the unaffected Gson with the same helper.",
+      "verified": "Source line diff (left→right, ∅ for gaps) ∅→478, 73-75→480-495, 82→502, 102-103→522, 106→525. 83–122 and 503–541 match apart from comments. The second starts with a separate lenient-reader test, renames the builder test, derives the builder from Gson instead of creating Gson from a builder and adds throws IOException to read. 13 unchanged statements and 3 edited blocks.",
+      "type": "Type III",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/GsonBuilderTest.java:72-122",
+        "gson/src/test/java/com/google/gson/GsonTest.java:478-541"
+      ]
+    },
+    {
+      "why": "InnerClassExclusionStrategyTest and ExposeAnnotationExclusionStrategyTest (same author) are sibling Excluder tests sharing the assertion helpers: assertIncludesField(Field) and assertExcludesField(Field) are byte-identical, as is assertIncludesClass(Class). The Excluder.DEFAULT setup differs, the inner-class test has an extra assertExcludesClass, and the @Test methods are different.",
+      "verified": "diff of InnerClassExclusionStrategyTest.java 45-53 vs ExposeAnnotationExclusionStrategyTest.java 39-47: identical (9 lines, 8 real). 35-38 vs 34-37: identical (4 lines). Whole-range diff 33-65 vs 32-64 shows line 1 (disableInnerClassSerialization vs excludeFieldsWithoutExposeAnnotation), the 5-line assertExcludesClass present only in the inner-class test, and the differing @Test methods.",
+      "type": "Type III",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/InnerClassExclusionStrategyTest.java:33-65",
+        "gson/src/test/java/com/google/gson/ExposeAnnotationExclusionStrategyTest.java:32-64"
+      ]
+    }
+  ],
+  "clearly_out": [
+    {
+      "why": "Two expected-output strings from unrelated tests: one a flat object with primitives, the other a pretty-printed array of arrays. They only share being string literals joined by a plus.",
+      "verified": "Diff of both ranges, whitespace/comments/blank lines ignored: 2 vs 2 real lines, 0 unchanged, 1 edited block(s), longest identical run 0. No real line in common out of 2 on each side, and no literal content in common.",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/functional/ParameterizedTypesTest.java:92-93",
+        "gson/src/test/java/com/google/gson/functional/PrettyPrintingTest.java:136-137"
+      ]
+    }
+  ],
+  "not_clear": [
+    {
+      "why": "Three identical lines (in.skipValue(); peek() == END_DOCUMENT; getPath() == \"$\") closing two JsonTreeReaderTest methods. Under six real lines.",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/internal/bind/JsonTreeReaderTest.java:60-62",
+        "gson/src/test/java/com/google/gson/internal/bind/JsonTreeReaderTest.java:40-42"
+      ]
+    },
+    {
+      "why": "This only reads one integer and checks two paths.",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/stream/JsonReaderPathTest.java:90-92",
+        "gson/src/test/java/com/google/gson/stream/JsonReaderPathTest.java:127-129"
+      ]
+    },
+    {
+      "why": "Three lines closing two JsonReaderTest methods, differing only in the 42/123 literal. Under six real lines.",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/stream/JsonReaderTest.java:2475-2477",
+        "gson/src/test/java/com/google/gson/stream/JsonReaderTest.java:2461-2463"
+      ]
+    },
+    {
+      "why": "The constructors and equality checks resemble each other, but the extra Car methods separate those two short matches.",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/MixedStreamTest.java:231-252",
+        "gson/src/test/java/com/google/gson/functional/StreamingTypeAdaptersTest.java:259-270"
+      ]
+    },
+    {
+      "why": "The type lookup, serialization and single assertion make a short map test.",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/functional/MapTest.java:150-153",
+        "gson/src/test/java/com/google/gson/functional/MapTest.java:160-163"
+      ]
+    },
+    {
+      "why": "Only a collection type lookup, serialization and one assertion repeat.",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/functional/CollectionTest.java:137-139",
+        "gson/src/test/java/com/google/gson/functional/CollectionTest.java:116-118"
+      ]
+    },
+    {
+      "why": "There is just one expected token and one factory assertion.",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/reflect/TypeTokenTest.java:149-151",
+        "gson/src/test/java/com/google/gson/reflect/TypeTokenTest.java:135-137"
+      ]
+    },
+    {
+      "why": "Three lines - endObject()/close() plus two path assertions. Under six real lines.",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/stream/JsonReaderPathTest.java:148-150",
+        "gson/src/test/java/com/google/gson/stream/JsonReaderPathTest.java:197-199"
+      ]
+    },
+    {
+      "why": "Both expect a malformed number, but the strict array setup and the object field traversal differ. Only the last two checks line up closely.",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/internal/bind/JsonElementReaderTest.java:59-65",
+        "gson/src/test/java/com/google/gson/internal/bind/JsonTreeReaderTest.java:128-133"
+      ]
+    },
+    {
+      "why": "Three lines - the same expected-JSON string literal assigned to json vs expected. Under six real lines.",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/functional/ParameterizedTypesTest.java:102-104",
+        "gson/src/test/java/com/google/gson/functional/ParameterizedTypesTest.java:91-93"
+      ]
+    },
+    {
+      "why": "Three identical lines (beginArray; getPreviousPath/getPath == \"$[0]\"). Under six real lines.",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/stream/JsonReaderPathTest.java:340-342",
+        "gson/src/test/java/com/google/gson/stream/JsonReaderPathTest.java:311-313"
+      ]
+    },
+    {
+      "why": "One writer closes an empty array document while the other writes a null element. The shared setup is short.",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/stream/JsonWriterTest.java:962-967",
+        "gson/src/test/java/com/google/gson/stream/JsonWriterTest.java:661-666"
+      ]
+    },
+    {
+      "why": "The object path stays fixed while the array index advances. The repeated starting path has two different replacements in this short sequence.",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/stream/JsonReaderPathTest.java:386-391",
+        "gson/src/test/java/com/google/gson/stream/JsonReaderPathTest.java:89-94"
+      ]
+    },
+    {
+      "why": "Four lines of JSON-tree navigation with two key literals differing. Under six real lines.",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/functional/MoreSpecificTypeSerializationTest.java:105-108",
+        "gson/src/test/java/com/google/gson/functional/MoreSpecificTypeSerializationTest.java:93-96"
+      ]
+    },
+    {
+      "why": "Just the map token and an exception assertion recur.",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/functional/MapAsArrayTypeAdapterTest.java:90-91",
+        "gson/src/test/java/com/google/gson/functional/MapTest.java:765-766"
+      ]
+    },
+    {
+      "why": "A current-path check and a previous-path check surround a single reader call.",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/stream/JsonReaderPathTest.java:185-188",
+        "gson/src/test/java/com/google/gson/stream/JsonReaderPathTest.java:119-121"
+      ]
+    },
+    {
+      "why": "This is just the opening of an array test with two boolean checks.",
+      "occurrences": [
+        "gson/src/test/java/com/google/gson/stream/JsonReaderTest.java:275-278",
+        "gson/src/test/java/com/google/gson/stream/JsonReaderTest.java:896-899"
+      ]
+    }
+  ]
+}

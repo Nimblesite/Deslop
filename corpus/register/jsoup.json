@@ -1,0 +1,1224 @@
+{
+  "name": "jsoup",
+  "language": "java",
+  "url": "https://github.com/jhy/jsoup.git",
+  "sha": "d90d57521d931db7bf7ee464a4c0a1a9293db088",
+  "protocol": {
+    "spec": "docs/specs/corpus.md",
+    "spec_section": "[CORPUS-REGISTER]",
+    "judging_skill": ".agents/skills/judge-clone-pairs/SKILL.md",
+    "preparer_skill": ".agents/skills/clone-register-prepare/SKILL.md"
+  },
+  "clearly_in": [
+    {
+      "why": "The XML half of the parser clone test is the HTML half with html renamed to xml.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 6 vs 6 real lines, 0 unchanged, 1 edited block(s). Lines 78-85 and 88-93 line up one for one over 6 real lines under the renaming htmlParser -> xmlParser, htmlClone -> xmlClone. Differing lines: -78: Parser htmlParser = Parser.htmlParser(); | -79: Parser htmlClone = htmlParser.clone(); | -80: assertNotSame(htmlParser, htmlClone); | -82: assertNotSame(htmlParser.getTreeBuilder(), htmlClone.getTreeBuilder()); | -84: assertEquals(htmlParser.settings().preserveTagCase(), htmlClone.settings().preserveTagCase()); | -85: assertEquals(htmlParser.settings().preserveAttributeCase(), htmlClone.settings().preserveAttributeCase()); | +88: Parser xmlParser = Parser.xmlParser(); | +89: Parser xmlClone = xmlParser.clone(); | +90: assertNotSame(xmlParser, xmlClone); | +91: assertNotSame(xmlParser.getTreeBuilder(), xmlClone.getTreeBuilder()); | +92: assertEquals(xmlParser.settings().preserveTagCase(), xmlClone.settings().preserveTagCase()); | +93: assertEquals(xmlParser.settings().preserveAttributeCase(), xmlClone.settings().preserveAttributeCase());",
+      "type": "Type II",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/ParserTest.java:78-85",
+        "src/test/java/org/jsoup/parser/ParserTest.java:88-93"
+      ]
+    },
+    {
+      "why": "Two form tests read and check the form's controls with the same pasted lines.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 8 vs 8 real lines, diff empty - identical over all 8 real lines.",
+      "type": "Type I",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/HtmlParserTest.java:1757-1765",
+        "src/test/java/org/jsoup/parser/HtmlParserTest.java:1743-1751"
+      ]
+    },
+    {
+      "why": "One filter traversal test was copied from the other; the visitor body is the same with the returned result moved.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 18 vs 18 real lines, 14 unchanged, 4 edited block(s). Copied core: lines 47-52 and 110-115 are identical over 6 real lines. Lines 45-52 and 108-115 line up one for one over 8 real lines under the renaming filterSkipChildren -> filterStop. Differing lines: -46: public void filterSkipChildren() { | +109: public void filterStop() { | -54: return (\"p\".equals(node.nodeName())) ? FilterResult.SKIP_CHILDREN : FilterResult.CONTINUE; | +116: return FilterResult.CONTINUE; | -60: return FilterResult.CONTINUE; | +123: return (\"p\".equals(node.nodeName())) ? FilterResult.STOP : FilterResult.CONTINUE; | -63: assertEquals(\"<div><p></p></div><div><#text></#text></div>\", accum.toString()); | +126: assertEquals(\"<div><p><#text></#text></p>\", accum.toString());",
+      "type": "Type III",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/TraversorTest.java:45-64",
+        "src/test/java/org/jsoup/select/TraversorTest.java:108-127"
+      ]
+    },
+    {
+      "why": "The two typed node accessors recur with the helper name changed in both returns.",
+      "verified": "Line diff (difflib.unified_diff, n=0, relative to the two ranges), 12 and 16 lines. \n@@ -2 +2 @@\n-        return childNodesOfType(TextNode.class);\n+        return filterNodes(TextNode.class);\n@@ -6,3 +6,7 @@\n-     * Get {@link DataNode} nodes that are direct child nodes of the selected elements. DataNode nodes contain the\n-     * content of tags such as {@code script}, {@code style} etc and are distinct from {@link TextNode}s.\n-     * @return Comment nodes, or an empty list if none.\n+     * Get this element's child data nodes. The list is unmodifiable but the data nodes may be manipulated.\n+     * <p>\n+     * This is effectively a filter on {@link #childNodes()} to get Data nodes.\n+     * </p>\n+     * @return child data nodes. If this element has no data nodes, returns an\n+     * empty list.\n+     * @see #data()\n@@ -11 +15 @@\n-        return childNodesOfType(DataNode.class);\n+        return filterNodes(DataNode.class);",
+      "type": "Type II",
+      "occurrences": [
+        "src/main/java/org/jsoup/select/Elements.java:738-749",
+        "src/main/java/org/jsoup/nodes/Element.java:484-499"
+      ]
+    },
+    {
+      "why": "The ruby tests are the same test line for line, with different sample markup and expected error.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 13 vs 13 real lines, 8 unchanged, 4 edited block(s). Lines 2740-2752 and 2766-2778 line up one for one over 13 real lines under the renaming supportsRuby -> rubyScopeError, \"<ruby><rbc><rb>10</rb><rb>31</rb><rb>2002</rb></rbc><rtc><rt>Month</rt><rt>Day</rt><rt>Year</rt></rtc><rtc><rt>Expiration Date</rt><rp>(*)</rtc></ruby>\" -> \"<ruby><div><rp>Hello\", 3 -> 2, \"<ruby><rbc><rb>10</rb><rb>31</rb><rb>2002</rb></rbc><rtc><rt>Month</rt><rt>Day</rt><rt>Year</rt></rtc><rtc><rt>Expiration Date</rt><rp>(*)</rp></rtc></ruby>\" -> \"<ruby><div><rp>Hello</rp></div></ruby>\", \"<1:38>: Unexpected StartTag token [<rb>] when in state [InBody]\" -> \"<1:16>: Unexpected StartTag token [<rp>] when in state [InBody]\", 2 -> 0. Differing lines: -2740: @Test void supportsRuby() { | -2741: String html = \"<ruby><rbc><rb>10</rb><rb>31</rb><rb>2002</rb></rbc><rtc><rt>Month</rt><rt>Day</rt><rt>Year</rt></rtc><rtc><rt>Expiration Date</rt><rp>(*)</rtc>< | +2766: @Test void rubyScopeError() { | +2767: String html = \"<ruby><div><rp>Hello\"; | -2746: assertEquals(3, errors.size()); | +2772: assertEquals(2, errors.size()); | -2749: \"<ruby><rbc><rb>10</rb><rb>31</rb><rb>2002</rb></rbc><rtc><rt>Month</rt><rt>Day</rt><rt>Year</rt></rtc><rtc><rt>Expiration Date</rt><rp>(*)</rp></rtc></ruby>\", | +2775: \"<ruby><div><rp>Hello</rp></div></ruby>\", | -2751: assertEquals(\"<1:38>: Unexpected StartTag token [<rb>] when in state [InBody]\", errors.get(2).toString()); | +2777: assertEquals(\"<1:16>: Unexpected StartTag token [<rp>] when in state [InBody]\", errors.get(0).toString());",
+      "type": "Type II",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/HtmlParserTest.java:2740-2752",
+        "src/test/java/org/jsoup/parser/HtmlParserTest.java:2766-2778"
+      ]
+    },
+    {
+      "why": "The same position-tracking check repeated line for line on a different sample document.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 14 vs 14 real lines, 9 unchanged, 4 edited block(s). Lines 699-712 and 676-689 line up one for one over 11 real lines under the renaming \"html:0-0~243-243; head:0-0~0-0; body:0-0~243-243; project:0-204~243-243; xmlns:9-14=16-49; xmlns:xsi:51-60=62-103; xsi:schemalocation:105-123=125-202; #text:204-209; modelversion:209-223~228-243; #text:223-228; \" -> \"html:0-25~39-46; lang:6-10=11-13; class:14-19=20-24; head:25-25~25-25; body:25-25~46-46; p:25-35~35-39; hidden:28-34=34-34; \", pomXml -> html, \"project\" -> \"html\", \"project:0-204~243-243; xmlns:9-14=16-49; xmlns:xsi:51-60=62-103; xsi:schemaLocation:105-123=125-202; #text:204-209; modelVersion:209-223~228-243; #text:223-228; \" -> \"html:0-25~39-46; lang:6-10=11-13; class:14-19=20-24; p:25-35~35-39; hidden:28-34=34-34; \". Differing lines: -696: Document htmlDoc = Jsoup.parse(pomXml, TrackingHtmlParser); | +673: Document htmlDoc = Jsoup.parse(html, TrackingHtmlParser); | -703: assertEquals(\"html:0-0~243-243; head:0-0~0-0; body:0-0~243-243; project:0-204~243-243; xmlns:9-14=16-49; xmlns:xsi:51-60=62-103; xsi:schemalocation:105-123=125- | -705: Document xmlDoc = Jsoup.parse(pomXml, TrackingXmlParser); | +680: assertEquals(\"html:0-25~39-46; lang:6-10=11-13; class:14-19=20-24; head:25-25~25-25; body:25-25~46-46; p:25-35~35-39; hidden:28-34=34-34; \", htmlPos.toString()) | +682: Document xmlDoc = Jsoup.parse(html, TrackingXmlParser); | -707: xmlDoc.expectFirst(\"project\").nodeStream().forEach(node -> { | +684: xmlDoc.expectFirst(\"html\").nodeStream().forEach(node -> { | -712: assertEquals(\"project:0-204~243-243; xmlns:9-14=16-49; xmlns:xsi:51-60=62-103; xsi:schemaLocation:105-123=125-202; #text:204-209; modelVersion:209-223~228-243;  | +689: assertEquals(\"html:0-25~39-46; lang:6-10=11-13; class:14-19=20-24; p:25-35~35-39; hidden:28-34=34-34; \", xmlPos.toString());",
+      "type": "Type II",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/PositionTest.java:696-712",
+        "src/test/java/org/jsoup/parser/PositionTest.java:673-689"
+      ]
+    },
+    {
+      "why": "The tokeniser's Dash and DashDash states are the same state handler, one with an extra '>' case.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 30 vs 27 real lines, 25 unchanged, 3 edited block(s). Copied core: lines 477-492 and 447-462 are identical over 16 real lines. Lines 470-492 and 440-462 line up one for one over 23 real lines under the renaming '<' -> '-', ScriptDataDoubleEscapedLessthanSign -> ScriptDataDoubleEscapedDashDash, '>' -> '<', ScriptData -> ScriptDataDoubleEscapedLessthanSign. Differing lines: -463: ScriptDataDoubleEscapedDashDash { | +436: ScriptDataDoubleEscapedDash { | +442: t.transition(ScriptDataDoubleEscapedDashDash); | -473: break; | -474: case '>': | -475: t.emit(c); | -476: t.transition(ScriptData);",
+      "type": "Type III",
+      "occurrences": [
+        "src/main/java/org/jsoup/parser/TokeniserState.java:463-492",
+        "src/main/java/org/jsoup/parser/TokeniserState.java:436-462"
+      ]
+    },
+    {
+      "why": "The same run of whitespace, slash and '>' cases is pasted into two tokeniser states.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 14 vs 14 real lines, diff empty - identical over all 14 real lines.",
+      "type": "Type I",
+      "occurrences": [
+        "src/main/java/org/jsoup/parser/TokeniserState.java:813-826",
+        "src/main/java/org/jsoup/parser/TokeniserState.java:177-190"
+      ]
+    },
+    {
+      "why": "The same traverse test exists in both test classes; one just starts from the first div.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 15 vs 15 real lines, 13 unchanged, 2 edited block(s). Copied core: lines 309-318 and 470-479 are identical over 9 real lines. Lines 309-320 and 470-481 line up one for one over 11 real lines under the renaming \"<div><p><#text></#text></p></div><div><#text></#text></div>\" -> \"<div><p><#text></#text></p></div>\". Differing lines: -308: doc.select(\"div\").traverse(new NodeVisitor() { | +469: doc.select(\"div\").first().traverse(new NodeVisitor() { | -319: assertEquals(\"<div><p><#text></#text></p></div><div><#text></#text></div>\", accum.toString()); | +480: assertEquals(\"<div><p><#text></#text></p></div>\", accum.toString());",
+      "type": "Type III",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/ElementsTest.java:305-320",
+        "src/test/java/org/jsoup/nodes/NodeTest.java:466-481"
+      ]
+    },
+    {
+      "why": "The same compile-regex-or-throw block is written in two Element methods.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 6 vs 6 real lines, diff empty - identical over all 6 real lines.",
+      "type": "Type I",
+      "occurrences": [
+        "src/main/java/org/jsoup/nodes/Element.java:1522-1527",
+        "src/main/java/org/jsoup/nodes/Element.java:1421-1426"
+      ]
+    },
+    {
+      "why": "The same script/style data check is repeated with a slightly different CDATA sample.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 16 vs 16 real lines, 14 unchanged, 1 edited block(s). Copied core: lines 3318-3326 and 3351-3359 are identical over 8 real lines. Lines 3310-3326 and 3343-3359 line up one for one over 16 real lines under the renaming \"<style>/*<![CDATA[*/\\n\" -> \"<style>\\n\", \"3 && 4\\n\" -> \"/*<![CDATA[*/3 && 4\\n\". Differing lines: -3316: \"<style>/*<![CDATA[*/\\n\" + | -3317: \"3 && 4\\n\" + | +3349: \"<style>\\n\" + | +3350: \"/*<![CDATA[*/3 && 4\\n\" +",
+      "type": "Type II",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/ElementTest.java:3310-3326",
+        "src/test/java/org/jsoup/nodes/ElementTest.java:3343-3359"
+      ]
+    },
+    {
+      "why": "The attribute evaluators are the same class copied with another operator and cost.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 18 vs 18 real lines, 12 unchanged, 5 edited block(s). Lines 393-415 and 446-467 line up one for one over 18 real lines under the renaming AttributeWithValueNot -> AttributeWithValueEnding, NotEquals -> EndsWith, 3 -> 4, \"!=\" -> \"$=\". Differing lines: -393: public static final class AttributeWithValueNot extends AttributeKeyPair { | -394: public AttributeWithValueNot(String key, String value) { | +446: public static final class AttributeWithValueEnding extends AttributeKeyPair { | +447: public AttributeWithValueEnding(String key, String value) { | -398: AttributeWithValueNot(String key, String value, CaseSensitivity flag) { | +451: AttributeWithValueEnding(String key, String value, CaseSensitivity flag) { | -403: return matchesValue(root, node, AttributeOperator.NotEquals); | +456: return matchesValue(root, node, AttributeOperator.EndsWith); | -407: return 3; | +460: return 4; | -412: return attributeString(\"!=\"); | +465: return attributeString(\"$=\");",
+      "type": "Type II",
+      "occurrences": [
+        "src/main/java/org/jsoup/select/Evaluator.java:393-415",
+        "src/main/java/org/jsoup/select/Evaluator.java:446-467"
+      ]
+    },
+    {
+      "why": "Two tag-set tests begin with the same pasted checks.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 8 vs 8 real lines, diff empty - identical over all 8 real lines.",
+      "type": "Type I",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/TagSetTest.java:41-51",
+        "src/test/java/org/jsoup/parser/TagSetTest.java:17-27"
+      ]
+    },
+    {
+      "why": "The li and dt/dd end-tag cases are the same code with a different scope check.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 11 vs 11 real lines, 9 unchanged, 1 edited block(s). Copied core: lines 731-739 and 662-670 are identical over 9 real lines. Lines 729-739 and 660-670 line up one for one over 11 real lines under the renaming \"dt\" -> \"li\", inScope -> inListItemScope. Differing lines: -729: case \"dt\": | -730: if (!tb.inScope(name)) { | +660: case \"li\": | +661: if (!tb.inListItemScope(name)) {",
+      "type": "Type II",
+      "occurrences": [
+        "src/main/java/org/jsoup/parser/HtmlTreeBuilderState.java:729-739",
+        "src/main/java/org/jsoup/parser/HtmlTreeBuilderState.java:660-670"
+      ]
+    },
+    {
+      "why": "The quoted system identifier states repeat the same switch for opposite quote characters. The ranges also include different neighboring states.",
+      "verified": "Line diff (difflib.unified_diff, n=0, relative to the two ranges), 193 and 67 lines. \n@@ -1 +1 @@\n-    AfterDoctypePublicIdentifier {\n+    DoctypeSystemIdentifier_singleQuoted {\n@@ -5,16 +4,0 @@\n-                case '\\t':\n-                case '\\n':\n-                case '\\r':\n-                case '\\f':\n-                case ' ':\n-                    t.transition(BetweenDoctypePublicAndSystemIdentifiers);\n-                    break;\n-                case '>':\n-                    t.emitDoctypePending();\n-                    t.transition(Data);\n-                    break;\n-                case '\"':\n-                    t.error(this);\n-                    // system id empty\n-                    t.transition(DoctypeSystemIdentifier_doubleQuoted);\n-                    break;\n@@ -22,149 +5,0 @@\n-                    t.error(this);\n-                    // system id empty\n-                    t.transition(DoctypeSystemIdentifier_singleQuoted);\n-                    break;\n-                case eof:\n-                    t.eofError(this);\n-                    t.doctypePending.forceQuirks = true;\n-                    t.emitDoctypePending();\n-                    t.transition(Data);\n-                    break;\n-                default:\n-                    r.unconsume();\n-                    t.error(this);\n-                    t.doctypePending.forceQuirks = true;\n-                    t.transition(BogusDoctype);\n-            }\n-        }\n-    },\n-    BetweenDoctypePublicAndSystemIdentifiers {\n-        @Override void read(Tokeniser t, CharacterReader r) {\n-            char c = r.consume();\n-            switch (c) {\n-                case '\\t':\n-                case '\\n':\n-                case '\\r':\n-                case '\\f':\n-                case ' ':\n-                    break;\n-                case '>':\n-                    t.emitDoctypePending();\n-                    t.transition(Data);\n-                    break;\n-                case '[':\n-                    if (t.syntax == xml) {\n-                        t.doctypePending.sawInternalSubset = true;\n-                        t.transition(DoctypeInternalSubset);\n-                        break;\n-                    }\n-                    r.unconsume();\n-                    t.error(this);\n-                    t.doctypePending.forceQuirks = true;\n-                    t.transition(BogusDoctype);\n-                    break;\n-                case '\"':\n-                    // system id empty\n-                    t.transition(DoctypeSystemIdentifier_doubleQuoted);\n-                    break;\n-                case '\\'':\n-                    // system id empty\n-                    t.transition(DoctypeSystemIdentifier_singleQuoted);\n-                    break;\n-                case eof:\n-                    t.eofError(this);\n-                    t.doctypePending.forceQuirks = true;\n-                    t.emitDoctypePending();\n-                    t.transition(Data);\n-                    break;\n-                default:\n-                    r.unconsume();\n-                    t.error(this);\n-                    t.doctypePending.forceQuirks = true;\n-                    t.transition(BogusDoctype);\n-            }\n-        }\n-    },\n-    AfterDoctypeSystemKeyword {\n-        @Override void read(Tokeniser t, CharacterReader r) {\n-            char c = r.consume();\n-            switch (c) {\n-                case '\\t':\n-                case '\\n':\n-                case '\\r':\n-                case '\\f':\n-                case ' ':\n-                    t.transition(BeforeDoctypeSystemIdentifier);\n-                    break;\n-                case '>':\n-                    t.error(this);\n-                    t.doctypePending.forceQuirks = true;\n-                    t.emitDoctypePending();\n-                    t.transition(Data);\n-                    break;\n-                case '\"':\n-                    t.error(this);\n-                    // system id empty\n-                    t.transition(DoctypeSystemIdentifier_doubleQuoted);\n-                    break;\n-                case '\\'':\n-                    t.error(this);\n-                    // system id empty\n-                    t.transition(DoctypeSystemIdentifier_singleQuoted);\n-                    break;\n-                case eof:\n-                    t.eofError(this);\n-                    t.doctypePending.forceQuirks = true;\n-                    t.emitDoctypePending();\n-                    t.transition(Data);\n-                    break;\n-                default:\n-                    r.unconsume();\n-                    t.error(this);\n-                    t.doctypePending.forceQuirks = true;\n-                    t.transition(BogusDoctype);\n-            }\n-        }\n-    },\n-    BeforeDoctypeSystemIdentifier {\n-        @Override void read(Tokeniser t, CharacterReader r) {\n-            char c = r.consume();\n-            switch (c) {\n-                case '\\t':\n-                case '\\n':\n-                case '\\r':\n-                case '\\f':\n-                case ' ':\n-                    break;\n-                case '\"':\n-                    // set system id to empty string\n-                    t.transition(DoctypeSystemIdentifier_doubleQuoted);\n-                    break;\n-                case '\\'':\n-                    // set system id to empty string\n-                    t.transition(DoctypeSystemIdentifier_singleQuoted);\n-                    break;\n-                case '>':\n-                    t.error(this);\n-                    t.doctypePending.forceQuirks = true;\n-                    t.emitDoctypePending();\n-                    t.transition(Data);\n-                    break;\n-                case eof:\n-                    t.eofError(this);\n-                    t.doctypePending.forceQuirks = true;\n-                    t.emitDoctypePending();\n-                    t.transition(Data);\n-                    break;\n-                default:\n-                    r.unconsume();\n-                    t.error(this);\n-                    t.doctypePending.forceQuirks = true;\n-                    t.transition(BogusDoctype);\n-            }\n-        }\n-    },\n-    DoctypeSystemIdentifier_doubleQuoted {\n-        @Override void read(Tokeniser t, CharacterReader r) {\n-            char c = r.consume();\n-            switch (c) {\n-                case '\"':\n@@ -193,0 +29,39 @@\n+    AfterDoctypeSystemIdentifier {\n+        @Override void read(Tokeniser t, CharacterReader r) {\n+            char c = r.consume();\n+            switch (c) {\n+                case '\\t':\n+                case '\\n':\n+                case '\\r':\n+                case '\\f':\n+                case ' ':\n+                    break;\n+                case '>':\n+                    t.emitDoctypePending();\n+                    t.transition(Data);\n+                    break;\n+                case '[':\n+                    if (t.syntax == xml) {\n+                        t.doctypePending.sawInternalSubset = true;\n+                        t.transition(DoctypeInternalSubset);\n+                        break;\n+                    }\n+                    r.unconsume();\n+                    t.error(this);\n+                    t.transition(BogusDoctype);\n+                    // NOT force quirks\n+                    break;\n+                case eof:\n+                    t.eofError(this);\n+                    t.doctypePending.forceQuirks = true;\n+                    t.emitDoctypePending();\n+                    t.transition(Data);\n+                    break;\n+                default:\n+                    r.unconsume();\n+                    t.error(this);\n+                    t.transition(BogusDoctype);\n+                    // NOT force quirks\n+            }\n+        }\n+    },\nMatching core at source lines 1618-1645 and 1646-1673, respectively.\nMatching run at source lines 1623-1645 and 1651-1673, respectively (23 code lines).",
+      "occurrences": [
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1453-1645",
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1646-1712"
+      ]
+    },
+    {
+      "why": "The last-child and first-child evaluators repeat the parent checks, child comparison and string rendering.",
+      "verified": "Line diff (difflib.unified_diff, n=0, relative to the two ranges), 12 and 12 lines. \n@@ -1,6 +1,6 @@\n-    public static final class IsLastChild extends Evaluator {\n-\t\t@Override\n-\t\tpublic boolean matches(Element root, Element element) {\n-\t\t\tfinal Element p = element.parent();\n-\t\t\treturn p != null && !(p instanceof Document) && element == p.lastElementChild();\n-\t\t}\n+    public static final class IsFirstChild extends Evaluator {\n+    \t@Override\n+    \tpublic boolean matches(Element root, Element element) {\n+    \t\tfinal Element p = element.parent();\n+    \t\treturn p != null && !(p instanceof Document) && element == p.firstElementChild();\n+    \t}\n@@ -8,4 +8,4 @@\n-\t\t@Override\n-\t\tpublic String toString() {\n-\t\t\treturn \":last-child\";\n-\t\t}\n+    \t@Override\n+    \tpublic String toString() {\n+    \t\treturn \":first-child\";\n+    \t}",
+      "type": "Type II",
+      "occurrences": [
+        "src/main/java/org/jsoup/select/Evaluator.java:706-717",
+        "src/main/java/org/jsoup/select/Evaluator.java:886-897"
+      ]
+    },
+    {
+      "why": "The custom tag test is repeated for Data instead of RcData.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 8 vs 8 real lines, 6 unchanged, 2 edited block(s). Lines 554-564 and 572-582 line up one for one over 8 real lines under the renaming RcData -> Data, innerText -> inner, wholeText -> data. Differing lines: -556: x.set(Tag.RcData); | +574: x.set(Tag.Data); | -561: assertEquals(innerText, xEl.wholeText()); | +579: assertEquals(inner, xEl.data());",
+      "type": "Type II",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/HtmlTreeBuilderTest.java:554-564",
+        "src/test/java/org/jsoup/parser/HtmlTreeBuilderTest.java:572-582"
+      ]
+    },
+    {
+      "why": "The doctype system-identifier states are the public-identifier states with Public renamed to System.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 36 vs 36 real lines, 33 unchanged, 3 edited block(s). Copied core: lines 1597-1617 and 1376-1396 are identical over 21 real lines. Lines 1580-1617 and 1359-1396 line up one for one over 36 real lines under the renaming BeforeDoctypeSystemIdentifier -> BeforeDoctypePublicIdentifier, DoctypeSystemIdentifier_doubleQuoted -> DoctypePublicIdentifier_doubleQuoted, DoctypeSystemIdentifier_singleQuoted -> DoctypePublicIdentifier_singleQuoted. Differing lines: -1580: BeforeDoctypeSystemIdentifier { | +1359: BeforeDoctypePublicIdentifier { | -1592: t.transition(DoctypeSystemIdentifier_doubleQuoted); | +1371: t.transition(DoctypePublicIdentifier_doubleQuoted); | -1596: t.transition(DoctypeSystemIdentifier_singleQuoted); | +1375: t.transition(DoctypePublicIdentifier_singleQuoted);",
+      "type": "Type II",
+      "occurrences": [
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1580-1617",
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1359-1396"
+      ]
+    },
+    {
+      "why": "All three states repeat for public and system identifiers, including both quoted readers and their recovery paths.",
+      "verified": "Line diff (difflib.unified_diff, n=0, relative to the two ranges), 94 and 94 lines. \n@@ -1 +1 @@\n-    BeforeDoctypeSystemIdentifier {\n+    BeforeDoctypePublicIdentifier {\n@@ -12,2 +12,2 @@\n-                    // set system id to empty string\n-                    t.transition(DoctypeSystemIdentifier_doubleQuoted);\n+                    // set public id to empty string\n+                    t.transition(DoctypePublicIdentifier_doubleQuoted);\n@@ -16,2 +16,2 @@\n-                    // set system id to empty string\n-                    t.transition(DoctypeSystemIdentifier_singleQuoted);\n+                    // set public id to empty string\n+                    t.transition(DoctypePublicIdentifier_singleQuoted);\n@@ -39 +39 @@\n-    DoctypeSystemIdentifier_doubleQuoted {\n+    DoctypePublicIdentifier_doubleQuoted {\n@@ -44 +44 @@\n-                    t.transition(AfterDoctypeSystemIdentifier);\n+                    t.transition(AfterDoctypePublicIdentifier);\n@@ -48 +48 @@\n-                    t.doctypePending.systemIdentifier.append(replacementChar);\n+                    t.doctypePending.publicIdentifier.append(replacementChar);\n@@ -63 +63 @@\n-                    t.doctypePending.systemIdentifier.append(c);\n+                    t.doctypePending.publicIdentifier.append(c);\n@@ -67 +67 @@\n-    DoctypeSystemIdentifier_singleQuoted {\n+    DoctypePublicIdentifier_singleQuoted {\n@@ -72 +72 @@\n-                    t.transition(AfterDoctypeSystemIdentifier);\n+                    t.transition(AfterDoctypePublicIdentifier);\n@@ -76 +76 @@\n-                    t.doctypePending.systemIdentifier.append(replacementChar);\n+                    t.doctypePending.publicIdentifier.append(replacementChar);\n@@ -91 +91 @@\n-                    t.doctypePending.systemIdentifier.append(c);\n+                    t.doctypePending.publicIdentifier.append(c);\nMatching run at source lines 1597-1617 and 1376-1396, respectively (21 code lines).",
+      "type": "Type II",
+      "occurrences": [
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1580-1673",
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1359-1452"
+      ]
+    },
+    {
+      "why": "Both attribute readers dispatch on whitespace the same way. The equals, invalid character and declaration branches differ.",
+      "verified": "Line diff (difflib.unified_diff, n=0, relative to the two ranges), 43 and 44 lines. \n@@ -9,2 +9 @@\n-                    // ignore\n-                    break;\n+                    break; // ignore whitespace\n@@ -13,3 +11,0 @@\n-                    break;\n-                case '=':\n-                    t.transition(BeforeAttributeValue);\n@@ -21,0 +18 @@\n+                    r.unconsume();\n@@ -23 +20 @@\n-                    t.tagPending.appendAttributeName(replacementChar, r.pos()-1, r.pos());\n+                    t.tagPending.newAttribute();\n@@ -32 +29 @@\n-                case '<':\n+                case '=':\n@@ -37,0 +35,4 @@\n+                case '?': // Handle trailing ? in <?xml...?>\n+                    if (t.tagPending instanceof Token.XmlDecl)\n+                        break;\n+                    // otherwise fall through to default\nMatching run at source lines 604-616 and 511-522, respectively (12 code lines).",
+      "type": "Type III",
+      "occurrences": [
+        "src/main/java/org/jsoup/parser/TokeniserState.java:604-646",
+        "src/main/java/org/jsoup/parser/TokeniserState.java:511-554"
+      ]
+    },
+    {
+      "why": "Both send and check the same fetch headers. Only one connects through the redirect route.",
+      "verified": "Line diff (difflib.unified_diff, n=0, relative to the two ranges), 14 and 13 lines. \n@@ -2,4 +2,3 @@\n-    public void secFetchHeadersSurviveRedirect() throws IOException {\n-        Document doc = Jsoup\n-            .connect(origin().redirect.url())\n-            .data(RedirectRoute.LocationParam, echoUrl)\n+    public void canSendSecFetchHeaders() throws IOException {\n+        // https://github.com/jhy/jsoup/issues/1461\n+        Document doc = Jsoup.connect(echoUrl)\nMatching run at source lines 211-219 and 196-204, respectively (8 code lines).",
+      "type": "Type III",
+      "occurrences": [
+        "src/test/java/org/jsoup/integration/ConnectTest.java:206-219",
+        "src/test/java/org/jsoup/integration/ConnectTest.java:192-204"
+      ]
+    },
+    {
+      "why": "The same doctype error, end-of-file and default cases pasted into two tokeniser states.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 17 vs 17 real lines, diff empty - identical over all 17 real lines.",
+      "type": "Type I",
+      "occurrences": [
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1339-1355",
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1598-1614"
+      ]
+    },
+    {
+      "why": "The regex-matching evaluators are the same class copied with a different text accessor.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 20 vs 20 real lines, 14 unchanged, 6 edited block(s). Lines 1154-1178 and 1125-1149 line up one for one over 20 real lines under the renaming MatchesOwn -> Matches, ownText -> text, 7 -> 8, \":matchesOwn(%s)\" -> \":matches(%s)\". Differing lines: -1154: public static final class MatchesOwn extends Evaluator { | +1125: public static final class Matches extends Evaluator { | -1157: public MatchesOwn(Regex pattern) { | +1128: public Matches(Regex pattern) { | -1161: public MatchesOwn(Pattern pattern) { | +1132: public Matches(Pattern pattern) { | -1167: return pattern.matcher(element.ownText()).find(); | +1138: return pattern.matcher(element.text()).find(); | -1171: return 7; | +1142: return 8; | -1176: return String.format(\":matchesOwn(%s)\", pattern); | +1147: return String.format(\":matches(%s)\", pattern);",
+      "type": "Type II",
+      "occurrences": [
+        "src/main/java/org/jsoup/select/Evaluator.java:1154-1178",
+        "src/main/java/org/jsoup/select/Evaluator.java:1125-1149"
+      ]
+    },
+    {
+      "why": "Two attribute-range tests open with the same pasted checks.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 8 vs 6 real lines, 6 unchanged, 1 edited block(s). Copied core: lines 845-851 and 815-821 are identical over 6 real lines. Differing lines: -853: attr.setKey(\"CLASSY\"); | -854: assertEquals(expectedRange, attr.sourceRange().toString());",
+      "type": "Type III",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/PositionTest.java:845-854",
+        "src/test/java/org/jsoup/parser/PositionTest.java:815-821"
+      ]
+    },
+    {
+      "why": "The empty-title and empty-style tests are the same test with title and style swapped.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 7 vs 7 real lines, 3 unchanged, 3 edited block(s). Lines 725-731 and 717-723 line up one for one over 7 real lines under the renaming handlesKnownEmptyTitle -> handlesKnownEmptyStyle, \"<html><head><title /><meta name=foo></head><body>One</body></html>\" -> \"<html><head><style /><meta name=foo></head><body>One</body></html>\", \"title\" -> \"style\", \"<html><head><title></title><meta name=\\\"foo\\\"></head><body>One</body></html>\" -> \"<html><head><style></style><meta name=\\\"foo\\\"></head><body>One</body></html>\". Differing lines: -725: @Test public void handlesKnownEmptyTitle() { | -726: String h = \"<html><head><title /><meta name=foo></head><body>One</body></html>\"; | +717: @Test public void handlesKnownEmptyStyle() { | +718: String h = \"<html><head><style /><meta name=foo></head><body>One</body></html>\"; | -728: parser.tagSet().valueOf(\"title\", Parser.NamespaceHtml).set(Tag.SelfClose); | +720: parser.tagSet().valueOf(\"style\", Parser.NamespaceHtml).set(Tag.SelfClose); | -730: assertEquals(\"<html><head><title></title><meta name=\\\"foo\\\"></head><body>One</body></html>\", TextUtil.stripNewlines(doc.html())); | +722: assertEquals(\"<html><head><style></style><meta name=\\\"foo\\\"></head><body>One</body></html>\", TextUtil.stripNewlines(doc.html()));",
+      "type": "Type II",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/HtmlParserTest.java:725-731",
+        "src/test/java/org/jsoup/parser/HtmlParserTest.java:717-723"
+      ]
+    },
+    {
+      "why": "The quoted attribute value states are the same handler with the quote character swapped.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 34 vs 34 real lines, 30 unchanged, 4 edited block(s). Copied core: lines 740-757 and 705-722 are identical over 18 real lines. Lines 727-757 and 692-722 line up one for one over 30 real lines under the renaming '\\'' -> '\"'. Differing lines: -723: AttributeValue_singleQuoted { | +688: AttributeValue_doubleQuoted { | -726: String value = r.consumeAttributeQuoted(true); | +691: String value = r.consumeAttributeQuoted(false); | -735: case '\\'': | +700: case '\"': | -739: int[] ref = t.consumeCharacterReference('\\'', true, false); | +704: int[] ref = t.consumeCharacterReference('\"', true, false);",
+      "type": "Type II",
+      "occurrences": [
+        "src/main/java/org/jsoup/parser/TokeniserState.java:723-757",
+        "src/main/java/org/jsoup/parser/TokeniserState.java:688-722"
+      ]
+    },
+    {
+      "why": "Both mark, read and decode the first chunk and check its prefix and length. The capped case adds read and truncation checks.",
+      "verified": "Line diff (difflib.unified_diff, n=0, relative to the two ranges), 23 and 33 lines. \n@@ -2,2 +2,3 @@\n-    public void unlimitedBodyStreamSurvivesReset() throws IOException {\n-        int firstMaxRead = 5 * 1024;\n+    public void bodyStreamCapSurvivesReset() throws IOException {\n+        int bufferSize = 5 * 1024;\n+        int capSize = 100 * 1024;\n@@ -6 +7,4 @@\n-        try (BufferedInputStream stream = Jsoup.connect(url).maxBodySize(0).execute().bodyStream()) {\n+\n+        Connection.Response res = Jsoup.connect(url).maxBodySize(capSize).execute();\n+        try (BufferedInputStream stream = res.bodyStream()) {\n+\n@@ -8,2 +12,3 @@\n-            stream.mark(firstMaxRead);\n-            ByteBuffer firstBytes = DataUtil.readToByteBuffer(stream, firstMaxRead);\n+            stream.mark(bufferSize);\n+            ByteBuffer firstBytes = DataUtil.readToByteBuffer(stream, bufferSize);\n+\n@@ -13 +18 @@\n-            assertEquals(firstMaxRead, array.length);\n+            assertEquals(bufferSize, array.length);\n@@ -15 +20,4 @@\n-            // reset and read fully\n+            boolean fullyRead = stream.read() == -1;\n+            assertFalse(fullyRead);\n+\n+            // reset and read again\n@@ -18 +26,2 @@\n-            assertEquals(LargeHtmlSize, fullRead.limit());\n+\n+            assertEquals(capSize, fullRead.limit());\n@@ -21 +30 @@\n-            assertEquals(LargeHtmlSize, fullText.length());\n+            assertEquals(capSize, fullText.length());\n@@ -22,0 +32 @@\n+        assertTrue(res.isTruncated());\nMatching core at source lines 300-305 and 270-276, respectively.",
+      "type": "Type III",
+      "occurrences": [
+        "src/test/java/org/jsoup/integration/ConnectIT.java:293-315",
+        "src/test/java/org/jsoup/integration/ConnectIT.java:259-291"
+      ]
+    },
+    {
+      "why": "The same doctype error, end-of-file and default cases pasted into two tokeniser states.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 6 vs 6 real lines, diff empty - identical over all 6 real lines.",
+      "type": "Type I",
+      "occurrences": [
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1339-1344",
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1377-1382"
+      ]
+    },
+    {
+      "why": "Both change the original settings and verify the clone and its sole child. The element case adds an ownership check.",
+      "verified": "Line diff (difflib.unified_diff, n=0, relative to the two ranges), 23 and 21 lines. \n@@ -1 +1 @@\n-    @Test void clonedElementsHaveOwnerDocsAndIndependentSettings() {\n+    @Test void clonedNodesHaveOwnerDocsAndIndependentSettings() {\n@@ -7 +7 @@\n-        Node text = div.childNode(0);\n+        TextNode text = (TextNode) div.childNode(0);\n@@ -10,2 +10,2 @@\n-        Element divClone = div.clone();\n-        Document docClone = divClone.ownerDocument();\n+        TextNode textClone = text.clone();\n+        Document docClone = textClone.ownerDocument();\n@@ -15,2 +14,0 @@\n-        assertSame(docClone, divClone.childNode(0).ownerDocument());\n-        // the cloned text has same owner doc as the cloned div\n@@ -21,2 +19,2 @@\n-        assertEquals(1, docClone.children().size()); // check did not get the second div as the owner's children\n-        assertEquals(divClone, docClone.child(0)); // note not the head or the body -- not normalized\n+        assertEquals(1, docClone.childNodes().size()); // check did not get the second div as the owner's children\n+        assertEquals(textClone, docClone.childNode(0)); // note not the head or the body -- not normalized\nMatching core at source lines 2750-2755 and 595-600, respectively.",
+      "type": "Type III",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/ElementTest.java:2733-2755",
+        "src/test/java/org/jsoup/nodes/NodeTest.java:580-600"
+      ]
+    },
+    {
+      "why": "The attribute evaluators are the same class copied with another operator and cost.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 13 vs 13 real lines, 9 unchanged, 4 edited block(s). Lines 371-386 and 477-492 line up one for one over 13 real lines under the renaming AttributeWithValue -> AttributeWithValueContaining, Equals -> Contains, 3 -> 6, \"=\" -> \"*=\". Differing lines: -371: AttributeWithValue(String key, String value, CaseSensitivity flag) { | +477: AttributeWithValueContaining(String key, String value, CaseSensitivity flag) { | -376: return matchesValue(root, node, AttributeOperator.Equals); | +482: return matchesValue(root, node, AttributeOperator.Contains); | -380: return 3; | +486: return 6; | -385: return attributeString(\"=\"); | +491: return attributeString(\"*=\");",
+      "type": "Type II",
+      "occurrences": [
+        "src/main/java/org/jsoup/select/Evaluator.java:371-386",
+        "src/main/java/org/jsoup/select/Evaluator.java:477-492"
+      ]
+    },
+    {
+      "why": "Both readers share the same end and fallback handling. The quoted branches occur in a different order.",
+      "verified": "Line diff (difflib.unified_diff, n=0, relative to the two ranges), 39 and 39 lines. \n@@ -9,11 +9 @@\n-                    t.transition(BeforeDoctypePublicIdentifier);\n-                    break;\n-                case '\"':\n-                    t.error(this);\n-                    // set public id to empty string\n-                    t.transition(DoctypePublicIdentifier_doubleQuoted);\n-                    break;\n-                case '\\'':\n-                    t.error(this);\n-                    // set public id to empty string\n-                    t.transition(DoctypePublicIdentifier_singleQuoted);\n+                    t.transition(BeforeDoctypeSystemIdentifier);\n@@ -25,0 +16,10 @@\n+                    break;\n+                case '\"':\n+                    t.error(this);\n+                    // system id empty\n+                    t.transition(DoctypeSystemIdentifier_doubleQuoted);\n+                    break;\n+                case '\\'':\n+                    t.error(this);\n+                    // system id empty\n+                    t.transition(DoctypeSystemIdentifier_singleQuoted);\nMatching run at source lines 1344-1357 and 1565-1578, respectively (14 code lines).",
+      "type": "Type III",
+      "occurrences": [
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1319-1357",
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1540-1578"
+      ]
+    },
+    {
+      "why": "Two form tests read and check the form's controls with the same pasted lines.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 11 vs 8 real lines, 7 unchanged, 2 edited block(s). Copied core: lines 1743-1750 and 1757-1764 are identical over 7 real lines. Lines 1742-1750 and 1756-1764 line up one for one over 8 real lines under the renaming \"<body><form><input id=1><input id=2></form></body>\" -> \"<table><tr><form><input type=hidden id=1><td><input type=text id=2></td><tr></table>\". Differing lines: -1741: @Test public void createsFormElements() { | -1742: String html = \"<body><form><input id=1><input id=2></form></body>\"; | +1756: String html = \"<table><tr><form><input type=hidden id=1><td><input type=text id=2></td><tr></table>\"; | -1751: assertEquals(\"2\", controls.get(1).id()); | -1752: }",
+      "type": "Type III",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/HtmlParserTest.java:1741-1752",
+        "src/test/java/org/jsoup/parser/HtmlParserTest.java:1756-1764"
+      ]
+    },
+    {
+      "why": "The double and single quoted public identifier readers share the same character handling. The neighboring doctype states differ.",
+      "verified": "Line diff (difflib.unified_diff, n=0, relative to the two ranges), 107 and 67 lines. \n@@ -1 +1 @@\n-    AfterDoctypePublicKeyword {\n+    DoctypePublicIdentifier_singleQuoted {\n@@ -5,12 +4,0 @@\n-                case '\\t':\n-                case '\\n':\n-                case '\\r':\n-                case '\\f':\n-                case ' ':\n-                    t.transition(BeforeDoctypePublicIdentifier);\n-                    break;\n-                case '\"':\n-                    t.error(this);\n-                    // set public id to empty string\n-                    t.transition(DoctypePublicIdentifier_doubleQuoted);\n-                    break;\n@@ -18,67 +5,0 @@\n-                    t.error(this);\n-                    // set public id to empty string\n-                    t.transition(DoctypePublicIdentifier_singleQuoted);\n-                    break;\n-                case '>':\n-                    t.error(this);\n-                    t.doctypePending.forceQuirks = true;\n-                    t.emitDoctypePending();\n-                    t.transition(Data);\n-                    break;\n-                case eof:\n-                    t.eofError(this);\n-                    t.doctypePending.forceQuirks = true;\n-                    t.emitDoctypePending();\n-                    t.transition(Data);\n-                    break;\n-                default:\n-                    r.unconsume();\n-                    t.error(this);\n-                    t.doctypePending.forceQuirks = true;\n-                    t.transition(BogusDoctype);\n-            }\n-        }\n-    },\n-    BeforeDoctypePublicIdentifier {\n-        @Override void read(Tokeniser t, CharacterReader r) {\n-            char c = r.consume();\n-            switch (c) {\n-                case '\\t':\n-                case '\\n':\n-                case '\\r':\n-                case '\\f':\n-                case ' ':\n-                    break;\n-                case '\"':\n-                    // set public id to empty string\n-                    t.transition(DoctypePublicIdentifier_doubleQuoted);\n-                    break;\n-                case '\\'':\n-                    // set public id to empty string\n-                    t.transition(DoctypePublicIdentifier_singleQuoted);\n-                    break;\n-                case '>':\n-                    t.error(this);\n-                    t.doctypePending.forceQuirks = true;\n-                    t.emitDoctypePending();\n-                    t.transition(Data);\n-                    break;\n-                case eof:\n-                    t.eofError(this);\n-                    t.doctypePending.forceQuirks = true;\n-                    t.emitDoctypePending();\n-                    t.transition(Data);\n-                    break;\n-                default:\n-                    r.unconsume();\n-                    t.error(this);\n-                    t.doctypePending.forceQuirks = true;\n-                    t.transition(BogusDoctype);\n-            }\n-        }\n-    },\n-    DoctypePublicIdentifier_doubleQuoted {\n-        @Override void read(Tokeniser t, CharacterReader r) {\n-            char c = r.consume();\n-            switch (c) {\n-                case '\"':\n@@ -107,0 +29,39 @@\n+    AfterDoctypePublicIdentifier {\n+        @Override void read(Tokeniser t, CharacterReader r) {\n+            char c = r.consume();\n+            switch (c) {\n+                case '\\t':\n+                case '\\n':\n+                case '\\r':\n+                case '\\f':\n+                case ' ':\n+                    t.transition(BetweenDoctypePublicAndSystemIdentifiers);\n+                    break;\n+                case '>':\n+                    t.emitDoctypePending();\n+                    t.transition(Data);\n+                    break;\n+                case '\"':\n+                    t.error(this);\n+                    // system id empty\n+                    t.transition(DoctypeSystemIdentifier_doubleQuoted);\n+                    break;\n+                case '\\'':\n+                    t.error(this);\n+                    // system id empty\n+                    t.transition(DoctypeSystemIdentifier_singleQuoted);\n+                    break;\n+                case eof:\n+                    t.eofError(this);\n+                    t.doctypePending.forceQuirks = true;\n+                    t.emitDoctypePending();\n+                    t.transition(Data);\n+                    break;\n+                default:\n+                    r.unconsume();\n+                    t.error(this);\n+                    t.doctypePending.forceQuirks = true;\n+                    t.transition(BogusDoctype);\n+            }\n+        }\n+    },\nMatching run at source lines 1402-1424 and 1430-1452, respectively (23 code lines).",
+      "occurrences": [
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1318-1424",
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1425-1491"
+      ]
+    },
+    {
+      "why": "Both start and join parser threads and check the results. The clone test adds an append step.",
+      "verified": "Line diff (difflib.unified_diff, n=0, relative to the two ranges), 30 and 33 lines. \n@@ -1,4 +1,4 @@\n-    @Test void parserIsThreadSafe() throws InterruptedException {\n-        // tests that a single parser can be called by multiple threads and won't blow up\n-        // without the lock, will see many exceptions in parse, and non-equal docs\n-        String html = \"<div id=1><div id=2><div id=3>Text.</div></div></div>\";\n+    @Test void parserIsThreadSafeWithCloneAndAppend() throws InterruptedException {\n+        // tests that a single parser can be called by multiple threads via Element.clone().append()\n+        String html = \"<div id=1><div id=2><div id=3></div></div></div>\";\n+        String append = \"<div id=4>Text.</div>\";\n@@ -6 +6,2 @@\n-        Document expectDoc = parser.parseInput(html, \"\");\n+        Document baseDoc = parser.parseInput(html, \"\");\n+        Element baseElement = baseDoc.expectFirst(\"#3\");\n@@ -11 +12 @@\n-        List<Document> toCheck = new ArrayList<>(numThreads * numLoops);\n+        List<Element> toCheck = new ArrayList<>(numThreads * numLoops);\n@@ -15,2 +16,3 @@\n-                    Document doc = parser.parseInput(html, \"\");\n-                    toCheck.add(doc);\n+                    Element cloned = baseElement.clone();\n+                    cloned.append(append); // invokes the parser internally - parseFragment\n+                    toCheck.add(cloned);\n@@ -27,2 +29,3 @@\n-        for (Document doc : toCheck) {\n-            assertTrue(doc.hasSameValue(expectDoc));\n+        baseElement.append(append);\n+        for (Element element : toCheck) {\n+            assertTrue(element.hasSameValue(baseElement));\nMatching run at source lines 67-75 and 100-108, respectively (8 code lines).",
+      "type": "Type III",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/ParserIT.java:51-80",
+        "src/test/java/org/jsoup/parser/ParserIT.java:82-114"
+      ]
+    },
+    {
+      "why": "The nodes repeat the constructor, node name and core value accessors with the type and data names changed.",
+      "verified": "Line diff (difflib.unified_diff, n=0, relative to the two ranges), 20 and 25 lines. \n@@ -1 +1 @@\n-    public Comment(String data) {\n+    public DataNode(String data) {\n@@ -6 +6 @@\n-        return \"#comment\";\n+        return \"#data\";\n@@ -10,2 +10,2 @@\n-     Get the contents of the comment.\n-     @return comment content\n+     Get the data contents of this node. Will be unescaped and with original new lines, space etc.\n+     @return data\n@@ -13 +13 @@\n-    public String getData() {\n+    public String getWholeData() {\n@@ -17 +17,6 @@\n-    public Comment setData(String data) {\n+    /**\n+     * Set the data contents of this node.\n+     * @param data un-encoded data\n+     * @return this node, for chaining\n+     */\n+    public DataNode setWholeData(String data) {",
+      "type": "Type II",
+      "occurrences": [
+        "src/main/java/org/jsoup/nodes/Comment.java:18-37",
+        "src/main/java/org/jsoup/nodes/DataNode.java:15-39"
+      ]
+    },
+    {
+      "why": "One root-removal traversal test is the other with a smaller document.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 19 vs 20 real lines, 16 unchanged, 2 edited block(s). Copied core: lines 378-395 and 402-419 are identical over 15 real lines. Lines 376-395 and 400-419 line up one for one over 17 real lines under the renaming removingTraversalRootInHeadDoesNotEscapeOriginalSubtree -> removingOnlyTraversalRootInHeadStopsWhenOriginalSlotIsEmpty, \"<div>a</div><p>b</p>\" -> \"<div>a</div>\". Differing lines: -376: void removingTraversalRootInHeadDoesNotEscapeOriginalSubtree() { | -377: Document doc = Jsoup.parseBodyFragment(\"<div>a</div><p>b</p>\"); | +399: @Test | +400: void removingOnlyTraversalRootInHeadStopsWhenOriginalSlotIsEmpty() { | +401: Document doc = Jsoup.parseBodyFragment(\"<div>a</div>\"); | -396: assertEquals(\"<p>b</p>\", TextUtil.stripNewlines(doc.body().html())); | +420: assertEquals(\"\", TextUtil.stripNewlines(doc.body().html()));",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/TraversorTest.java:376-397",
+        "src/test/java/org/jsoup/select/TraversorTest.java:399-421"
+      ]
+    },
+    {
+      "why": "The attribute evaluators are the same class copied with another operator and cost.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 14 vs 14 real lines, 9 unchanged, 4 edited block(s). Lines 497-513 and 516-532 line up one for one over 14 real lines under the renaming AttributeWithValueContainingToken -> AttributeWithValueDashPrefix, ContainsToken -> DashMatch, 8 -> 4, \"~=\" -> \"|=\". Differing lines: -497: static final class AttributeWithValueContainingToken extends AttributeKeyPair { | -498: AttributeWithValueContainingToken(String key, String value, CaseSensitivity flag) { | +516: static final class AttributeWithValueDashPrefix extends AttributeKeyPair { | +517: AttributeWithValueDashPrefix(String key, String value, CaseSensitivity flag) { | -503: return matchesValue(root, node, AttributeOperator.ContainsToken); | +522: return matchesValue(root, node, AttributeOperator.DashMatch); | -507: return 8; | +526: return 4; | -511: return attributeString(\"~=\"); | +530: return attributeString(\"|=\");",
+      "type": "Type II",
+      "occurrences": [
+        "src/main/java/org/jsoup/select/Evaluator.java:497-513",
+        "src/main/java/org/jsoup/select/Evaluator.java:516-532"
+      ]
+    },
+    {
+      "why": "The across-lines attribute range test copies the plain attribute range test's tracking code.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 23 vs 19 real lines, 16 unchanged, 2 edited block(s). Copied core: lines 617-633 and 591-610 are identical over 15 real lines. Lines 615-633 and 589-610 line up one for one over 17 real lines under the renaming tracksAttributesAcrossLines -> tracksAttributes, \"<div one=\\\"Hello\\nthere\\\" \\nid=1 \\nclass=\\nfoo\\nattr5>Text\" -> \"<div one=\\\"Hello there\\\" id=1 class=foo attr1 = \\\"bar &amp; qux\\\" attr2='val &gt x' attr3=\\\"\\\" attr4 attr5>Text\". Differing lines: -615: @Test void tracksAttributesAcrossLines() { | -616: String html = \"<div one=\\\"Hello\\nthere\\\" \\nid=1 \\nclass=\\nfoo\\nattr5>Text\"; | +589: @Test void tracksAttributes() { | +590: String html = \"<div one=\\\"Hello there\\\" id=1 class=foo attr1 = \\\"bar &amp; qux\\\" attr2='val &gt x' attr3=\\\"\\\" attr4 attr5>Text\"; | -635: String value = div.attributes().get(\"class\"); | -636: assertEquals(\"foo\", value); | -637: Range.AttributeRange foo = div.attributes().sourceRange(\"class\"); | -638: assertEquals(\"4,1:30-4,6:35=5,1:37-5,4:40\", foo.toString()); | -640: assertEquals(\"one:5-8=10-21; id:24-26=27-28; class:30-35=37-40; attr5:41-46=46-46; \", track.toString()); | +612: assertEquals(\"one:5-8=10-21; id:23-25=26-27; class:28-33=34-37; attr1:38-43=47-60; attr2:62-67=69-78; attr3:80-85=85-85; attr4:89-94=94-94; attr5:95-100=100-100",
+      "type": "Type III",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/PositionTest.java:615-641",
+        "src/test/java/org/jsoup/parser/PositionTest.java:589-613"
+      ]
+    },
+    {
+      "why": "The regex-matching evaluators are the same class copied with a different text accessor.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 20 vs 20 real lines, 15 unchanged, 5 edited block(s). Copied core: lines 1139-1146 and 1198-1205 are identical over 6 real lines. Lines 1125-1149 and 1184-1208 line up one for one over 20 real lines under the renaming Matches -> MatchesWholeText, text -> wholeText, \":matches(%s)\" -> \":matchesWholeText(%s)\". Differing lines: -1125: public static final class Matches extends Evaluator { | +1184: public static final class MatchesWholeText extends Evaluator { | -1128: public Matches(Regex pattern) { | +1187: public MatchesWholeText(Regex pattern) { | -1132: public Matches(Pattern pattern) { | +1191: public MatchesWholeText(Pattern pattern) { | -1138: return pattern.matcher(element.text()).find(); | +1197: return pattern.matcher(element.wholeText()).find(); | -1147: return String.format(\":matches(%s)\", pattern); | +1206: return String.format(\":matchesWholeText(%s)\", pattern);",
+      "type": "Type II",
+      "occurrences": [
+        "src/main/java/org/jsoup/select/Evaluator.java:1125-1149",
+        "src/main/java/org/jsoup/select/Evaluator.java:1184-1208"
+      ]
+    },
+    {
+      "why": "notEmpty and notEmptyParam have the same test with the method and message swapped.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 20 vs 20 real lines, 14 unchanged, 5 edited block(s). Lines 167-177 and 210-220 line up one for one over 8 real lines under the renaming testNotEmptyParam -> testNotEmptyWithMessage, notEmptyParam -> notEmpty, \"param\" -> \"Custom error message\". Differing lines: -168: public void testNotEmptyParam() { | -170: Validate.notEmptyParam(\"foo\", \"param\"); | +211: public void testNotEmptyWithMessage() { | +213: Validate.notEmpty(\"foo\", \"Custom error message\"); | -175: Validate.notEmptyParam(\"\", \"param\"); | +218: Validate.notEmpty(\"\", \"Custom error message\"); | -178: assertEquals(\"The 'param' parameter must not be empty.\", e.getMessage()); | +221: assertEquals(\"Custom error message\", e.getMessage()); | -185: Validate.notEmptyParam(null, \"param\"); | +228: Validate.notEmpty(null, \"Custom error message\"); | -188: assertEquals(\"The 'param' parameter must not be empty.\", e.getMessage()); | +231: assertEquals(\"Custom error message\", e.getMessage());",
+      "type": "Type II",
+      "occurrences": [
+        "src/test/java/org/jsoup/helper/ValidateTest.java:167-191",
+        "src/test/java/org/jsoup/helper/ValidateTest.java:210-234"
+      ]
+    },
+    {
+      "why": "The same doctype error, end-of-file and default cases pasted into two tokeniser states.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 11 vs 11 real lines, diff empty - identical over all 11 real lines.",
+      "type": "Type I",
+      "occurrences": [
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1566-1576",
+        "src/main/java/org/jsoup/parser/TokeniserState.java:1345-1355"
+      ]
+    },
+    {
+      "why": "The typed node iterator test is repeated for text nodes instead of elements.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 9 vs 9 real lines, 4 unchanged, 3 edited block(s). Lines 203-213 and 189-199 line up one for one over 9 real lines under the renaming TextNode -> Element, text -> el, \"One;Two;Three;Four;\" -> \"#root;html;head;body;div#1;p;p;div#2;p;p;\". Differing lines: -204: NodeIterator<TextNode> it = new NodeIterator<>(doc, TextNode.class); | +190: NodeIterator<Element> it = new NodeIterator<>(doc, Element.class); | -208: TextNode text = it.next(); | -209: assertNotNull(text); | -210: trackSeen(text, seen); | +194: Element el = it.next(); | +195: assertNotNull(el); | +196: trackSeen(el, seen); | -213: assertEquals(\"One;Two;Three;Four;\", seen.toString()); | +199: assertEquals(\"#root;html;head;body;div#1;p;p;div#2;p;p;\", seen.toString());",
+      "type": "Type II",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/NodeIteratorTest.java:203-213",
+        "src/test/java/org/jsoup/nodes/NodeIteratorTest.java:189-199"
+      ]
+    },
+    {
+      "why": "Both selectClassWithSpace tests parse the same fixture and run the same selectors. Visibility and two expected results differ.",
+      "verified": "Line diff (difflib.unified_diff, n=0, relative to the two ranges), 18 and 18 lines. \n@@ -2 +2 @@\n-    public void selectClassWithSpace() {\n+    void selectClassWithSpace() {\n@@ -4 +4 @@\n-                          + \"<div class=\\\"value \\\">class with space</div>\";\n+            + \"<div class=\\\"value \\\">class with space</div>\";\n@@ -10 +10 @@\n-        assertEquals(\"class with space\", found.get(0).text());\n+        assertEquals(\"class without space\", found.get(0).text());\n@@ -17 +17 @@\n-        assertEquals(0, found.size());\n+        assertEquals(1, found.size());\nMatching core at source lines 1048-1058 and 585-595, respectively.",
+      "type": "Type III",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/SelectorTest.java:1046-1063",
+        "src/test/java/org/jsoup/select/WebDomQueryTest.java:583-600"
+      ]
+    },
+    {
+      "why": "The structural evaluators repeat the same cost and toString methods with a different format string.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 7 vs 7 real lines, 6 unchanged, 1 edited block(s). Lines 282-289 and 122-129 line up one for one over 7 real lines under the renaming \"%s + \" -> \":is(%s)\". Differing lines: -288: return String.format(\"%s + \", evaluator); | +128: return String.format(\":is(%s)\", evaluator);",
+      "type": "Type II",
+      "occurrences": [
+        "src/main/java/org/jsoup/select/StructuralEvaluator.java:282-289",
+        "src/main/java/org/jsoup/select/StructuralEvaluator.java:122-129"
+      ]
+    },
+    {
+      "why": "The custom tag test is repeated for Data instead of RcData.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 8 vs 8 real lines, 7 unchanged, 1 edited block(s). Lines 487-496 and 511-520 line up one for one over 8 real lines under the renaming RcData -> Data. Differing lines: -489: z.set(Tag.RcData); | +513: z.set(Tag.Data);",
+      "type": "Type II",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/XmlTreeBuilderTest.java:487-496",
+        "src/test/java/org/jsoup/parser/XmlTreeBuilderTest.java:511-520"
+      ]
+    },
+    {
+      "why": "The tokeniser's Dash and DashDash states are the same state handler, one with an extra '>' case.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 30 vs 27 real lines, 25 unchanged, 3 edited block(s). Copied core: lines 366-377 and 335-346 are identical over 12 real lines. Lines 365-377 and 334-346 line up one for one over 13 real lines under the renaming ScriptData -> ScriptDataEscapedLessthanSign. Differing lines: -347: ScriptDataEscapedDashDash { | +319: ScriptDataEscapedDash { | +331: t.transition(ScriptDataEscapedDashDash); | -362: break; | -363: case '>': | -364: t.emit(c); | -365: t.transition(ScriptData);",
+      "type": "Type III",
+      "occurrences": [
+        "src/main/java/org/jsoup/parser/TokeniserState.java:347-377",
+        "src/main/java/org/jsoup/parser/TokeniserState.java:319-346"
+      ]
+    },
+    {
+      "why": "The same not-yet-executed test with the response method swapped.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 6 vs 6 real lines, 4 unchanged, 2 edited block(s). Lines 108-113 and 94-99 line up one for one over 6 real lines under the renaming throwsExceptionOnBodyAsBytesWithoutExecute -> throwsExceptionOnParseWithoutExecute, bodyAsBytes -> parse. Differing lines: -108: @Test public void throwsExceptionOnBodyAsBytesWithoutExecute() { | +94: @Test public void throwsExceptionOnParseWithoutExecute() { | -111: con.response().bodyAsBytes(); | +97: con.response().parse();",
+      "type": "Type II",
+      "occurrences": [
+        "src/test/java/org/jsoup/helper/HttpConnectionTest.java:108-113",
+        "src/test/java/org/jsoup/helper/HttpConnectionTest.java:94-99"
+      ]
+    },
+    {
+      "why": "The same namespace selector checks with the prefix swapped for a wildcard.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 8 vs 8 real lines, 5 unchanged, 3 edited block(s). Lines 191-201 and 176-186 line up one for one over 8 real lines under the renaming \"*|def\" -> \"abc|def\", \"*|def.bold\" -> \"abc|def.bold\", \"*|def:contains(e)\" -> \"abc|def:contains(e)\". Differing lines: -191: Elements byTag = doc.select(\"*|def\"); | +176: Elements byTag = doc.select(\"abc|def\"); | -197: Elements byTagAttr = doc.select(\"*|def.bold\"); | +182: Elements byTagAttr = doc.select(\"abc|def.bold\"); | -200: Elements byContains = doc.select(\"*|def:contains(e)\"); | +185: Elements byContains = doc.select(\"abc|def:contains(e)\");",
+      "type": "Type II",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/SelectorTest.java:191-201",
+        "src/test/java/org/jsoup/select/SelectorTest.java:176-186"
+      ]
+    },
+    {
+      "why": "The XML charset update test is repeated for ISO-8859-1 instead of UTF-8.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 12 vs 12 real lines, 6 unchanged, 4 edited block(s). Lines 394-407 and 379-392 line up one for one over 12 real lines under the renaming testMetaCharsetUpdateXmlIso8859 -> testMetaCharsetUpdateXmlUtf8, charsetIso8859 -> charsetUtf8, xmlCharsetISO -> xmlCharsetUTF8, \"<?xml version=\\\"1.0\\\" encoding=\\\"ISO-8859-1\\\"?>\\n\" -> \"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-8\\\"?>\\n\". Differing lines: -395: public void testMetaCharsetUpdateXmlIso8859() { | +380: public void testMetaCharsetUpdateXmlUtf8() { | -397: doc.charset(Charset.forName(charsetIso8859)); | -399: final String xmlCharsetISO = \"<?xml version=\\\"1.0\\\" encoding=\\\"ISO-8859-1\\\"?>\\n\" + | +382: doc.charset(Charset.forName(charsetUtf8)); | +384: final String xmlCharsetUTF8 = \"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-8\\\"?>\\n\" + | -401: assertEquals(xmlCharsetISO, doc.toString()); | +386: assertEquals(xmlCharsetUTF8, doc.toString()); | -404: assertEquals(charsetIso8859, doc.charset().name()); | -405: assertEquals(charsetIso8859, selectedNode.attr(\"encoding\")); | +389: assertEquals(charsetUtf8, doc.charset().name()); | +390: assertEquals(charsetUtf8, selectedNode.attr(\"encoding\"));",
+      "type": "Type II",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/DocumentTest.java:394-407",
+        "src/test/java/org/jsoup/nodes/DocumentTest.java:379-392"
+      ]
+    }
+  ],
+  "clearly_out": [
+    {
+      "why": "One side looks up existing elements, the other parses brand new documents; only the 'three declarations' shape matches.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 3 vs 3 real lines, 0 unchanged, 1 edited block(s). Differing lines: -173: Element direct = doc.expectFirst(\"#direct\"); | -174: Element nested = doc.expectFirst(\"#nested\"); | -175: Element outside = doc.expectFirst(\"#outside\"); | +258: Document docA = Jsoup.parse(\"<div/>One\"); | +259: Document docB = Jsoup.parse(\"<div/>One\"); | +260: Document docC = Jsoup.parse(\"<div/>Two\");",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/FormElementTest.java:173-175",
+        "src/test/java/org/jsoup/nodes/DocumentTest.java:258-260"
+      ]
+    },
+    {
+      "why": "The apparent length comes from unrelated expected HTML strings for links and a table. The only common structure is concatenation inside an assertion.",
+      "verified": "Line diff (difflib.unified_diff, n=0, relative to the two ranges), 13 and 11 lines. \n@@ -1,13 +1,11 @@\n-        String s = Jsoup.parse(html).toString();\n-        assertEquals(\"<html>\\n\" +\n-            \" <head></head>\\n\" +\n-            \" <body>\\n\" +\n-            \"  <a href=\\\"#1\\\"> </a>\\n\" +\n-            \"  <div>\\n\" +\n-            \"   <a href=\\\"#1\\\"> </a>\\n\" +\n-            \"   <div>\\n\" +\n-            \"    <a href=\\\"#1\\\"> </a><a href=\\\"#2\\\">child</a>\\n\" +\n-            \"   </div>\\n\" +\n-            \"  </div>\\n\" +\n-            \" </body>\\n\" +\n-            \"</html>\", s);\n+        String out = doc.body().html();\n+        assertEquals(\"<table>\\n\" +\n+            \" <tbody>\\n\" +\n+            \"  <tr>\\n\" +\n+            \"   <td>\\n\" +\n+            \"    <p style=\\\"display:inline;\\\">A</p>\\n\" +\n+            \"    <p style=\\\"display:inline;\\\">B</p>\\n\" +\n+            \"   </td>\\n\" +\n+            \"  </tr>\\n\" +\n+            \" </tbody>\\n\" +\n+            \"</table>\", out);",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/HtmlTreeBuilderStateTest.java:109-121",
+        "src/test/java/org/jsoup/nodes/ElementTest.java:3392-3402"
+      ]
+    },
+    {
+      "why": "One side looks up existing elements, the other parses brand new documents; only the 'three declarations' shape matches.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 3 vs 3 real lines, 0 unchanged, 1 edited block(s). Differing lines: -3140: Element img = doc.expectFirst(\"img\"); | -3141: Element p = doc.expectFirst(\"p\"); | -3142: Element a = doc.expectFirst(\"a\"); | +258: Document docA = Jsoup.parse(\"<div/>One\"); | +259: Document docB = Jsoup.parse(\"<div/>One\"); | +260: Document docC = Jsoup.parse(\"<div/>Two\");",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/ElementTest.java:3140-3142",
+        "src/test/java/org/jsoup/nodes/DocumentTest.java:258-260"
+      ]
+    },
+    {
+      "why": "One side looks up existing elements, the other parses brand new documents; only the 'three declarations' shape matches.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 3 vs 3 real lines, 0 unchanged, 1 edited block(s). Differing lines: -247: Document docA = Jsoup.parse(\"<div/>One\"); | -248: Document docB = Jsoup.parse(\"<div/>One\"); | -249: Document docC = Jsoup.parse(\"<div/>Two\"); | +1256: Element outer = doc.selectFirst(\"span\"); | +1257: Element span = outer.selectFirst(\"span\"); | +1258: Element inner = outer.selectFirst(\"* span\");",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/DocumentTest.java:247-249",
+        "src/test/java/org/jsoup/select/SelectorTest.java:1256-1258"
+      ]
+    },
+    {
+      "why": "One finds nested spans, the other appends new paragraphs; only the 'three Element declarations' shape matches.",
+      "verified": "Extracted both ranges, dropped blank and comment-only lines, diffed ignoring whitespace: 3 vs 3 real lines, 0 unchanged, 1 edited block(s). Differing lines: -1256: Element outer = doc.selectFirst(\"span\"); | -1257: Element span = outer.selectFirst(\"span\"); | -1258: Element inner = outer.selectFirst(\"* span\"); | +1439: Element first = parent.appendElement(\"p\"); | +1440: Element second = parent.appendElement(\"p\"); | +1441: Element last = parent.appendElement(\"p\");",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/SelectorTest.java:1256-1258",
+        "src/test/java/org/jsoup/nodes/ElementTest.java:1439-1441"
+      ]
+    }
+  ],
+  "not_clear": [
+    {
+      "why": "Only the root validation and mode lookup match before different selection calls. The comparison has 2 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/main/java/org/jsoup/select/Selector.java:344-346",
+        "src/main/java/org/jsoup/select/Selector.java:409-411"
+      ]
+    },
+    {
+      "why": "Each block opens a parser and checks one scope query. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/WebDomQueryTest.java:302-304",
+        "src/test/java/org/jsoup/select/WebDomQueryTest.java:305-307"
+      ]
+    },
+    {
+      "why": "Both name the same paragraphs, but before and after reverse their roles and reuse them differently. The comparison has 5 unchanged statements and 2 edited blocks.",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/NodeTest.java:307-317",
+        "src/test/java/org/jsoup/nodes/NodeTest.java:417-427"
+      ]
+    },
+    {
+      "why": "Just three attribute checks, one switching to case-insensitive lookup. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/AttributeParseTest.java:32-34",
+        "src/test/java/org/jsoup/nodes/AttributesTest.java:40-42"
+      ]
+    },
+    {
+      "why": "This is only the setup of a varying-read stream from the large fixture. The comparison has 3 unchanged statements and 0 edited blocks.",
+      "occurrences": [
+        "src/test/java/org/jsoup/helper/DataUtilTest.java:329-331",
+        "src/test/java/org/jsoup/helper/DataUtilTest.java:340-342"
+      ]
+    },
+    {
+      "why": "The tests build different paragraph inputs and retrieve the first match in different ways. Only the selection itself repeats. The comparison has 1 unchanged statement and 2 edited blocks.",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/TokeniserTest.java:150-156",
+        "src/test/java/org/jsoup/nodes/ElementTest.java:1740-1761"
+      ]
+    },
+    {
+      "why": "This short parse and text check straddles the start of another input. The comparison has 1 unchanged statement and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/TokeniserStateTest.java:193-197",
+        "src/test/java/org/jsoup/parser/TokeniserStateTest.java:73-77"
+      ]
+    },
+    {
+      "why": "Just the three namespace and name checks recur for different elements. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/helper/W3CDomTest.java:114-116",
+        "src/test/java/org/jsoup/helper/W3CDomTest.java:311-313"
+      ]
+    },
+    {
+      "why": "Only the short parsing and paragraph lookup setup is present and the search root differs. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/NodeTest.java:415-417",
+        "src/test/java/org/jsoup/nodes/ElementTest.java:1512-1514"
+      ]
+    },
+    {
+      "why": "This is a trio of charset checks with a different expected encoding. The comparison has 1 unchanged statement and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/DocumentTest.java:299-301",
+        "src/test/java/org/jsoup/nodes/DocumentTest.java:280-282"
+      ]
+    },
+    {
+      "why": "Only three query checks recur and one set supplies an explicit expected result. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/helper/RegexTest.java:224-226",
+        "src/test/java/org/jsoup/select/WebDomQueryTest.java:768-770"
+      ]
+    },
+    {
+      "why": "This is only document, iterator and buffer initialization. The comparison has 3 unchanged statements and 0 edited blocks.",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/NodeIteratorTest.java:218-221",
+        "src/test/java/org/jsoup/nodes/NodeIteratorTest.java:189-192"
+      ]
+    },
+    {
+      "why": "Just three selection counts for different expressions and expectations. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/SelectorTest.java:2038-2040",
+        "src/test/java/org/jsoup/select/WebDomQueryTest.java:328-330"
+      ]
+    },
+    {
+      "why": "The typed queries use different parsers and selection APIs in a brief setup and count check. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/SelectorTest.java:1880-1885",
+        "src/test/java/org/jsoup/select/XpathTest.java:128-133"
+      ]
+    },
+    {
+      "why": "Only a short run of lookups and ID checks recurs with different tag case. The comparison has 3 unchanged statements and 2 edited blocks.",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/SelectorTest.java:217-223",
+        "src/test/java/org/jsoup/select/SelectorTest.java:191-197"
+      ]
+    },
+    {
+      "why": "This is just the formatting entry and end-tag processing setup. The comparison has 3 unchanged statements and 0 edited blocks.",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/HtmlTreeBuilderTest.java:277-279",
+        "src/test/java/org/jsoup/parser/HtmlTreeBuilderTest.java:227-229"
+      ]
+    },
+    {
+      "why": "These short text and size checks run into the next input and parse. The comparison has 1 unchanged statement and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/TokeniserStateTest.java:182-187",
+        "src/test/java/org/jsoup/parser/TokeniserStateTest.java:188-193"
+      ]
+    },
+    {
+      "why": "This is only the fixture and conversion to W3C DOM. The comparison has 3 unchanged statements and 0 edited blocks.",
+      "occurrences": [
+        "src/test/java/org/jsoup/helper/W3CDomTest.java:554-556",
+        "src/test/java/org/jsoup/helper/W3CDomTest.java:543-545"
+      ]
+    },
+    {
+      "why": "Just the setup and first split of a text node recur. The comparison has 4 unchanged statements and 0 edited blocks.",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/TextNodeTest.java:66-69",
+        "src/test/java/org/jsoup/nodes/TextNodeTest.java:54-57"
+      ]
+    },
+    {
+      "why": "Only fetching the errors matches before two different error checks. The comparison has 1 unchanged statement and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/HtmlParserTest.java:1592-1594",
+        "src/test/java/org/jsoup/parser/TokeniserStateTest.java:368-370"
+      ]
+    },
+    {
+      "why": "Just the parent setup and serialization call recur for script and style. The comparison has 2 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/DataNodeTest.java:26-28",
+        "src/test/java/org/jsoup/nodes/DataNodeTest.java:35-37"
+      ]
+    },
+    {
+      "why": "Both lookups check a count and two titles in a short sequence. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/SelectorTest.java:151-154",
+        "src/test/java/org/jsoup/select/SelectorTest.java:161-164"
+      ]
+    },
+    {
+      "why": "Only three result checks appear and they access different properties and positions. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/SelectorTest.java:311-313",
+        "src/test/java/org/jsoup/nodes/ElementTest.java:3234-3236"
+      ]
+    },
+    {
+      "why": "Only a short parse and text check recurs with different markup. The comparison has 1 unchanged statement and 2 edited blocks.",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/TokeniserStateTest.java:192-195",
+        "src/test/java/org/jsoup/parser/TokeniserStateTest.java:186-189"
+      ]
+    },
+    {
+      "why": "Each fragment is just a content type, a file request and a get. The comparison has 1 unchanged statement and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/integration/ConnectTest.java:814-818",
+        "src/test/java/org/jsoup/integration/ConnectTest.java:883-887"
+      ]
+    },
+    {
+      "why": "These are just three name and attribute assertions on different kinds of nodes. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/HtmlParserTest.java:2874-2876",
+        "src/test/java/org/jsoup/parser/XmlTreeBuilderTest.java:365-367"
+      ]
+    },
+    {
+      "why": "Only the parse and W3C conversion repeat. The comparison has 2 unchanged statements and 0 edited blocks.",
+      "occurrences": [
+        "src/test/java/org/jsoup/helper/W3CDomTest.java:544-545",
+        "src/test/java/org/jsoup/helper/W3CDomTest.java:580-581"
+      ]
+    },
+    {
+      "why": "Only a selection, count and first text check recur. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/SelectorTest.java:1330-1332",
+        "src/test/java/org/jsoup/select/SelectorTest.java:1333-1335"
+      ]
+    },
+    {
+      "why": "The request setup and one tree builder check make a short fragment. The comparison has 2 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/integration/ConnectTest.java:1003-1005",
+        "src/test/java/org/jsoup/integration/ConnectTest.java:990-992"
+      ]
+    },
+    {
+      "why": "The enum entries mirror the insertion check, but the call direction and the closing punctuation change. The comparison has 1 unchanged statement and 3 edited blocks.",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/TraversorTest.java:333-338",
+        "src/test/java/org/jsoup/select/TraversorTest.java:327-332"
+      ]
+    },
+    {
+      "why": "Just two checks on selected elements recur. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/ElementTest.java:3235-3236",
+        "src/test/java/org/jsoup/select/SelectorTest.java:314-315"
+      ]
+    },
+    {
+      "why": "Just the short check of the parser tracking switch recurs. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/PositionTest.java:43-46",
+        "src/test/java/org/jsoup/parser/PositionTest.java:38-41"
+      ]
+    },
+    {
+      "why": "Only an element setup and one predicate check are present. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/WebDomQueryTest.java:503-504",
+        "src/test/java/org/jsoup/helper/RegexTest.java:181-182"
+      ]
+    },
+    {
+      "why": "This is only a parse and child lookup with a different child index. The comparison has 1 unchanged statement and 2 edited blocks.",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/PrinterTest.java:55-57",
+        "src/test/java/org/jsoup/nodes/TextNodeTest.java:76-78"
+      ]
+    },
+    {
+      "why": "Just two evaluator constructions recur. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/CompiledQueryTest.java:137-138",
+        "src/test/java/org/jsoup/select/CompiledQueryTest.java:145-146"
+      ]
+    },
+    {
+      "why": "This is a short traversal and closure check with different expected ancestors. The comparison has 3 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/StreamParserTest.java:858-864",
+        "src/test/java/org/jsoup/parser/StreamParserTest.java:762-768"
+      ]
+    },
+    {
+      "why": "Only one short visitor callback repeats. The comparison has 2 unchanged statements and 0 edited blocks.",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/TraversorTest.java:30-34",
+        "src/test/java/org/jsoup/select/TraversorTest.java:113-117"
+      ]
+    },
+    {
+      "why": "The parse and two text node lookups are just the test setup. The comparison has 3 unchanged statements and 0 edited blocks.",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/PositionTest.java:952-954",
+        "src/test/java/org/jsoup/parser/PositionTest.java:969-971"
+      ]
+    },
+    {
+      "why": "The search text normalization matches, but the matching signatures and the methods that follow differ. The comparison has 1 unchanged statement and 4 edited blocks.",
+      "occurrences": [
+        "src/main/java/org/jsoup/select/NodeEvaluator.java:78-90",
+        "src/main/java/org/jsoup/select/Evaluator.java:1104-1120"
+      ]
+    },
+    {
+      "why": "Each brief lookup checks a count and two properties, with different accessors. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/ElementTest.java:106-109",
+        "src/test/java/org/jsoup/select/SelectorTest.java:250-253"
+      ]
+    },
+    {
+      "why": "Each short fragment captures one parse exception and checks its message. The comparison has 0 unchanged statements and 2 edited blocks.",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/QueryParserTest.java:229-233",
+        "src/test/java/org/jsoup/select/QueryParserTest.java:223-227"
+      ]
+    },
+    {
+      "why": "Just a syntax setting and one XML comparison recur. The comparison has 1 unchanged statement and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/HtmlParserTest.java:3169-3170",
+        "src/test/java/org/jsoup/parser/HtmlParserTest.java:3208-3209"
+      ]
+    },
+    {
+      "why": "The fixture changes within a short DOM conversion setup. The comparison has 3 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/helper/W3CDomTest.java:542-545",
+        "src/test/java/org/jsoup/helper/W3CDomTest.java:594-597"
+      ]
+    },
+    {
+      "why": "Only two tag lookups and a comparison recur, with equality changing to identity. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/TagTest.java:31-33",
+        "src/test/java/org/jsoup/parser/TagTest.java:36-38"
+      ]
+    },
+    {
+      "why": "Only three result counts are checked with different selectors. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/WebDomQueryTest.java:427-429",
+        "src/test/java/org/jsoup/select/SelectorTest.java:455-457"
+      ]
+    },
+    {
+      "why": "Both process the formatting token, but the stack preparation and remaining-element checks differ. The comparison has 4 unchanged statements and 4 edited blocks.",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/HtmlTreeBuilderTest.java:285-299",
+        "src/test/java/org/jsoup/parser/HtmlTreeBuilderTest.java:271-283"
+      ]
+    },
+    {
+      "why": "This is only evaluator construction and one rendering check. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/EvaluatorTest.java:168-172",
+        "src/test/java/org/jsoup/select/EvaluatorTest.java:174-178"
+      ]
+    },
+    {
+      "why": "Just the short result count and first element checks follow different selectors. The comparison has 4 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/TokeniserTest.java:135-139",
+        "src/test/java/org/jsoup/parser/TokeniserTest.java:118-122"
+      ]
+    },
+    {
+      "why": "Each fragment just parses a fixture and checks two sibling queries. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/SelectorTest.java:779-781",
+        "src/test/java/org/jsoup/select/SelectorTest.java:786-788"
+      ]
+    },
+    {
+      "why": "Only the namespaced fixture, subtree and output document setup repeat. The comparison has 3 unchanged statements and 0 edited blocks.",
+      "occurrences": [
+        "src/test/java/org/jsoup/helper/W3CDomTest.java:638-640",
+        "src/test/java/org/jsoup/helper/W3CDomTest.java:652-654"
+      ]
+    },
+    {
+      "why": "These brief parse and count tests obtain lists differently, by stream collection or direct form lookup. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/SelectorTest.java:430-436",
+        "src/test/java/org/jsoup/nodes/DocumentTest.java:562-566"
+      ]
+    },
+    {
+      "why": "Only the setup and one insertion are present. The insertion goes at opposite ends. The comparison has 2 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/ElementTest.java:786-788",
+        "src/test/java/org/jsoup/nodes/ElementTest.java:846-848"
+      ]
+    },
+    {
+      "why": "Both prepare a case-preserving document and a cleaner in a short setup. The comparison has 1 unchanged statement and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/safety/CleanerTest.java:521-523",
+        "src/test/java/org/jsoup/safety/CleanerTest.java:650-652"
+      ]
+    },
+    {
+      "why": "Just the count and two sibling text assertions repeat. The comparison has 3 unchanged statements and 0 edited blocks.",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/SelectorTest.java:464-466",
+        "src/test/java/org/jsoup/select/XpathTest.java:163-165"
+      ]
+    },
+    {
+      "why": "The parse, title and paragraph checks make a short fragment. The comparison has 3 unchanged statements and 0 edited blocks.",
+      "occurrences": [
+        "src/test/java/org/jsoup/helper/DataUtilTest.java:292-294",
+        "src/test/java/org/jsoup/helper/DataUtilTest.java:300-302"
+      ]
+    },
+    {
+      "why": "Only a tracking XML parse and buffer initialization recur. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/PositionTest.java:730-732",
+        "src/test/java/org/jsoup/parser/PositionTest.java:714-715"
+      ]
+    },
+    {
+      "why": "The two short tests clean different inputs and compare them with the same expected text. The comparison has 2 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/safety/CleanerTest.java:31-36",
+        "src/test/java/org/jsoup/safety/CleanerTest.java:38-43"
+      ]
+    },
+    {
+      "why": "Only a positive and a negative matcher check recur. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/helper/RegexTest.java:149-150",
+        "src/test/java/org/jsoup/helper/RegexTest.java:137-138"
+      ]
+    },
+    {
+      "why": "The table file changes in a short parse and pretty-print setup. The comparison has 2 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/HtmlParserTest.java:2014-2016",
+        "src/test/java/org/jsoup/parser/HtmlParserTest.java:1838-1840"
+      ]
+    },
+    {
+      "why": "This is a brief pair of strings and one unescape assertion. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/EntitiesTest.java:120-124",
+        "src/test/java/org/jsoup/nodes/EntitiesTest.java:163-168"
+      ]
+    },
+    {
+      "why": "The parser setup and two later checks match, but appending markup and reusing the parser break the sequence. The comparison has 6 unchanged statements and 3 edited blocks.",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/StreamParserTest.java:132-147",
+        "src/test/java/org/jsoup/parser/StreamParserTest.java:116-130"
+      ]
+    },
+    {
+      "why": "Just one namespace lookup and two tag checks recur. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/XmlTreeBuilderTest.java:627-629",
+        "src/test/java/org/jsoup/parser/XmlTreeBuilderTest.java:617-619"
+      ]
+    },
+    {
+      "why": "Only an anchor lookup and attribute count check recur. The comparison has 2 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/AttributeParseTest.java:56-58",
+        "src/test/java/org/jsoup/parser/AttributeParseTest.java:47-49"
+      ]
+    },
+    {
+      "why": "This is a selection, a count and one text assertion. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/SelectorTest.java:472-474",
+        "src/test/java/org/jsoup/select/SelectorTest.java:338-340"
+      ]
+    },
+    {
+      "why": "The shared selectFirst wrapper is brief. Its neighbor changes from string selection to an evaluator returning a parameterized stream. The comparison has 1 unchanged statement and 1 edited block.",
+      "occurrences": [
+        "src/main/java/org/jsoup/select/Elements.java:497-513",
+        "src/main/java/org/jsoup/nodes/Element.java:571-589"
+      ]
+    },
+    {
+      "why": "These are only three checks on the count and selected nodes. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/XpathTest.java:48-50",
+        "src/test/java/org/jsoup/nodes/ElementTest.java:3178-3180"
+      ]
+    },
+    {
+      "why": "Only one whitespace assertion is present. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/HtmlTextHandlingTest.java:24-24",
+        "src/test/java/org/jsoup/parser/HtmlTextHandlingTest.java:23-23"
+      ]
+    },
+    {
+      "why": "This short transition between stream cases changes the source length and the count expectation. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/internal/ControllableInputStreamTest.java:72-77",
+        "src/test/java/org/jsoup/internal/ControllableInputStreamTest.java:78-83"
+      ]
+    },
+    {
+      "why": "The brief size and value checks lead to different equality and update operations. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/ElementTest.java:1086-1090",
+        "src/test/java/org/jsoup/nodes/AttributesTest.java:436-440"
+      ]
+    },
+    {
+      "why": "Just the two endpoints of a source range are checked. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/PositionTest.java:193-194",
+        "src/test/java/org/jsoup/parser/PositionTest.java:177-178"
+      ]
+    },
+    {
+      "why": "Only a few child access and text checks appear, with different child types. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/HtmlParserTest.java:117-120",
+        "src/test/java/org/jsoup/nodes/TextNodeTest.java:38-42"
+      ]
+    },
+    {
+      "why": "The parse and two selection counts form a short test fragment. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/SelectorTest.java:1027-1033",
+        "src/test/java/org/jsoup/select/ElementsTest.java:533-537"
+      ]
+    },
+    {
+      "why": "The shared parse and body check are brief and only one enables outline formatting. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/ElementTest.java:616-619",
+        "src/test/java/org/jsoup/parser/HtmlParserTest.java:1460-1461"
+      ]
+    },
+    {
+      "why": "These are just the last assertion of one lookup and the start of the next sibling search. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/ElementTest.java:2272-2275",
+        "src/test/java/org/jsoup/nodes/ElementTest.java:2304-2307"
+      ]
+    },
+    {
+      "why": "Just two selector text checks recur. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/WebDomQueryTest.java:609-610",
+        "src/test/java/org/jsoup/select/WebDomQueryTest.java:606-607"
+      ]
+    },
+    {
+      "why": "Each iterator removes a matching element, but the loop form and predicate differ in this brief fragment. The comparison has 2 unchanged statements and 2 edited blocks.",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/ElementsTest.java:577-581",
+        "src/test/java/org/jsoup/parser/StreamParserTest.java:503-508"
+      ]
+    },
+    {
+      "why": "Just a compressed file parse and one text check recur. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/integration/ParseTest.java:75-77",
+        "src/test/java/org/jsoup/helper/DataUtilTest.java:227-229"
+      ]
+    },
+    {
+      "why": "The same document is followed by a short set of different predicate checks. The comparison has 1 unchanged statement and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/WebDomQueryTest.java:513-516",
+        "src/test/java/org/jsoup/select/SelectorTest.java:2244-2247"
+      ]
+    },
+    {
+      "why": "These brief checks access SVG attributes in one case and class membership in the other. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/HtmlParserTest.java:2851-2854",
+        "src/test/java/org/jsoup/nodes/ElementTest.java:402-405"
+      ]
+    },
+    {
+      "why": "Only a div lookup and a null namespace check recur. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/helper/W3CDomTest.java:658-660",
+        "src/test/java/org/jsoup/helper/W3CDomTest.java:557-559"
+      ]
+    },
+    {
+      "why": "Just a parse and two selection counts recur. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/WebDomQueryTest.java:626-628",
+        "src/test/java/org/jsoup/select/WebDomQueryTest.java:324-326"
+      ]
+    },
+    {
+      "why": "Only a title assignment and two reads recur. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/DocumentTest.java:44-46",
+        "src/test/java/org/jsoup/nodes/DocumentTest.java:49-51"
+      ]
+    },
+    {
+      "why": "Only a brief parse, lookup and pair of result checks recur. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/ElementTest.java:105-108",
+        "src/test/java/org/jsoup/select/SelectorTest.java:681-684"
+      ]
+    },
+    {
+      "why": "There are just two checks on diagnostic output. The comparison has 1 unchanged statement and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/QueryCompatTest.java:120-121",
+        "src/test/java/org/jsoup/select/QueryCompatTest.java:90-91"
+      ]
+    },
+    {
+      "why": "This is just the namespace and name checks followed by a different navigation step. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/helper/W3CDomTest.java:114-118",
+        "src/test/java/org/jsoup/helper/W3CDomTest.java:102-107"
+      ]
+    },
+    {
+      "why": "Just the fixture and two div lookups recur. The comparison has 3 unchanged statements and 0 edited blocks.",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/ElementTest.java:1542-1544",
+        "src/test/java/org/jsoup/nodes/ElementTest.java:1358-1360"
+      ]
+    },
+    {
+      "why": "The conversion and serialization recur, but root, div and span lookups and namespace assertions differ. The comparison has 5 unchanged statements and 5 edited blocks.",
+      "occurrences": [
+        "src/test/java/org/jsoup/helper/W3CDomTest.java:577-591",
+        "src/test/java/org/jsoup/helper/W3CDomTest.java:593-607"
+      ]
+    },
+    {
+      "why": "The table setup repeats before one row is inserted at opposite ends. The comparison has 2 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/ElementTest.java:831-835",
+        "src/test/java/org/jsoup/nodes/ElementTest.java:822-826"
+      ]
+    },
+    {
+      "why": "Only the error count matches in a short set of parser assertions. The comparison has 1 unchanged statement and 2 edited blocks.",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/ParserTest.java:62-64",
+        "src/test/java/org/jsoup/parser/XmlTreeBuilderTest.java:477-479"
+      ]
+    },
+    {
+      "why": "Just the parse and conversion follow two variants of a short fixture. The comparison has 2 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/helper/W3CDomTest.java:543-545",
+        "src/test/java/org/jsoup/helper/W3CDomTest.java:595-597"
+      ]
+    },
+    {
+      "why": "Each brief test selects and wraps a paragraph with different trailing content. The comparison has 1 unchanged statement and 2 edited blocks.",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/ElementTest.java:974-977",
+        "src/test/java/org/jsoup/nodes/ElementTest.java:1043-1046"
+      ]
+    },
+    {
+      "why": "Only the first delegation follows the same signature. The second switches from nullable first result to an overload returning a collection. The comparison has 0 unchanged statements and 2 edited blocks.",
+      "occurrences": [
+        "src/main/java/org/jsoup/select/Elements.java:497-513",
+        "src/main/java/org/jsoup/nodes/Element.java:525-539"
+      ]
+    },
+    {
+      "why": "Only the count and two href checks repeat. The comparison has 3 unchanged statements and 0 edited blocks.",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/ElementTest.java:3195-3197",
+        "src/test/java/org/jsoup/nodes/ElementTest.java:3203-3205"
+      ]
+    },
+    {
+      "why": "Only a brief position collection and comparison recur for two tags. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/PositionTest.java:259-262",
+        "src/test/java/org/jsoup/parser/PositionTest.java:254-257"
+      ]
+    },
+    {
+      "why": "These are only three case-insensitive matching checks. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/CharacterReaderTest.java:225-227",
+        "src/test/java/org/jsoup/parser/CharacterReaderTest.java:220-222"
+      ]
+    },
+    {
+      "why": "This short selection changes from three text checks to a mix of tag and text checks. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/SelectorTest.java:568-572",
+        "src/test/java/org/jsoup/select/SelectorTest.java:1032-1036"
+      ]
+    },
+    {
+      "why": "A brief lookup leads to unwrapping one node or finding its root. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/nodes/NodeTest.java:459-461",
+        "src/test/java/org/jsoup/nodes/NodeTest.java:277-280"
+      ]
+    },
+    {
+      "why": "Just three test server URL declarations repeat. The comparison has 3 unchanged statements and 0 edited blocks.",
+      "occurrences": [
+        "src/test/java/org/jsoup/integration/ConnectTest.java:1153-1155",
+        "src/test/java/org/jsoup/integration/ConnectTest.java:1122-1124"
+      ]
+    },
+    {
+      "why": "Each fragment only parses and checks one whitespace node. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/HtmlTreeBuilderStateTest.java:174-175",
+        "src/test/java/org/jsoup/parser/HtmlTreeBuilderStateTest.java:150-151"
+      ]
+    },
+    {
+      "why": "These are brief setup fragments for a scope evaluator and noscript contents. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/WebDomQueryTest.java:109-111",
+        "src/test/java/org/jsoup/parser/HtmlParserTest.java:930-932"
+      ]
+    },
+    {
+      "why": "The short stream checks straddle the move to the next input size. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/internal/ControllableInputStreamTest.java:69-74",
+        "src/test/java/org/jsoup/internal/ControllableInputStreamTest.java:75-80"
+      ]
+    },
+    {
+      "why": "Fetching and counting the errors repeats after different parser operations. The comparison has 2 unchanged statements and 2 edited blocks.",
+      "occurrences": [
+        "src/test/java/org/jsoup/parser/ParserTest.java:53-57",
+        "src/test/java/org/jsoup/parser/HtmlParserTest.java:2640-2643"
+      ]
+    },
+    {
+      "why": "Only a short exception flag pattern repeats. The failing calls differ in argument count and the messages describe different failures. The comparison has 2 unchanged statements and 2 edited blocks.",
+      "occurrences": [
+        "src/test/java/org/jsoup/helper/HttpConnectionTest.java:427-433",
+        "src/test/java/org/jsoup/nodes/ElementTest.java:3631-3637"
+      ]
+    },
+    {
+      "why": "There are just two indexed property checks. The comparison has 0 unchanged statements and 1 edited block.",
+      "occurrences": [
+        "src/test/java/org/jsoup/select/SelectorTest.java:315-316",
+        "src/test/java/org/jsoup/parser/XmlTreeBuilderTest.java:97-98"
+      ]
+    }
+  ]
+}
